@@ -10,6 +10,131 @@ Records](#records) for its reasoning; nothing there is open.
 code-complete on branch `m65`, in review as cr/cse#1; its hardware
 walk and release pre-flight are under § M65.
 
+## v1.1 — plan (branch `dev`, approved 2026-11-24)
+
+The operator's list of 2026-11-24, analysed for both platforms.  The
+C64 is the constraint: its release is 22 479 B (6510), its workspace
+28 672 B, and every byte of code in `$7800–$CFFF` is a byte of
+workspace lost.  So the plan starts with the lever that makes room,
+then lands the features into that room, cheapest first.
+
+### Phase A — make room on the C64 (radical size work)
+
+- **A1. Cold code under the KERNAL (C64 KCODE).**  The RAM under the
+  KERNAL has 2 209 B free (`$EF00–$F0FF` 512 B, `$F959–$FFF9` 1 697 B;
+  [memory_design.md § Banked layout](memory_design.md#banked-layout-e000ffff))
+  plus 329 B of the KDATA window.  CSE's screen output never calls the
+  KERNAL (`io_putc` writes screen RAM), and an interrupt while the
+  KERNAL is banked out already goes through the RAM vector shadows to
+  the early handlers, which bank it in and restore `$01`
+  ([userland_contract.md § 5.3](userland_contract.md#53-rom-banking-01)).
+  So code that calls no KERNAL routine can run there with `$01` =
+  `$35`: a trampoline (~16 B) banks out, calls, banks in, keeps C.
+  The m65's KCODE segment already marks cold code; on the C64 it gets
+  its own region, copied by the loader as KDATA is.  First tenants,
+  existing cold code: `ed_clip_key` and its helpers (~600 B),
+  `cmd_info` (319 B), and further rarely-run REPL bodies.  Expected:
+  **+1.5–2 K of C64 workspace**, and every new feature below that
+  calls no KERNAL routine lands there at **0 B of workspace**.
+- **A2. Option: data under the I/O.**  The 4 K of RAM under `$D000`
+  are unused.  Moving the REPL screen save (1 000 B, touched only on
+  entering and leaving the editor) there frees `$F4F2–$F8D9` for
+  KCODE (+1 000 B of capacity); a later undo journal could live there
+  too.  Needs `$01` = `$34` windows with the same early-handler rule.
+  Decided after A1 is measured.
+- **A3. A size pass over the hot code.**  The largest routines on the
+  C64: `exec_line` 1 092 B, `ed_handle_key` 749, `list_directory` 521,
+  `mode_parse` 381, `process_line` 377, `parse_mul` + `_parse_factor_body`
+  738, `main_loop` 362.  The clipboard's pass took 926 B off its first
+  build; a whole-program pass with the same methods (shared helpers,
+  table dispatch, no restated work) is measured routine by routine, a
+  budget commit per landing.  No promise of a number before the first
+  routines are measured.
+
+### Phase B — fixes and small items (both platforms unless noted)
+
+| # | Item | C64 cost | m65 | Notes |
+|---|------|----------|-----|-------|
+| B1 | RESTORE alone does nothing in the REPL and the editor | ~12 B CODE | ✓ | Today the kernel-mode NMI always refreshes; it will check the STOP key first and otherwise return.  RUN/STOP+RESTORE keeps its meanings. |
+| B2 | Flags bit 5 shown and set as `e`/`E` on the m65 | — | ~10 B | `r` prints `nvEbdizc`; `r` parses it.  The C64 keeps `-`. |
+| B3 | `m` in 80 columns: a space before the `;` | — | ~4 B | 72 columns. |
+| B4 | The m65 splash's last empty line | — | ~1 B | The splash starts one row higher, as on the C64. |
+| B5 | `autoboot.c65` on the D81 | 0 | ✓ | The MEGA65 boots it from a mounted D81; README, tests, `make bundle`. |
+| B6 | Version 1.1 | 0 | ✓ | Same length as `0.2`: no size change. |
+| B7 | `?` takes a character, `?"A"` = 65, and shows one | ~55 B, part KCODE | ✓ | The character literal lives in the expression evaluator, so `lda #"a"` and `.const` get it too; `?` adds the character when the value is printable and the row has room. |
+| B8 | background.md rework | 0 | — | No C128 or 65C02 support claimed; MasterSeka is an Amiga tool with a step debugger and a calculator (an inspiration, not a native peer); `t` steps an instruction, there is no cycle count; CDD, not DDD; the MEGA65 build; the C128 next. |
+| B9 | Cut/copy on the cursor's line without a block | 0 | — | Already the behaviour, in the clipboard matrix on both platforms ("cut the cursor's line", "copy leaves the text").  Needs the case seen on hardware before anything changes. |
+
+### Phase C — editor keys (into KCODE on the C64)
+
+C= (MEGA on the m65) with a cursor or HOME key gives the same code as
+SHIFT on the C64, so the new combinations are C= letters, which all
+give their own codes (`$A0`–`$BF`), vi-style like K and J:
+
+| Key | Action | C64 KCODE | Notes |
+|-----|--------|-----------|-------|
+| C=+F | Find: the text typed in the status bar is searched as typed, from the cursor; RETURN finds the next, wrapping at the end; RUN/STOP or a cursor key ends it | ~300 B | Searches the gap buffer in place. |
+| C=+G | Go to line: `goto:` and the digits in the status bar; RETURN goes there; ESC, RUN/STOP, or RETURN with no digits typed leaves the cursor where it was | ~80 B | `_to_line` exists. |
+| C=+U / C=+D | Page up / down: a screen's rows, the cursor on the same row | ~60 B | |
+| C=+T / C=+E | Top / end of the text | ~30 B | |
+| C=+K / C=+J with a block | Moves the selected block up / down a line, the selection moving with it | ~60 B | Three reversals over the line above (below) and the block, as the swap already does. |
+
+Each also gets a resident dispatch entry (~3 B CODE).  The status
+bar gets a **prompt field** for find and go-to — a short keyword
+(`find:`, `goto:`) and the text typed after it — shared by every
+later status-bar prompt (operator).
+
+### Phase D — the function keys (operator, 2026-11-24)
+
+The same on both platforms, in the REPL and the editor:
+
+| Key | Action |
+|-----|--------|
+| F1 | To the REPL, `a`, then `g` when it assembled without error |
+| F2 | To the REPL, `a`; then, when it assembled without error: save the source (`s`), save the binary (the save line), `g`; any error stops the chain |
+| F3 | Key combinations on/off: off, every C= / MEGA letter types its PETSCII graphic; a marker at the status bar's right side shows that they are off |
+
+C64 cost ~60 B CODE (the dispatch lives in `main_loop`).  The other
+function keys stay free.
+
+**TAB and SHIFT+SPACE** (operator, 2026-11-24): SHIFT+SPACE is no
+longer special — it types its own character, `$A0`, into the source.
+Only the TAB key (m65) types the real TAB, `$09`.  Both characters
+are tabs wherever the source is read: the editor's widths and cursor,
+rendering, smart indent, the assembler's white space.
+
+### Phase E — REPL memory commands (KCODE on the C64)
+
+| Command | Syntax | C64 KCODE |
+|---------|--------|-----------|
+| `h` hunt | `h START END bytes` or `h START END "text"`: one `m` row per hit, so each is editable | ~180 B |
+| `f` fill | `f START END bytes`: the pattern repeated | ~70 B |
+| `T` transfer | `T START END DEST`: copy, overlap-safe | ~90 B |
+
+Keys from the free set (`f h n q w y z`, SHIFTed letters), after
+SMON's H(unt) and T(ransfer).
+
+**Addresses** (operator, 2026-11-24): a 16-bit address goes through
+the program's CPU map, a 32-bit (flat) one to physical memory, as
+everywhere in the REPL; mixing the two is an error — except a flat
+start with a 16-bit end, which is then a **length**, whatever its
+value against the start.  DMA only where it makes the code
+significantly smaller: speed is not the point, code shared across
+the platforms is.
+
+### Phase F — undo
+
+Moved to [§ Ideas › Features](#features) (operator, 2026-11-24).
+
+### Order and gates
+
+A1 first (it decides where B7, C, D-dispatch-bodies and E live), then
+B, C, D, E as separate CDD cycles, each with its doc delta, tests and
+budget commit; A3 runs alongside, a routine at a time.  Each phase's
+C64 cost is measured against the budget before it lands, and a phase
+that would cost workspace beyond its estimate comes back for a
+decision.
+
 ## Next
 
 The queue, in order.
@@ -803,6 +928,11 @@ Exploratory, not yet scoped.
 
 ### Features
 
+- [ ] **Editor undo / redo** (C=+Z / C=+Y).  Analysis of 2026-11-24:
+  one level (the last cut, paste, swap or move) ~150 B; a journal of
+  inserts and deletes, runs coalesced, undo and redo ~500 B plus the
+  journal's RAM — on the m65 in the source bank, on the C64 only with
+  RAM under the I/O (v1.1 plan, A2).
 - [ ] `$` command: filter directory listing by filename glob.
 - [ ] `d` command: show ASCII alongside disassembly (like `m`).
 - [ ] `.` command: show help when mnemonic given without operand.
