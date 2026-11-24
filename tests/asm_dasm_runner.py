@@ -227,7 +227,7 @@ def run_asm(syms, source, cpu, pc=ASM_PC, **m65):
     mpu = MPU()
     mem = mpu.memory
     syms.load_into(mem)
-    for n, b in enumerate(source.encode('ascii') + b'\x00'):
+    for n, b in enumerate(source.encode('latin-1') + b'\x00'):
         mem[ASM_IN_BUF + n] = b
     mem[syms.asm_ptr]     = ASM_IN_BUF & 0xFF
     mem[syms.asm_ptr + 1] = ASM_IN_BUF >> 8

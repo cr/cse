@@ -75,7 +75,7 @@ shadow warning.
 | `_au_no_acc` | 1 | Caller signal: 0 = ACC syntax allowed, nonzero = the literal `A` operand must be parsed as a label.  Written by `asm_line.s` per profile.  Read by mode_parse's SC_A branch. |
 | `_au_far` | 1 | `MEGA_SUPPORT` only.  Result: 1 = the operand was written in brackets (`[e]`, `[e],z`), 0 otherwise.  Written by every mode_parse call; read by asm_line (far prefix). |
 
-**Depends on:** expr (expr_eval_nb), asm_err (asm_syntax_error,
+**Depends on:** cse_io (io_is_blank), expr (expr_eval_nb), asm_err (asm_syntax_error,
 asm_expr_error, asm_pass), symtab (sym_lookup — for shadow detection),
 log (log_warn — emits `;!a shadow` directly when an explicit `A`
 operand parses as ACC against a defined symbol `A`), strings
@@ -217,7 +217,7 @@ use (`;?N: bad insn` otherwise).
   `]`=$5D (typed SHIFT+`:` / SHIFT+`;` on the C64 keyboard).
 - Operand values delegated to `expr_eval_nb` (expr.s), which handles
   `$hex`, `%binary`, decimal, labels, `*`, and operators.
-- Whitespace: space ($20) and tab ($A0).
+- Whitespace: space ($20) and the tabs $A0 and $09 (`io_is_blank`).
 - End-of-expression (`_au_is_end`): NUL, CR ($0D), LF ($0A), `;`,
   `//`; after an operand also `#` (`_au_check_end`).
 - On syntax error: `jmp asm_syntax_error` (in asm_err.s) — writes

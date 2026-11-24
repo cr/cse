@@ -38,6 +38,7 @@
         .export mode_parse              ; main entry point
         .export asm_skip_ws             ; used by asm_line.s
         .export _au_no_acc              ; caller-set: nonzero → 'A' is a label
+        .import io_is_blank             ; cse_io.s
         .import asm_syntax_error        ; provided by caller / test stub
         .import asm_expr_error          ; expr-specific error (sets asm_err_code=1)
         .import expr_eval_nb            ; no-banking expr evaluator (expr.s)
@@ -101,9 +102,7 @@ _str_A: .byte 'A', 0    ; PETSCII "A\0" — sym_lookup probe for shadow detectio
 ; Advance Y past spaces ($20) and tabs ($A0).
 asm_skip_ws:
         lda (asm_ptr),y
-        cmp #$20                ; space
-        beq @eat
-        cmp #$a0                ; tab (SHIFT+SPACE)
+        jsr io_is_blank         ; space, $A0, $09
         beq @eat
         rts
 @eat:   iny
@@ -338,9 +337,7 @@ mode_parse:
         lda (asm_ptr),y         ; Y=1: char after 'A' (Z set for NUL)
         jsr _au_is_end          ; NUL, CR, LF, ';', '//' (A kept if not)
         bcs @is_acc
-        cmp #' '
-        beq @is_acc
-        cmp #$A0
+        jsr io_is_blank         ; space, $A0, $09
         beq @is_acc
         cmp #SC_HASH
         beq @is_acc

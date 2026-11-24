@@ -314,9 +314,10 @@ def test_the_assembler_reads_79_characters(s):
     assert ";!1: truncated" not in rows
 
 
-def test_warn_long_lines_past_79(s):
-    put_source(s, b"\xa0" + b"E" * 71 + b"\r")        # 79 columns: no warning
-    put_source(s, b"\xa0" + b"F" * 72 + b"\r")        # 80
+@pytest.mark.parametrize("tab", [0xA0, 0x09], ids=["a0", "09"])
+def test_warn_long_lines_past_79(s, tab):
+    put_source(s, bytes([tab]) + b"E" * 71 + b"\r")    # 79 columns: no warning
+    put_source(s, bytes([tab]) + b"F" * 72 + b"\r")    # 80
     s.call("warn_long_lines")
     text = s.screen()
     assert re.search(r";!long L2\b", text)
@@ -357,20 +358,24 @@ def test_a_cursor_below_the_last_row_comes_back_on_entry(s):
 
 # ── the MEGA65's TAB key (TODO § Bugs › m65, fixed 2026-11-20) ──────
 
-def test_the_mega65_tab_key_inserts_a_tab_as_shift_space(s):
-    """TAB reaches GETIN as $09 (m65_keys.json); io_getc gives the
-    editor $A0, the tab SHIFT+SPACE types (cse_io.md § io_getc)."""
+def test_the_mega65_tab_key_inserts_the_real_tab(s):
+    """TAB reaches GETIN as $09 (m65_keys.json) and the editor stores
+    it; SHIFT+SPACE stores $A0; both are tabs (editor.md § Tab
+    character)."""
     edit(s)
-    s.keys(bytes([0x09]) + b"A")
-    assert source(s) == b"\xa0\xa0A"                 # the seed tab, then TAB's
+    s.keys(bytes([0x09]) + b"A" + bytes([0xA0]) + b"B")
+    assert source(s) == b"\xa0\x09A\xa0B"             # the seed tab, TAB's, SHIFT+SPACE's
+    assert s.v("ed_cur_col") == 25
 
 
-def test_the_tab_key_types_what_shift_space_types_at_the_prompt(s):
+def test_the_tab_key_does_nothing_at_the_prompt(s):
+    """main.md § REPL mode keys: $09 is not a printable character in
+    the REPL; SHIFT+SPACE types $A0 there as before."""
     cy = s.v("io_cy")
-    s.keys(b"X" + bytes([0x09]) + b"Y")
-    tab = raw(s, cy)
-    s.keys(bytes([0x14] * 3) + b"X" + bytes([0xA0]) + b"Y")    # DEL x3, again
-    assert raw(s, cy) == tab
+    s.keys(b"XY")
+    plain = raw(s, cy)
+    s.keys(bytes([0x14] * 2) + b"X" + bytes([0x09]) + b"Y")    # DEL x2, with TAB
+    assert raw(s, cy) == plain
 
 
 # ── random key sequences against a line model (editor_seq.py, shared

@@ -11,6 +11,10 @@
 Blank lines and comment-only lines are ignored.  Everything after
 `;` is a comment.
 
+White space between the parts is any run of spaces
+(`$20`) and tabs — `$A0`, which SHIFT+SPACE types, and `$09`, the
+real TAB, which the MEGA65's TAB key types and other editors write.
+
 ## Labels
 
 ```
@@ -360,9 +364,12 @@ needed.
 .scr "SCORE: ", 0    ; trailing byte expressions supported
 ```
 
-Like `.str` but converts PETSCII to C64 screen codes (full 6-range
-mapping: $40-$5F−$40, $60-$7F−$20, $C0-$DF−$80, others identity).
-Useful for direct screen memory writes.
+Like `.str` but converts PETSCII to C64 screen codes, the way CSE
+writes the screen (`pet_to_scr`): $20–$3F as they are, $40–$5F →
+$00–$1F, $60–$7F → $40–$5F, $A0–$BF → $60–$7F (SHIFT+SPACE `$A0`
+is `$60`, the shifted space), $C0–$FF → $40–$7F, and the control
+codes $00–$1F and $80–$9F reversed ($80–$9F; a TAB `$09` is a
+reversed `i`).  Useful for direct screen memory writes.
 
 ### `.res` — Reserve / Fill
 
@@ -453,7 +460,8 @@ C64's `SYS` and `REM` tokens and line layout — is a program `RUN`
 starts in MEGA65 mode.  The link pointer is computed from the PC, so
 the layout below holds on both platforms.
 
-The SYS address (always 5 decimal digits) is the first byte after
+The SYS address (always 5 characters: decimal, space-padded on the
+left) is the first byte after
 the BASIC end marker — where `asm_pc` points after `.bas` completes.
 
 With a string argument, `:REM text` is appended on the same BASIC
@@ -466,7 +474,7 @@ Byte layout:
 | +0 | 2 | Link pointer → end marker |
 | +2 | 2 | Line number 0 |
 | +4 | 1 | SYS token ($9E) |
-| +5 | 5 | 5-digit decimal SYS address |
+| +5 | 5 | SYS address, decimal, right-aligned in 5 characters (` 2062`) |
 | +10 | 0 or 3+len | `:` + REM token + space + string (if present) |
 | | 1 | Null terminator |
 | | 2 | $0000 end of BASIC program |

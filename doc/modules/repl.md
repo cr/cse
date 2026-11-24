@@ -63,7 +63,10 @@ cse_io's `io_cy` on m65).
 **Out:** `line_buf` = the row's `WIDTH` characters (40; on m65 40 or
 80, the screen mode's width), reverse-video bit
 stripped, screen codes converted by `scr_to_pet` (lowercase letters
-→ $41–$5A, SHIFTed letters → $C1–$DA), trailing spaces trimmed,
+→ $41–$5A, SHIFTed letters → $C1–$DA, graphics, SHIFT+SPACE
+among them, → $A0–$BF; the REPL's own token skipping,
+`skip_sp_ptr1` and its space tests, takes `io_is_blank`'s white space,
+so `m 3000⇧3010` reads as `m 3000 3010`), trailing spaces trimmed,
 NUL-terminated.
 **Clobbers:** A, X, Y, `rp_ptr`.
 

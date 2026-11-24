@@ -238,7 +238,8 @@ anchor.
   row, transparently skipping the gap.  PETSCII → screen code:
   $41–$5A → $01–$1A (lowercase), $C1–$DA → $41–$5A (uppercase),
   everything else stored as is.  `$A0` (tab) expands to spaces up to
-  the next `TAB_WIDTH` column.  A line wider than 39 columns gets a
+  the next `TAB_WIDTH` column, and so does `$09`: both are tabs
+  (`io_is_tab`).  A line wider than 39 columns gets a
   normal (not reversed) `>` ($3E) in col 39 and the rest of it is
   skipped; the row is padded with spaces.
 - `ed_render_range` — renders screen rows `from` to `to` by
@@ -305,7 +306,7 @@ means: `io_blip`, nothing changes.
 
 | Key | Action | Redraw |
 |-----|--------|--------|
-| SHIFT+SPACE ($A0) | Tab: insert one `$A0` byte, `ed_cur_col` advances to the next `TAB_WIDTH` column.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
+| SHIFT+SPACE ($A0), the MEGA65's TAB ($09) | Tab: insert the key's own byte, `ed_cur_col` advances to the next `TAB_WIDTH` column.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
 | LEFT | `gb_cursor_left`, `ed_cur_col` recomputed (`visual_col`; a tab is crossed in one step).  Refused at col 0 — LEFT does not wrap to the previous line. | status pos |
 | RIGHT | `gb_cursor_right`, `ed_cur_col` recomputed.  Refused at a CR (no wrap), at EOF, or when the step would put the cursor past col 39 (a tab is crossed in one step, so from col 32 a tab would land on col 40, the next screen row). | status pos |
 | UP | `ed_cursor_up`: home → left over the CR → home → `advance_to_vcol(old col)`.  Refused on line 1. | scroll down if above the viewport, else status pos |
@@ -345,7 +346,19 @@ returns 2 ("file too large"), which the REPL reports as `;?too big`.
 ### Tab character
 
 SHIFT+SPACE ($A0) is the tab key.  It inserts a single `$A0` byte
-into the gap buffer.  On screen, `$A0` renders as spaces up to the
+into the gap buffer.
+
+**Two tab characters.**  SHIFT+SPACE is no longer special: it
+types its own character, `$A0`, the C64's tab.  The MEGA65's TAB key
+types the real TAB, `$09` (ASCII's, what other editors and
+cross-assemblers write).  Both are tabs wherever the source is read —
+the widths and the cursor (`char_width`, `visual_col`,
+`line_vwidth`), rendering, LEFT / RIGHT / DEL, smart indent's strips,
+the long-line warning and the assembler's white space — through
+`io_is_tab` ([cse_io.md](cse_io.md)), and both keys go through the
+TAB path below, each inserting itself.  The editor itself writes
+`$A0` only: smart indent's gutter tab and `enter_editor`'s seed.
+Loading and saving keep the bytes as they are.  On screen, `$A0` renders as spaces up to the
 next `TAB_WIDTH` column (minimum 1 space).  In the buffer it remains
 one literal `$A0` byte, whatever its visual width.
 
@@ -359,7 +372,7 @@ DEL cross a tab in one keystroke.
 1. If the cursor is at column 0: insert `$0D`, done.  This keeps
    labels and unindented content below the split as they are.
 2. Remove every `$A0` directly left and right of the cursor (all
-   adjacent tabs, absorbed into the gap).
+   adjacent tabs, `$A0` or `$09`, absorbed into the gap).
 3. If the byte now left of the cursor is `:`, the smart colon runs
    (below).
 4. Insert `$0D` + `$A0`.  With room for the `$0D` only (one byte
@@ -372,7 +385,7 @@ DEL cross a tab in one keystroke.
    further right than it was.
 
 **Smart colon.**  `_strip_label_tab` removes **one** `$A0` — the
-first byte of the line, if it is a tab — so a label slides to
+first byte of the line, if it is a tab (`$A0` or `$09`) — so a label slides to
 column 0; it does nothing when the line has a `;` before the cursor
 (a colon in a comment).  It runs when `:` is typed at the end of a
 line and in RETURN step 3.
@@ -383,8 +396,16 @@ splitting a line in mid-gutter removes the tabs around the split so
 neither side gets a double tab.  `enter_editor` seeds one tab when
 the buffer is empty so the first line is ready for an instruction.
 
+**Inside quotes too.**  The editor does not know strings:
+a tab between quotes is shown as the gap to the next tab stop, and a
+program that prints the string prints one character (`$A0` the
+shifted space, `$09` the KERNAL's TAB).  The bytes are kept; the
+assembler's string scanners (`.db`, `.str`, `.scr`, `.bas`, a
+character literal) take every byte up to the closing quote as it is.
+
 The sequential reader passes `$A0` through as is; the assembler's
-whitespace skipper treats `$A0` as whitespace.
+whitespace skipper treats `$A0` and `$09` as whitespace
+(`io_is_blank`).
 
 ### On m65: the layout follows the mode
 
@@ -475,7 +496,7 @@ invariant — so no other code needs to check it:
 |-------|------|
 | Printable | Inserted, then the cursor's line measured (`_ins_capped`); wider than 39 → taken back and refused (blip), the buffer and `ed_dirty` as before. |
 | INS | The same for the opened space. |
-| TAB | The same for the `$A0`. |
+| TAB | The same for the `$A0` or the `$09`. |
 | RETURN at col 0 | `$0D` only: the rest of the line keeps its columns. |
 | RETURN mid-line | Smart indent (§ Tab character): `$0D` + `$A0`.  When the tab would make the new line wider than 39 — the rest moves right to the tab stop: a 39-column line split at col 1 would become 46 — the new line opens without its tab (`ed_cur_col` = 0); the rest then starts at col 0, no further right than it was. |
 | Smart colon | Removes one tab: the line only narrows. |

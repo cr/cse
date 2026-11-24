@@ -23,6 +23,7 @@
         ; (main.s, repl.s, asm_src.s) import them from there.
 
         ; From gap_buffer.s (L3, strictly-downward):
+        .import io_is_tab               ; cse_io.s
         .import gb_init
         .import ed_ensure_init
         .import gb_insert, gb_backspace
@@ -255,7 +256,7 @@ _ed_cur_row:
 ; CAVEAT: callers must NOT save state in ed_tmp before calling
 ; char_width — the tab path clobbers it.
 .proc char_width
-        cmp #$A0
+        jsr io_is_tab           ; $A0 or $09
         bne @one
         ; Tab: width = TAB_WIDTH - (vcol mod TAB_WIDTH)
         txa                     ; A = vcol
@@ -351,8 +352,8 @@ _ed_cur_row:
         cmp #$0D
         beq @cr
 
-        ; Check tab ($A0)
-        cmp #$A0
+        ; Check tab ($A0 or $09)
+        jsr io_is_tab
         beq @tab
 
         ; PETSCII → screencode conversion
@@ -1076,7 +1077,7 @@ _ed_cur_row:
 @fwd_read:
         ldy #0
         FAR_LDA ed_scr
-        cmp #$A0                ; tab?
+        jsr io_is_tab           ; tab?
         beq @fwd_tab
         ; Non-tab: width = 1
         inx
@@ -1123,7 +1124,7 @@ _ed_cur_row:
         FAR_LDA ed_scr
         cmp #$0D
         beq @done               ; CR → end of line
-        cmp #$A0
+        jsr io_is_tab
         beq @tab
         ; Non-tab: width = 1
         inx
@@ -1259,7 +1260,7 @@ _ed_cur_row:
         jsr find_line_start     ; ed_scr = start of current line
         ldy #0
         FAR_LDA ed_scr
-        cmp #$A0
+        jsr io_is_tab
         bne @done               ; no leading tab → nothing to do
         ; Shift content left by 1, overwriting the $A0
         lda gap_lo
@@ -2154,8 +2155,8 @@ _goto:  lda cb_sl
 :       dec gap_lo
         ldy #0
         FAR_LDA gap_lo
-        cmp #$A0
-        beq @strip_left         ; $A0 → absorbed into gap, loop
+        jsr io_is_tab
+        beq @strip_left         ; a tab → absorbed into gap, loop
         ; Not $A0 — restore gap_lo (undo the dec)
         inc gap_lo
         bne @strip_right
@@ -2173,7 +2174,7 @@ _goto:  lda cb_sl
 @peek_r:
         ldy #0
         FAR_LDA gap_hi
-        cmp #$A0
+        jsr io_is_tab
         bne @step3
         ; $A0 → advance gap_hi (absorb into gap)
         inc gap_hi
@@ -2272,17 +2273,16 @@ _goto:  lda cb_sl
         jmp @edited_repos
 @not_ins:
 
-        ; ── TAB ($A0) — always enabled under TAB_WIDTH ──
-        cmp #$A0
+        ; ── TAB: SHIFT+SPACE $A0 or the MEGA65's TAB $09, each inserting itself
+        jsr io_is_tab
         bne @not_tab
         ; Compute the new ed_cur_col: ed_cur_col + char_width(TAB, ed_cur_col).
-        lda #$A0
         ldx ed_cur_col
         jsr char_width
         clc
         adc ed_cur_col
         sta @new_col
-        lda #$A0
+        lda @key                ; the tab typed: $A0 or $09
         jsr _ins_capped
         jcc @reject             ; over the cap or the buffer full → refuse TAB
         lda @new_col

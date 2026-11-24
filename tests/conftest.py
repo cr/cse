@@ -199,6 +199,7 @@ class SymbolTable:
 _AC_COMMON_SOURCES = [
     SRC / "zp.s",
     SRC / "strings.s",
+    SRC / "cse_io.s",        # io_is_blank, pet_to_scr
     SRC / "opcode_lookup.s",
     SRC / "asm_line.s",
     SRC / "asm_err.s",
@@ -559,6 +560,7 @@ def mn7_6510_syms():
 _AS_SOURCES = [
     SRC / "zp.s",
     SRC / "strings.s",
+    SRC / "cse_io.s",        # io_is_blank, pet_to_scr
     SRC / "opcode_lookup.s",
     SRC / "asm_line.s",
     SRC / "asm_err.s",

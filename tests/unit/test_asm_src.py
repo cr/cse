@@ -467,14 +467,14 @@ MANUAL_TESTS = [
         "name": ".bas SYS only",
         "source": ".org $0801\n.bas\n  nop",
         "expect_org": 0x0801,
-        # Always 5 decimal digits.  Stub = 13 bytes (8 + 5).
+        # Always 5 characters, space-padded.  Stub = 13 bytes (8 + 5).
         # SYS address = $0801 + 13 = $080E = 2062.
         # link → $080E - 2 = $080C.
         "expect_bytes": [
             0x0C, 0x08,             # link pointer → $080C
             0x00, 0x00,             # line number 0
             0x9E,                   # SYS token
-            0x30, 0x32, 0x30, 0x36, 0x32,  # "02062" (5 digits)
+            0x20, 0x32, 0x30, 0x36, 0x32,  # " 2062": 5 characters, space-padded (io_utoa SEC)
             0x00,                   # NUL terminator
             0x00, 0x00,             # end of BASIC
             0xEA,                   # nop (user code starts at $080E)
@@ -493,7 +493,7 @@ MANUAL_TESTS = [
             0x11, 0x08,             # link → $0811
             0x00, 0x00,             # line number 0
             0x9E,                   # SYS token
-            0x30, 0x32, 0x30, 0x36, 0x37,  # "02067" (5 digits)
+            0x20, 0x32, 0x30, 0x36, 0x37,  # " 2067": 5 characters, space-padded
             0x3A,                   # ':'
             0x8F,                   # REM token
             0x20,                   # ' ' (space after REM)
@@ -504,6 +504,29 @@ MANUAL_TESTS = [
         ],
         "expect_errors": 0,
     },
+]
+
+# The MEGA65's TAB, $09, is white space as $A0 is (assembler_syntax.md
+# § Lines): every $A0 white-space case again with $09.
+MANUAL_TESTS += [dict(tc, name=tc["name"] + " ($09)", source=tc["source"].replace("\xa0", "\x09"))
+                 for tc in MANUAL_TESTS if "\xa0" in tc["source"] and "tab" in tc["name"]]
+
+# Inside quotes both are bytes like any other (editor.md § Tab
+# character, Inside quotes too); `.scr` converts as pet_to_scr does.
+MANUAL_TESTS += [
+    {"name": "tabs in a .db string are bytes",
+     "source": '.org $c000\n  .db "\xa0\x09"',
+     "expect_org": 0xC000, "expect_bytes": [0xA0, 0x09], "expect_errors": 0},
+    {"name": "tabs in a .str string are bytes",
+     "source": '.org $c000\n  .str "\x09 \xa0"',
+     "expect_org": 0xC000, "expect_bytes": [0x09, 0x20, 0xA0], "expect_errors": 0},
+    {"name": "tabs as character literals",
+     "source": '.org $c000\n  lda #"\xa0"\n  lda #"\x09"',
+     "expect_org": 0xC000, "expect_bytes": [0xA9, 0xA0, 0xA9, 0x09], "expect_errors": 0},
+    {"name": ".scr converts as pet_to_scr",
+     "source": '.org $c000\n  .scr "\xa0\x09\xe1\xc1@ab"',
+     "expect_org": 0xC000, "expect_bytes": [0x60, 0x89, 0x61, 0x41, 0x00, 0x01, 0x02],
+     "expect_errors": 0},
 ]
 
 ERROR_TESTS = [

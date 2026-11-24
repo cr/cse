@@ -93,6 +93,8 @@ class IoSymbols:
         self.io_clear_eol = s["io_clear_eol"]
         self.io_kbhit     = s["io_kbhit"]
         self.io_getc      = s["io_getc"]
+        self.io_is_blank  = s["io_is_blank"]
+        self.io_is_tab    = s["io_is_tab"]
         self.io_blip      = s["io_blip"]
         self.dec_buf      = s["dec_buf"]
         self.scr_lo       = s["scr_lo"]
@@ -214,7 +216,7 @@ def _build_scr_to_pet():
         if   sc < 0x20: t[sc] = sc + 0x40     # $00-$1F → $40-$5F (lowercase)
         elif sc < 0x40: t[sc] = sc             # $20-$3F → identity (digits/punct)
         elif sc < 0x60: t[sc] = sc | 0x80      # $40-$5F → $C0-$DF (uppercase)
-        else:           t[sc] = sc             # $60-$7F → identity (graphics)
+        else:           t[sc] = sc ^ 0xC0      # $60-$7F → $A0-$BF (as typed: SHIFT+SPACE $A0)
     return bytes(t)
 
 PET_TO_SCR = _build_pet_to_scr()
@@ -246,6 +248,23 @@ class TestScrToPet:
             if cpu.a != SCR_TO_PET[val]:
                 errors.append(f"${val:02X}: got ${cpu.a:02X}, expected ${SCR_TO_PET[val]:02X}")
         assert not errors, f"scr_to_pet failures:\n" + "\n".join(errors)
+
+
+class TestWhiteSpace:
+    """cse_io.md § io_is_blank / io_is_tab: Z = 1 for the source's white
+    space (space, $A0, $09) / its tabs ($A0, $09); A, X, Y kept."""
+
+    @pytest.mark.parametrize("name,members", [("io_is_blank", {0x20, 0xA0, 0x09}),
+                                              ("io_is_tab", {0xA0, 0x09})])
+    def test_every_byte(self, io, name, members):
+        errors = []
+        for val in range(256):
+            cpu = make_cpu(io)
+            jsr(cpu, getattr(io, name), a=val, x=0x5A, y=0xA5)
+            z = bool(cpu.p & 0x02)
+            if z != (val in members) or (cpu.a, cpu.x, cpu.y) != (val, 0x5A, 0xA5):
+                errors.append(f"${val:02X}: Z={z} A=${cpu.a:02X} X=${cpu.x:02X} Y=${cpu.y:02X}")
+        assert not errors, f"{name}:\n" + "\n".join(errors[:20])
 
 
 class TestCodecRoundTrip:

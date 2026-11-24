@@ -103,7 +103,7 @@ m65: 218 bytes — `_ex_tmp` (4), `_ex_digits` (1), `_mul_tmp` and
 stack `_ex_stk` (198,
 [§ 32-bit values](#32-bit-values-m65)).
 
-**Depends on:** symtab (`sym_lookup`, `sym_fwd`), mem
+**Depends on:** cse_io (`io_is_blank`), symtab (`sym_lookup`, `sym_fwd`), mem
 (`kernal_bank_out` / `kernal_bank_in` for the wrapper), strings
 (`err_str_lo` / `err_str_hi`), zp (`expr_ptr`,
 `expr_val`, `expr_wide`, `asm_pc`, `sym_name`, `sym_val`, `sym_wide`,
@@ -285,7 +285,7 @@ operator peek fails, `expr_ptr` stays where `skip_sp` last parked it.
 
 ## Caveats
 
-- `skip_sp` skips $20 (space) and $A0 (tab) between tokens.
+- `skip_sp` skips $20 (space) and the tabs $A0 and $09 between tokens (`io_is_blank`).
 - `expr_ptr` is advanced past the parsed prefix on return (see
   § Partial-mode contract above for the formal statement).
 - `expr_wide` is reset to 0 at the start of each `expr_eval` call.

@@ -172,7 +172,7 @@ caller's width request for a branch, `$80`
 `asm_pfx` bit 7 and clears it first thing, so no exit — the error
 unwind included — leaves it set.
 
-**Depends on:** expr (`last_err`, `expr_fwd`), addr_mode (`mode_parse`,
+**Depends on:** cse_io (`io_is_blank`), expr (`last_err`, `expr_fwd`), addr_mode (`mode_parse`,
 `asm_skip_ws`, `_au_no_acc`; `_au_far` on `MEGA_SUPPORT`),
 opcode_lookup (`asm_opcode_lookup`), mn_asm_tables (`asm_oplen`,
 `ASM_ZONE_G`, `ASM_ZONE_D`; on m65 `ASM_ZONE_Q`, `ASM_ZONE_H`),

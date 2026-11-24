@@ -53,8 +53,8 @@ then lands the features into that room, cheapest first.
   Phase B cost the C64 171 B against its ~67 B estimate, and the
   6510's runtime start fell from `$7C00` to `$7B00` (workspace 29 696
   → 29 440 B; the 6502's stays at `$7C00`); A3 wins that page back —
-  at least 140 B off the 6510's CODE + RODATA + BSS — before the
-  release.  Candidates: `?`'s character and 16-bit binary columns and
+  at least 140 B off the 6510's CODE + RODATA + BSS (96 B after the
+  TAB cycle's 44) — before the release.  Candidates: `?`'s character and 16-bit binary columns and
   `cmd_info` into KCODE (673 B free there).
 
 ### Phase B — fixes and small items (both platforms unless noted)
@@ -103,7 +103,10 @@ The same on both platforms, in the REPL and the editor:
 C64 cost ~60 B CODE (the dispatch lives in `main_loop`).  The other
 function keys stay free.
 
-**TAB and SHIFT+SPACE** (operator, 2026-11-24): SHIFT+SPACE is no
+**TAB and SHIFT+SPACE** — done 2026-11-24 (every build 43–44 B
+smaller: one shared `io_is_blank` / `io_is_tab` for the 30-odd
+white-space tests; the REPL reads SHIFT+SPACE back as `$A0`; `.scr`
+converts through `pet_to_scr`).  (operator, 2026-11-24): SHIFT+SPACE is no
 longer special — it types its own character, `$A0`, into the source.
 Only the TAB key (m65) types the real TAB, `$09`.  Both characters
 are tabs wherever the source is read: the editor's widths and cursor,
@@ -657,7 +660,9 @@ Defined scope, needs work.
 - [ ] Search (ctrl+f equivalent via F-key).
 - [ ] Goto line number (see `e` command)
 
-- [ ] `$09` in source text.  The assembler's whitespace is `$20` and
+- [x] ~~`$09` in source text~~ (done 2026-11-24, v1.1 TAB: `$09` is a
+  tab to the editor, the assembler and the REPL, `io_is_blank` /
+  `io_is_tab`).  The assembler's whitespace was `$20` and
   `$A0` only (`asm_skip_ws`), and the editor renders only `$A0` as a
   tab, so a SEQ file written elsewhere with ASCII tabs does not read
   as indented source.  Treat `$09` as `$A0` — at load time, or in the

@@ -50,6 +50,7 @@
         .export expr_reset              ; an abandoned batch's state cleared
 .endif
 
+        .import io_is_blank             ; cse_io.s
         .import sym_lookup, sym_fwd
         .import kernal_bank_out, kernal_bank_in
         .importzp sym_name, sym_val, sym_wide
@@ -124,9 +125,7 @@ _div_rem:    .res 2              ; divide: remainder
 ; Skip whitespace ($20/$A0) at expr_ptr.
 .proc skip_sp
 @lp:    PEEK_CHAR
-        cmp #' '
-        beq @eat
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         bne @done
 @eat:   jsr _ex_adv_ptr
         jmp @lp

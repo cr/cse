@@ -602,6 +602,7 @@ no ZP, no CPU port.  What a user may expect afterwards is
 | DEL | Backspace, shifting the rest of the row left.  Refused at col 0, or below col 6 on an `AAAA:cmd` row (`:` in col 4). |
 | INS | Right-shift the row from the cursor, opening a space there (any column, 0 included); the character pushed into column 39 is dropped, column 39 stays blank.  Only the cursor row changes. |
 | HOME | Cursor to col 0 of the current row. |
+| TAB (m65) | Nothing: `$09` reaches the REPL untranslated and is not a printable character (in the editor it is a tab, [editor.md § Tab character](editor.md#tab-character)).  SHIFT+SPACE types `$A0`, a printable, as before. |
 | CLR (SHIFT+CLR/HOME) / ESC | `cse_refresh`: redraw the REPL screen, prompt on the bottom row; a debug session is kept. |
 | ESC 4 / 5 / 8 (m65) | ESC refreshes as above and arms `esc_armed`; a `4`, `5` or `8` as the next key switches the mode (`screen_mode_set`: 40 × 25, 80 × 50, 80 × 25) and refreshes again — the screen cleared, the prompt on the mode's last row (D-P2-9).  Any other key ends the sequence and is handled as usual.  ESC is armed in the REPL only, so the editor never switches. |
 

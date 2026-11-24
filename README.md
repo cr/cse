@@ -126,7 +126,9 @@ commands at the `AAAA:` prompt, in lowercase.
 
 Press **RUN/STOP** to open the editor and type this in.  New lines
 start indented; a label's `:` pulls its line to the left edge, and
-SHIFT+SPACE (or TAB on the MEGA65) jumps to the next tab stop:
+SHIFT+SPACE (or TAB on the MEGA65) jumps to the next tab stop
+(SHIFT+SPACE types the C64's tab character, TAB the real TAB; both
+are tabs to the editor and the assembler):
 
     main:   ldx #0
     .l:     lda msg,x
@@ -583,7 +585,7 @@ that is the current screen mode (switch modes at the REPL prompt).
 | INS | Insert a space at the cursor (the cursor stays) |
 | Cursor keys | Navigate |
 | HOME | Start of line |
-| SHIFT+SPACE, or TAB on the MEGA65 | Tab: to the next tab stop, every 8 columns |
+| SHIFT+SPACE, or TAB on the MEGA65 | Tab: to the next tab stop, every 8 columns; TAB stores the real TAB, `$09`, so the file reads as indented elsewhere |
 | C=+B / MEGA+B | Mark the cursor's line (again: unmark); the lines from the mark to the cursor are shown inverted |
 | C=+X, C=+C / MEGA+X, MEGA+C | Cut / copy the lines from the mark to the cursor (or the cursor's line) |
 | C=+V / MEGA+V | Paste the clipboard's lines above the cursor's line |
@@ -1069,7 +1071,9 @@ from any disk.
 - **HELP** opens the cheat sheet over the REPL or the editor: the
   commands, the keys, the directives and the expression syntax.
   The cursor keys scroll it; HELP, ESC or RUN/STOP close it.
-- **Keys.**  TAB is the editor's tab (as SHIFT+SPACE).  MEGA is the
+- **Keys.**  TAB is the editor's tab (as SHIFT+SPACE; it stores the
+  real TAB, `$09`, SHIFT+SPACE the C64's `$A0`); in the REPL it does
+  nothing.  MEGA is the
   editor's command key.  The function keys reach CSE raw: their
   BASIC macros are off while CSE reads keys, and a program you run
   finds them as you left them.  F9–F14 and the ALT combinations do

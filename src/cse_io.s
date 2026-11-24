@@ -19,6 +19,7 @@ CSE_IO_S = 1                    ; platform.inc: the BSS geometry is defined here
         .export io_utoa, dec_buf
         .export io_clear_eol
         .export io_getc, io_kbhit
+        .export io_is_blank, io_is_tab
         .export io_sync
         .export io_blip
         .export scr_lo, scr_hi  ; shared row address tables (cse_io.md § RODATA)
@@ -226,9 +227,23 @@ scr_to_pet:
         ora #$40               ; $00-$1F -> $40-$5F
 @done:  rts
 @ge40:  cmp #$60
-        bcs @done              ; $60-$7F identity
-        ora #$80               ; $40-$5F -> $C0-$DF
+        bcc :+
+        eor #$C0               ; $60-$7F -> $A0-$BF: as typed (SHIFT+SPACE $A0)
         rts
+:       ora #$80               ; $40-$5F -> $C0-$DF
+        rts
+
+; ── io_is_blank / io_is_tab — the source's white space ──────
+; Z = 1 when A is white space: io_is_blank space, $A0 or $09 (the
+; MEGA65's TAB); io_is_tab $A0 or $09.  A, X, Y kept (cse_io.md).
+io_is_blank:
+        cmp #$20 
+        beq :+
+io_is_tab:
+        cmp #$A0
+        beq :+
+        cmp #$09
+:       rts
 
 ; ── io_putc — write PETSCII char at cursor, advance ─────────
 ; A = PETSCII char
@@ -421,10 +436,7 @@ io_getc:
         beq @wait
 @got:   ldx #0
         stx io_key
-        cmp #$09                ; the MEGA65's TAB: the tab SHIFT+SPACE
-        bne :+                  ; types (cse_io.md § io_getc)
-        lda #$A0
-:       rts
+        rts                     ; TAB as $09, the real TAB (cse_io.md § io_getc)
 .endif
 
 ; ── io_kbhit — non-blocking keyboard check ──────────────────

@@ -281,6 +281,10 @@ POSITIVE = [
 # ═══════════════════════════════════════════════════════════════════
 # (expression, expected_error, needs_symbols, purpose)
 # ═══════════════════════════════════════════════════════════════════
+# The MEGA65's TAB, $09, is white space as $A0 is: the $A0 cases again.
+POSITIVE += [(c[0].replace("\xa0", "\x09"),) + tuple(c[1:-1]) + (c[-1] + " ($09)",)
+             for c in POSITIVE if "\xa0" in c[0]]
+
 NEGATIVE = [
     ("",                ERR_EXPECTED,  False, "empty string"),
     ("   ",             ERR_EXPECTED,  False, "spaces only"),

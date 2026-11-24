@@ -588,6 +588,10 @@ main_loop:
 
 @repl_mode:
         lda main_key
+.ifdef PLATFORM_M65
+        cmp #$09                ; TAB: nothing in the REPL, not a printable
+        jeq main_loop           ; (main.md § REPL mode keys; the editor's tab)
+.endif
 
         cmp #CH_ENTER
         bne @not_enter

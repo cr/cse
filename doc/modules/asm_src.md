@@ -271,7 +271,8 @@ on every call, so a regression that leaves KERNAL mapped during
 the passes is caught immediately.
 
 **Whitespace.**  The line parser treats both $20 (space) and $A0
-(tab) as whitespace when skipping between tokens — leading
+(tab) and $09 (the MEGA65's TAB) as whitespace (`io_is_blank`)
+when skipping between tokens — leading
 whitespace, mnemonic/operand separator, and spaces after `#` and
 `(` prefixes.  Word boundaries (mnemonic scan) stop at either.
 

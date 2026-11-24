@@ -296,9 +296,12 @@ class TestReadLine:
     @pytest.mark.parametrize("screen_text,expected", CASES,
                              ids=[t[0] or "empty" for t in CASES])
     def test_read(self, rsyms, screen_text, expected):
+        """The row as the REPL shows typed text (lowercase letters are
+        screen $01-$1A); line_buf holds the PETSCII they were typed as."""
         cpu = make_cpu(rsyms)
         row = cpu.memory[CUR_ROW]
-        write_screen_row(cpu, row, screen_text)
+        write_screen_row(cpu, row, bytes(ascii_to_petscii(b) for b in screen_text.encode("ascii")))
+        expected = bytes(ascii_to_petscii(b) for b in expected)
         run_at(cpu, rsyms.read_line)
         # Read line_buf until NUL
         buf = []
@@ -309,6 +312,40 @@ class TestReadLine:
             buf.append(b)
         result = bytes(buf)
         assert result == expected
+
+
+    @pytest.mark.parametrize("codes,expected", [
+        ([0x0C, 0x04, 0x01, 0x60, 0x23, 0x31], b"\x4c\x44\x41\xa0#1"),   # lda⇧#1
+        ([0x22, 0x61, 0x7F, 0x22], b"\x22\xa1\xbf\x22"),               # C= graphics
+    ], ids=["shift-space", "graphics"])
+    def test_graphics_read_back_as_typed(self, rsyms, codes, expected):
+        """cse_io.md § scr_to_pet: screen $60-$7F → PETSCII $A0-$BF, so
+        SHIFT+SPACE reads back as $A0 (v1.1)."""
+        cpu = make_cpu(rsyms)
+        row = cpu.memory[CUR_ROW]
+        base = SCREEN + row * COLS
+        for c in range(COLS):
+            cpu.memory[base + c] = codes[c] if c < len(codes) else 0x20
+        run_at(cpu, rsyms.read_line)
+        assert bytes(cpu.memory[rsyms.line_buf:rsyms.line_buf + len(expected) + 1]) == expected + b"\0"
+
+
+class TestTabInReplLines:
+    """repl.md § read_line: a SHIFT+SPACE in a REPL line is $A0 — white
+    space between tokens, the byte itself inside quotes (v1.1)."""
+
+    @pytest.mark.parametrize("cmd,expected", [
+        (b". lda\xa0#1", [0xA9, 0x01]),
+        (b".\xa0lda\xa0#\xa0$02", [0xA9, 0x02]),
+        (b'. lda #"\xa0"', [0xA9, 0xA0]),
+        (b"m\xa041\xa042", [0x41, 0x42]),
+    ], ids=["dot-separator", "dot-everywhere", "dot-quoted", "m-args"])
+    def test_tab_is_white_space_and_a_byte_in_quotes(self, rsyms, cmd, expected):
+        cpu = make_cpu(rsyms)
+        set_cur_addr(cpu, rsyms, 0x1000)
+        set_line_buf(cpu, rsyms, cmd)
+        run_at(cpu, rsyms.exec_line)
+        assert list(cpu.memory[0x1000:0x1000 + len(expected)]) == expected
 
 
 # ── C. Address commands (@, +, -) ─────────────────────────────

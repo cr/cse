@@ -112,7 +112,9 @@ the full 8-row mapping.
 
 Pure conversion function, used by repl.s's `read_line`:
 $00–$1F → $40–$5F (`ORA #$40`), $20–$3F identity,
-$40–$5F → $C0–$DF (`ORA #$80`), $60–$7F identity.
+$40–$5F → $C0–$DF (`ORA #$80`), $60–$7F → $A0–$BF (`EOR #$C0`),
+as the KERNAL reads the screen: a REPL line reads back as typed,
+SHIFT+SPACE as `$A0`.
 
 ### io_putc
 
@@ -244,8 +246,20 @@ jsr io_utoa in io_putdec — caller's carry passes through.
 
 **Behavior:** Call KERNAL GETIN ($FFE4) in a loop until nonzero.
 Returns raw KERNAL codes (RETURN = $0D, RUN/STOP = $03, SHIFT+SPACE
-= $A0).  On m65 the MEGA65's TAB key (`$09`) returns as `$A0`, the
-tab SHIFT+SPACE types (D-P2-7; the editor ignores codes below `$20`).
+= $A0).  No translation: every key returns as the KERNAL reads it,
+the MEGA65's TAB as `$09` and SHIFT+SPACE as `$A0`, and the editor
+stores either as typed (both are tabs, `io_is_tab`).
+
+### io_is_blank / io_is_tab
+
+The source's white-space classes, shared by the editor,
+the assembler and the REPL.  **In:** A = a source byte.  **Out:** Z = 1 when
+A is white space — `io_is_blank`: space `$20`, tab `$A0` or `$09`;
+`io_is_tab`: `$A0` or `$09`.  A, X, Y kept; C changed.  They replace
+the `cmp #' '` / `cmp #$A0` pairs at every site (asm_line,
+addr_mode, expr, asm_src, editor, repl), which made each build
+smaller (44 B on the C64) at some cost in speed (a `jsr` per test:
+the assembler's line sweeps take 7–11 % more cycles).
 
 ### io_kbhit
 
@@ -359,9 +373,10 @@ ca65 `-t c64` character literals produce:
 **Rule:** uppercase letters everywhere in CSE (string constants,
 generated output, keyboard input, screen-read input) live in
 $C0–$DF.  Case-insensitive comparators should still tolerate both.
-Exceptions to the canonical ranges: SHIFT+SPACE (tab) is $A0, and
-`scr_to_pet` returns graphics screen codes $60–$7F as PETSCII
-$60–$7F (identity) — see § Screen Code → PETSCII.
+Exceptions to the canonical ranges: SHIFT+SPACE (tab) is $A0 (the
+MEGA65's TAB `$09` is a tab too), and `scr_to_pet` returns graphics
+screen codes $60–$7F as PETSCII $A0–$BF, the codes GETIN types them
+with — see § Screen Code → PETSCII.
 
 #### Screen codes (what VIC reads from $0400)
 
@@ -401,7 +416,7 @@ then calls `scr_to_pet`:
 | $00–$1F | $40–$5F | ORA #$40 (lowercase a–z) |
 | $20–$3F | $20–$3F | identity (digits, punctuation) |
 | $40–$5F | $C0–$DF | ORA #$80 (uppercase A–Z) |
-| $60–$7F | $60–$7F | identity (graphics) |
+| $60–$7F | $A0–$BF | EOR #$C0 (graphics: SHIFT+SPACE and the C= graphics as GETIN types them) |
 
 Uppercase screen codes ($40–$5F) map to the $C0–$DF PETSCII range.
 This matches both the KERNAL keyboard input encoding (GETIN returns
@@ -410,10 +425,12 @@ $C1–$DA for shifted letters) and ca65 `-t c64` character literals
 lowercase `b` (screen $02) → PETSCII $42, uppercase `B` (screen
 $42) → PETSCII $C2.
 
-The round trip is **not closed for graphics**: screen $60–$7F reads
-back as PETSCII $60–$7F, which `pet_to_scr` displays as $40–$5F
-(uppercase letters).  Reverse video is lost by `read_line`'s
-`AND #$7F`.
+The round trip is closed for graphics too: screen $60–$7F reads
+back as PETSCII $A0–$BF, which `pet_to_scr` displays as $60–$7F
+again.  So a SHIFT+SPACE in a REPL line is `$A0` — white space
+between tokens (`io_is_blank`) and `$A0` inside quotes (`. lda #"⇧"`
+is `lda #$a0`, as in the source).  Reverse video is lost by
+`read_line`'s `AND #$7F`.
 
 #### Where $C0–$DF uppercase PETSCII appears
 

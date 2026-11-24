@@ -21,6 +21,7 @@
         .export step_cleanup
 
 ; ── Imports: log.s ─────────────────────────────────────────
+        .import io_is_blank, io_is_tab  ; cse_io.s
         .import log_open, log_close
         .import log_err, log_warn, log_info
         .import prg_line, free_line
@@ -1411,7 +1412,7 @@ warn_if_debug:
 skip_sp_ptr1:
         ldy #0
 @lp:    FAR_LDA rp_ptr
-        cmp #' '
+        jsr io_is_blank         ; space, $A0, $09
         bne @done
         inc rp_ptr
         bne @lp
@@ -1456,8 +1457,8 @@ load_curaddr:
 is_eow_at_ptr1_y:
         FAR_LDA rp_ptr
         beq @r                  ; NUL → Z set
-        cmp #' '
-        beq @r                  ; SPC → Z set
+        jsr io_is_blank
+        beq @r                  ; white space → Z set
         cmp #';'                ; ; → Z set; anything else → Z clear
 @r:     rts
 
@@ -1651,9 +1652,7 @@ _require_eoi_or_err:
         beq @ok
         cmp #';'
         beq @ok
-        cmp #' '
-        beq @adv
-        cmp #$a0                ; shifted space / tab
+        jsr io_is_blank         ; space, $A0, $09
         bne @err
 @adv:   iny
         bne @lp
@@ -4189,7 +4188,7 @@ TAB_MASK_WL = TAB_WIDTH - 1
         beq @eol
 
         ; Compute visual width of byte
-        cmp #$A0                ; tab?
+        jsr io_is_tab           ; $A0 or $09
         beq @tab
         ; Non-tab: width = 1
         inc wl_vcol
@@ -5081,7 +5080,7 @@ prg_ok_done:
 :       ; skip optional space after command
         ldy #0
         FAR_LDA rp_ptr
-        cmp #' '
+        jsr io_is_blank         ; space, $A0, $09
         bne @save_repeat
         inc rp_ptr
         bne @save_repeat

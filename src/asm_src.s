@@ -23,6 +23,7 @@
         .export         seg_print_save
         .export         cpu_names, cpu_lookup           ; repl.s `u`
 
+        .import         io_is_blank, pet_to_scr             ; cse_io.s
         .import         asm_line                            ; asm_line.s
         .import         asm_err_code, asm_pass              ; asm_err.s
         .import         expr_error_str, expr_eval           ; expr.s
@@ -158,9 +159,7 @@ _bank_out_tmp:
 .proc skipws_ep
         ldy #0
 @lp:    lda (expr_ptr),y
-        cmp #' '
-        beq @eat
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         bne :+
 @eat:   inc expr_ptr
         bne @lp
@@ -175,9 +174,7 @@ _bank_out_tmp:
 .proc skipws_as
         ldy #0
 @lp:    lda (_as_ptr),y
-        cmp #' '
-        beq @eat
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         bne :+
 @eat:   inc _as_ptr
         bne @lp
@@ -476,31 +473,11 @@ _bad_val_err:
         beq @open               ; the line ends inside the string
         cmp #'"'
         beq @close
-        ; Screen code conversion (full PETSCII → screen code mapping)
-        lda _as_conv
-        beq @raw
-        lda (expr_ptr),y
-        cmp #$40
-        bcc @raw_c              ; $00-$3F → identity
-        cmp #$60
-        bcc @sub40              ; $40-$5F → subtract $40
-        cmp #$80
-        bcc @sub20              ; $60-$7F → subtract $20
-        cmp #$C0
-        bcc @raw_c              ; $80-$BF → identity (reversed)
-        cmp #$E0
-        bcs @raw_c              ; $E0-$FF → identity
-@sub80: sec
-        sbc #$80                ; $C0-$DF → subtract $80
-        bpl @ec                 ; always (result $40-$5F)
-@sub40: sec
-        sbc #$40                ; $40-$5F → subtract $40
-        bpl @ec                 ; always (result $00-$1F)
-@sub20: sec
-        sbc #$20                ; $60-$7F → subtract $20
-        bne @ec                 ; always (result $40-$5F)
-@raw:   lda (expr_ptr),y
-@raw_c:
+        ; .scr: the screen code CSE writes the character with
+        ; (cse_io.md § pet_to_scr; assembler_syntax.md § .scr)
+        ldx _as_conv
+        beq @ec
+        jsr pet_to_scr          ; A = the screen code; Y kept
 @ec:    jsr _emit_byte
         inc expr_ptr
         bne @lp
@@ -705,9 +682,7 @@ cpu_lookup:
 @name_end:
         lda (expr_ptr),y        ; the word must end with the name
         beq @hit
-        cmp #' '
-        beq @hit
-        cmp #$A0
+        jsr io_is_blank         ; space, $A0, $09
         beq @hit
         cmp #';'
         beq @hit
@@ -1099,9 +1074,7 @@ BASIC_REM = $8F
         bne @cmp
 @end:   lda (_as_ptr),y         ; the word must end here
         beq @hit
-        cmp #' '
-        beq @hit
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         beq @hit
         cmp #';'
         beq @hit
@@ -1524,9 +1497,7 @@ _too_long_err:
         ldy #0
 @wscan: lda (_as_ptr),y
         beq @wend
-        cmp #' '
-        beq @wend
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         beq @wend
         cmp #';'
         beq @wend
@@ -1620,9 +1591,7 @@ _too_long_err:
 @insn2: ldy #0
 @mne2:  lda (_as_ptr),y
         beq @mne_done
-        cmp #' '
-        beq @mne_done
-        cmp #$a0
+        jsr io_is_blank         ; space, $A0, $09
         beq @mne_done
         cmp #';'
         beq @mne_done

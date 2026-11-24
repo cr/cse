@@ -39,6 +39,7 @@
 
         .export asm_line
         .export _asm_line_core
+        .import io_is_blank                ; cse_io.s
         .import asm_error, asm_cpu_error   ; asm_err.s
         .import asm_expr_error, last_err, expr_fwd           ; asm_err.s, expr.s
         .export reg_a, reg_x, reg_y, reg_sp, reg_p
@@ -440,9 +441,7 @@ _asm_line_core:
         ; (asm_line.md § Mnemonic word).
         lda (asm_ptr),y
         beq @word_ok
-        cmp #' '
-        beq @word_ok
-        cmp #$A0
+        jsr io_is_blank         ; space, $A0, $09
         beq @word_ok
         cmp #';'
         beq @word_ok

@@ -179,6 +179,9 @@ CASES = [
 
 
 # ── Syntax-error vectors ──────────────────────────────────────────────────────
+# The MEGA65's TAB, $09, is white space as $A0 is: the $A0 cases again.
+CASES += [(c[0].replace("\xa0", "\x09"),) + tuple(c[1:]) for c in CASES if "\xa0" in c[0]]
+
 ERROR_CASES = [
     "(",           # '(' not followed by a valid expression
     "($42,Z)",     # unknown register

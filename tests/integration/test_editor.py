@@ -181,6 +181,52 @@ class TestSmartIndent:
         assert read_back(emu) == b"LOOP:\r\xa0RTS"
 
 
+# ── Two tab characters (editor.md § Tab character, v1.1) ───────────────────
+#
+# $A0 (SHIFT+SPACE) and $09 (the MEGA65's TAB; on the C64 from a loaded
+# file) are both tabs: each key inserts itself through the TAB path, and
+# widths, cursor, rendering, DEL and smart indent treat them alike.  The
+# editor itself writes $A0 only (RETURN's gutter tab).
+
+def col(emu):
+    return emu.memory[emu.sym("ed_cur_col")]
+
+
+@pytest.mark.parametrize("tab", [0xA0, 0x09], ids=["a0", "09"])
+class TestTwoTabs:
+
+    def test_the_key_inserts_itself_to_the_next_stop(self, cse_prg, tab):
+        emu = make_emu(cse_prg)
+        type_keys(emu, b"X" + bytes([tab]) + b"Y")
+        assert read_back(emu) == b"X" + bytes([tab]) + b"Y"
+        assert col(emu) == 9
+
+    def test_it_renders_as_the_gap_to_the_stop(self, cse_prg, tab):
+        emu = make_emu(cse_prg)
+        type_keys(emu, b"X" + bytes([tab]) + b"Y")
+        assert emu.screen_text(0).startswith("x       y")
+
+    def test_right_and_del_cross_it_in_one_step(self, cse_prg, tab):
+        emu = make_emu(cse_prg)
+        insert_text(emu, bytes([tab]) + b"A")
+        type_keys(emu, [0x13, 0x1D])            # HOME, RIGHT over the tab
+        assert col(emu) == 8
+        type_keys(emu, [0x14])                  # DEL: the tab goes
+        assert read_back(emu) == b"A" and col(emu) == 0
+
+    def test_colon_strips_it_as_the_gutter(self, cse_prg, tab):
+        emu = make_emu(cse_prg)
+        type_keys(emu, bytes([tab]) + b"LOOP:")
+        assert read_back(emu) == b"LOOP:"
+
+    def test_a_split_strips_it_and_the_new_line_gets_a0(self, cse_prg, tab):
+        emu = make_emu(cse_prg)
+        type_keys(emu, b"LOOP:" + bytes([tab]) + b"RTS")
+        type_keys(emu, [0x13] + [0x1D] * 5)     # HOME, past "LOOP:"
+        type_keys(emu, b"\r")
+        assert read_back(emu) == b"LOOP:\r\xa0RTS"
+
+
 # ── ed_new — reset buffer ──────────────────────────────────────────────────
 
 class TestEdNew:

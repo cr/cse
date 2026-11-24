@@ -3,7 +3,8 @@
 ;
 ; Provides:
 ;   ed_read_line, ed_read_rewind — mock editor reading _test_src_buf
-;   io_puts, io_putdec, newline — no-ops (suppress error output)
+;   newline, log_* — no-ops; the io_* output is cse_io.s's own (linked:
+;   the assembler's white space and .scr come from it)
 ;   cse_end — returns HEAP_START ($4000)
 ;
 ; Source buffer layout: _test_src_buf (BSS, 2048 bytes)
@@ -28,11 +29,6 @@
 
         .export ed_read_line
         .export ed_read_rewind
-        .export io_puts
-        .export io_putdec
-        .export io_utoa, dec_buf
-        .export io_putc, io_clear_eol
-        .export io_puthex4
         .export newline
         .export log_open
         .export log_close
@@ -168,13 +164,8 @@ ed_read_line:
         tax                     ; A=$FF, X=$FF → -1 signed
         rts
 
-; ── I/O no-ops ────────────────────────────────────────────────────────────────
-; io_puts(A/X = string ptr), io_putdec(A/X = value), newline(): all no-ops.
-io_puts:
-io_putdec:
-io_putc:
-io_puthex4:
-io_clear_eol:
+; ── no-ops ────────────────────────────────────────────────────────────────────
+; newline (screen.s) and the log calls (log.s) are not linked.
 newline:
 log_close:
 log_warn:
@@ -192,48 +183,6 @@ log_open:
 .segment "BSS"
 ; rp_addr, rp_cnt, rp_save2: in zp.s
 
-        .importzp _io_tmp
-; dec_pow tables (normally in cse_io.s, inlined here for test bundle)
-.segment "RODATA"
-dec_pow_lo:     .byte <1, <10, <100, <1000, <10000
-dec_pow_hi:     .byte >1, >10, >100, >1000, >10000
-.segment "CODE"
-
-; Minimal io_utoa stub: fills dec_buf with 5-digit PETSCII + NUL.
-; SEC/CLC wrapper behaviour not needed for test — just produce digits.
-io_utoa:
-        sta _io_tmp
-        stx _io_tmp+1
-        ldx #4                 ; power index
-        ldy #0                 ; buf pos
-@pow:   sty dec_buf+5          ; save buf pos
-        ldy #0                 ; digit
-@sub:   lda _io_tmp
-        sec
-        sbc dec_pow_lo,x
-        pha
-        lda _io_tmp+1
-        sbc dec_pow_hi,x
-        bcc @dd
-        sta _io_tmp+1
-        pla
-        sta _io_tmp
-        iny
-        bne @sub
-@dd:    pla
-        tya
-        ora #'0'
-        ldy dec_buf+5
-        sta dec_buf,y
-        iny
-        dex
-        bpl @pow
-        lda #0
-        sta dec_buf,y
-        rts
-
-.segment "BSS"
-dec_buf: .res 6
 .segment "CODE"
 
 ; puts_imm — stub: skip the inline .word argument and return
