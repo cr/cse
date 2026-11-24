@@ -22,7 +22,7 @@
 | [`dev/capture_golden.py`](../dev/capture_golden.py) | implementation — records the asm/dasm golden files from a known-good tree |
 | [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `asm_dasm_<cpu set>.json`, one per CPU set, by `dev/capture_golden.py`; `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
 | [`tests/unit/test_golden_asm_dasm.py`](../tests/unit/test_golden_asm_dasm.py) | test contract — behaviour and speed against the golden files (TODO § M65, gates 2–3) |
-| [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within budget (TODO § M65, gate 1) |
+| [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within budget (TODO § M65, gate 1); each C64 build's runtime start at or above its floor ([§ Size gate](#size-gate)) |
 | [`tests/unit/test_build_freshness.py`](../tests/unit/test_build_freshness.py) | test contract — no test runs on a stale binary: the PRG fixtures always run `make`, objects depend on their includes, bundles on `src/*.inc` |
 | [`tests/unit/test_clean_build.py`](../tests/unit/test_clean_build.py) | test contract — a fresh `git worktree` of `HEAD` builds with one `make release` (no re-run) |
 | [`tests/integration/test_release_bundle.py`](../tests/integration/test_release_bundle.py) | test contract — the release bundle as `make bundle` builds it: the seven files, each PRG its release build, each disk's name and files ([§ The release bundle](#the-release-bundle)) |
@@ -647,6 +647,14 @@ the spirit of the golden files:
   states the feature and the growth in bytes per build.  A failing
   size gate is never fixed by raising the budget inside the commit
   that caused it.
+- **Runtime floor.**  The PRG size does not see
+  code that moves into KCODE (it still loads from the PRG), so the
+  workspace has a gate of its own: `RUNTIME_FLOOR` holds each C64
+  build's runtime start (`RUNTIME_START`, the `CODE` run address in
+  its release map) at or above a floor, `$7D00` for both.  It is a
+  ratchet too: a commit that wins a page raises the floor in the same
+  commit; lowering it is a decision of its own, in a commit of its
+  own, as a budget raise is.
 - **m65 work** may not grow any C64 build at all
   ([TODO § M65](TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1),
   acceptance gate 1); a C64 defect it finds is fixed as a C64 change

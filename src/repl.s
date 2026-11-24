@@ -13,6 +13,9 @@
 
 ; ── Exports ────────────────────────────────────────────────
         .export exec_line, read_line, show_prompt, cmd_info
+.ifdef PLATFORM_C64
+        .import cold_enter, cold_leave  ; cmd_info's cold body (mem.s)
+.endif
         .export cur_addr, block_size
 .ifdef PLATFORM_M65
         .export cur_flat
@@ -296,6 +299,7 @@ INFO_LOW1_HI    = $02FF
 INFO_LOW2_LO    = $0334         ; low  0334-03ff  free
 INFO_LOW2_HI    = $03FF
 
+.segment "KCODE"                ; under the KERNAL: cmd_info_cold reads them
 info_tbl_h1:
         .addr str_tag_cpu,  $0000, $0001, str_ioport         ; cpu  0000-0001
 INFO_TBL_H1_ROWS = (* - info_tbl_h1) / 8
@@ -322,6 +326,7 @@ info_tbl_tail:
         .addr str_tag_cse,  $E000, $F8D9, str_banked         ; cse  e000-f8d9  banked
         .addr str_tag_rom,  $F8DA, $FFFF, str_kernal         ; rom  f8da-ffff  kernal
 INFO_TBL_TAIL_ROWS = (* - info_tbl_tail) / 8
+.segment "RODATA"
 .else
 ; m65: memory_design.md § Memory Map — m65's bank table, each row with
 ; its bank.  9 bytes per row: tag(2) lo(2) hi(2) desc(2; 0 = a free
@@ -4723,7 +4728,21 @@ prg_ok_done:
 ; In:  C=0 full mode (i command), C=1 splash mode (free only)
 ; Splash mode: only free sections, no highlight, no newline
 ; Full mode:   all sections, highlighted free, caller does newline
+; The body is cold code (repl.md § cmd_info): c64, cmd_info is a
+; resident entry that runs it with the KERNAL banked out (cold_enter
+; and cold_leave pass C through); m65, cmd_info is the body.
+.ifdef PLATFORM_C64
 .proc cmd_info
+        jsr cold_enter
+        jsr cmd_info_cold
+        jmp cold_leave
+.endproc
+.else
+cmd_info = cmd_info_cold
+.endif
+
+.segment "KCODE"
+.proc cmd_info_cold
         ; capture carry → _info_mode (zp.s; 0=full, 1=splash),
         ; read by info_emit_rows and log.s's info_line family.
         lda #0
@@ -4931,6 +4950,7 @@ prg_ok_done:
 
 @done:  jmp io_clear_eol
 .endproc
+.segment "CODE"
 
 .ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════

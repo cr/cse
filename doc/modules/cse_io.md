@@ -280,6 +280,11 @@ line pointer) to match the current cursor position.
 **When to call:** After modifying CUR_ROW ($D6).  Not needed after
 modifying only CUR_COL ($D3).
 
+**Banking:** on the C64 `io_sync` may be called with the
+KERNAL banked out (from cold code, through `newline`): it saves `$01`,
+sets the KERNAL bit, calls PLOT and restores `$01`, so the caller's
+banking is as it was.  On m65 PLOT is a KCALL as before.
+
 **Note:** cse_io's output functions (io_putc, io_puts, io_puthex*,
 io_putdec, io_clear_eol) do NOT use $D1/$D2.  They compute the
 screen address directly from scr_lo/scr_hi[CUR_ROW].  io_sync exists

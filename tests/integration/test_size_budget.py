@@ -47,3 +47,32 @@ def test_release_prg_within_budget(release_built, build):
     prg, budget = BUDGET[build]
     size = prg.stat().st_size
     assert size <= budget, f"{build}: {size} B > budget {budget} B (+{size - budget})"
+
+
+# build → (release map, runtime-start floor).  build_system.md § Size
+# gate, *Runtime floor*: the PRG size does not see code that moves into
+# KCODE, so each C64 build's runtime start (CODE's run address, page-
+# aligned by compute_layout.py) is held at or above its floor — the
+# workspace is $0800 up to it.  A ratchet: a commit that wins a page
+# raises the floor; lowering it is a commit of its own.
+RUNTIME_FLOOR = {
+    "c64-6502": (ROOT / "build/release/6502/cse.map", 0x7D00),
+    "c64-6510": (ROOT / "build/release/6510/cse.map", 0x7D00),
+}
+
+
+def _code_run(map_path):
+    """CODE's start address from an ld65 map's segment list."""
+    for line in map_path.read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[0] == "CODE" and len(parts[1]) == 6:
+            return int(parts[1], 16)
+    raise AssertionError(f"no CODE segment in {map_path}")
+
+
+@pytest.mark.parametrize("build", list(RUNTIME_FLOOR))
+def test_runtime_start_at_floor(release_built, build):
+    map_path, floor = RUNTIME_FLOOR[build]
+    start = _code_run(map_path)
+    assert start >= floor, (f"{build}: runtime start ${start:04X} < floor "
+                            f"${floor:04X} (workspace {start - 0x0800} B)")

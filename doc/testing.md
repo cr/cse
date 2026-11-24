@@ -1765,6 +1765,14 @@ On construction:
   run with `RuntimeError` — so every test that runs cold code checks
   the rule of [memory_design.md § Banked
   layout](memory_design.md#banked-layout-e000ffff).
+  With the KERNAL in, the ROM's own code runs in KCODE's range too
+  (its NMI entry `$FE43`, later the IRQ entry and the jump table), so
+  the first half is what a missing `CCALL` does: a PC at one of
+  KCODE's labels, reached from below `$E000` (the step before ran
+  below `$E000`, or the harness started the run there) and not by an
+  interrupt entry.  `TestKcodeGuard` (test_repl.py) pins both halves,
+  an NMI through `$FE43` with KCODE over it, and `io_sync` with the
+  KERNAL out.
 - Screen RAM ($0400–$07E7) filled with $20 (space).
 - Color RAM ($D800–$DBE7) filled with $01 (white).
 - KERNAL ZP state initialised: cursor at row 0 col 0, screen line

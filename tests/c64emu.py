@@ -209,20 +209,41 @@ class C64Emu(EmuBase):
         size = self._syms.get("__KCODE_SIZE__")
         self._kcode = (run, run + size) if run and size else None
         self._high_check = self._kcode_guard if self._kcode else None
+        if self._kcode:
+            self._kcode_labels = {a for a in self._syms.values()
+                                  if run <= a < run + size}
+        self._high_step = self._int_step = -2
+
+    def _run(self, stop, max_cycles, watch=(), what="run"):
+        """EmuBase._run; a run's first PC is the harness's (jsr(),
+        run_steps()), never the ROM's flow, for the KCODE guard."""
+        self._high_step = -2
+        return super()._run(stop, max_cycles, watch=watch, what=what)
 
     def _kcode_guard(self, pc):
         """memory_design.md § Banked layout: the cold code (KCODE) runs
         in the RAM under the KERNAL with the KERNAL banked out (CCALL),
-        and nothing else does — a PC in KCODE with the KERNAL in runs
-        ROM bytes, a PC under the KERNAL outside KCODE with it out runs
-        RAM that is no code."""
+        and nothing else does.  With the KERNAL out, a PC under it
+        outside KCODE runs RAM that is no code (cold code reached a
+        KERNAL routine).  With it in, the ROM's own code runs in
+        KCODE's range too (the NMI entry, the jump table), so a call
+        without CCALL is a jump from below $E000, not an interrupt
+        entry, to one of KCODE's labels."""
+        if pc >= 0xFFFA:
+            return
         lo, hi = self._kcode
         inside = lo <= pc < hi
-        if inside == self._mem.hiram and pc < 0xFFFA:
-            what = ("KCODE entered with the KERNAL in (a call without CCALL)"
-                    if inside else "RAM under the KERNAL run outside KCODE "
-                    "(cold code reached a KERNAL routine)")
-            raise RuntimeError(f"{self.NAME}: ${pc:04X}: {what}")
+        if self._mem.hiram:
+            if (inside and pc in self._kcode_labels
+                    and self._high_step != self._steps - 1
+                    and self._int_step != self._steps):
+                raise RuntimeError(f"{self.NAME}: ${pc:04X}: KCODE entered "
+                                   "with the KERNAL in (a call without CCALL)")
+        elif not inside:
+            raise RuntimeError(f"{self.NAME}: ${pc:04X}: RAM under the KERNAL "
+                               "run outside KCODE (cold code reached a "
+                               "KERNAL routine)")
+        self._high_step = self._steps
 
     def __init__(self, rom_path=None):
         # KERNAL is required.  BASIC and CHARGEN are optional — if
@@ -360,6 +381,7 @@ class C64Emu(EmuBase):
     def _fire_interrupt(self, kind):
         """Synthesise the CPU's IRQ/NMI entry: push PCH, PCL, P, set I,
         fetch the vector through BankedMemory, jump."""
+        self._int_step = self._steps        # the KCODE guard's interrupt entry
         pc = self._cpu.pc
         self._mem.ram[0x0100 + self._cpu.sp] = (pc >> 8) & 0xFF
         self._cpu.sp = (self._cpu.sp - 1) & 0xFF

@@ -89,6 +89,18 @@ banks).  On m65 `info_bank` is 0 again on return.
 `rp_save2`, `rp_next_hi`, `rp_opc`; with source loaded also
 `ed_save_lines` / `ed_save_bytes`.
 
+The body is cold code, `cmd_info_cold`, in the
+KCODE segment.  On the C64 `cmd_info` is a resident entry that runs it
+with the KERNAL banked out (`cold_enter` / `cold_leave`, which pass C
+through; [memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)),
+and the C64's `info_tbl_*` rows live in KCODE beside it.  The one
+KERNAL call on the body's path is PLOT, in `io_sync` under the row
+writers' `newline`, and `io_sync` banks the KERNAL in for it itself
+(cse_io.md § io_sync); the rest (the log.s row writers,
+`print_seq_stats`, `cse_start` / `cse_end`, `io_clear_eol`) never
+reach the KERNAL.  On m65 `cmd_info` is the
+body itself, in KCODE in CSE's window.
+
 ### step_cleanup
 Ends a step: `step_state` = STEP_NONE, `step_remaining` = 0, the two
 step slots zeroed (`dbg_step_clear`), the breakpoint `cmd_step`
@@ -1005,7 +1017,7 @@ source text (`src_bot`..`src_top - 1`, with `ed_total_lines`); the
 first `cse` row runs from `cse_start` (the runtime start) to
 `cse_end - 1`.  The `zp`, `low` and `work` rows are computed in
 `cmd_info`; the fixed rows come from the `info_tbl_*` tables in
-repl.s.  The banked row's bounds ($E000–$F8D9) are fixed in the table
+repl.s (on the C64 in KCODE, beside the body).  The banked row's bounds ($E000–$F8D9) are fixed in the table
 and do not follow the KERNAL-RAM layout
 ([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)):
 the `rom` row ($F8DA–$FFFF, tagged `kernal`) also covers CSE's

@@ -161,7 +161,18 @@ io_sync:
         ldx IO_CY
         ldy IO_CX
         clc                     ; CLC = set position
+.ifdef PLATFORM_C64
+        lda CPU_PORT            ; PLOT needs the KERNAL in, whatever the
+        pha                     ;   caller's banking (cold code calls
+        ora #$02                ;   newline with it out)
+        sta CPU_PORT
+        KCALL PLOT              ; KERNAL PLOT: sets $D1/$D2/$D3/$D6/$F3/$F4
+        pla
+        sta CPU_PORT
+        rts
+.else
         KJMP  PLOT              ; KERNAL PLOT: sets $D1/$D2/$D3/$D6/$F3/$F4
+.endif
 
 ; ── pet_to_scr — PETSCII → screen code (pure function) ──────
 ; In:  A = PETSCII byte

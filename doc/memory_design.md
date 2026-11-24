@@ -269,8 +269,9 @@ banked out: a resident caller reaches it through `CCALL`
 (platform.inc), which brackets the call with `cold_enter` /
 `cold_leave` ([mem.md § Banking protocol](modules/mem.md#banking-protocol)).
 Cold code may call resident code as long as that code calls no
-KERNAL routine (`io_sync`, `io_getc`, the disk and the screen-mode
-routines do); an interrupt meanwhile goes through the RAM vector
+KERNAL routine (`io_getc`, the disk and the screen-mode routines do;
+`io_sync` banks the KERNAL in around its PLOT itself, so `newline` and
+the log row writers are open to cold code); an interrupt meanwhile goes through the RAM vector
 shadows, as for any banked-out window.  The linker region is the
 window (`start = $F959`, `size = $06A1`), so cold code that outgrows
 it fails the link; C64Emu stops a test whose PC is in KCODE with the
@@ -278,7 +279,9 @@ KERNAL in, or under the KERNAL outside KCODE with it out
 ([testing.md § C64Emu](testing.md#c64emu--emulator-class)).  Its
 tenants: the editor's clipboard and line-move keys (`ed_clip_key` and
 its helpers, editor.md) and the gap buffer's clipboard routines
-(gap_buffer.md).  On m65 KCODE is a segment of CSE's window like
+(gap_buffer.md), and the memory map's body, `cmd_info_cold`, with its
+`info_tbl_*` rows (repl.md § cmd_info), behind the resident entry
+`cmd_info`.  On m65 KCODE is a segment of CSE's window like
 CODE, and `CCALL` is a plain `jsr`.
 
 ## Warmstart entry points

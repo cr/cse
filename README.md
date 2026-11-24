@@ -894,7 +894,7 @@ whole map, your source text and CSE included.
     ; zp   0002-007f   126b free
     ; low  02a7-02ff    89b free
     ; low  0334-03ff   204b free
-    ; work 0800-7aff 29440b free
+    ; work 0800-7cff 29952b free
 
 | Region | Address | Use |
 |--------|---------|-----|

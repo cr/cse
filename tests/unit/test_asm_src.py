@@ -432,7 +432,7 @@ MANUAL_TESTS = [
         "source": (
             ".cpu 6502\n"
             ".const chrout $ffd2\n"
-            ".org $6000\n"
+            ".org $c000\n"
             "\n"
             "main:\n"
             "  ldx #0\n"
@@ -449,10 +449,10 @@ MANUAL_TESTS = [
             '  .str "hello"\n'
             "  .db $00"
         ),
-        "expect_org": 0x6000,
+        "expect_org": 0xC000,
         "expect_bytes": [
             0xA2, 0x00,             # ldx #0
-            0xBD, 0x0E, 0x60,       # lda msg,x
+            0xBD, 0x0E, 0xC0,       # lda msg,x
             0xF0, 0x06,             # beq .done
             0x20, 0xD2, 0xFF,       # jsr chrout
             0xE8,                   # inx

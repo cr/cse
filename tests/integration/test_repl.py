@@ -1477,6 +1477,54 @@ class TestInfoFullMode:
         assert "src" in [t for t, _, _ in rows]
 
 
+class TestKcodeGuard:
+    """memory_design.md § Banked layout, testing.md § C64Emu: `i`'s body
+    is cold code (repl.md § cmd_info); io_sync may be called with the
+    KERNAL out (cse_io.md § io_sync); C64Emu's KCODE guard stops a
+    missing CCALL and cold code reaching the KERNAL, and lets the ROM's
+    own code run in KCODE's range."""
+
+    def _kcode(self, cpu):
+        lo = cpu.sym("__KCODE_RUN__")
+        return lo, lo + cpu.sym("__KCODE_SIZE__")
+
+    def test_info_body_is_cold_code(self, rsyms):
+        cpu = make_cpu(rsyms)
+        lo, hi = self._kcode(cpu)
+        assert lo <= cpu.sym("cmd_info_cold") < hi
+        assert cpu.sym("cmd_info") < 0xD000             # the resident entry
+
+    def test_io_sync_with_the_kernal_out(self, rsyms):
+        cpu = make_cpu(rsyms)
+        cpu.set_cursor(7, 3)                            # (PLOT, KERNAL in)
+        cpu.memory[0x01] = 0x35                         # KERNAL out
+        before = cpu.memory[0x01]
+        cpu.jsr(cpu.sym("io_sync"))                     # PLOT, banked in
+        assert cpu.memory[0x01] == before               # the banking kept
+        assert cpu.memory[0xD1] | cpu.memory[0xD2] << 8 == 0x0400 + 7 * 40
+
+    def test_call_without_ccall_stops(self, rsyms):
+        cpu = make_cpu(rsyms)
+        with pytest.raises(RuntimeError, match="without CCALL"):
+            cpu.jsr(cpu.sym("cmd_info_cold"), carry=True)
+
+    def test_cold_code_reaching_the_kernal_stops(self, rsyms):
+        cpu = make_cpu(rsyms)
+        cpu.memory[0x01] = 0x35                         # KERNAL out
+        with pytest.raises(RuntimeError, match="outside KCODE"):
+            cpu.jsr(0xFFF0)                             # PLOT's address: RAM
+
+    def test_nmi_through_the_rom_in_kcode_range(self, rsyms):
+        cpu = make_cpu(rsyms)
+        lo, hi = self._kcode(cpu)
+        assert lo <= 0xFE43 < hi, "KCODE no longer covers the NMI entry"
+        for i, b in enumerate([0x4C, 0x00, 0x30]):      # jmp $3000
+            cpu.memory[0x3000 + i] = b
+        cpu.pc = 0x3000
+        cpu.press_restore()                             # $FFFA → $FE43, ROM
+        cpu.run_steps(400)                              # no guard stop
+
+
 class TestBreakCommand:
     """debugger.md § `b`, through exec_line → cmd_brk: list, set,
     delete one, delete all, and the range / slot / full errors."""

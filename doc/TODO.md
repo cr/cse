@@ -52,10 +52,32 @@ then lands the features into that room, cheapest first.
   routines are measured.  **First target** (operator, 2026-11-24):
   Phase B cost the C64 171 B against its ~67 B estimate, and the
   6510's runtime start fell from `$7C00` to `$7B00` (workspace 29 696
-  → 29 440 B; the 6502's stays at `$7C00`); A3 wins that page back —
+  → 29 440 B); A3 wins that page back —
   at least 140 B off the 6510's CODE + RODATA + BSS (96 B after the
   TAB cycle's 44) — before the release.  Candidates: `?`'s character and 16-bit binary columns and
   `cmd_info` into KCODE (673 B free there).
+
+  **First landing — done 2026-11-24 (`i` into KCODE).**  Both C64
+  builds stood at `$7B00` (the 6502 too: resident 6510 21 600 B,
+  6502 21 534 B).  `i`'s body, `cmd_info_cold`, and the C64's 72 B of
+  `info_tbl_*` rows moved into KCODE behind a resident 9-byte
+  `cmd_info`; `io_sync` banks the KERNAL in around its PLOT (+11 B),
+  so `newline` and the log row writers serve cold code.  Resident
+  −371 B: both runtime starts at **`$7D00`** (workspace 29 952 B, a
+  page above v1.0's 6510), the 6510 with 18 B to spare, the 6502 with
+  86; the PRGs +20 B (6510 22 693, 6502 22 345); KCODE 1 403 of
+  1 697 B; m65 unchanged (30 851 B).  The runtime-start floor in
+  `test_size_budget.py` holds both at `$7D00`
+  ([build_system.md § Size gate](build_system.md#size-gate)).
+  Alongside: C64Emu's KCODE guard tells a missing CCALL from the ROM's
+  own code in KCODE's range, which now covers the NMI entry
+  ([testing.md § C64Emu](testing.md#c64emu--emulator-class));
+  test_asm_src's "hello-world style" case assembles to `$c000`, clear
+  of the bundle's source buffer; the asm speed goldens re-recorded for
+  the layout shift (asm-6502 −307, asm-6510 +276, asm-65c02 +3 036
+  cycles; outputs identical).  Further landings go on routine by
+  routine: Phases C and D's resident dispatch needs them to stay at
+  `$7D00`.
 
 ### Phase B — fixes and small items (both platforms unless noted)
 
