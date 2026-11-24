@@ -925,3 +925,20 @@ def test_the_clipboard_keys_stay_characters_in_the_repl(session):
     s.keys(bytes([editor_clip.CUT]))
     assert s.e.memory[0xD3] == col + 1
     assert s.e.memory[0x0400 + 40 * s.e.memory[0xD6] + col] != 0x20
+
+
+def test_run_stop_ends_a_prompt_and_stays_in_the_editor(session):
+    """main.md § Keyboard, RUN/STOP; editor.md § Find and go-to: with a
+    prompt open RUN/STOP goes to the editor, which ends it; the next
+    RUN/STOP goes back to the REPL."""
+    s = session
+    repl = s.v("state")
+    s.keys(b"\x03")                                 # to the editor
+    edit = s.v("state")
+    assert edit != repl and s.v("ed_prompt") == 0
+    s.keys(bytes([editor_clip.FIND]))
+    assert s.v("ed_prompt") == editor_clip.P_FIND
+    s.keys(b"\x03")
+    assert (s.v("state"), s.v("ed_prompt")) == (edit, 0)
+    s.keys(b"\x03")
+    assert s.v("state") == repl

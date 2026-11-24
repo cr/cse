@@ -3,14 +3,14 @@
 ;
 ; Runs once at startup from the LOADER segment ($080D).
 ; Copies CODE+RODATA from their load position to the runtime
-; position in high memory, zeros BSS, copies KDATA to $F100+ and
-; KCODE (the cold code) to $F959+ under KERNAL, then jumps to _main
+; position in high memory, zeros BSS, copies KDATA to $F377+ and
+; KCODE (the cold code) right after it under KERNAL, then jumps to _main
 ; (now at its runtime address).
 ; After the jump, the loader's memory is reclaimed as workspace.
 ;
 ; Copy direction: **top-down** (backward memcpy — highest byte
 ; first).  CSE always has dst > src for both copies (payload lives
-; low, runtime lives high; KDATA load is below $F100 run), so
+; low, runtime lives high; KDATA load is below $F377 run), so
 ; backward copy is always safe.  See doc/build_system.md § The ld65
 ; load/run split.
 
@@ -67,7 +67,7 @@ loader_entry:
         lda #<__BSS_SIZE__
         jsr zero_pages
 
-        ; ── 4. Copy KDATA to $F100+ ─────────────────────────
+        ; ── 4. Copy KDATA to $F377+ ─────────────────────────
         ; Pure writer: stores under KERNAL pass through to RAM
         ; regardless of $01 bit 1, so no banking is needed.
         lda #<__KDATA_LOAD__
@@ -82,7 +82,7 @@ loader_entry:
         lda #<__KDATA_SIZE__
         jsr copy_pages_back
 
-        ; ── 4b. Copy KCODE to $F959+ (cold code under KERNAL) ──
+        ; ── 4b. Copy KCODE after it (cold code under KERNAL) ──
         lda #<__KCODE_LOAD__
         sta ptr1
         lda #>__KCODE_LOAD__

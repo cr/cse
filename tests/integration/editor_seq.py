@@ -5,8 +5,8 @@ c64 and m65 tests.
 Owner: doc/modules/editor.md
 
 Contract source: editor.md § Clipboard and line moves (mark, cut, copy,
-paste, the swaps, the view after them) and § Key handling (UP, DOWN,
-HOME, RETURN, a printable).  testing.md Principle 22 (model-based
+paste, the swaps and the block moves, the view after them), § Page,
+top and end, and § Key handling (UP, DOWN, HOME, RETURN, a printable).  testing.md Principle 22 (model-based
 sequences): the matrices (editor_cap.py, editor_clip.py) pin each key
 from a load; this drives seeded random sequences, where the state one
 key leaves — a clipboard, a mark, a scrolled view — is the next key's
@@ -15,7 +15,8 @@ start, and checks after every key, against `Model`:
 - the buffer's bytes, `ed_cur_line`, `ed_total_lines`;
 - a refusal's blip, and none otherwise;
 - the view: kept while the cursor's line is in it, else scrolled until
-  that line is on the top or the bottom row (the least move).
+  that line is on the top or the bottom row (the least move); after a
+  page, moved by the lines the cursor moved (not above line 1).
 
 The column is read from the editor (the model trusts it, for the next
 printable); RETURN is typed at col 0 (after HOME: no smart indent), and
@@ -26,19 +27,21 @@ failure names its seed, its step and the keys before it.
 import random
 
 from editor_cap import UP, DOWN, HOME, RETURN
-from editor_clip import MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN
+from editor_clip import MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN, PG_UP, PG_DOWN, TOP, END
 
 X = ord("X")
 KEYS = [UP, DOWN, DOWN, UP, MARK, CUT, COPY, PASTE, PASTE, SWAP_UP, SWAP_DOWN,
-        SWAP_UP, SWAP_DOWN, HOME, RETURN, X]
-KEEP_MARK = (UP, DOWN, HOME, MARK, CUT, COPY)
+        SWAP_UP, SWAP_DOWN, HOME, RETURN, X, PG_UP, PG_DOWN, TOP, END]
+KEEP_MARK = (UP, DOWN, HOME, MARK, CUT, COPY, SWAP_UP, SWAP_DOWN)
+ROWS = 22                                    # the source rows of the modes run
 
 
 class Model:
     """The text as lines, the cursor's line, the mark, the clipboard."""
 
-    def __init__(self, lines):
+    def __init__(self, lines, rows=ROWS):
         self.lines, self.cur, self.mark, self.clip = list(lines), 0, None, []
+        self.rows = rows
 
     def text(self):
         return b"\r".join(self.lines)
@@ -70,16 +73,30 @@ class Model:
                 return True
             L[self.cur:self.cur] = self.clip
             self.cur += len(self.clip)
-        elif k == SWAP_UP:
-            if self.cur == 0:
+        elif k in (SWAP_UP, SWAP_DOWN):          # the selected lines, the mark with them
+            lo, hi = sorted((self.cur, self.cur if self.mark is None else self.mark))
+            d = -1 if k == SWAP_UP else 1
+            if (lo == 0) if d < 0 else (hi == len(L) - 1):
                 return True
-            L[self.cur - 1], L[self.cur] = L[self.cur], L[self.cur - 1]
-            self.cur -= 1
-        elif k == SWAP_DOWN:
+            if d < 0:
+                L[lo - 1:hi + 1] = L[lo:hi + 1] + [L[lo - 1]]
+            else:
+                L[lo:hi + 2] = [L[hi + 1]] + L[lo:hi + 1]
+            self.cur += d
+            if self.mark is not None:
+                self.mark += d
+        elif k == PG_DOWN:
             if self.cur == len(L) - 1:
                 return True
-            L[self.cur], L[self.cur + 1] = L[self.cur + 1], L[self.cur]
-            self.cur += 1
+            self.cur = min(self.cur + self.rows, len(L) - 1)
+        elif k == PG_UP:
+            if self.cur == 0:
+                return True
+            self.cur = max(self.cur - self.rows, 0)
+        elif k == TOP:
+            self.cur = 0
+        elif k == END:
+            self.cur = len(L) - 1
         elif k == RETURN:                        # at col 0
             L.insert(self.cur, b"")
             self.cur += 1
@@ -93,14 +110,14 @@ def run(ed, seed, n_lines, steps, rows):
     the source rows the mode shows.  `ed` is the platform's Ed with
     `word(name)` (a 16-bit cell)."""
     rnd = random.Random(seed)
-    m = Model([b"L%02d" % i + b"Q" * rnd.randrange(4) for i in range(n_lines)])
+    m = Model([b"L%02d" % i + b"Q" * rnd.randrange(4) for i in range(n_lines)], rows)
     ed.load(m.text())
     keys = []
     for step in range(steps):
         k = rnd.choice(KEYS)
         if k == X and len(m.lines[m.cur]) > 25:
             continue
-        top0 = ed.word("ed_top_line")
+        top0, cur0 = ed.word("ed_top_line"), m.cur
         refused = m.key(k, ed.cell("ed_cur_col"))
         blips = ed.press(bytes([HOME, k]) if k == RETURN else bytes([k]))
         keys.append(f"${k:02X}")
@@ -111,4 +128,6 @@ def run(ed, seed, n_lines, steps, rows):
         assert (blips > 0) == refused, f"{at}: {blips} blips"
         want = (top0 if top0 <= m.cur < top0 + rows
                 else m.cur if m.cur < top0 else m.cur - (rows - 1))
+        if k in (PG_UP, PG_DOWN):                # the view moves with the cursor
+            want = max(top0 + m.cur - cur0, 0)
         assert ed.word("ed_top_line") == want, f"{at}: ed_top_line"

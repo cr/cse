@@ -6,9 +6,12 @@ Owner: doc/modules/editor.md
 
 Contract source: editor.md § Clipboard and line moves — the keys C= (MEGA)
 + B mark, + X cut, + C copy, + V paste, + K / + J swap with the line
-above / below; whole lines; the mark kept by the cursor keys and
-cleared by the other keys; paste above the cursor's line; swaps
-exchanging line contents with the CRs in place.
+above / below (with a mark: move the selected lines); whole lines; the
+mark kept by the cursor keys, K and J and cleared by the other keys;
+paste above the cursor's line; swaps exchanging line contents with the
+CRs in place.  § Find and go-to (C= + F, + G: the prompt, its keys,
+the field in the status bar) and § Page, top and end (C= + U, + D,
++ T, + E).
 
 Every case starts from a load (editor_cap.Ed.load: the text, the
 cursor at line 0 col 0, `ed_dirty` = 0), moves the cursor with `nav`,
@@ -28,9 +31,12 @@ the top row.
 
 from dataclasses import dataclass
 
-from editor_cap import TAB, HOME, DOWN, UP, RIGHT
+from editor_cap import TAB, HOME, DOWN, UP, RIGHT, RETURN, DEL
 
 MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN = 0xBF, 0xBD, 0xBC, 0xBE, 0xA1, 0xB5
+FIND, GOTO, PG_UP, PG_DOWN, TOP, END = 0xBB, 0xA5, 0xB8, 0xAC, 0xA3, 0xB1
+STOP, ESC = 0x03, 0x1B
+P_FIND, P_GOTO = 1, 2                        # ed_prompt: the prompt open
 
 
 @dataclass
@@ -46,6 +52,7 @@ class Clip:
     dirty: int = 1
     sel: tuple = None           # (first, last) selected line while a mark is set
     top: int = 0                # ed_top_line after
+    prompt: tuple = None        # (P_FIND / P_GOTO, the text typed) while one is open
 
 
 def k(*codes):
@@ -143,7 +150,116 @@ CASES = [
          k(DOWN, MARK) + k(DOWN) * 24, k(CUT), moved(FORTY, (1, [], 25)), 1, 0, top=1),
     Clip("copy on the bottom row keeps the view", text(FORTY), k(DOWN) * 20 + k(MARK, DOWN),
          k(COPY), text(FORTY), 21, 0, dirty=0),
+    # moving a block (a mark set): K / J move the selected lines
+    Clip("move a block up", ABCDE, k(DOWN, DOWN, RIGHT), k(MARK, DOWN, SWAP_UP),
+         b"AA\rCC\rDD\rBB\rEE", 2, 1, sel=(1, 2)),
+    Clip("move a block down", ABCDE, k(DOWN), k(MARK, DOWN, SWAP_DOWN),
+         b"AA\rDD\rBB\rCC\rEE", 3, 0, sel=(2, 3)),
+    Clip("move a block down onto the last line", ABCDE, k(DOWN, DOWN), k(MARK, DOWN, SWAP_DOWN),
+         b"AA\rBB\rEE\rCC\rDD", 4, 0, sel=(3, 4)),
+    Clip("move a block with the cursor above the mark", ABCDE, k(DOWN, DOWN, DOWN),
+         k(MARK, UP, UP, SWAP_UP), b"BB\rCC\rDD\rAA\rEE", 0, 0, sel=(0, 2)),
+    Clip("move a block up twice", ABCDE, k(DOWN, DOWN, DOWN), k(MARK, DOWN, SWAP_UP, SWAP_UP),
+         b"AA\rDD\rEE\rBB\rCC", 2, 0, sel=(1, 2)),
+    Clip("move a block up from line 1 is refused", ABC, b"", k(MARK, DOWN, SWAP_UP), ABC, 1, 0,
+         blip=True, dirty=0, sel=(0, 1)),
+    Clip("move a block down at the end is refused", ABC, k(DOWN), k(MARK, DOWN, SWAP_DOWN),
+         ABC, 2, 0, blip=True, dirty=0, sel=(1, 2)),
+    Clip("move a block down and back", ABCDE, k(DOWN), k(MARK, DOWN, SWAP_DOWN, SWAP_UP),
+         ABCDE, 2, 0, sel=(1, 2)),
+    # page, top and end
+    Clip("page down from the top", text(FORTY), b"", k(PG_DOWN), text(FORTY), 22, 0, dirty=0,
+         top=22),
+    Clip("page down keeps the row and the column", text(FORTY), k(DOWN) * 5 + k(RIGHT) * 2,
+         k(PG_DOWN), text(FORTY), 27, 2, dirty=0, top=22),
+    Clip("page down near the end stops on the last line", text(FORTY), k(DOWN) * 30,
+         k(PG_DOWN), text(FORTY), 39, 0, dirty=0, top=18),
+    Clip("page down on the last line is refused", text(FORTY), k(DOWN) * 39, k(PG_DOWN),
+         text(FORTY), 39, 0, blip=True, dirty=0, top=18),
+    Clip("page down twice, then up", text(FORTY), b"", k(PG_DOWN, PG_DOWN, PG_UP), text(FORTY),
+         17, 0, dirty=0, top=17),
+    Clip("page up stops the view at line 1", text(FORTY), k(DOWN) * 30, k(PG_UP), text(FORTY),
+         8, 0, dirty=0, top=0),
+    Clip("page up near the top goes to line 1", text(FORTY), k(DOWN) * 10, k(PG_UP),
+         text(FORTY), 0, 0, dirty=0),
+    Clip("page up on line 1 is refused", text(FORTY), b"", k(PG_UP), text(FORTY), 0, 0,
+         blip=True, dirty=0),
+    Clip("top", text(FORTY), k(DOWN) * 30 + k(RIGHT), k(TOP), text(FORTY), 0, 0, dirty=0),
+    Clip("end", text(FORTY), b"", k(END), text(FORTY), 39, 3, dirty=0, top=18),
+    Clip("end of a short text", ABC, b"", k(END), ABC, 2, 2, dirty=0),
+    Clip("top clears the mark", ABC, k(DOWN), k(MARK, TOP), ABC, 0, 0, dirty=0),
+    # find (editor.md § Find and go-to)
+    Clip("find opens with an empty field", ABC, b"", k(FIND), ABC, 0, 0, dirty=0,
+         prompt=(P_FIND, b"")),
+    Clip("find as typed", ABCDE, b"", k(FIND) + b"C", ABCDE, 2, 0, dirty=0,
+         prompt=(P_FIND, b"C")),
+    Clip("find mid-line", b"XYZ", b"", k(FIND) + b"Z", b"XYZ", 0, 2, dirty=0,
+         prompt=(P_FIND, b"Z")),
+    Clip("find wraps to the start", ABCDE, k(DOWN) * 3, k(FIND) + b"B", ABCDE, 1, 0, dirty=0,
+         prompt=(P_FIND, b"B")),
+    Clip("find stays while the longer text matches", b"AB\rAC", b"", k(FIND) + b"AB",
+         b"AB\rAC", 0, 0, dirty=0, prompt=(P_FIND, b"AB")),
+    Clip("find moves when the longer text matches further on", b"AB\rAC", b"",
+         k(FIND) + b"AC", b"AB\rAC", 1, 0, dirty=0, prompt=(P_FIND, b"AC")),
+    Clip("find refuses a character with no match", ABC, b"", k(FIND) + b"Z", ABC, 0, 0,
+         blip=True, dirty=0, prompt=(P_FIND, b"")),
+    Clip("RETURN finds the next", b"XA\rXB\rXC", b"", k(FIND) + b"X" + k(RETURN),
+         b"XA\rXB\rXC", 1, 0, dirty=0, prompt=(P_FIND, b"X")),
+    Clip("RETURN wraps", b"XA\rXB\rXC", b"", k(FIND) + b"X" + k(RETURN) * 3,
+         b"XA\rXB\rXC", 0, 0, dirty=0, prompt=(P_FIND, b"X")),
+    Clip("RETURN on the only match stays", b"XA\rYB", b"", k(FIND) + b"X" + k(RETURN),
+         b"XA\rYB", 0, 0, dirty=0, prompt=(P_FIND, b"X")),
+    Clip("a match across the cursor", b"AAA", b"", k(FIND) + b"AA" + k(RETURN, RETURN),
+         b"AAA", 0, 0, dirty=0, prompt=(P_FIND, b"AA")),
+    Clip("DEL drops the last character", b"AB\rAC", b"", k(FIND) + b"AC" + k(DEL),
+         b"AB\rAC", 1, 0, dirty=0, prompt=(P_FIND, b"A")),
+    Clip("DEL on an empty find is refused", ABC, b"", k(FIND, DEL), ABC, 0, 0, blip=True,
+         dirty=0, prompt=(P_FIND, b"")),
+    Clip("the find takes 12 characters", b"A" * 14, b"", k(FIND) + b"A" * 13, b"A" * 14, 0, 0,
+         blip=True, dirty=0, prompt=(P_FIND, b"A" * 12)),
+    Clip("a cursor key ends the find", ABCDE, b"", k(FIND) + b"C" + k(DOWN), ABCDE, 2, 0,
+         dirty=0),
+    Clip("HOME ends the find", b"XYZ", b"", k(FIND) + b"Z" + k(HOME), b"XYZ", 0, 2, dirty=0),
+    Clip("RUN/STOP ends the find", ABCDE, b"", k(FIND) + b"C" + k(STOP), ABCDE, 2, 0, dirty=0),
+    Clip("ESC ends the find", ABCDE, b"", k(FIND) + b"C" + k(ESC), ABCDE, 2, 0, dirty=0),
+    Clip("RETURN with nothing typed ends the find", ABC, b"", k(FIND, RETURN), ABC, 0, 0,
+         dirty=0),
+    Clip("another key is refused in the find", ABC, b"", k(FIND, MARK), ABC, 0, 0, blip=True,
+         dirty=0, prompt=(P_FIND, b"")),
+    Clip("the find clears the mark", ABC, k(DOWN), k(MARK, FIND), ABC, 1, 0, dirty=0,
+         prompt=(P_FIND, b"")),
+    Clip("a find below the view scrolls it", text(FORTY), b"", k(FIND) + b"30", text(FORTY),
+         30, 1, dirty=0, top=9, prompt=(P_FIND, b"30")),
+    # go to
+    Clip("go to shows its digits", text(FORTY), b"", k(GOTO) + b"2", text(FORTY), 0, 0,
+         dirty=0, prompt=(P_GOTO, b"2")),
+    Clip("go to a line", text(FORTY), b"", k(GOTO) + b"25" + k(RETURN), text(FORTY), 24, 0,
+         dirty=0, top=3),
+    Clip("go to a line in view keeps the view", text(FORTY), k(DOWN) * 30,
+         k(GOTO) + b"20" + k(RETURN), text(FORTY), 19, 0, dirty=0, top=9),
+    Clip("go to a line above the view", text(FORTY), k(DOWN) * 30, k(GOTO) + b"3" + k(RETURN),
+         text(FORTY), 2, 0, dirty=0, top=2),
+    Clip("go to line 0 is line 1", text(FORTY), k(DOWN) * 5, k(GOTO) + b"0" + k(RETURN),
+         text(FORTY), 0, 0, dirty=0),
+    Clip("go to past the last line", text(FORTY), b"", k(GOTO) + b"99" + k(RETURN),
+         text(FORTY), 39, 0, dirty=0, top=18),
+    Clip("go to past 16 bits", text(FORTY), b"", k(GOTO) + b"99999" + k(RETURN), text(FORTY),
+         39, 0, dirty=0, top=18),
+    Clip("go to takes 5 digits", text(FORTY), b"", k(GOTO) + b"111111", text(FORTY), 0, 0,
+         blip=True, dirty=0, prompt=(P_GOTO, b"11111")),
+    Clip("DEL drops a digit", text(FORTY), b"", k(GOTO) + b"25" + k(DEL, RETURN), text(FORTY),
+         1, 0, dirty=0),
+    Clip("RETURN with no digits ends go to", text(FORTY), k(DOWN) * 3, k(GOTO, RETURN),
+         text(FORTY), 3, 0, dirty=0),
+    Clip("RUN/STOP ends go to", text(FORTY), k(DOWN) * 3, k(GOTO) + b"9" + k(STOP),
+         text(FORTY), 3, 0, dirty=0),
+    Clip("a cursor key ends go to", text(FORTY), b"", k(GOTO) + b"9" + k(DOWN), text(FORTY),
+         0, 0, dirty=0),
+    Clip("a letter is refused in go to", text(FORTY), b"", k(GOTO) + b"X", text(FORTY), 0, 0,
+         blip=True, dirty=0, prompt=(P_GOTO, b"")),
 ]
+
+KEYWORD = {P_FIND: b"FIND:", P_GOTO: b"GOTO:"}
 
 
 def screen_line(line, width):
@@ -188,3 +304,8 @@ def check(ed, case):
             shown[col] &= 0x7F
             want[col] &= 0x7F
         assert shown == want, f"{case.name}: row {r}"
+    kind, typed = case.prompt or (0, b"")
+    assert ed.cell("ed_prompt") == kind, f"{case.name}: ed_prompt"
+    if case.prompt:                              # the field: cols 1-17, reversed
+        field = screen_line(KEYWORD[kind] + typed, 17)
+        assert ed.status()[1:18] == [c | 0x80 for c in field], f"{case.name}: the field"

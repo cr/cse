@@ -36,7 +36,10 @@ esc 4  5  8       40x25 80x50 80x25
 esc  shift+clr    redraw the repl
 help              this help
 mega+b x c v      mark cut copy paste
-mega+k  mega+j    swap line up/down
+mega+k  mega+j    line/block up/down
+mega+f  mega+g    find / go to line
+mega+u  mega+d    page up / down
+mega+t  mega+e    top / end
 
 directives
 .org expr         set the pc

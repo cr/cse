@@ -42,6 +42,11 @@
         .export run_user_pending
         .export stop_cooldown
         .importzp state, in_userland, warm_cont                 ; zp.s
+.ifdef PLATFORM_C64
+        .importzp ed_prompt                                     ; zp.s
+.else
+        .import ed_prompt                                       ; zp.s's BSS (zp.md)
+.endif
         .export cse_recover, cse_end_debug, cse_refresh
         .export end_debug_body
         .export main_loop_top
@@ -575,6 +580,8 @@ main_loop:
 @stop_edit:
         cmp #ST_EDIT
         jne main_loop
+        lda ed_prompt           ; a prompt open: RUN/STOP is the editor's,
+        bne @to_editor          ;   which ends it (editor.md § Find and go-to)
         jsr leave_editor
         jmp main_loop
 @not_stop:
@@ -582,6 +589,7 @@ main_loop:
         lda state
         cmp #ST_EDIT
         bne @repl_mode
+@to_editor:
         lda main_key
         jsr ed_handle_key
         jmp main_loop

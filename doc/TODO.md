@@ -77,7 +77,7 @@ then lands the features into that room, cheapest first.
   the layout shift (asm-6502 −307, asm-6510 +276, asm-65c02 +3 036
   cycles; outputs identical).  Further landings go on routine by
   routine: Phases C and D's resident dispatch needs them to stay at
-  `$7D00`.
+  `$7D00`.  (Phase C took the 6510 back to `$7C00`, 2026-11-24.)
 
 ### Phase B — fixes and small items (both platforms unless noted)
 
@@ -111,6 +111,42 @@ Each also gets a resident dispatch entry (~3 B CODE).  The status
 bar gets a **prompt field** for find and go-to — a short keyword
 (`find:`, `goto:`) and the text typed after it — shared by every
 later status-bar prompt (operator).
+
+**Done 2026-11-24** (editor.md § Find and go-to, § Page, top and end,
+§ Clipboard and line moves, *Moving a block*):
+
+- **C0. Room for the cold code (C64).**  The RAM under the KERNAL was
+  rearranged: the REPL screen save at `$EF00` (the 512 B there were
+  unused), the cold-init ZP snapshot after it, the editor's prompt
+  (16 B), then KDATA and KCODE in one linker area, KHIGH
+  (`$F377–$FFF9`, 3 203 B) — memory_design.md § Banked layout.  0 B
+  of runtime; KCODE's room went from 1 697 B to 2 522 B (6510) /
+  2 803 B (6502).
+- **The keys:** C= (MEGA) + F find, + G go to, + U / + D page up /
+  down, + T / + E top / end, + K / + J with a mark move the selected
+  lines; twelve entries in `clip_keys`, dispatched by `ed_clip_key`.
+- **The prompt** is a mode of `ed_handle_key` (`ed_prompt`: c64 ZP
+  `$7C`, m65 zp.s's BSS so the base page keeps its 20 free bytes):
+  every key goes to `ed_prompt_key` in KCODE while one is open, and
+  main.s routes RUN/STOP to the editor then.  The find is exact and
+  incremental, reads the gap buffer in place (stepping over the gap),
+  wraps; go-to takes 5 digits, saturating.
+- **Measured:** resident +26 B on both C64 builds (the prompt hook
+  16 B, the RUN/STOP route 4 B, the key table 6 B); KCODE +943 B
+  (1 403 → 2 346 B: 176 B free on the 6510, 457 B on the 6502) — the
+  estimate was ~550 B: the prompt with its search and cursor walk came
+  to ~560 B, page / top / end ~170 B.  The 6510's runtime start fell
+  to `$7C00` (workspace 29 696 B; its floor lowered in its own
+  commit), the 6502 stays at `$7D00` (60 B to spare).  PRGs: 6510
+  22 693 → 23 662 B, 6502 22 345 → 23 314 B, m65 30 851 → 31 948 B.
+- **Tests:** editor_clip.py's matrix (both platforms: the block moves,
+  page, top / end, the find and go-to keys, the prompt field),
+  editor_seq.py's model (the block moves, page, top, end), the
+  RUN/STOP route through `main_loop`, test_makefile_guards.py (KHIGH,
+  the KBSS packing).
+- **Left for later:** KCODE has 176 B on the 6510 — Phase E (~340 B)
+  needs room: A2 (the REPL screen save under the I/O, +1 000 B) or a
+  size pass over the cold code.
 
 ### Phase D — the function keys (operator, 2026-11-24)
 

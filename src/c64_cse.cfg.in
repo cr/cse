@@ -17,8 +17,7 @@ MEMORY {
     LOADIMG:  file = %O,  define = yes, start = __HEADER_LAST__, size = $D000 - __HEADER_LAST__;
     RUNTIME:  file = "",               start = @@RUNTIME_START@@, size = $D000 - @@RUNTIME_START@@;
     BSS:      file = "",               start = @@BSS_START@@,     size = $D000 - @@BSS_START@@;
-    KDATA:    file = "",               start = $F100,            size = $03F2;   # to REPL_SCREEN ($F4F2)
-    KCODE:    file = "",               start = $F959,            size = $06A1;   # cold code under the KERNAL, to the vectors ($FFFA)
+    KHIGH:    file = "",               start = $F377,            size = $0C83;   # KDATA, then KCODE, under the KERNAL, to the vectors ($FFFA)
 }
 SEGMENTS {
     ZEROPAGE: load = ZP,       type = zp;
@@ -27,8 +26,8 @@ SEGMENTS {
     LOADER:   load = LOADIMG,  type = ro,  define = yes;
     CODE:     load = LOADIMG,  run = RUNTIME, type = ro, define = yes;
     RODATA:   load = LOADIMG,  run = RUNTIME, type = ro, define = yes;
-    KDATA:    load = LOADIMG,  run = KDATA,   type = ro, define = yes;
-    KCODE:    load = LOADIMG,  run = KCODE,   type = ro, define = yes;
+    KDATA:    load = LOADIMG,  run = KHIGH,   type = ro, define = yes;
+    KCODE:    load = LOADIMG,  run = KHIGH,   type = ro, define = yes;
     DATA:     load = LOADIMG,  run = RUNTIME, type = rw;
     BSS:      load = BSS,      type = bss, define = yes, align = 2;
 }

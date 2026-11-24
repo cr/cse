@@ -233,56 +233,60 @@ The ordering rule for batch callers is in
 
     $E000-$E5FF  KBSS   symbol table (256 slots × 6 B = 1536 B)
     $E600-$EEFF  KBSS   symbol name heap (2304 B)
-    $EF00-$F0FF  free   (512 B)
-    $F100-$F4F1  KDATA  lookup tables (1010 B window)
-    $F4F2-$F8D9  KBSS   REPL screen save (1000 B)
-    $F8DA-$F958  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
-    $F959-$FFF9  KCODE  cold code (1697 B window)
+    $EF00-$F2E7  KBSS   REPL screen save (1000 B)
+    $F2E8-$F366  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
+    $F367-$F376  KBSS   the editor's prompt (16 B: its text, length, key)
+    $F377-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (3203 B)
     $FFFA-$FFFB  NMI vector shadow → cse_nmi_handler
     $FFFC-$FFFD  Reset vector (untouched)
     $FFFE-$FFFF  IRQ/BRK vector shadow → cse_brk_handler_early
 
-    KBSS 4967 B · KDATA window 1010 B · KCODE window 1697 B · free 512 B · vectors 6 B
+    KBSS 4983 B · KHIGH (KDATA + KCODE) 3203 B · vectors 6 B
 
 | Region | Defined in | Initialised by |
 |--------|-----------|----------------|
 | Symbol table | `sym_table` (symtab.s) | `sym_clear` at cold init and before each assembly |
 | Name heap | `SYM_HEAP`/`SYM_HEAP_END` (symtab.s) | `sym_clear` resets the heap pointer; names are written before they are read |
-| KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
-| KCODE | the `KCODE` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | REPL screen save | `REPL_SCREEN` (editor.s) | `enter_editor` writes it before `leave_editor` reads it |
 | Cold-init ZP snapshot | `COLD_ZP` (main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
+| Editor prompt | `ED_PROMPT` (editor.s) | C=+F / C=+G set its length before anything reads it; cold code alone reads it |
+| KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
+| KCODE | the `KCODE` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | Vector shadows | main.s | `setup_interrupts` |
 
-**KDATA window.**  The KDATA tables must stay inside
-$F100–$F4F1, below the REPL screen save.  How much of the window a
-build fills depends on its CPU set (`make size` lists KDATA).  The
-linker region in `c64_cse.cfg.in` (and `c64_trial.cfg`) is exactly
-that window, `start = $F100`, `size = $03F2`, so a KDATA that grows
-into the screen save fails the link (test_makefile_guards.py pins
-both configs).
+The KBSS blocks are packed from `SYM_HEAP_END` ($EF00) up
+(platform.inc's constants; test_makefile_guards.py checks the
+packing).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
+`c64_trial.cfg`), `start = $F377`, `size = $0C83`, holding KDATA and
+then KCODE: the cold code has whatever room KDATA leaves, and either
+growing into the vectors fails the link (test_makefile_guards.py pins
+the area in both configs).  The 6510's KDATA is 681 B and the 6502's
+400 B (`make size` lists them), so KCODE has 2 522 / 2 803 B; after
+Phase C it holds 2 346 B, 176 / 457 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
-$F959–$FFF9, where it costs no workspace.  It runs with the KERNAL
-banked out: a resident caller reaches it through `CCALL`
+in KHIGH after KDATA, where it costs no workspace.  It runs with the
+KERNAL banked out: a resident caller reaches it through `CCALL`
 (platform.inc), which brackets the call with `cold_enter` /
 `cold_leave` ([mem.md § Banking protocol](modules/mem.md#banking-protocol)).
 Cold code may call resident code as long as that code calls no
 KERNAL routine (`io_getc`, the disk and the screen-mode routines do;
 `io_sync` banks the KERNAL in around its PLOT itself, so `newline` and
-the log row writers are open to cold code); an interrupt meanwhile goes through the RAM vector
-shadows, as for any banked-out window.  The linker region is the
-window (`start = $F959`, `size = $06A1`), so cold code that outgrows
-it fails the link; C64Emu stops a test whose PC is in KCODE with the
-KERNAL in, or under the KERNAL outside KCODE with it out
+the log row writers are open to cold code); an interrupt meanwhile
+goes through the RAM vector shadows, as for any banked-out window.
+Cold code that outgrows KHIGH fails the link; C64Emu stops a test that
+calls into KCODE with the KERNAL in, or runs the RAM under the KERNAL
+outside KCODE with it out
 ([testing.md § C64Emu](testing.md#c64emu--emulator-class)).  Its
-tenants: the editor's clipboard and line-move keys (`ed_clip_key` and
-its helpers, editor.md) and the gap buffer's clipboard routines
-(gap_buffer.md), and the memory map's body, `cmd_info_cold`, with its
-`info_tbl_*` rows (repl.md § cmd_info), behind the resident entry
-`cmd_info`.  On m65 KCODE is a segment of CSE's window like
-CODE, and `CCALL` is a plain `jsr`.
+tenants: the editor's clipboard, line- and block-move keys
+(`ed_clip_key` and its helpers, editor.md), its find / go-to prompt,
+page, top and end keys (`ed_prompt_key`, the search, editor.md § Find
+and go-to), the gap buffer's clipboard routines (gap_buffer.md), and
+the memory map's body, `cmd_info_cold`, with its `info_tbl_*` rows
+(repl.md § cmd_info), behind the resident entry `cmd_info`.  On m65
+KCODE is a segment of CSE's window like CODE, and `CCALL` is a plain
+`jsr`.
 
 ## Warmstart entry points
 
@@ -407,9 +411,12 @@ time, the file is a flat image:
     $0801-$080C  BASIC stub "SYS 2061"
     $080D        Loader code (discardable bootstrap)
       ...        CODE + RODATA payload
-      ...        KDATA payload (copied to $F100+ under the KERNAL;
+      ...        KDATA payload (copied to $F377+ under the KERNAL;
                    KBSS regions are not in the file)
     end of file
+
+(KDATA is copied to `$F377+`, KCODE right after it; the KCODE payload
+follows KDATA's in the file.)
 
 The loader is the first code to run.  It moves the payload to its
 run-time position ([§ Loader Module](#loader-module-loaders)), then

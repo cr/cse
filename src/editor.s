@@ -34,6 +34,7 @@
         .import update_workend
 
         .import io_sync, io_blip
+        .import pet_to_scr              ; cse_io.s: the prompt field
 .ifdef PLATFORM_M65
         .import screen_save, screen_restore
 .endif
@@ -45,9 +46,9 @@
         .import disk_seq_bytes, disk_seq_lines
         .importzp state, ed_dirty                     ; zp.s
 .ifdef PLATFORM_C64
-        .importzp cur_project_name                    ; zp.s
+        .importzp cur_project_name, ed_prompt         ; zp.s
 .else
-        .import cur_project_name                      ; zp.s's BSS (zp.md)
+        .import cur_project_name, ed_prompt           ; zp.s's BSS (zp.md)
 .endif
         .import scr_lo, scr_hi
         .importzp disk_ptr
@@ -88,6 +89,19 @@ CH_CURS_DOWN = 17
 CH_CURS_LEFT = 157
 CH_CURS_RIGHT = 29
 CH_HOME      = 19
+CH_STOP      = 3
+CH_ESC       = $1B              ; the MEGA65's ESC
+
+; The prompt (editor.md § Find and go-to): ed_prompt = P_FIND or
+; P_GOTO while one is open; its text (PETSCII, as typed), length and
+; key in ED_PROMPT — on the c64 under the KERNAL (platform.inc), where
+; only the cold code reads them; on m65 BSS, below.
+P_FIND   = 1
+P_GOTO   = 2
+PR_MAX   = 12                   ; the find's characters (the go-to's: 5)
+PR_TEXT  = ED_PROMPT
+PR_LEN   = ED_PROMPT + PR_MAX
+PR_KEY   = ED_PROMPT + PR_MAX + 1
 
 ; ── Zero page ────────────────────────────────────────────────
 .importzp gap_lo, gap_hi, buf_base, ed_top_ptr, read_ptr, ed_tmp, ed_scr
@@ -127,13 +141,15 @@ sel_m0:         .res 2          ;   and ed_mark1 (the same order)
 st_hx:  .byte $30,$31,$32,$33,$34,$35,$36,$37
         .byte $38,$39,$01,$02,$03,$04,$05,$06
 
-; The keys the mark survives (the first 8: _mark_policy) and, from the
-; 6th, the clipboard keys C= (MEGA) + B X C V K J in ed_clip_key's order
-; (editor.md § Clipboard and line moves).
+; The keys the mark survives (the first 10: _mark_policy) and, from the
+; 6th, the C= (MEGA) keys + B X C K J V F G U D T E in ed_clip_key's
+; order (editor.md § Clipboard and line moves, § Find and go-to,
+; § Page, top and end).
 ed_keys:
         .byte CH_CURS_UP, CH_CURS_DOWN, CH_CURS_LEFT, CH_CURS_RIGHT, CH_HOME
 clip_keys:
-        .byte $BF, $BD, $BC, $BE, $A1, $B5
+        .byte $BF, $BD, $BC, $A1, $B5, $BE, $BB, $A5, $B8, $AC, $A3, $B1
+CLIP_KEYS = * - clip_keys
 
 ; ── CODE ─────────────────────────────────────────────────────
 .segment "CODE"
@@ -1499,6 +1515,9 @@ cb_col:    .res 1               ; a saved ed_cur_col / _view_fix: rows to walk b
 cb_s:      .res 2               ; a start in the text
 cb_eof:    .res 1               ; the selection ends the text (no CR after it)
 cb_t:      .res 2               ; _sel_row: the row's line; _select: the mark's
+.ifdef PLATFORM_M65
+ED_PROMPT: .res 16              ; the prompt (c64: platform.inc, under the KERNAL)
+.endif
 .segment "CODE"
 
 ; ── _sel_row — the row just drawn (rl_row; ed_tmp its screen start)
@@ -1567,11 +1586,11 @@ cb_t:      .res 2               ; _sel_row: the row's line; _select: the mark's
 @r:     rts
 .endproc
 
-; ── _mark_policy — A = the key: unless it is one of ed_keys' first 8
-; (the cursor keys, HOME, and mark, cut, copy, which use the mark), the
-; mark is cleared.  Clobbers X.
+; ── _mark_policy — A = the key: unless it is one of ed_keys' first 10
+; (the cursor keys, HOME, and mark, cut, copy, K, J, which use the
+; mark), the mark is cleared.  Clobbers X.
 .proc _mark_policy
-        ldx #7
+        ldx #9
 @kk:    cmp ed_keys,x
         beq @r
         dex
@@ -1764,8 +1783,10 @@ _goto:  lda cb_sl
         lda @lo,x
         pha
         rts
-@lo:    .lobytes @mark-1, @cut-1, @copy-1, @paste-1, @up-1, @down-1
-@hi:    .hibytes @mark-1, @cut-1, @copy-1, @paste-1, @up-1, @down-1
+@lo:    .lobytes @mark-1, @cut-1, @copy-1, @up-1, @down-1, @paste-1
+        .lobytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1
+@hi:    .hibytes @mark-1, @cut-1, @copy-1, @up-1, @down-1, @paste-1
+        .hibytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1
 
         ; ── C=+B: the mark on the cursor's line, or cleared there
 @mark:  lda ed_cur_line
@@ -1850,43 +1871,82 @@ _goto:  lda cb_sl
 @no:    clc
         rts
 
-        ; ── C=+K / C=+J: swap with the line above / below (the CRs stay);
-        ; the cursor then goes to its line's new place, its column kept
-@up:    lda ed_cur_line
-        ora ed_cur_line+1
-        beq @no                 ; line 1
+        ; ── C=+K / C=+J: the selected lines (the cursor's alone without a
+        ; mark) exchange places with the line above / below; the CRs stay.
+        ; The upper part U (from line cb_s) and the lower part L (lines
+        ; cb_t to sel_hi); the cursor and the mark go with the selection.
+@up:    jsr _select
+        lda sel_lo
+        ora sel_lo+1
+        beq @no                 ; they start on line 1
         jsr _here
-        jsr @dec_sl             ; its line's new place: one up
+        jsr @dec_sl             ; the cursor's line: one up
+        lda ed_mark1            ; the mark too, when set (≥ 2: no wrap)
+        ora ed_mark1+1
+        beq :++
+        lda ed_mark1
+        bne :+
+        dec ed_mark1+1
+:       dec ed_mark1
+:       lda sel_lo              ; L from the first selected line
+        sta cb_t
+        sec
+        sbc #1                  ; U: the line above it
+        sta cb_s
+        lda sel_lo+1
+        sta cb_t+1
+        sbc #0
+        sta cb_s+1
         jmp @swap
-@down:  lda ed_cur_line         ; the last line?
+@down:  jsr _select
+        lda sel_hi              ; L: the line below them
         clc
         adc #1
-        tax
-        lda ed_cur_line+1
+        sta cb_t
+        lda sel_hi+1
         adc #0
-        cpx ed_total_lines
+        sta cb_t+1
+        lda cb_t                ; none: they end on the last line
+        cmp ed_total_lines
+        lda cb_t+1
         sbc ed_total_lines+1
         bcs @no
         jsr _here
-        inc cb_sl               ; one down, and the cursor onto that line
+        inc cb_sl               ; the cursor's line: one down
         bne :+
         inc cb_sl+1
-:       jsr _line_end
-        jsr gb_cursor_right
-        inc ed_cur_line
-        bne @swap
-        inc ed_cur_line+1
-@swap:  jsr _line_end           ; the lower line L's end; ed_cur_line is L's
-        jsr find_line_start     ; cb_t = L's start
-        lda ed_scr
-        sta cb_t
-        lda ed_scr+1
-        sta cb_t+1
-        jsr prev_line_start     ; cb_s = U's start (the line above L)
-        lda ed_scr
+:       lda ed_mark1            ; the mark too, when set
+        ora ed_mark1+1
+        beq :+
+        inc ed_mark1
+        bne :+
+        inc ed_mark1+1
+:       lda sel_lo              ; U: the selected lines
         sta cb_s
-        lda ed_scr+1
+        lda sel_lo+1
         sta cb_s+1
+        lda cb_t                ; L's last line: its first
+        sta sel_hi
+        lda cb_t+1
+        sta sel_hi+1
+@swap:  lda cb_s                ; cb_s = U's start (the gap only moves
+        ldx cb_s+1              ;   forward from here: the starts stay)
+        jsr _to_line
+        lda gap_lo
+        sta cb_s
+        lda gap_lo+1
+        sta cb_s+1
+        lda cb_t                ; cb_t = L's start
+        ldx cb_t+1
+        jsr _to_line
+        lda gap_lo
+        sta cb_t
+        lda gap_lo+1
+        sta cb_t+1
+        lda sel_hi              ; the cursor to L's end
+        ldx sel_hi+1
+        jsr _to_line
+        jsr _line_end
         jsr @from_s             ; U reversed (up to its CR),
         lda cb_t
         ldx cb_t+1
@@ -1928,12 +1988,419 @@ _goto:  lda cb_sl
         dec ed_cur_line+1
 :       dec ed_cur_line
         rts
+
+        ; ── C=+F / C=+G: open the find / go-to prompt (§ Find and go-to)
+@find:  lda #P_FIND
+        .byte $2C               ; (bit abs: skips the next lda)
+@goto:  lda #P_GOTO
+        sta ed_prompt
+        lda #0
+        sta PR_LEN
+        jsr _sel_redraw         ; the mark's inversion gone (the policy
+        ldx #3                  ;   cleared it), and nothing left for the
+:       lda ed_cur_line,x       ;   key's end to redraw over the field
+        sta sel_l0,x
+        dex
+        bpl :-
+        jsr _pr_draw
+        sec
+        rts
+
+        ; ── C=+D / C=+U: page down / up (§ Page, top and end)
+@pgdn:  lda ed_cur_line         ; the last line?
+        clc
+        adc #1
+        tax
+        lda ed_cur_line+1
+        adc #0
+        cpx ed_total_lines
+        sbc ed_total_lines+1
+        bcs @no2
+        jsr _here
+        lda ed_cur_line         ; the editor's rows down, at most the last
+        clc
+        adc ED_ROWS
+        pha
+        lda ed_cur_line+1
+        adc #0
+        tax
+        pla
+        jsr @page               ; A = the lines it moved
+        clc                     ; the view down by as many
+        adc ed_top_line
+        sta ed_top_line
+        bcc :+
+        inc ed_top_line+1
+:       jmp _view_fix
+@pgup:  lda ed_cur_line
+        ora ed_cur_line+1
+        beq @no2                ; line 1
+        jsr _here
+        lda ed_cur_line         ; the editor's rows up, at most to line 1
+        sec
+        sbc ED_ROWS
+        tay
+        lda ed_cur_line+1
+        sbc #0
+        bcs :+
+        lda #0
+        tay
+:       tax
+        tya
+        jsr @page               ; A = -(the lines it moved), 8 bits
+        clc                     ; the view up by as many, not above line 1
+        adc ed_top_line
+        tay
+        lda ed_top_line+1
+        adc #$FF                ; (A sign-extended)
+        bcs :+
+        lda #0
+        tay
+:       sty ed_top_line
+        sta ed_top_line+1
+        jmp _view_fix
+@page:  jsr _to_line            ; A/X = the line; the column aimed for
+        lda cb_col              ;   as DOWN / UP do
+        jsr advance_to_vcol
+        lda ed_cur_line         ; A = cur - cb_sl, mod 256 (|it| ≤ ED_ROWS)
+        sec
+        sbc cb_sl
+        rts
+@no2:   clc
+        rts
+
+        ; ── C=+T / C=+E: the top / the end of the text
+@top:   lda #0
+        tax
+        jsr _to_line
+        jmp _view_fix
+@end:   lda #$FF
+        tax
+        jsr _to_line            ; the last line
+        jsr _line_end
+        jsr visual_col
+        sta ed_cur_col
+        jmp _view_fix
+.endproc
+
+; ── ed_prompt_key — A = the key, while a prompt is open.  A refusal
+; blips here (ed_handle_key only syncs the cursor after it).
+.proc ed_prompt_key
+        sta PR_KEY
+        ldx #@ends_n - 1        ; a key that ends it?
+:       cmp @ends,x
+        beq @close
+        dex
+        bpl :-
+        bmi @keys               ; (always)
+@close: lda #0                  ; the prompt ends: the bar rebuilt
+        sta ed_prompt
+        jmp ed_render_status
+@keys:  cmp #CH_ENTER
+        beq @ret
+        cmp #CH_DEL
+        beq @del
+        ldx ed_prompt
+        cpx #P_GOTO
+        beq @digit
+        cmp #$20                ; find: a printable ($20-$7E, $C1-$DA)
+        bcc @no
+        cmp #$7F
+        bcc @char
+        cmp #$C1
+        bcc @no
+        cmp #$DB
+        bcs @no
+@char:  ldx PR_LEN              ; the text full?
+        cpx #PR_MAX
+        bcs @no
+        sta PR_TEXT,x
+        inc PR_LEN
+        lda #0                  ; from the cursor on
+        jsr _search
+        bcs @move
+        dec PR_LEN              ; no match: the text as it was
+@no:    jmp io_blip
+
+@digit: cmp #$30                 ; go to: a digit ($30-$39), at most 5
+        bcc @no
+        cmp #$3A
+        bcs @no
+        ldx PR_LEN
+        cpx #5
+        bcs @no
+        sta PR_TEXT,x
+        inc PR_LEN
+        jmp _pr_draw
+
+@del:   lda PR_LEN              ; the last one dropped; the cursor stays
+        beq @no
+        dec PR_LEN
+        jmp _pr_draw
+
+@ret:   lda PR_LEN              ; nothing typed: the prompt ends
+        beq @close
+        lda ed_prompt
+        cmp #P_GOTO
+        beq @line
+        lda #1                  ; find: the next match after the cursor
+        jsr _search
+        bcc @no
+@move:  jsr _to_match
+        jsr _view_fix
+        jsr ed_render
+        jmp _pr_draw
+
+@line:  lda #0                  ; the number typed, saturating at $FFFF
+        sta cb_line
+        sta cb_line+1
+        tax
+@dg:    lda cb_line             ; cb_line × 10 (cb_s: × 1)
+        sta cb_s
+        lda cb_line+1
+        sta cb_s+1
+        asl cb_line
+        rol cb_line+1
+        bcs @sat
+        asl cb_line
+        rol cb_line+1
+        bcs @sat
+        lda cb_line
+        adc cb_s                ; (C = 0)
+        sta cb_line
+        lda cb_line+1
+        adc cb_s+1
+        sta cb_line+1
+        bcs @sat
+        asl cb_line
+        rol cb_line+1
+        bcs @sat
+        lda PR_TEXT,x           ; + the digit
+        and #$0F
+        adc cb_line             ; (C = 0)
+        sta cb_line
+        bcc :+
+        inc cb_line+1
+        beq @sat
+:       inx
+        cpx PR_LEN
+        bcc @dg
+        bcs @one                ; always
+@sat:   lda #$FF
+        sta cb_line
+        sta cb_line+1
+@one:   lda cb_line             ; line N is N - 1; 0 is line 1
+        ora cb_line+1
+        beq :++
+        lda cb_line
+        bne :+
+        dec cb_line+1
+:       dec cb_line
+:       lda cb_line
+        ldx cb_line+1
+        jsr _to_line            ; (the last line when there are fewer)
+        jsr _view_fix
+        jsr ed_render
+        jmp @close
+
+@ends:  .byte CH_STOP, CH_ESC, CH_HOME, CH_CURS_UP, CH_CURS_DOWN
+        .byte CH_CURS_LEFT, CH_CURS_RIGHT
+@ends_n = * - @ends
+.endproc
+
+; ── _pr_draw — the prompt field: its keyword and the text typed after
+; it, cols 1-17 of the status bar, reversed.  Clobbers A, X, Y, ed_scr.
+.proc _pr_draw
+        ldx ED_STATUS_ROW
+        jsr _ed_scr_row
+        ldx ed_prompt
+        lda @off-1,x
+        tax
+        ldy #1
+@kw:    lda @words,x            ; the keyword (screen codes), cols 1-5
+        ora #$80
+        FAR_STA ed_scr
+        inx
+        iny
+        cpy #6
+        bne @kw
+        ldx #0
+@tx:    cpx PR_LEN              ; the text
+        bcs @pad
+        lda PR_TEXT,x
+        jsr pet_to_scr
+        ora #$80
+        FAR_STA ed_scr
+        inx
+        iny
+        bne @tx                 ; (always)
+@pad:   lda #$A0                ; to col 17: reversed blanks
+@pl:    cpy #18
+        bcs @r
+        FAR_STA ed_scr
+        iny
+        bne @pl                 ; (always)
+@r:     rts
+@off:   .byte 0, 5
+@words: .byte $06, $09, $0E, $04, $3A    ; find:
+        .byte $07, $0F, $14, $0F, $3A    ; goto:
+.endproc
+
+; ── _search — A = 0: the first match of PR_TEXT at the cursor or after
+; it, 1: after it; wrapping from the text's end to its start, the gap
+; stepped over.  C=1 found, cb_s = the match.  Clobbers A, X, Y, cb_t,
+; ed_tmp.
+.proc _search
+        ldx gap_hi
+        stx cb_s
+        ldx gap_hi+1
+        stx cb_s+1
+        tax
+        beq :+
+        jsr _next
+:       lda cb_s                ; where the walk stops: where it began
+        sta cb_t
+        lda cb_s+1
+        sta cb_t+1
+@lp:    jsr _match
+        bcs @r
+        jsr _next
+        lda cb_s
+        cmp cb_t
+        bne @lp
+        lda cb_s+1
+        cmp cb_t+1
+        bne @lp
+        clc
+@r:     rts
+.endproc
+
+; ── _next — cb_s to the next position: the end of the text (BUF_END)
+; is one, and after it the start; the gap is stepped over.  Clobbers A.
+.proc _next
+        lda cb_s
+        cmp #<BUF_END
+        bne @inc
+        lda cb_s+1
+        cmp #>BUF_END
+        bne @inc
+        lda buf_base            ; past the end: the start
+        sta cb_s
+        lda buf_base+1
+        sta cb_s+1
+        jmp @gap
+@inc:   inc cb_s
+        bne @gap
+        inc cb_s+1
+@gap:   lda cb_s                ; into the gap: past it
+        cmp gap_lo
+        bne @r
+        lda cb_s+1
+        cmp gap_lo+1
+        bne @r
+        lda gap_hi
+        sta cb_s
+        lda gap_hi+1
+        sta cb_s+1
+@r:     rts
+.endproc
+
+; ── _match — C=1 when PR_TEXT is the text at cb_s (over the gap, not
+; past the text's end).  Clobbers A, X, Y, ed_tmp.
+.proc _match
+        lda cb_s
+        sta ed_tmp
+        lda cb_s+1
+        sta ed_tmp+1
+        FAR_BANK ed_tmp, BANK_SRC
+        ldx #0
+@lp:    cpx PR_LEN
+        bcs @r                  ; all of it (C = 1)
+        lda ed_tmp              ; at the gap: past it
+        cmp gap_lo
+        bne :+
+        lda ed_tmp+1
+        cmp gap_lo+1
+        bne :+
+        lda gap_hi
+        sta ed_tmp
+        lda gap_hi+1
+        sta ed_tmp+1
+:       lda ed_tmp              ; at the end: no
+        cmp #<BUF_END
+        bne :+
+        lda ed_tmp+1
+        cmp #>BUF_END
+        beq @no
+:       ldy #0
+        FAR_LDA ed_tmp
+        cmp PR_TEXT,x
+        bne @no
+        inc ed_tmp
+        bne :+
+        inc ed_tmp+1
+:       inx
+        bne @lp                 ; (always)
+@no:    clc
+@r:     rts
+.endproc
+
+; ── _to_match — the cursor to cb_s, a byte of the text: the gap moved
+; there byte by byte, ed_cur_line counting the CRs crossed, then the
+; column.  Clobbers A, X, Y.
+.proc _to_match
+        lda cb_s                ; after the gap, or before it?
+        cmp gap_hi
+        lda cb_s+1
+        sbc gap_hi+1
+        bcc @left
+@right: lda gap_hi              ; there?
+        cmp cb_s
+        bne :+
+        lda gap_hi+1
+        cmp cb_s+1
+        beq @col
+:       ldy #0
+        FAR_LDA gap_hi          ; the byte crossed
+        pha
+        jsr gb_cursor_right
+        pla
+        cmp #$0D
+        bne @right
+        inc ed_cur_line
+        bne @right
+        inc ed_cur_line+1
+        jmp @right
+@left:  lda gap_lo              ; there?
+        cmp cb_s
+        bne :+
+        lda gap_lo+1
+        cmp cb_s+1
+        beq @col
+:       jsr gb_cursor_left
+        ldy #0
+        FAR_LDA gap_hi          ; the byte crossed
+        cmp #$0D
+        bne @left
+        lda ed_cur_line
+        bne :+
+        dec ed_cur_line+1
+:       dec ed_cur_line
+        jmp @left
+@col:   jsr visual_col
+        sta ed_cur_col
+        rts
 .endproc
 .segment "CODE"
 
 ; ── ed_handle_key — main keystroke dispatcher ─────────────────
 ; Input: A = PETSCII key code
 .proc ed_handle_key
+        ldx ed_prompt           ; a prompt open: every key is its own
+        beq @no_prompt          ;   (cold code; it blips a refusal)
+        CCALL ed_prompt_key
+        jmp ed_sync_cursor
+@no_prompt:
         ; Save key
         sta @key
         ldx #3                  ; the cursor's line and the mark before the
@@ -2293,7 +2760,7 @@ _goto:  lda cb_sl
         ; ── Default: printable character ──────────
 @not_tab:
         lda @key
-        ldx #5                  ; a clipboard key?
+        ldx #CLIP_KEYS - 1      ; a C= key?
 @ck:    cmp clip_keys,x
         beq @clip
         dex

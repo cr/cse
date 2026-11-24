@@ -589,8 +589,12 @@ that is the current screen mode (switch modes at the REPL prompt).
 | C=+B / MEGA+B | Mark the cursor's line (again: unmark); the lines from the mark to the cursor are shown inverted |
 | C=+X, C=+C / MEGA+X, MEGA+C | Cut / copy the lines from the mark to the cursor (or the cursor's line) |
 | C=+V / MEGA+V | Paste the clipboard's lines above the cursor's line |
-| C=+K, C=+J / MEGA+K, MEGA+J | Swap the cursor's line with the line above / below |
-| RUN/STOP | Return to the REPL |
+| C=+K, C=+J / MEGA+K, MEGA+J | Swap the cursor's line with the line above / below; with a mark, move the marked lines up / down |
+| C=+F / MEGA+F | Find: type the text in the status bar, the cursor jumps to it as you type; RETURN finds the next |
+| C=+G / MEGA+G | Go to a line: type its number, RETURN |
+| C=+U, C=+D / MEGA+U, MEGA+D | Page up / down |
+| C=+T, C=+E / MEGA+T, MEGA+E | Top / end of the text |
+| RUN/STOP | Return to the REPL; in a find or go-to, end it instead |
 
 The command key is C= on the C64 and MEGA on the MEGA65 — the same
 key in the same place.

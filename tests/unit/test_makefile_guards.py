@@ -171,22 +171,36 @@ def test_c64_platform_builds():
     assert "-DPLATFORM_C64" in r.stdout and "-DPLATFORM_M65" not in r.stdout
 
 
-# ── the C64 configs: KDATA bounded below the REPL screen save ─────
-# (memory_design.md: KDATA $F100-$F4F1, REPL_SCREEN from $F4F2; TODO §
-# Bugs › C64, fixed 2026-11-20)
+# ── the C64 configs and the RAM under the KERNAL (memory_design.md
+# § Banked layout): KDATA then KCODE in one area, KHIGH, after the
+# KBSS blocks, up to the vectors ────────────────────────────────────
+
+def _const(name):
+    """A C64 address constant from platform.inc (its first, C64, value)."""
+    m = re.search(rf"^{name}\s*=\s*\$([0-9A-Fa-f]+)",
+                  (ROOT / "src" / "platform.inc").read_text(), re.M)
+    return int(m.group(1), 16)
+
 
 @pytest.mark.parametrize("cfg", ["c64_cse.cfg.in", "c64_trial.cfg"])
-def test_c64_config_bounds_kdata_below_the_repl_screen(cfg):
-    areas = _areas((ROOT / "src" / cfg).read_text())
-    assert areas["KDATA"] == (0xF100, 0xF4F2 - 0xF100)
+def test_c64_config_puts_kdata_and_kcode_in_khigh(cfg):
+    text = (ROOT / "src" / cfg).read_text()
+    areas = _areas(text)
+    assert areas["KHIGH"] == (0xF377, 0xFFFA - 0xF377)
+    assert "KDATA" not in areas and "KCODE" not in areas
+    for seg in ("KDATA", "KCODE"):
+        assert re.search(rf"^\s*{seg}:.*run\s*=\s*KHIGH", text, re.M), seg
+    assert text.index("KDATA:", text.index("SEGMENTS")) < \
+        text.index("KCODE:", text.index("SEGMENTS"))
 
 
-@pytest.mark.parametrize("cfg", ["c64_cse.cfg.in", "c64_trial.cfg"])
-def test_c64_config_bounds_kcode_below_the_vectors(cfg):
-    """memory_design.md § Banked layout: the cold code from the end of
-    the cold-init ZP snapshot ($F959) to the vectors ($FFFA)."""
-    areas = _areas((ROOT / "src" / cfg).read_text())
-    assert areas["KCODE"] == (0xF959, 0xFFFA - 0xF959)
+def test_c64_kbss_blocks_are_packed_below_khigh():
+    """The name heap's end, the REPL screen save (1000 B), the cold-init
+    ZP snapshot ($01-$7F), the editor's prompt (16 B), then KHIGH."""
+    assert _const("SYM_HEAP_END") == _const("REPL_SCREEN") == 0xEF00
+    assert _const("COLD_ZP") == _const("REPL_SCREEN") + 1000
+    assert _const("ED_PROMPT") == _const("COLD_ZP") + 0x7F
+    assert _const("ED_PROMPT") + 16 == 0xF377
 
 
 # ── src/m65_cse.cfg: each region bounded ──────────────────────────

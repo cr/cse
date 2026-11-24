@@ -1020,9 +1020,8 @@ first `cse` row runs from `cse_start` (the runtime start) to
 repl.s (on the C64 in KCODE, beside the body).  The banked row's bounds ($E000–$F8D9) are fixed in the table
 and do not follow the KERNAL-RAM layout
 ([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)):
-the `rom` row ($F8DA–$FFFF, tagged `kernal`) also covers CSE's
-cold-init ZP snapshot (`COLD_ZP`, $F8DA–$F958, main.s) in the RAM
-under the ROM.
+the RAM under the `rom` row ($F8DA–$FFFF, tagged `kernal`) holds
+part of CSE's KDATA and KCODE.
 
 Contract pinned by `TestInfoFullMode`: the rows run in address
 order and cover `$0000`–`$FFFF` without gap or overlap; the `src`

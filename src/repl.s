@@ -1816,7 +1816,7 @@ try_addr_or_err:
 ; Without the gate, step BRK arming or user bp creation could
 ; write the patched $00 byte to ROM-shadowed RAM ($A000-$BFFF
 ; under BASIC, $E000+ under KERNAL), to IO ($D000-$DFFF — VIC,
-; SID, CIA, color RAM), or to KDATA at $F100+.  Patches are
+; SID, CIA, color RAM), or to KDATA at $F377+.  Patches are
 ; transient (unpatch_all restores), but the brief window of
 ; corruption can change colors, raster behaviour, or our own
 ; KDATA tables.

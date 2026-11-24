@@ -17,8 +17,16 @@ Uses C64Emu + the production PRG (see testing.md Principle 6).
 When the full cutover lands, remove the module-level skip.
 """
 
+import pathlib
+import re
+
 import pytest
 from c64emu import C64Emu
+
+# main.s's cold-init ZP snapshot (platform.inc, memory_design.md § Banked layout)
+COLD_ZP = int(re.search(r"^COLD_ZP\s*=\s*\$([0-9A-Fa-f]+)",
+                        (pathlib.Path(__file__).resolve().parents[2] / "src" /
+                         "platform.inc").read_text(), re.M).group(1), 16)
 
 
 # dbg_reason enum — ordered by liveness (match main.s / repl.s).
@@ -2277,8 +2285,8 @@ class TestExitToBasic:
         # A real SYS from BASIC snapshots $01 = $37 (BASIC in); C64Emu
         # starts _main at $36, which would send `jmp ($A002)` into the
         # RAM under BASIC (CSE's own CODE: layout-dependent garbage).
-        e.memory.ram[0xF8DA] = 0x37
-        cold = [e.memory.ram[0xF8DA + i] for i in range(0x7F)]   # COLD_ZP
+        e.memory.ram[COLD_ZP] = 0x37
+        cold = [e.memory.ram[COLD_ZP + i] for i in range(0x7F)]
         warm = e.memory.rom_basic[2] | (e.memory.rom_basic[3] << 8)
         e.memory[0x0800] = 0x55
         s.start("Q")

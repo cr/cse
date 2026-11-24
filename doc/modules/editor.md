@@ -129,6 +129,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
+| `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP); on m65 zp.s's BSS, as `cur_project_name` |
 
 ### BSS variables
 
@@ -174,8 +175,12 @@ are BSS too, declared inside their `.proc`; CODE is never written
 | `visual_col` | — | A = column | visual column of the cursor (0..254) |
 | `line_vwidth` | `ed_scr` = line start | A = width | visual width up to CR/EOF; `$FF` on 8-bit overflow |
 | `cursor_line_vwidth` | — | A = width | `find_line_start` + `line_vwidth`; `_ins_capped`'s measure |
-| `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the six clipboard keys through a jump table (§ Clipboard and line moves) |
-| `_mark_policy` / `_mark_clear` | A = the key (kept) / — | — | the mark kept (the first 8 of `ed_keys`) or cleared |
+| `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the twelve C= keys (`clip_keys`: B X C K J V F G U D T E) through a jump table (§ Clipboard and line moves, § Find and go-to, § Page, top and end) |
+| `ed_prompt_key` | A = the key | — | the open prompt's key (§ Find and go-to); it blips a refusal itself |
+| `_pr_draw` | — | — | the prompt field: the keyword and the text typed, status cols 1–17 |
+| `_search` | A = 0 from the cursor, 1 after it | C=1 found, `cb_s` = the match | the find's text, wrapping, the gap stepped over (`_next`, `_match`) |
+| `_to_match` | `cb_s` | — | the cursor there, `ed_cur_line` counting the CRs crossed, then `ed_cur_col` |
+| `_mark_policy` / `_mark_clear` | A = the key (kept) / — | — | the mark kept (the first 10 of `ed_keys`) or cleared |
 | `_select` | — | `sel_lo`, `sel_hi` | the selected lines: the mark's to the cursor's, or the cursor's |
 | `_sel_row` | `rl_row`, `ed_tmp` = the row drawn | — | `ed_render_line`'s tail: the row inverted when its line is within `sel_lo` … `sel_hi` |
 | `_sel_redraw` | `sel_l0`, `sel_m0` | — | at the end of a key: `_select`, then `ed_render` when the line or the mark changed and a mark is or was set |
@@ -227,6 +232,14 @@ entry and most edits.  Cursor moves update only cols 33–39
 `ed_dirty`, draws the reversed `*` in col 0 and refreshes cols 29–32
 (`ed_status_free`) and the position — so the marker appears on edits
 that scroll instead of re-rendering (RETURN on the bottom row).
+
+**The prompt field.**  While a prompt is open,
+cols 1–17 (the project name's) show its keyword and the text typed
+after it, reversed: `find:` and up to 12 characters, `goto:` and up
+to 5 digits (cols 1–5, then 6–17).  The other fields stay; when the
+prompt ends the bar is rebuilt (`ed_render_status`), the project name
+back.  The same columns on m65.  Later status-bar prompts use the
+same field.
 
 ### Rendering
 
@@ -322,7 +335,19 @@ means: `io_blip`, nothing changes.
 | C=+V / MEGA+V ($BE) | Paste: the clipboard's lines above the cursor's line.  Refused if the clipboard is empty or the buffer full. | full redraw + status |
 | C=+K / MEGA+K ($A1) | The cursor's line swaps with the line above; the cursor goes with its line.  Refused on line 1. | full redraw + status |
 | C=+J / MEGA+J ($B5) | The cursor's line swaps with the line below; the cursor goes with its line.  Refused on the last line. | full redraw + status |
-| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the six keys above, $DB–$FF). | — |
+| C=+K / C=+J with a mark | The selected lines move up / down a line (the line above / below goes to their other side); the mark and the cursor go with them.  Refused when they start on line 1 / end on the last line. | full redraw + status |
+| C=+F / MEGA+F ($BB) | Find: opens the `find:` prompt (§ Find and go-to). | status |
+| C=+G / MEGA+G ($A5) | Go to a line: opens the `goto:` prompt (§ Find and go-to). | status |
+| C=+U / MEGA+U ($B8) | Page up (§ Page, top and end).  Refused on line 1. | full redraw + status |
+| C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
+| C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
+| C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
+| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the twelve C= keys above, $DB–$FF). | — |
+
+While a prompt is open (`ed_prompt` ≠ 0) the
+table above does not apply: every key goes to `ed_prompt_key`
+(§ Find and go-to), RUN/STOP included (main.s routes it to the editor
+instead of the REPL).
 
 UP / DOWN aim for the cursor's current visual column; on a shorter
 line the cursor stops at its end (or before a tab that would
@@ -583,6 +608,19 @@ edits, leaving and entering the editor, `a`, `s` and RUN/STOP+RESTORE;
 | C=+V (paste) | The clipboard's lines are inserted above the cursor's line; the clipboard stays, so pasting again repeats them.  Refused if the clipboard is empty or the gap and the growth left (the clipboard kept) cannot hold it. | col 0 of the line it was on (now below the pasted lines) |
 | C=+K / C=+J | The cursor's line and the line above / below exchange their contents; the CRs between lines stay where they are (so the last line needs none).  Done in place by three reversals (`gb_rev`: the upper line, the lower line, then both): no free byte needed.  Refused on line 1 / the last line. | on its own line, now one up / down, same column |
 
+**Moving a block.**  With a mark set, C=+K / C=+J
+move the selected lines (the mark's to the cursor's) up / down one
+line: the line above / below them goes to their other side, by the
+same three reversals with the selected lines as one part (the upper
+part, the lower part, then both).  The mark and the cursor move with
+the lines (the cursor's column kept), so the block stays selected and
+shown inverted; K and J join the keys that keep the mark (`ed_keys`'
+first 10: the cursor keys, HOME, B, X, C, K, J; `clip_keys` in the
+order B X C K J V F G U D T E).  Refused when the lines start on line
+1 (K) or end on the last line (J).  Without a mark, K and J swap the
+cursor's line as before — the same code, the selection being that
+one line.
+
 `ed_dirty` is set by cut, paste and swap, not by the mark or copy.
 The view (`_view_fix`) moves as little as it can, as the cursor keys
 move it (§ Rendering): it stays when the cursor's line is still in the
@@ -599,6 +637,55 @@ RETURN — needs a free byte and the buffer can grow no further, the
 clipboard is dropped and the buffer grows into its bytes;
 only an insert that does not fit even then is refused.  A paste
 cannot drop the clipboard it inserts: it is refused instead.  
+
+### Find and go-to
+
+C=+F and C=+G open a *prompt* in the status
+bar's prompt field (§ Screen layout): `find:` or `goto:`, then what
+is typed.  The prompt is a mode of `ed_handle_key`: `ed_prompt`
+(zp.s) holds which one is open, and every key goes to
+`ed_prompt_key` (KCODE) until it ends.  Opening one clears the mark
+(the usual policy); the cursor stays in the text throughout.
+
+**Find.**  The text typed is searched as typed, byte for byte (no
+case folding), from the cursor on, wrapping from the end of the text
+to its start; a match never spans a line (the text holds no CR).
+Searching reads the gap buffer in place (the bytes after the gap,
+then those before it, stepping over the gap), without moving it.
+
+| Key | Effect |
+|-----|--------|
+| printable ($20–$7E, $C1–$DA) | Appended when the text has fewer than 12 characters.  The cursor stays when the longer text still matches at it, else goes to its next match.  Refused (the text unchanged) when there is none, or the text is full. |
+| DEL | The last character dropped; the cursor stays (the shorter text matches there too).  Refused on an empty text. |
+| RETURN | The next match after the cursor; the cursor stays when the one at it is the only one.  With nothing typed: the find ends. |
+| a cursor key, HOME, RUN/STOP, ESC ($1B, the MEGA65's) | The find ends; the cursor stays at the match.  The key does nothing more. |
+| any other | Refused. |
+
+**Go to.**  Digits, at most 5; DEL drops the last (refused with none).
+RETURN goes to that line — col 0, the last line when the text has
+fewer, line 1 for 0 — and ends the prompt; RETURN with no digits, a
+cursor key, HOME, RUN/STOP or ESC end it with the cursor where it
+was.  Any other key is refused.
+
+A move by either (`_to_line`, then the match's column) is followed
+by `_view_fix` — the view moves as little as it can — and a full
+redraw.  The typed text, its length and the go-to number are 16
+bytes the cold code alone reads (`ED_PROMPT`: its text, its length
+and the key; on the C64 under the KERNAL, memory_design.md § Banked
+layout; on m65 BSS).
+
+### Page, top and end
+
+C=+D moves the cursor down by the editor's text
+rows (`ED_ROWS`: 22; 47 in 80 × 50), or to the last line when fewer
+are left, aiming for its column as DOWN does; the view moves down by
+as many lines, so the cursor keeps its screen row.  C=+U is the same
+upward, to line 1 at most; the view moves up as many lines but not
+above line 1, so near the top the cursor's row changes.  Refused on
+the last line / line 1.  C=+T goes to line 1, col 0; C=+E to the end
+of the last line; the view then moves as little as it can
+(`_view_fix`).  None of them changes the text; the mark goes (the
+usual policy).
 
 ### Assembly errors
 

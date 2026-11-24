@@ -281,7 +281,7 @@ Wraparound to start index → C=1 (not found, table full).
 - Name heap overflow: `heap_copy_name` measures the name first and
   refuses it (C=1, `sym_define` reports full) when name + NUL would
   end past `SYM_HEAP_END` ($EF00).  Nothing is written and `_st_heap`
-  does not move, so the bytes at $EF00+ (user-stack window, KDATA)
+  does not move, so the bytes at $EF00+ (the REPL screen save)
   are never touched, and a shorter name may still fit afterwards.
   On m65 the end is $B000 (3.B000), where `REPL_SCREEN` begins; the
   same refusal leaves it untouched (test_symtab.py `TestHeapOverflow`
