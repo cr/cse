@@ -161,6 +161,49 @@ The same on both platforms, in the REPL and the editor:
 C64 cost ~60 B CODE (the dispatch lives in `main_loop`).  The other
 function keys stay free.
 
+**Done 2026-11-24** (main.md § Keyboard, § Layer 4 *The key chain*;
+editor.md § Keystroke dispatch, § Screen layout, § Rendering).  The
+operator confirmed these departures from the table above:
+
+- **F1 and F2 type their commands** — a *key chain*: `main_loop` takes
+  its next keys from `fk_keys` instead of the keyboard, so each
+  command is typed on the prompt row and runs on RETURN as by hand
+  (the gates, the `warm_cont` replay after "end the debug session?
+  y", the log rows).  F1: `a`, `g`.  F2: `a`, cursor up and RETURN on
+  the save line, `s`, `g` — **the binary before the source**: after
+  `a` the save line is the row right above the prompt; after `s` its
+  rows are in between, and finding it again would cost a second line
+  buffer.  From the editor the key leaves it first.  A chain stops at
+  any error row (`log_open`), a "no" (`query_user`) and in
+  `refresh_body` (RUN/STOP+RESTORE, a CSE fault); a warning does not.
+- **F3** turns the key combinations off and on; off, the editor types
+  every C= / MEGA letter's graphic (`$A1–$BF`), the twelve command
+  keys too.  In the REPL it toggles silently.  **The marker** is a
+  normal `g` in status col 18, the bar's one free cell (the C64's
+  right side is full), the same column on m65.
+- In a find or go-to prompt F1–F3 are refused by the prompt.
+- **Fixed on the way:** the editor showed `@ [ £ ] ↑ ←` as line
+  graphics and a C= graphic as a reversed character (since v1.0):
+  the renderer converts with `pet_to_scr`, as `io_putc`.  A find or
+  go-to prompt outlived RUN/STOP+RESTORE (Phase C): `refresh_body`
+  closes it.
+- **State:** `fk_chain`, `ed_keys_off` — c64 ZP `$7D`, `$7E` (`$7F`
+  the last free byte), m65 zp.s's BSS.  Help (m65): rows `f1`–`f3`.
+- **Measured:** resident +109 B on both C64 builds (estimate ~60 at
+  planning, ~100 at the delta; the renderer −17 B); KCODE 0 B.  The
+  6510 stays at `$7C00` (140 B to spare); the 6502 fell from `$7D00`
+  to `$7C00` (workspace 29 952 → 29 696 B, 206 B to spare; its floor
+  lowered in its own commit).  PRGs: 6510 23 662 → 23 771 B, 6502
+  23 314 → 23 423 B, m65 31 948 → 32 176 B (+228: the code and the
+  help rows).
+- **Tests:** `TestFunctionKeys` (test_kernel_transition.py: F1, F2
+  with a virtual 1541, the stops, the prompt, F3, RUN/STOP+RESTORE in
+  a prompt), `TestRenderCharacters` (test_editor.py), the m65 F1 / F3
+  / rendering cases in test_m65_repl.py.  The C64 `Session` idles
+  through the emulator's run loop now (the drive's traps, the KCODE
+  guard).  Not in Tier X: `typed_run` stops at every `main_loop`
+  entry, which a chain passes between its keys.
+
 **TAB and SHIFT+SPACE** — done 2026-11-24 (every build 43–44 B
 smaller: one shared `io_is_blank` / `io_is_tab` for the 30-odd
 white-space tests; the REPL reads SHIFT+SPACE back as `$A0`; `.scr`
@@ -396,8 +439,8 @@ milestone records are under [§ Records](#records).
   popup).  F9–F14 reach `GETIN` as the codes of CTRL + P, V, Y,
   U, W and Z, so CSE cannot tell them from those ([platform_layer.md §
   Terminal](platform_layer.md#terminal)); the ALT combinations have no
-  PETSCII.  Decide what they do; the C64's F1–F8 are an Idea (§ Ideas
-  › Keyboard & input).
+  PETSCII.  Decide what they do; F1–F3 are v1.1 Phase D's, F4–F8 an
+  Idea (§ Ideas › Keyboard & input).
 
 ### The m65 cartridge (later release)
 
@@ -1010,10 +1053,10 @@ Exploratory, not yet scoped.
   screen.  (SHIFT+CLR/HOME already redraws the REPL: main.md §
   `main_loop` keys.)
 
-- [ ] F-key bindings: assign useful functions to F1–F8 in both
-  REPL and editor.  REPL candidates: help, repeat last command,
-  toggle hex/dec, disassemble at PC.  Editor candidates: save,
-  assemble, goto line, search.
+- [ ] F-key bindings for F4–F8 in both REPL and editor (F1–F3 are
+  v1.1 Phase D's: assemble and run, assemble-save-run, the key
+  combinations; find and go to line are C=+F / C=+G).  Candidates:
+  help, repeat last command, toggle hex/dec, disassemble at PC.
 
 ### Features
 

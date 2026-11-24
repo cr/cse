@@ -24,7 +24,10 @@ when entered mid-line, so caller does not need one)
 **Clobbers:** A, X, Y, `_io_scr`; mid-line also newline's clobbers
 
 Opens a log line.  The caller appends content via `io_puts` /
-`io_putdec` / etc., then calls `log_close`.  `rp_tmp`-safe (callers may
+`io_putdec` / etc., then calls `log_close`.  An
+error row (Y = `LOG_ERR`) also ends a running key chain, `fk_chain =
+0` ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)): F1 / F2
+stop at the first `;?` row, whichever command printed it.  `rp_tmp`-safe (callers may
 hold a pointer there across the `log_open` call).
 
 ### log_close

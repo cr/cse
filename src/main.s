@@ -43,9 +43,9 @@
         .export stop_cooldown
         .importzp state, in_userland, warm_cont                 ; zp.s
 .ifdef PLATFORM_C64
-        .importzp ed_prompt                                     ; zp.s
+        .importzp ed_prompt, fk_chain, ed_keys_off              ; zp.s
 .else
-        .import ed_prompt                                       ; zp.s's BSS (zp.md)
+        .import ed_prompt, fk_chain, ed_keys_off                ; zp.s's BSS (zp.md)
 .endif
         .export cse_recover, cse_end_debug, cse_refresh
         .export end_debug_body
@@ -104,6 +104,7 @@
         .import cur_flat
 .endif
         .import ed_handle_key, enter_editor, leave_editor
+        .import ed_render_status        ; F3: the status bar's marker
 
 ; ── Imports: strings.s ──────────────────────────────────────
         .import VERSION_STR, s_manual
@@ -131,6 +132,9 @@ ST_EDIT      = 2
 CH_ENTER     = 13
 CH_STOP      = 3
 KEY_HELP     = 132             ; m65: the HELP key (platform_layer.md § Terminal)
+KEY_F1       = 133             ; the same codes on both (m65_keys.json)
+KEY_F2       = 137
+KEY_F3       = 134
 CH_DEL       = 20
 CH_INS       = 148
 CH_CURS_UP   = 145
@@ -226,6 +230,18 @@ vec_new:
 .segment "BSS"
 vec_buf:           .res VEC_SIZE   ; the KERNAL's vector table, via VECTOR
 .endif
+
+; The key chains (main.md § Layer 4): F1 and F2 type these keys, each
+; chain ended by 0; fk_chain holds the next key's offset + 1 (0: none).
+; Letters as PETSCII numbers (a $41, g $47, s $53): ca65's char literals
+; follow the target.
+.segment "RODATA"
+fk_keys:
+FK_F1 = * - fk_keys + 1
+        .byte $41, CH_ENTER, $47, CH_ENTER, 0                   ; a, g
+FK_F2 = * - fk_keys + 1
+        .byte $41, CH_ENTER, CH_CURS_UP, CH_ENTER               ; a, the save line
+        .byte $53, CH_ENTER, $47, CH_ENTER, 0                   ; s, g
 
 ; ── CODE ────────────────────────────────────────────────────
 .segment "CODE"
@@ -512,7 +528,16 @@ main_loop:
         lda state
         bne :+
         jmp cse_exit_to_basic
-:
+:       ldx fk_chain            ; a key chain (F1 / F2): its next key
+        beq @read               ;   instead of the keyboard (main.md
+        lda fk_keys - 1,x       ;   § Layer 4)
+        beq @chain_end
+        inc fk_chain
+        sta main_key
+        bne @key                ; (always: fk_chain ≠ 0 after the inc)
+@chain_end:
+        sta fk_chain            ; A = 0: the chain is over
+@read:
         jsr cursor_show
 
 @wait:  ; Poll for release (clears cooldown) or a buffered key.
@@ -539,6 +564,7 @@ main_loop:
         jsr io_getc
         sta main_key
         jsr cursor_hide
+@key:
 .ifdef PLATFORM_M65
         lda esc_armed           ; ESC 4 / 5 / 8: the mode switch; any
         beq @no_esc             ; key ends the sequence.  ESC is armed
@@ -569,7 +595,8 @@ main_loop:
         cmp #CH_STOP
         bne @not_stop
         lda stop_cooldown
-        bne main_loop           ; cooldown active → swallow
+        bne @read               ; cooldown active → swallow (a read key:
+                                ;   no chain runs)
         lda #1
         sta stop_cooldown       ; arm until user releases
         lda state
@@ -584,8 +611,34 @@ main_loop:
         bne @to_editor          ;   which ends it (editor.md § Find and go-to)
         jsr leave_editor
         jmp main_loop
-@not_stop:
-
+@not_stop:                      ; A = main_key
+        ldx ed_prompt           ; a prompt open: every key is its own,
+        bne @to_editor          ;   F1-F3 too (main.md § Keyboard)
+        ldx #FK_F1
+        cmp #KEY_F1
+        beq @chain
+        ldx #FK_F2
+        cmp #KEY_F2
+        beq @chain
+        cmp #KEY_F3
+        bne @no_fkey
+        lda ed_keys_off         ; F3: the key combinations off / on
+        eor #1
+        sta ed_keys_off
+        lda state               ; the REPL: silent; the editor: the
+        cmp #ST_EDIT            ;   status bar's marker
+        bne :+
+        jsr ed_render_status
+:       jmp main_loop
+@chain: stx fk_chain            ; F1 / F2: the chain's first key next
+        lda state
+        cmp #ST_EDIT
+        bne :+
+        jsr leave_editor        ; from the editor: to the REPL first
+:       jsr show_prompt         ; a fresh prompt on the cursor's row
+        jsr io_clear_eol
+        jmp main_loop
+@no_fkey:
         lda state
         cmp #ST_EDIT
         bne @repl_mode
@@ -1265,6 +1318,8 @@ refresh_body:
         BANK_KERNEL
         lda #0
         sta kernal_out
+        sta ed_prompt           ; a prompt does not outlive the editor's view
+        sta fk_chain            ; a key chain ends (main.md § Layer 4)
 .ifdef PLATFORM_M65
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
 .endif

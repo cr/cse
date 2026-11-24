@@ -942,3 +942,18 @@ def test_run_stop_ends_a_prompt_and_stays_in_the_editor(session):
     assert (s.v("state"), s.v("ed_prompt")) == (edit, 0)
     s.keys(b"\x03")
     assert s.v("state") == repl
+
+
+class TestRenderCharacters:
+    """editor.md § Rendering: PETSCII → screen code as the REPL's
+    io_putc (pet_to_scr) — `@ [ £ ] ↑ ←`, the letters, the C= graphics."""
+
+    def test_each_byte_shows_as_the_repl_shows_it(self, cse_prg):
+        emu = make_emu(cse_prg)
+        text = [0x40, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0xB0, 0xA1, 0xBF,
+                0x41, 0x5A, 0xC1, 0xDA, 0x31, 0x2E]
+        insert_text(emu, text + [0x0D])
+        emu.jsr(emu.sym("ed_render"))
+        want = [0x00, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x70, 0x61, 0x7F,
+                0x01, 0x1A, 0x41, 0x5A, 0x31, 0x2E]
+        assert [emu.memory[0x0400 + i] for i in range(len(want))] == want

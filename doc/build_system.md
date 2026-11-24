@@ -651,7 +651,8 @@ the spirit of the golden files:
   code that moves into KCODE (it still loads from the PRG), so the
   workspace has a gate of its own: `RUNTIME_FLOOR` holds each C64
   build's runtime start (`RUNTIME_START`, the `CODE` run address in
-  its release map) at or above a floor, `$7D00` for both.  It is a
+  its release map) at or above a floor, `$7C00` for both (the 6510's
+  since v1.1 Phase C, the 6502's since Phase D).  It is a
   ratchet too: a commit that wins a page raises the floor in the same
   commit; lowering it is a decision of its own, in a commit of its
   own, as a budget raise is.

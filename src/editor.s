@@ -12,6 +12,7 @@
         ; Exports owned by editor.s (L4 — rendering + input + disk):
         .export enter_editor, leave_editor
         .export ed_handle_key
+        .export ed_render_status        ; main.s: F3's marker
         .export ed_new
         ; ed_init is internal only; called by ed_new and ed_load_source.
         .export ed_save_source, ed_load_source
@@ -34,7 +35,7 @@
         .import update_workend
 
         .import io_sync, io_blip
-        .import pet_to_scr              ; cse_io.s: the prompt field
+        .import pet_to_scr              ; cse_io.s: the rows, the prompt field
 .ifdef PLATFORM_M65
         .import screen_save, screen_restore
 .endif
@@ -47,8 +48,10 @@
         .importzp state, ed_dirty                     ; zp.s
 .ifdef PLATFORM_C64
         .importzp cur_project_name, ed_prompt         ; zp.s
+        .importzp ed_keys_off                         ; zp.s (F3)
 .else
         .import cur_project_name, ed_prompt           ; zp.s's BSS (zp.md)
+        .import ed_keys_off
 .endif
         .import scr_lo, scr_hi
         .importzp disk_ptr
@@ -372,26 +375,7 @@ _ed_cur_row:
         jsr io_is_tab
         beq @tab
 
-        ; PETSCII → screencode conversion
-        ; $41-$5A → $01-$1A (lowercase)
-        cmp #$41
-        bcc @no_conv
-        cmp #$5B
-        bcc @lower
-        ; $C1-$DA → $41-$5A (uppercase)
-        cmp #$C1
-        bcc @no_conv
-        cmp #$DB
-        bcs @no_conv
-        sec
-        sbc #$80                ; $C1→$41
-        jmp @store
-@lower:
-        sec
-        sbc #$40                ; $41→$01
-        jmp @store
-@no_conv:
-@store:
+        jsr pet_to_scr          ; PETSCII → screen code, as io_putc (keeps Y)
         FAR_STA ed_tmp          ; scr[col] = sc
         iny                     ; ++col
         ; ++ed_scr
@@ -791,6 +775,13 @@ _ed_cur_row:
 @dirty_done:
         ldy #0
         FAR_STA ed_scr
+
+        lda ed_keys_off         ; F3: the key combinations off — a
+        beq @keys_on            ;   normal `g` in col 18 (editor.md
+        lda #$07                ;   § Screen layout)
+        ldy #18
+        FAR_STA ed_scr
+@keys_on:
 
         ; Filename (cols 1-17)
         lda cur_project_name
@@ -2760,19 +2751,28 @@ _goto:  lda cb_sl
         ; ── Default: printable character ──────────
 @not_tab:
         lda @key
+        ldx ed_keys_off         ; F3: no C= commands, the graphics typed
+        bne @gfx
         ldx #CLIP_KEYS - 1      ; a C= key?
 @ck:    cmp clip_keys,x
         beq @clip
         dex
         bpl @ck
         ; Check printable: $20-$7E or $C1-$DA
-        cmp #$20
+@gfx:   cmp #$20
         bcc @repos_jmp          ; control char → ignore
         cmp #$7F
         bcc @printable          ; $20-$7E → printable
         cmp #$C1
-        bcc @repos_jmp          ; $7F-$C0 → ignore
-        cmp #$DB
+        bcs @hi
+        ldx ed_keys_off         ; $7F-$C0: with the keys off $A1-$BF,
+        beq @repos_jmp          ;   the C= letters' graphics
+        cmp #$A1
+        bcc @repos_jmp
+        cmp #$C0
+        bcc @printable
+        bcs @repos_jmp
+@hi:    cmp #$DB
         bcs @repos_jmp          ; $DB+ → ignore
 @printable:
         lda @key

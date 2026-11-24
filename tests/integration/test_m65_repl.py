@@ -1414,3 +1414,59 @@ def test_name_heap_stops_below_the_repl_screen(s):
         at(name)
         s.call("sym_lookup")
         assert not s.e.carry and s.w("sym_val") == i, name
+
+
+# ── the function keys (main.md § Keyboard, § Layer 4; Phase D) ────────
+
+F1, F3 = b"\x85", b"\x86"
+FK_PROG = b"\xa0.ORG $3000\rMAIN:\xa0LDX #$42\r\xa0RTS\r"
+
+
+def _put(s, text):
+    from test_m65_source_editor import put_source
+    put_source(s, text)
+
+
+def test_f1_assembles_and_runs_main(s):
+    _put(s, FK_PROG)
+    s.keys(F1, max_steps=8_000_000)
+    assert s.w("asm_errors") == 0
+    row = ran_to_rts(s)
+    assert re.search(r" x:42 ", row), row
+    assert s.v("fk_chain") == 0
+
+
+def test_f1_stops_at_an_assembly_error(s):
+    _put(s, FK_PROG + b"\xa0LDX #\r")
+    s.keys(F1, max_steps=8_000_000)
+    assert s.w("asm_errors") == 1
+    assert not any(re.search(r"^; rts", r) for r in s.rows())
+    assert s.v("fk_chain") == 0
+
+
+def _cell_at(s, r, c):
+    return s.e.memory.read_flat(flat(s.v("scr_bank"), 0x0800 + r * s.width + c))
+
+
+def test_f3_turns_the_key_combinations_off_and_on(s):
+    status = s.height - 3
+    s.keys(b"\x03")
+    assert _cell_at(s, status, 18) == 0xA0
+    s.keys(F3)
+    assert s.v("ed_keys_off") != 0 and _cell_at(s, status, 18) == 0x07
+    s.keys(b"\xa1\xb0")                     # MEGA+K (a command), MEGA+A
+    r, c = s.v("io_cy"), s.v("io_cx")
+    assert [_cell_at(s, r, c - 2), _cell_at(s, r, c - 1)] == [0x61, 0x70]
+    s.keys(F3)
+    assert s.v("ed_keys_off") == 0 and _cell_at(s, status, 18) == 0xA0
+
+
+def test_the_editor_shows_at_and_brackets_as_the_repl(s):
+    """editor.md § Rendering: pet_to_scr, as io_putc."""
+    from test_m65_source_editor import load_source
+    load_source(s, b"@[]\xb0\r")
+    s.keys(b"\x03")
+    top = [k for k in range(s.height - 3)
+           if [_cell_at(s, k, c) & 0x7F for c in range(4)]    # & $7F: the cursor
+           == [0x00, 0x1B, 0x1D, 0x70]]
+    assert top, "no row shows @[] and the C=+A graphic"

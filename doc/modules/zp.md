@@ -17,7 +17,7 @@ contains a `.segment "ZEROPAGE"` section.
 This document owns the ZP allocation table and the cross-module flag
 table below; other documents point here instead of restating them.
 
-### Exported symbols ($02–$7C: 118 bytes exported, 5 unallocated)
+### Exported symbols ($02–$7E: 120 bytes exported, 5 unallocated)
 
 "Section" is the zp.s block the bytes are listed under; "Used by" is
 every module that `.importzp`s at least one of the block's variables
@@ -46,13 +46,15 @@ every module that `.importzp`s at least one of the block's variables
 | $78–$79 | screen | `scr_src` (2) — `scroll_up`'s source row pointer | screen |
 | $7A–$7B | disk | `disk_local_ptr` (2) — disk.s's filename pointer `DISK_LOCAL_PTR` (c64 here since 2026-11-20, no longer the user's `$FD`; m65 in the base page, below) | disk |
 | $7C | editor | `ed_prompt` (1) — the open prompt: 0 none, 1 find, 2 go-to (editor.md § Find and go-to); m65 zp.s's BSS, below | editor, main |
+| $7D | main | `fk_chain` (1) — the F1 / F2 key chain's next key, 0 none (main.md § Layer 4); m65 zp.s's BSS | main, log (`log_open` ends it), repl (`query_user` ends it) |
+| $7E | editor | `ed_keys_off` (1) — F3: the key combinations off (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
 
 Unallocated holes: $0F, $13, $2C, $36 and $43 — held so every later
 address stays put; a new ZP cell takes one.  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
 compaction (c64)*; it changes nothing for user code.
 
-On c64: first free byte $7D; $7D–$7F is not allocated by CSE.  Which
+On c64: first free byte $7F; $7F is not allocated by CSE.  Which
 zero page a user program may use is
 [userland_contract.md § 3](../userland_contract.md#3-memory-regions)'s
 call (on c64 CSE saves and restores the whole of $00–$7F around every
@@ -175,7 +177,8 @@ On m65:
   BSS, `_asm_saved_sp` is zp.s's BSS beside `cur_project_name`
   (imported with `.import` by asm_line and asm_err).  Phase C's
   `ed_prompt` is zp.s's BSS too, imported with `.import` by editor
-  and main, so the page keeps its 20 free bytes.
+  and main, so the page keeps its 20 free bytes; so are Phase D's
+  `fk_chain` and `ed_keys_off`.
 - **At least 20 bytes are free** below the stub, and the segment
   ends below `$B0` (the linker bounds it); `test_platform_audit.py`
   pins both from the map file.

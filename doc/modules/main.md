@@ -21,7 +21,11 @@ warmstart bodies (`TestWarmstartBodySubs`, `TestWarmCont`,
 `TestRecoverKeepsBreakpoints`, `TestRefreshKeepsSession`,
 `TestRefreshInEditor`, `TestRestoreDuringAssembly`), the IRQ
 early entry (`TestIrqKeepsBanking`), the REPL keys
-(`TestReplInsKey`), `TestMainCodeReadOnly` and `TestExitToBasic`.
+(`TestReplInsKey`), the function keys and the key chain
+(`TestFunctionKeys`; on m65 `test_m65_repl.py`'s `test_f1_*` /
+`test_f3_*`), `TestMainCodeReadOnly` and `TestExitToBasic`.  Its
+`Session` runs through the emulator's run loop (`run_until`), so the
+virtual drive's traps serve a `main_loop` that saves (F2).
 [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py)
 covers the step-into-KERNAL fallback.  Every C64Emu integration test
 also boots the production PRG through the loader → `_main` →
@@ -205,7 +209,9 @@ can land inside a bank-out window, e.g. RUN/STOP+RESTORE during `a`,
 which abandons the assembly); on m65 `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
 cleared); `reset_screen`; cursor at row 24,
-column 0, that row cleared.
+column 0, that row cleared.  Also `ed_prompt = 0`
+(a find or go-to prompt does not outlive the editor's view — editor.md
+§ Find and go-to) and `fk_chain = 0` (a key chain ends, § Layer 4).
 **Clobbers:** A, X, Y.
 
 Callers: `cse_recover`, `cse_refresh`.
@@ -245,6 +251,12 @@ self-modifying code)
 | `main_key` | no | the key `main_loop` is dispatching. |
 | `esc_armed` | no | (m65 only) the REPL's last key was ESC: a following 4, 5 or 8 switches the screen mode. |
 | `vec_buf` | no | (m65 only, `VEC_SIZE` = 56 bytes) the KERNAL's vector table, read and written through `VECTOR` by `setup_interrupts`. |
+
+`fk_chain` — the key chain's next key, an offset
+into `fk_keys` (0 = no chain; § Layer 4) — is zp.s's: c64 ZP `$7D`,
+m65 zp.s's BSS ([zp.md](zp.md)).  Written by main.s (the F-key, the
+feed, `refresh_body`), `log_open` (an error row) and `query_user` (a
+"no"), all of which set it to 0 but the F-key.
 
 `COLD_ZP` (`$F8DA`, 127 B under the KERNAL) holds the `$01–$7F`
 snapshot taken at cold init for `cse_exit_to_basic`.
@@ -390,6 +402,32 @@ non-local transfer; `main_loop` is the per-key loop.  RETURN runs
   start: the `brk_stub` sentinel is pushed);
 - `MODE_RESUME` → `jmp restore_userland_state`;
 - otherwise `show_prompt` and the next key.
+
+**The key chain.**  F1 and F2 (§ Keyboard) type
+their commands: the key sets `fk_chain` to its chain in `fk_keys`
+(RODATA, each chain ended by 0), leaves the editor if it is open,
+and starts a fresh prompt on the cursor row (`show_prompt`,
+`io_clear_eol`).  While `fk_chain` ≠ 0, `main_loop` takes its next
+key from `fk_keys` instead of the keyboard (no cursor, no wait) and
+dispatches it as a typed one — `a`, RETURN, cursor up, … — so each
+command runs as by hand.  At the chain's 0 it clears `fk_chain` and
+reads the keyboard again.
+
+| Key | `fk_keys` | Runs |
+|-----|-----------|------|
+| F1 | `a` RETURN `g` RETURN | assemble, then run at `main` |
+| F2 | `a` RETURN UP RETURN `s` RETURN `g` RETURN | assemble; the save line `a` printed right above the prompt (the binary, repl.md § Auto-generated save line); `s` (the source); run at `main` |
+
+A chain ends early — `fk_chain = 0`, the remaining keys dropped — at
+any error row (`log_open` with `LOG_ERR`: an assembly error, a
+save's `;?fail`, …; [log.md](log.md#log_open)), at a "no" to a
+question (`query_user`, [repl.md](repl.md#gating-pattern)), and in
+`refresh_body` (RUN/STOP+RESTORE, a CSE fault).  A warning row
+(`;!`) does not end it.  `cse_end_debug` keeps it: when `a`'s gate
+asks to end a debug session and the answer is "y", the replayed `a`
+is followed by the chain's next keys.  `g`'s RETURN is the last key:
+the program runs; on its return the feed finds the 0.  Keys typed
+during a chain wait in the keyboard buffer.
 
 Commands never RTI from inside a `jsr` frame: they stage state, set
 `run_user_pending` and return; the transfer happens at this top
@@ -591,6 +629,15 @@ no ZP, no CPU port.  What a user may expect afterwards is
 | HELP (m65) | `help_popup` ([help.md](help.md)): the cheat sheet in a bordered window over the screen, in the REPL and in the editor, after an armed ESC sequence has ended (the key ends it) and before the state dispatch.  When RUN/STOP closed the window (C = 1), `main_loop` sets `stop_cooldown`. |
 | RUN/STOP+RESTORE | NMI — § NMI dispatch.  In userland: break into the debugger.  Otherwise `cse_refresh`, which always lands in the REPL (`state = ST_REPL`, the editor source kept), so the next keys are REPL keys, matching the screen. |
 | RESTORE alone | Nothing — at the prompt, in the editor, during a command and while a program runs (§ NMI dispatch). |
+| F1 ($85) | Assemble and run: the key chain `a` RETURN `g` RETURN (§ Layer 4); from the editor it first leaves it. |
+| F2 ($89) | Assemble, save the binary and the source, run: `a`, the save line, `s`, `g` (§ Layer 4); from the editor it first leaves it. |
+| F3 ($86) | The key combinations off / on: toggles `ed_keys_off` ([editor.md](editor.md) § Keystroke dispatch); in the editor the status bar is rebuilt (`ed_render_status`: its marker).  In the REPL silent — it types the graphics either way. |
+
+With a prompt open in the editor (`ed_prompt` ≠
+0) F1–F3 go to `ed_handle_key` like every key — the prompt refuses
+them.  F4–F8 are not CSE's: the REPL writes them as any key, the
+editor ignores them.  The codes are the same on both platforms
+(the m65's from `tests/fixtures/m65_keys.json`).
 
 ### REPL mode keys
 

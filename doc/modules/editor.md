@@ -129,7 +129,8 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
-| `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP); on m65 zp.s's BSS, as `cur_project_name` |
+| `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP); on m65 zp.s's BSS, as `cur_project_name`; read by main.s's F-keys too, cleared by `refresh_body` (main.md) |
+| `ed_keys_off` | 1 | F3's setting: 0 the key combinations on (the default), nonzero off — the C= letters type their graphics (§ Keystroke dispatch).  Toggled by main.s (F3); read by `ed_handle_key` and `ed_render_status` (the marker).  c64 ZP `$7E`, m65 zp.s's BSS |
 
 ### BSS variables
 
@@ -213,6 +214,12 @@ The status bar (40 columns, all reversed):
 0  1-16         19-23 24-27 29-32 33-36 37 38-39
 ```
 
+Col 18 shows a normal (not reversed) `g` while
+the key combinations are off (`ed_keys_off` ≠ 0, F3): the C= letters
+type graphics.  It is the bar's one free cell — the name and the
+prompt field end at col 17 — and the same column on m65.  Drawn by
+`ed_render_status`; F3 in the editor rebuilds the bar.
+
 - Col 0: dirty flag (`*` if modified, space if clean)
 - Cols 1–16: project name (`cur_project_name`, a trailing `,x` type
   suffix stripped)
@@ -248,9 +255,12 @@ position of the first visible line.  All rendering works from this
 anchor.
 
 - `ed_render_line` — renders one line from `ed_scr` into a screen
-  row, transparently skipping the gap.  PETSCII → screen code:
-  $41–$5A → $01–$1A (lowercase), $C1–$DA → $41–$5A (uppercase),
-  everything else stored as is.  `$A0` (tab) expands to spaces up to
+  row, transparently skipping the gap.  PETSCII
+  → screen code with `pet_to_scr`, as the REPL's `io_putc`: $40–$5F
+  → $00–$1F (`@`, lowercase, `[ £ ] ↑ ←`), $A1–$BF → $61–$7F (the C=
+  graphics), $C1–$DA → $41–$5A (uppercase), $20–$3F as is (until
+  v1.1 Phase D only the letters were converted, so `@ [ £ ] ↑ ←`
+  showed as line graphics and a C= graphic as a reversed character).  `$A0` (tab) expands to spaces up to
   the next `TAB_WIDTH` column, and so does `$09`: both are tabs
   (`io_is_tab`).  A line wider than 39 columns gets a
   normal (not reversed) `>` ($3E) in col 39 and the rest of it is
@@ -279,6 +289,9 @@ key (with release debounce) and calls `enter_editor` /
 `leave_editor` ([main.md § Keyboard](main.md#keyboard)).
 RUN/STOP+RESTORE in the editor redraws the REPL and sets
 `state = ST_REPL`; the source is kept (main.md § Global keys).
+An open prompt ends with it (`refresh_body`
+clears `ed_prompt`; until v1.1 Phase D the editor came back with
+every key going to a prompt the status bar no longer showed).
 
 **`enter_editor`:**
 1. Save the REPL cursor (`CUR_COL`, `CUR_ROW`).
@@ -328,7 +341,7 @@ means: `io_blip`, nothing changes.
 | DEL | `gb_backspace` (a tab goes in one step).  At col 0 of a later line: join with the previous line, the cursor at the join point — at most col 39, when the previous line is wider (loaded) — and the viewport follows if the cursor leaves it.  At col 0 of line 1: refused. | cursor row to bottom + status |
 | INS | `gb_insert($20)` then `gb_cursor_left`: opens a space at the cursor, cursor stays.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
 | RETURN | Smart indent (§ Tab character).  Refused if the buffer is full. | previous row to bottom (or scroll) + status |
-| printable ($20–$7E, $C1–$DA) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
+| printable ($20–$7E, $C1–$DA; with the key combinations off also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
 | C=+B / MEGA+B ($BF) | Set the mark on the cursor's line; on the marked line, clear it (§ Clipboard and line moves). | full redraw (the selection inverted) |
 | C=+X / MEGA+X ($BD) | Cut: the selected lines into the clipboard.  Refused when the clipboard would reach below the buffer's floor. | full redraw + status |
 | C=+C / MEGA+C ($BC) | Copy: the selected lines into the clipboard.  Refused if they cannot get the space. | full redraw (the selection cleared) |
@@ -342,7 +355,15 @@ means: `io_blip`, nothing changes.
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
 | C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
-| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the twelve C= keys above, $DB–$FF). | — |
+| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the twelve C= keys above, $DB–$FF; with the key combinations off, $7F–$9F and $C0 instead of $7F–$C0). | — |
+
+**The key combinations off.**  F3 (main.md §
+Global keys) toggles `ed_keys_off`.  While it is set the twelve C= /
+MEGA keys above are no commands: they and every other C= letter
+($A1–$BF) are printables, inserted as their PETSCII graphic.  The
+status bar shows a `g` in col 18 (§ Screen layout).  F1 and F2 leave
+the editor (main.md § Layer 4); F1–F3 inside a prompt are refused by
+it.
 
 While a prompt is open (`ed_prompt` ≠ 0) the
 table above does not apply: every key goes to `ed_prompt_key`

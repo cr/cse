@@ -45,6 +45,11 @@
         .importzp rp_tmp, rp_ptr, rp_ptr2
         .importzp rp_addr, rp_cnt, rp_save, rp_save2
         .importzp rp_next_lo, _info_mode
+.ifdef PLATFORM_C64
+        .importzp fk_chain
+.else
+        .import fk_chain                ; zp.s's BSS (zp.md)
+.endif
         .import str_free_suf, str_tag_prg
 
 .include "log.inc"
@@ -99,7 +104,11 @@ log_info:
 ; with log_close's clear-eol + newline, this gives the log family
 ; a symmetric "enter anywhere, exit at col 0" contract.
 log_open:
-        tya                     ; park level char across newline
+        cpy #LOG_ERR            ; an error row ends a key chain (F1 / F2:
+        bne :+                  ;   main.md § Layer 4)
+        ldx #0
+        stx fk_chain
+:       tya                     ; park level char across newline
         pha
         lda IO_CX
         beq :+

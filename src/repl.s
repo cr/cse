@@ -36,9 +36,9 @@
         .importzp rp_next_lo, _info_mode
         .importzp cur_device
 .ifdef PLATFORM_C64
-        .importzp cur_project_name
+        .importzp cur_project_name, fk_chain
 .else
-        .import cur_project_name        ; zp.s's BSS (zp.md)
+        .import cur_project_name, fk_chain      ; zp.s's BSS (zp.md)
 .endif
 
 ; ── Imports: cse_io.s ──────────────────────────────────────
@@ -1379,6 +1379,8 @@ query_user:
         puts str_qynq           ; shared "? y/n " trailer
         jsr confirm_yn
         beq @yes
+        ldx #0                  ; a "no" ends a key chain (main.md § Layer 4)
+        stx fk_chain
         jsr io_clear_eol
         clc
         rts

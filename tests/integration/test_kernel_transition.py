@@ -1492,15 +1492,19 @@ class Session:
         e._cpu.pc, e._cpu.sp = pc, sp
 
     def idle(self, max_steps=3_000_000):
+        """Through the emulator's run loop, so its traps (the virtual
+        drive's) serve, as M65Session.idle."""
         e, cpu = self.e, self.e._cpu
-        for _ in range(max_steps):
-            if cpu.pc == self.WAIT and e.memory[0xC6] == 0:
-                return
-            cpu.step()
-            e._steps += 1
-            if e._pending:
-                e._dispatch_pending()
-        raise TimeoutError(f"main_loop not idle, pc=${cpu.pc:04X}")
+        end = e._steps + max_steps
+        while not (cpu.pc == self.WAIT and e.memory[0xC6] == 0):
+            if e._steps >= end:
+                raise TimeoutError(f"main_loop not idle, pc=${cpu.pc:04X}")
+            if cpu.pc == self.WAIT:
+                e.run_steps(1)                  # on past the poll
+            try:
+                e.run_until(self.WAIT, max_cycles=max(1, end - e._steps))
+            except TimeoutError:
+                raise TimeoutError(f"main_loop not idle, pc=${cpu.pc:04X}") from None
 
     def keys(self, data, **kw):
         self.e.inject_keys(data)
@@ -2357,3 +2361,156 @@ class TestKernelStackBudget:
         assert s.v("reg_sp") == LOW_SP
         assert ";?" not in s.screen()
         assert depth <= 64
+
+
+# ── the function keys (main.md § Keyboard, § Layer 4: the key chain) ──
+
+F1, F2, F3 = b"\x85", b"\x89", b"\x86"
+PROG = b"\xa0.ORG $3000\rMAIN:\xa0LDX #$42\r\xa0RTS\r"    # main: x = $42
+
+
+def put_source(s, text):
+    """Lines into the editor's buffer as a load inserts them."""
+    s.call("ed_ensure_init")
+    for ch in text:
+        s.call("gb_insert", a=ch)
+
+
+class TestFunctionKeys:
+    """main.md § Global keys F1–F3 and § Layer 4 (the key chain);
+    editor.md § Keystroke dispatch (the key combinations off)."""
+
+    def ran(self, s):
+        return s.v("dbg_reason") == DBG_RTS and s.v("reg_x") == 0x42
+
+    def typed(self, s, cmd):
+        return re.search(r"^[0-9a-f]{4}:" + re.escape(cmd) + r"\s*$",
+                         s.screen(), re.M) is not None
+
+    def test_f1_assembles_and_runs_main(self, session):
+        s = session
+        put_source(s, PROG)
+        s.keys(F1, max_steps=8_000_000)
+        assert s.w("asm_errors") == 0 and self.ran(s)
+        assert self.typed(s, "a") and self.typed(s, "g"), s.screen()
+        assert s.v("fk_chain") == 0
+
+    def test_f1_stops_at_an_assembly_error(self, session):
+        s = session
+        put_source(s, PROG + b"\xa0LDX #\r")
+        s.keys(F1, max_steps=8_000_000)
+        assert s.w("asm_errors") == 1
+        assert s.v("dbg_reason") == DBG_NONE and not self.typed(s, "g")
+        assert s.v("fk_chain") == 0
+
+    def test_f1_from_the_editor_leaves_it(self, session):
+        s = session
+        put_source(s, PROG)
+        s.keys(b"\x03")
+        assert s.v("state") == 2
+        s.keys(F1, max_steps=8_000_000)
+        assert s.v("state") == 1 and self.ran(s)
+
+    def test_f2_saves_the_binary_and_the_source_then_runs(self, session):
+        s = session
+        d = s.e.attach_drive(8)
+        put_source(s, PROG)
+        s.keys(F2, max_steps=40_000_000)
+        assert d.get("OUT.") == bytes((0x00, 0x30, 0xA2, 0x42, 0x60))
+        assert d.get("OUT") == PROG
+        assert self.ran(s)
+        assert self.typed(s, "s") and self.typed(s, "g"), s.screen()
+
+    def test_f2_stops_when_the_save_fails(self, session):
+        s = session                         # no drive: ;?fail
+        put_source(s, PROG)
+        s.keys(F2, max_steps=40_000_000)
+        assert "?fail" in s.screen()
+        assert not self.typed(s, "s") and not self.typed(s, "g")
+        assert s.v("dbg_reason") == DBG_NONE and s.v("fk_chain") == 0
+
+    def _session(self, s):
+        s.e.memory[0x4000] = 0x00           # BRK: a resumable session
+        s.type("j $4000")
+        assert s.v("dbg_reason") == DBG_BRK
+
+    def test_no_to_the_debug_question_ends_the_chain(self, session):
+        s = session
+        put_source(s, PROG)
+        self._session(s)
+        s.keys(F1 + b"N", max_steps=8_000_000)
+        assert s.v("dbg_reason") == DBG_BRK, "g ran after the no"
+        assert s.v("fk_chain") == 0 and not self.typed(s, "g")
+
+    def test_yes_to_the_debug_question_goes_on(self, session):
+        s = session
+        put_source(s, PROG)
+        self._session(s)
+        s.keys(F1 + b"Y", max_steps=8_000_000)
+        assert s.w("asm_errors") == 0 and self.ran(s)
+
+    def test_an_error_row_ends_the_chain_a_warning_does_not(self, session):
+        s, e = session, session.e
+        e.memory[e.sym("fk_chain")] = 3
+        s.call("log_open", y=ord("!"))
+        assert s.v("fk_chain") == 3
+        s.call("log_open", y=ord("?"))
+        assert s.v("fk_chain") == 0
+
+    def test_refresh_ends_the_chain_and_a_prompt(self, session):
+        s, e = session, session.e
+        e.memory[e.sym("fk_chain")] = 3
+        e.memory[e.sym("ed_prompt")] = 1
+        s.call("refresh_body")
+        assert (s.v("fk_chain"), s.v("ed_prompt")) == (0, 0)
+
+    def test_stop_restore_in_a_prompt_ends_it(self, session):
+        """editor.md § Mode switching: the prompt does not come back
+        with the editor."""
+        s, e = session, session.e
+        s.keys(b"\x03\xbb")                 # the editor, C=+F
+        assert s.v("ed_prompt") == 1
+        e.press_stop()
+        e.memory[0x91] = 0x7F
+        e.press_restore()
+        e.run_steps(200)
+        e.release_stop()
+        e.memory[0x91] = 0xFF
+        s.idle()
+        assert (s.v("state"), s.v("ed_prompt")) == (1, 0)
+        s.keys(b"\x03X")
+        assert s.v("ed_dirty") == 1, "X went to a hidden prompt"
+
+    def test_the_f_keys_are_a_prompts_keys(self, session):
+        s = session
+        put_source(s, PROG)
+        s.keys(b"\x03\xbb")                 # the editor, C=+F
+        s.keys(F1 + F3)
+        assert (s.v("state"), s.v("ed_prompt")) == (2, 1)
+        assert s.v("fk_chain") == 0 and s.v("ed_keys_off") == 0
+
+    def test_f3_turns_the_key_combinations_off_and_on(self, session):
+        s, e = session, session.e
+        status = 0x0400 + 40 * 22
+        s.keys(b"\x03")
+        assert e.memory[status + 18] == 0xA0
+        s.keys(F3)
+        assert s.v("ed_keys_off") != 0
+        assert e.memory[status + 18] == 0x07, "no g marker"
+        s.keys(b"\xa1\xb0")                 # C=+K (a command), C=+A
+        row = 0x0400 + 40 * e.memory[0xD6]
+        col = e.memory[0xD3]
+        assert list(e.memory[row + col - 2:row + col]) == [0x61, 0x70]
+        s.keys(F3)
+        assert s.v("ed_keys_off") == 0 and e.memory[status + 18] == 0xA0
+        before = bytes(e.memory[row:row + 40])
+        s.keys(b"\xb0")                     # C=+A: ignored again
+        assert bytes(e.memory[row:row + 40]) == before
+
+    def test_f3_in_the_repl_is_silent(self, session):
+        s = session
+        before = s.screen()
+        s.keys(F3)
+        assert s.v("ed_keys_off") != 0 and s.screen() == before
+        s.keys(F3)
+        assert s.v("ed_keys_off") == 0

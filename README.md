@@ -487,6 +487,9 @@ active debug session is kept.
 | RESTORE alone | Nothing, anywhere — it is easy to hit by accident; RUN/STOP+RESTORE breaks and redraws |
 | ESC (MEGA65) | Redraw the CSE display; then `4`, `5` or `8` switches to 40 × 25, 80 × 50 or 80 × 25 |
 | HELP (MEGA65) | The cheat sheet, over the REPL or the editor; cursor keys scroll, HELP, ESC or RUN/STOP close |
+| F1 | Assemble and run: types `a`, then `g` when it assembled without error — from the editor too |
+| F2 | Assemble, save, run: `a`; then the save line (the binary), `s` (the source) and `g`, each only when everything before it went without error |
+| F3 | The C= / MEGA key combinations off and on; off, the editor types the C= letters' graphics and its status bar shows a `g` |
 
 ## Debugging
 
@@ -595,6 +598,8 @@ that is the current screen mode (switch modes at the REPL prompt).
 | C=+U, C=+D / MEGA+U, MEGA+D | Page up / down |
 | C=+T, C=+E / MEGA+T, MEGA+E | Top / end of the text |
 | RUN/STOP | Return to the REPL; in a find or go-to, end it instead |
+| F1, F2 | Leave the editor and assemble and run (F2 also saves), as in the REPL |
+| F3 | The key combinations off: every C= / MEGA letter types its graphic, a `g` in the status bar; F3 again turns them back on |
 
 The command key is C= on the C64 and MEGA on the MEGA65 — the same
 key in the same place.
@@ -898,7 +903,7 @@ whole map, your source text and CSE included.
     ; zp   0002-007f   126b free
     ; low  02a7-02ff    89b free
     ; low  0334-03ff   204b free
-    ; work 0800-7cff 29952b free
+    ; work 0800-7bff 29696b free
 
 | Region | Address | Use |
 |--------|---------|-----|

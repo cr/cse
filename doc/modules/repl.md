@@ -781,6 +781,8 @@ the drive status row.
 and EEEE the highest (inclusive) and `project` is
 `cur_project_name` (`out` when empty).  The address argument makes
 it a PRG save to `project.`; RETURN on the row saves the binary.
+F2 does exactly that — cursor up from the next
+prompt and RETURN (main.md § Layer 4).
 
 ### Commands — Info / Utility
 
@@ -848,7 +850,11 @@ showing why:
 2. **The prompt** via `query_user(A/X = stem)`, which prints
    `;!<stem>? y/n` at LOG_WARN and waits for a key.
 3. `query_user` returns C=1 on `y` (proceed); any other key is C=0
-   (cancel — the command changes nothing).
+   (cancel — the command changes nothing).  A
+   cancel also ends a running key chain (`fk_chain = 0`, [main.md §
+   Layer 4](main.md#layer-4-main_loop-event-loop)): F1 / F2 do not go
+   on after a "no".  The answer is always a typed key — the chain
+   never answers a question.
 
 Gate matrix (the commands that use this pattern):
 

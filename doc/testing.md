@@ -2179,7 +2179,10 @@ the prompt, queues RETURN and runs until the main loop polls an empty
 keyboard buffer again; `s.start(cmd)` queues without running (to
 press RESTORE mid-run); `s.v(name)` / `s.w(name)` read a byte / word
 by symbol; `s.call(name)` calls a routine from the idle loop;
-`s.screen()` is the whole screen as text.
+`s.screen()` is the whole screen as text.  It idles through the
+emulator's run loop (`run_until`, as `M65Session`), so an
+`attach_drive()`d virtual 1541 serves the disk calls of a typed
+command (F2's saves) and the KCODE guard watches every step.
 
 **The two-pass assembler** (`tests/unit/test_asm_src.py`, Tier U).
 The `asm_src` bundle reads its source from `_test_src_buf`

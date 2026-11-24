@@ -40,6 +40,9 @@ mega+k  mega+j    line/block up/down
 mega+f  mega+g    find / go to line
 mega+u  mega+d    page up / down
 mega+t  mega+e    top / end
+f1                assemble, run
+f2                asm, save, run
+f3                mega keys off / on
 
 directives
 .org expr         set the pc
