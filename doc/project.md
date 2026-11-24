@@ -3,8 +3,10 @@
 ## What Is CSE?
 
 CSE (C64 Screen Editor) is an integrated assembler development
-environment for the Commodore 64.  It also runs on the C128 in C64
-mode (the 8502 is an NMOS 6510).
+environment for Commodore's 6502 machines: the Commodore 64, and the
+MEGA65 in its own MEGA65 mode (the m65 build).  The C64 build also
+runs on the C128 in C64 mode (the 8502 is an NMOS 6510); a native
+C128 build is next.
 
 CSE serves **two audiences on one surface**.  For the seasoned
 developer it is a sketchpad — write a few lines of code, assemble,
@@ -17,10 +19,11 @@ Both audiences get the same tool, undiluted.  See
 [Design Priorities § 7](#design-priorities) for the commitment this
 implies.
 
-CSE combines the workflow of **MasterSeka** (immediate single-line
-assembly, integrated editor, fast iteration) with the power of a
-**radare2-style REPL** (addressable commands, hex editing, expression
-calculator, memory inspection, block operations).
+CSE combines the immediacy of **MasterSeka**, the Amiga assembler
+(editor, assembler, monitor and step debugger in one program, fast
+iteration), with the power of a **radare2-style REPL** (addressable
+commands, hex editing, expression calculator, memory inspection, block
+operations), on the 8-bit machine itself.
 
 For the motivating context — why CSE exists, how it compares to its
 peers, and the pedagogical thesis the design priorities below derive
@@ -156,7 +159,8 @@ changes here must propagate.
    a future cartridge build where CSE costs zero RAM for code.
 
 2. **Maximum workspace.**  The user's mental model: "my program lives
-   at $0800 and up."  CSE stays out of the way.  The `i` command shows
+   at `workstart` and up" — `$0800` on the C64, `$2000` on the MEGA65.
+   CSE stays out of the way.  The `i` command shows
    exactly what's free.
 
 3. **Fluent, immediate interaction.**  The edit-assemble-run-inspect
