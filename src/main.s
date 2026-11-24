@@ -335,7 +335,7 @@ vec_buf:           .res VEC_SIZE   ; the KERNAL's vector table, via VECTOR
 .else
         lda scr_last_row
         sec
-        sbc #11                 ; height − 12: the m65 rows are two more
+        sbc #12                 ; height − 13: the m65 rows are three more
 .endif
         jsr splash_row
         lda #<VERSION_STR
@@ -972,10 +972,13 @@ cse_brk_handler:
 
         ; BRK-specific fixup:
         ;   reg_p: clear bit 5 (transport); keep bit 4 (B=1 marker).
+        ;   m65: bit 5 is the 45GS02's E, kept (debugger.md § `r`).
         ;   brk_pc: subtract 2 (CPU pushed brk_addr + 2).
+.ifdef PLATFORM_C64
         lda reg_p
         and #%11011111
         sta reg_p
+.endif
         lda brk_pc
         sec
         sbc #2
@@ -1123,35 +1126,72 @@ handler_finalize:
 ; ═════════════════════════════════════════════════════════════
 cse_nmi_handler:
         cld                     ; as cse_brk_handler: kernel runs binary
-        bit in_userland
-        bmi @userland_nmi
-        ; Kernel mode: user wants the view back.  The NMI frame on
-        ; stack is discarded by cse_refresh's `ldx reg_sp / txs`;
-        ; debug context (if any) is preserved.
-        jmp cse_refresh
-
-@userland_nmi:
+.ifdef PLATFORM_C64
         ; Normalize stack to match $FF48-BRK shape (Y/X/A/P/PClo/PChi)
         ; so save_userland_state can be shared.  The CPU didn't push
-        ; A/X/Y on NMI; they're user's live values.
-        ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape.
-.ifdef PLATFORM_C64
+        ; A/X/Y on NMI; they're the interrupted code's live values.
         pha                     ; A
         txa
         pha                     ; X
         tya
         pha                     ; Y (top of frame after these three)
+        ; RESTORE alone does nothing (main.md § NMI dispatch): RUN/STOP
+        ; read from the keyboard, I/O shown for it (a `$34` batch hides
+        ; it), `$01` put back as it was.
+        lda CPU_PORT
+        pha
+        ora #%00000111
+        sta CPU_PORT
+        STOP_KEY_UP
+        pla
+        sta CPU_PORT            ; (C kept)
+        bcc @stop
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+@stop:
 .endif
+        bit in_userland
+        bmi @userland_nmi
+        ; Kernel mode: RUN/STOP+RESTORE wants the view back.
+.ifdef PLATFORM_M65
+        KCALL SCANSTOPKEY       ; A bit 7 clear while STOP is held
+        asl a                   ; (userland: the stub checked already)
+        bcc @refresh
+        pla                     ; RESTORE alone: the KERNAL's frame back,
+        M45_TAB                 ; B Z Y X A, and on with the kernel work
+        M45_PLZ
+        M45_PLY
+        M45_PLX
+        pla
+        rti
+@refresh:
+.endif
+        ; The NMI frame on stack is discarded by cse_refresh's
+        ; `ldx reg_sp / txs`; debug context (if any) is preserved.
+        jmp cse_refresh
+
+@userland_nmi:
+        ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;
+        ; c64: pushed above.
         lda #0
         sta in_userland
 
         jsr save_userland_state
 
         ; NMI-specific fixup:
-        ;   reg_p: clear bits 4 and 5 (both transport; no BRK semantics).
+        ;   reg_p: clear bits 4 and 5 (both transport; no BRK semantics;
+        ;   m65: bit 5 is E, kept).
         ;   brk_pc: unchanged (NMI pushes exact PC).
         lda reg_p
+.ifdef PLATFORM_C64
         and #%11001111
+.else
+        and #%11101111
+.endif
         sta reg_p
 
         lda #DBG_NMI

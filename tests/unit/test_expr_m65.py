@@ -116,7 +116,7 @@ def test_a_16_bit_vector_keeps_its_low_word_and_rc(ex, text, want, rc, _sym, pc,
     assert (got_rc, val & 0xFFFF) == (rc, want), purpose
 
 
-RANGE_ON_M65 = {"$12345", "65536", "%11111111111111111"}
+RANGE_ON_M65 = {"$12345", "65536", "%11111111111111111", '"abcd"'}
 
 
 @pytest.mark.parametrize("text, err, _sym, purpose", NEGATIVE, ids=[t[3] for t in NEGATIVE])
@@ -187,6 +187,10 @@ VALUES = [
     ("0fff.ffff",       0x0FFFFFFF, FAR, "flat literal, the top"),
     ("800.0000",        0x08000000, FAR, "flat literal, a megabyte"),
     ("4.2000+5",        0x00042005, FAR, "flat literal in an expression"),
+    # quoted characters: one, two, four (assembler_syntax.md § Numeric formats)
+    ('"a"',             0x00000041, ZP,  "one char"),
+    ('"ab"',            0x00004241, ABS, "two chars, the first the low byte"),
+    ('"abcd"',          0x44434241, FAR, "four chars: a 32-bit value"),
     ("(4.2000)",        0x00042000, FAR, "flat literal in parens"),
     # operators
     ("$12345+1",        0x00012346, FAR, "add"),

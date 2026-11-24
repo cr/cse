@@ -231,7 +231,10 @@ def test_help_over_the_editor_restores_it(s):
 
 def test_restore_while_open_redraws_the_repl(s):
     press(s, HELP)
+    s.e.press_stop()                    # RUN/STOP+RESTORE
     s.e.press_restore()
+    s.e.run_steps(2000)
+    s.e.release_stop()
     s.idle(max_steps=6_000_000)
     assert s.v("state") == ST_REPL
     s.find(r"^[0-9a-f]{4}:$")

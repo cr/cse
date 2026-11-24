@@ -92,7 +92,8 @@ def test_m65_release_and_disk_write_the_d81(target):
     assert len(write) == 1, r.stdout
     cmd = write[0]
     assert '-format "cse 9.9,01" d81' in cmd and "build/cse-m65.d81" in cmd
-    assert cmd.rstrip().endswith("-write " + str(ROOT / "build/release/m65/cse-m65.prg") + " cse")
+    assert cmd.rstrip().endswith("-write " + str(ROOT / "build/release/m65/cse-m65.prg")
+                                 + " autoboot.c65")          # the file the MEGA65 boots
     assert "d64" not in cmd and "exo" not in cmd
 
 
@@ -192,8 +193,8 @@ def test_c64_config_bounds_kcode_below_the_vectors(cfg):
 
 # memory area → (start, size): build_system.md § The m65 builds
 M65_AREAS = {
-    "ZP":      (0x0000, 0x00B0),        # CSE's base page, below the resident stub
-    "STUB":    (0x1FB0, 0x0050),        # 0.1FB0-0.1FFF
+    "ZP":      (0x0000, 0x00A8),        # CSE's base page, below the resident stub
+    "STUB":    (0x1FA8, 0x0058),        # 0.1FA8-0.1FFF
     "CSEWIN":  (0x2000, 0x7F00),        # 3.2000-3.9EFF, below SYM_TABLE ($9F00)
     "RESERVE": (0xC000, 0x1000),        # 3.C000-3.CFFF, far pointers only
 }

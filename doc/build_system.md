@@ -230,7 +230,7 @@ No C compiler, no `c64.lib` — the entire codebase is hand-written
 
 ### Version propagation
 
-`VERSION` is defined in the Makefile (default `0.2`).  It flows
+`VERSION` is defined in the Makefile (default `1.1`).  It flows
 to the binary and to the distribution disk via two mechanisms:
 
 1. **Source string** — the Makefile writes
@@ -345,7 +345,7 @@ absolute address.
 | `CPU` | `6510` on `c64`; `45gs02` on `m65` (fixed) | Target CPU for `run`/`disk`/`size` (`c64`: `6502` / `6510`; any other is refused) |
 | `THEME` | `CLOUDY` | Named theme or 3-digit hex code (`make themes` for list) |
 | `TAB_WIDTH` | `8` | Editor tab-stop column width |
-| `VERSION` | `0.2` | Version string embedded in splash + D64 / D81 label |
+| `VERSION` | `1.1` | Version string embedded in splash + D64 / D81 label |
 | `ROMSET` | `cbm` | KERNAL/BASIC/CHARGEN set for `run` (`cbm` / `mega`) |
 | `INTROSPECT` | unset | `=1` disables the user-ZP redirect in `m`/`.` (see above); any other value leaves it on |
 
@@ -496,7 +496,7 @@ link instead of overwriting the neighbour:
 |---|---|---|---|---|
 | `LOADADDR`, `EXEHDR` | `$2001` | bank 0, the PRG image | — | the file |
 | `LOADER` | `$200D` | bank 0, the PRG image (discarded) | — | the file |
-| `STUB` | `$1FB0` | `0.1FB0` | `$0050` (to `0.1FFF`) | the file, copied by the loader |
+| `STUB` | `$1FA8` | `0.1FA8` | `$0058` (to `0.1FFF`) | the file, copied by the loader |
 | `CODE`, `RODATA`, `KDATA`, `KCODE` | `$2000`, in that order | `3.2000` | with `BSS`: `$7F00` (CSE's window `CSEWIN`, to `SYM_TABLE`) | the file, DMA'd by the loader as one block |
 | `BSS` | after `KCODE` | CSE's window | (the same area) | cleared by the loader |
 | `HELP` | `$C000` (a far pointer's offset) | the reserve `3.C000` | `$1000` (`RESERVE`) | the file, DMA'd by the loader |
@@ -551,7 +551,9 @@ uncompressed.
 - `make release PLATFORM=m65` and `make disk PLATFORM=m65` write
   `build/cse-m65.d81` too, formatted and written by `c1541` (VICE's
   disk tool writes D81 as well as D64; disk name `cse <version>`, id
-  `01`), holding the PRG as `cse`: `DLOAD "CSE"` and `RUN` start it.
+  `01`), holding the PRG as `autoboot.c65`, the file the MEGA65 boots
+  from the default disk at reset; `DLOAD "AUTOBOOT.C65"` and `RUN`
+  start it as well.
 - No cartridge yet: a later release's, from A3's record
   ([TODO § Analysis tasks](TODO.md#analysis-tasks-own-cycles-their-results-are-doc-deltas)).
 
@@ -703,11 +705,13 @@ platform, `cse-<platform>.d64` / `.d81`.
 | `cse-c64-6502-exo.prg` | `release/6502/cse-6502-exo.prg` |
 | `cse-m65.prg` | `release/m65/cse-m65.prg` (the m65 ships raw: [§ The m65 builds](#the-m65-builds)) |
 | `cse-c64.d64` | `cse` (the 6510's exomizer build), `cse-6502` (the 6502's) |
-| `cse-m65.d81` | `cse` (the m65 PRG) |
+| `cse-m65.d81` | `autoboot.c65` (the m65 PRG) |
 
-The names on a disk carry no platform part: each image holds its
-platform's default build as `cse`, so `LOAD "CSE",8,1` (c64) and
-`DLOAD "CSE"` (m65) start it.  The c64's are the exomizer builds,
+The names on a disk carry no platform part.  The c64's image holds
+its default build as `cse`, so `LOAD "CSE",8,1` starts it; the m65's
+holds it as `autoboot.c65`, so a MEGA65 boots it from the mounted
+image at reset.
+The c64's are the exomizer builds,
 without `-exo` in the name.  Each disk is named `cse <VERSION>`, id
 `01` ([§ Version propagation](#version-propagation)).
 

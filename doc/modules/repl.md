@@ -395,8 +395,8 @@ data in bulk.  It has two phases: **dump** and **edit**.
   the 8 hex bytes as an edit.
 
 **By width** (operator, 2026-11-18): an `m` row holds 8 bytes in 40
-columns and **16 bytes in 80 columns** — `AAAA:m` + 16 × ` HH` + `;` +
-16 characters, 71 columns; on m65 the width decides at each row, on
+columns and **16 bytes in 80 columns** — `AAAA:m` + 16 × ` HH` + ` ;` +
+16 characters, 72 columns; on m65 the width decides at each row, on
 c64 it is always 8.  An edit accepts up to 16 bytes on m65 (8 on c64),
 whatever the width, so a 16-byte row typed in 80 columns and recalled
 in 40 still executes.  `zp_stage_buf` holds 16 bytes on m65.  The
@@ -629,7 +629,7 @@ The debug-session gates of these commands, `t`/`o`, `a` and `R` are
 
 | Key | Name      | Addressed | Example         | Notes                                    |
 |-----|-----------|-----------|-----------------|------------------------------------------|
-| `r` | registers | —         | `r` or `r a:05 x:07` | Bare = show.  Fields by label in any order and subset: `a:XX` `x:XX` `y:XX` `s:XX` `pc:XXXX` (hex digits), on m65 also `z:XX` `b:XX` and the map halves `ml:XXXX` `mh:XXXX` ([§ The map in `r` and `M`](#the-map-in-r-and-m)), and the 8-character flags field (`nv-bdizc`; uppercase = set, lowercase / `-` / `.` = clear; bit 5 stays 0).  The whole line is checked before anything is applied; a bad field is `;?syntax`. |
+| `r` | registers | —         | `r` or `r a:05 x:07` | Bare = show.  Fields by label in any order and subset: `a:XX` `x:XX` `y:XX` `s:XX` `pc:XXXX` (hex digits), on m65 also `z:XX` `b:XX` and the map halves `ml:XXXX` `mh:XXXX` ([§ The map in `r` and `M`](#the-map-in-r-and-m)), and the 8-character flags field (`nv-bdizc`; uppercase = set, lowercase / `-` / `.` = clear; bit 5 stays 0; on m65 `nvebdizc`, bit 5 the 45GS02's `E`, [debugger.md § `r`](debugger.md#r)).  The whole line is checked before anything is applied; a bad field is `;?syntax`. |
 | `M` | map (m65) | —       | `M`, `M mb:0000 d030:64` | The program's map: one `; map` row per run of 4 K pages with one translation and kind, then the editable row `M mb:LLUU d030:XX`.  Fields `mb:LLUU` (4 hex digits, the megabyte selectors) and `d030:XX` (2) in any order; the whole line is checked first, then applied, then the map listed; a bad field is `;?syntax`.  See [§ The map in `r` and `M`](#the-map-in-r-and-m). |
 | `b` | breakpoint| —         | `b $1020`, `b main`, `b -1`, `b *`, `b` | Set (expression; must be in the workspace, else `;?range`; an address already set reuses its slot), delete slot 1–8, clear all, list the 8 user slots.  An expression error is its `;?expr` row alone; trailing garbage is `;?syntax`.  See [breakpoints.md](breakpoints.md). |
 | `t` | trace     | —         | `t` or `t 5`    | Step into, count = expression (default 1).  No session: cold preview.  Rejects trailing garbage. |
@@ -772,7 +772,7 @@ it a PRG save to `project.`; RETURN on the row saves the binary.
 | Key   | Name    | Addressed | Example               | Notes                                |
 |-------|---------|-----------|----------------------|--------------------------------------|
 | `i`   | info    | —         | `i`                  | Show the memory map |
-| `?`   | calc    | —         | `? $1000+20`         | Expression calculator: hex (`$xx` below 256, `$xxxx` from 256 on), decimal, and for values below 256 binary and signed; on m65 a value outside 16 bits as `$xxxxxxxx` and its decimal ([§ Banks](#banks-m65)).  Takes exactly one expression; rejects trailing garbage. |
+| `?`   | calc    | —         | `? $1000+20`         | Expression calculator: hex (`$xx` below 256, `$xxxx` from 256 on), decimal, and for values below 256 binary and signed; a value from 256 to `$ffff` also in 16-bit binary in 80 columns, never a 32-bit one; and last, when the row has room for it, the value's bytes as characters in quotes, lowest byte first — one, two or, for a 32-bit value, four — each shown as `m`'s character column shows a byte, `.` for one that is not printable: `? "a"` ends in `"a"`, `? $4241` in `"ab"`; on m65 a value outside 16 bits as `$xxxxxxxx` and its decimal ([§ Banks](#banks-m65)).  Takes exactly one expression; rejects trailing garbage. |
 | `k`   | kill    | —         | `k`                  | Delete the source buffer (gated) |
 | `B`   | block   | —         | `B $40` or `B`       | Set block size (expression; 0 or an error keeps it); always shows `; blk=XXXX`.  Rejects trailing garbage. |
 | `C`   | color   | —         | `C 6`, `C 06`, `C 0e6`, `C` | Set fg / bg+fg / border+bg+fg from 1–3 adjacent hex digits; bare = show.  See [§ `C`](#c--color-uppercase). |
@@ -937,7 +937,9 @@ start and the loaded source.
 
 On m65 the splash's free rows are the user's regions with their
 banks — the two free stretches of base page 0 first (in 80 × 50
-without the bank-4 row: the screen is there), from row height − 12:
+without the bank-4 row: the screen is there), from row height − 13,
+so an empty row stands between the manual link and the prompt, as on
+the C64:
 
     ; zp   0.000a-008f   134b free
     ; zp   0.00fb-00ff     5b free

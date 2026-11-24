@@ -60,7 +60,7 @@ the ZP memory area in `src/c64_cse.cfg.in` / `src/c64_trial.cfg`) and
 is the first byte past the segment; `cse_zp_end` (mem.s) returns its
 low byte.
 
-**On m65** zp.s describes CSE's own base page, `0.1F00–0.1FAF`
+**On m65** zp.s describes CSE's own base page, `0.1F00–0.1FA7`
 (`B = CSE_BP`; [platform_layer.md § Base page](../platform_layer.md#base-page)),
 not base page 0, which stays the user's and the KERNAL's.  The
 allocation is the table above in the same order, with three
@@ -137,7 +137,7 @@ linker bounds it).  The KERNAL needs nothing of CSE's base page
 
 ### The m65 base page
 
-The m65 base page is CSE's own (`0.1F00–0.1FAF`, the resident stub
+The m65 base page is CSE's own (`0.1F00–0.1FA7`, the resident stub
 above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds 16 far pointers of 4 bytes (32 more
 than on c64), a 4-byte `expr_val` and `sym_val` (4 more: 32-bit

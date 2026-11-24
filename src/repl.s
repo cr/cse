@@ -1252,6 +1252,8 @@ calc_32:
         jsr io_putc
         dec rp_tmp2
         bne @put
+        ldx #4                  ; the four characters, lowest first
+        jsr calc_chars
         jmp log_close
 
 .segment "KDATA"
@@ -1268,6 +1270,65 @@ map_kind_lo:    .byte 0, <str_k_mapped, <str_k_rom, <str_k_io  ; lens_kind
 map_kind_hi:    .byte 0, >str_k_mapped, >str_k_rom, >str_k_io
 .segment "CODE"
 .endif
+
+; ───────────────────────────────────────────────────────────
+; `?`'s pieces (repl.md `?`).  CALC_BYTES: the value's bytes kept in
+; zp_stage_buf for its characters (`m` does not run meanwhile).
+.ifdef PLATFORM_M65
+CALC_BYTES = 4
+.else
+CALC_BYTES = 2
+.endif
+
+; put_bin8 — A's eight bits as `0` / `1`.  Clobbers A, X, rp_tmp, rp_tmp2.
+put_bin8:
+        sta rp_tmp2
+        ldx #8
+@lp:    lda #'0' >> 1
+        asl rp_tmp2
+        rol a                   ; '0' or '1'
+        stx rp_tmp
+        jsr io_putc
+        ldx rp_tmp
+        dex
+        bne @lp
+        rts
+
+; calc_chars — `  "cc.."`: the X bytes of zp_stage_buf, lowest first, as
+; `m`'s character column shows them; nothing when the row has no room.
+; Clobbers A, X, Y, rp_tmp, rp_opc.
+calc_chars:
+        stx rp_opc
+        txa
+        clc
+        adc #4                  ; two spaces and the quotes
+        adc IO_CX
+        cmp WIDTH
+        bcs @r                  ; no room: left out
+        puts str_2sp
+        lda #'"'
+        jsr io_putc
+        ldx #0
+@lp:    lda zp_stage_buf,x
+        stx rp_tmp
+        jsr put_mchar
+        ldx rp_tmp
+        inx
+        cpx rp_opc
+        bcc @lp
+        lda #'"'
+        jmp io_putc
+@r:     rts
+
+; put_mchar — the byte in A as `m`'s character column shows it: itself
+; when printable ($20-$7E), else `.`.  Clobbers A, Y (io_putc).
+put_mchar:
+        cmp #$20
+        bcc @dot
+        cmp #$7F
+        bcc @put
+@dot:   lda #'.'
+@put:   jmp io_putc
 
 ; ───────────────────────────────────────────────────────────
 ; confirm_yn — show cursor, wait for key, return Z=1 if 'y'
@@ -2319,6 +2380,14 @@ zp_stage_prep_addr:                     ; convenience entry: load
         ; valid EOI.  Without this, `m XX XX ... XX XX ASCII`
         ; would syntax-err on the ASCII column.  Same width as
         ; the previous space — the row still fits its width.
+.ifdef PLATFORM_M65
+        lda scr_width           ; 80 columns: room for a space before
+        cmp #80                 ; the `;` (repl.md § Block-edit workflow)
+        bcc :+
+        lda #' '
+        jsr io_putc
+:
+.endif
         lda #';'
         jsr io_putc
 
@@ -2326,14 +2395,8 @@ zp_stage_prep_addr:                     ; convenience entry: load
 @asc:   cpy rp_opc
         bcs @adone
         FAR_LDA rp_ptr2
-        cmp #$20
-        bcc @dot
-        cmp #$7F
-        bcs @dot
-        bcc @aput
-@dot:   lda #'.'
-@aput:  sty rp_tmp
-        jsr io_putc
+        sty rp_tmp
+        jsr put_mchar           ; as `?` shows a value's characters
         ldy rp_tmp
         iny
         bne @asc
@@ -2389,12 +2452,12 @@ mem_row:
         asl rp_tmp2
         bcc @fp                 ; bit=0 → print as-is (lowercase)
         ora #$80                ; bit=1 → uppercase ($C0-$DF canonical)
-                                ; No '-' guard needed: cse_brk_handler's
-                                ; P mask (#$DF) and cse_nmi_handler's
-                                ; (#$CF) both clear bit 5 of reg_p, so
-                                ; slot 2's carry-in here is always 0
-                                ; and this path is unreachable for the
-                                ; '-' slot.
+                                ; No '-' guard needed: on c64
+                                ; cse_brk_handler's P mask (#$DF) and
+                                ; cse_nmi_handler's (#$CF) both clear
+                                ; bit 5 of reg_p, so this path is
+                                ; unreachable for the '-' slot; on m65
+                                ; that slot is `e`, the 45GS02's E.
 @fp:    stx rp_tmp
         jsr io_putc
         ldx rp_tmp
@@ -3797,9 +3860,11 @@ set_run_mode:
         tya
         jsr adv_ptr1
         lda rp_tmp
+.ifdef PLATFORM_C64
         and #%11011111          ; keep bit 5 = 0 invariant (matches
                                 ; the capture-time mask in main.s);
                                 ; lets emit_reg skip its '-' guard.
+.endif                          ; m65: bit 5 is E, set as typed
         ldx #4                  ; reg_a + 4 = reg_p (asm_line.s order)
         bne @store              ; always
 
@@ -5393,6 +5458,11 @@ prg_ok_done:
         ; hex display
         ldy #LOG_INFO
         jsr log_open
+        ldx #CALC_BYTES - 1     ; the value's bytes, for its characters
+:       lda expr_val,x          ; (calc_32's division consumes expr_val)
+        sta zp_stage_buf,x
+        dex
+        bpl :-
 .ifdef PLATFORM_M65
         lda expr_val+2
         ora expr_val+3
@@ -5419,24 +5489,25 @@ prg_ok_done:
 
         ; 8-bit extras if val < 256
         lda expr_val+1
-        jne @calc_done
+        beq @calc_8
+.ifdef PLATFORM_M65
+        lda scr_width           ; 16-bit binary in 80 columns (repl.md `?`)
+        cmp #80
+        bcc @calc_16c
+        puts str_pct
+        lda expr_val+1
+        jsr put_bin8
+        lda expr_val
+        jsr put_bin8
+.endif
+@calc_16c:
+        ldx #2                  ; the two characters, lowest first
+        bne @calc_ch            ; always
+@calc_8:
         ; binary
         puts str_pct
         lda expr_val
-        sta rp_tmp2
-        ldx #0
-@bin_lp:
-        asl rp_tmp2
-        bcs @bin_1
-        lda #'0'
-        bne @bin_p
-@bin_1: lda #'1'
-@bin_p: stx rp_tmp
-        jsr io_putc
-        ldx rp_tmp
-        inx
-        cpx #8
-        bcc @bin_lp
+        jsr put_bin8
 
         ; signed decimal: "  +/-NNN"
         lda #' '
@@ -5458,6 +5529,9 @@ prg_ok_done:
 @do_signed:
         ldx #0                  ; hi = 0 (8-bit value)
         jsr io_putdec
+        ldx #1                  ; the character
+@calc_ch:
+        jsr calc_chars
 
 @calc_done:
         jmp log_close   

@@ -49,20 +49,26 @@ then lands the features into that room, cheapest first.
   build; a whole-program pass with the same methods (shared helpers,
   table dispatch, no restated work) is measured routine by routine, a
   budget commit per landing.  No promise of a number before the first
-  routines are measured.
+  routines are measured.  **First target** (operator, 2026-11-24):
+  Phase B cost the C64 171 B against its ~67 B estimate, and the
+  6510's runtime start fell from `$7C00` to `$7B00` (workspace 29 696
+  → 29 440 B; the 6502's stays at `$7C00`); A3 wins that page back —
+  at least 140 B off the 6510's CODE + RODATA + BSS — before the
+  release.  Candidates: `?`'s character and 16-bit binary columns and
+  `cmd_info` into KCODE (673 B free there).
 
 ### Phase B — fixes and small items (both platforms unless noted)
 
 | # | Item | C64 cost | m65 | Notes |
 |---|------|----------|-----|-------|
-| B1 | RESTORE alone does nothing in the REPL and the editor | ~12 B CODE | ✓ | Today the kernel-mode NMI always refreshes; it will check the STOP key first and otherwise return.  RUN/STOP+RESTORE keeps its meanings. |
-| B2 | Flags bit 5 shown and set as `e`/`E` on the m65 | — | ~10 B | `r` prints `nvEbdizc`; `r` parses it.  The C64 keeps `-`. |
-| B3 | `m` in 80 columns: a space before the `;` | — | ~4 B | 72 columns. |
-| B4 | The m65 splash's last empty line | — | ~1 B | The splash starts one row higher, as on the C64. |
-| B5 | `autoboot.c65` on the D81 | 0 | ✓ | The MEGA65 boots it from a mounted D81; README, tests, `make bundle`. |
-| B6 | Version 1.1 | 0 | ✓ | Same length as `0.2`: no size change. |
-| B7 | `?` takes a character, `?"A"` = 65, and shows one | ~55 B, part KCODE | ✓ | The character literal lives in the expression evaluator, so `lda #"a"` and `.const` get it too; `?` adds the character when the value is printable and the row has room. |
-| B8 | background.md rework | 0 | — | No C128 or 65C02 support claimed; MasterSeka is an Amiga tool with a step debugger and a calculator (an inspiration, not a native peer); `t` steps an instruction, there is no cycle count; CDD, not DDD; the MEGA65 build; the C128 next. |
+| B1 | RESTORE alone does nothing in the REPL and the editor — done | 33 B CODE | ✓ | Today the kernel-mode NMI always refreshes; it will check the STOP key first and otherwise return.  RUN/STOP+RESTORE keeps its meanings. |
+| B2 | Flags bit 5 shown and set as `e`/`E` on the m65 — done | — | ~10 B | `r` prints `nvEbdizc`; `r` parses it.  The C64 keeps `-`. |
+| B3 | `m` in 80 columns: a space before the `;` — done | — | ~4 B | 72 columns. |
+| B4 | The m65 splash's last empty line — done | — | ~1 B | The splash starts one row higher, as on the C64. |
+| B5 | `autoboot.c65` on the D81 — done | 0 | ✓ | The MEGA65 boots it from a mounted D81; README, tests, `make bundle`. |
+| B6 | Version 1.1 — done | 0 | ✓ | Same length as `0.2`: no size change. |
+| B7 | `?` takes a character, `?"A"` = 65, and shows one — done | 138 B CODE (expr 77, repl 61; KCODE left to A3) | ✓ | The character literal lives in the expression evaluator, so `lda #"a"` and `.const` get it too; `?` adds the character when the value is printable and the row has room. |
+| B8 | background.md rework — done | 0 | — | No C128 or 65C02 support claimed; MasterSeka is an Amiga tool with a step debugger and a calculator (an inspiration, not a native peer); `t` steps an instruction, there is no cycle count; CDD, not DDD; the MEGA65 build; the C128 next. |
 | B9 | Cut/copy on the cursor's line without a block | 0 | — | Already the behaviour, in the clipboard matrix on both platforms ("cut the cursor's line", "copy leaves the text").  Needs the case seen on hardware before anything changes. |
 
 ### Phase C — editor keys (into KCODE on the C64)
@@ -298,6 +304,26 @@ milestone records are under [§ Records](#records).
   programs — what it costs, what it buys.  Output: a delta to
   [userland_contract.md](userland_contract.md) and
   [zp.md](modules/zp.md).
+
+- [ ] **The hardware state across a break** (changes the
+  userland contract; operator, 2026-11-24).  What of the machine's
+  state CSE can and should capture when a program breaks into it and
+  install again at the resume.  Today on m65 the bank state (`MAP`,
+  the CPU port, `$D030`) is captured and the rest is tiered in
+  [userland_contract.md § 2 On m65](userland_contract.md#on-m65):
+  the VIC-IV is set back to text mode at every return (a program's
+  bitmap, sprite, raster and palette setup is lost), the SID's gates
+  are cleared, the CIAs and the interrupt timing are compromised.  To
+  answer: which VIC-IV, SID, CIA, DMA and CPU-speed registers can be
+  read back at all (the VIC-IV's are mostly readable, the VIC-II's
+  and the SID's mostly not); what CSE's own entry writes; what a
+  capture costs in bytes and in bank memory (a register image in a
+  bank, not in the C64's budget); and how the NMI and IRQ vectors a
+  program installs fit in (B1 settled only the NMI's chaining rule,
+  [§ 5.1](userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram-under-kernal-out)).
+  The C64 side for comparison, where room decides.  Output: a delta
+  to the state tiers of [userland_contract.md](userland_contract.md)
+  and, if anything is captured, to [debugger.md](modules/debugger.md).
 
 - [ ] **P-Q5.** Whether the source region's base is only a build constant
   or also a run-time setting (the far pointers allow both).

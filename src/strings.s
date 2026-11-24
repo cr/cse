@@ -81,7 +81,11 @@
 
 ; ── repl strings ────────────────────────────────────────────
 
+.ifdef PLATFORM_C64
 str_flag_ch:        .byte "nv-bdizc"
+.else
+str_flag_ch:        .byte "nvebdizc"    ; bit 5 the 45GS02's E (debugger.md § `r`)
+.endif
 str_bp_pfx:         .byte "bp ", 0
 str_3sp:        .byte "   ", 0
 str_2sp:        .byte "  ", 0

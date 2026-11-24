@@ -133,7 +133,7 @@ def test_workend_is_the_program_regions_end(s):
     s.keys(b"NOP")
     leave(s)
     s.type("? workend")
-    s.find(r"^; \$bfff  49151$")
+    s.find(r'^; \$bfff  49151  %1011111111111111  "\.\."$')
 
 
 # ── LINE_MAX and the caps ──────────────────────────────────────────

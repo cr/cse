@@ -90,7 +90,7 @@ def test_m65_loader_installs_the_machine(cse_m65_prg, m65_snapshot):
     assert emu.b == CSE_BP
     assert emu.sp == 0x0100 | STACK_TOP
     assert emu.cpu.p & 0x04, "I set"
-    # the stub at 0.1FB0; CSE's base page cleared but for the stub's
+    # the stub at 0.1FA8; CSE's base page cleared but for the stub's
     # cold target, _main
     stub = _flat(emu, s("__STUB_LOAD__"), s("__STUB_LOAD__") + s("__STUB_SIZE__"))
     assert _flat(emu, STUB_BASE, STUB_BASE + s("__STUB_SIZE__")) == stub

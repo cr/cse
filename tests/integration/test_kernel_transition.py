@@ -441,6 +441,7 @@ class TestNmiUserland:
         emu.memory[0x0100 + emu.sp] = 0x20  # P (bit 5 = 1 typical)
         emu.sp = (emu.sp - 1) & 0xFF
 
+        emu.press_stop()                    # RUN/STOP+RESTORE: STOP held
         emu.run_until(emu.sym("main_loop_top"),
                       start_at=emu.sym("cse_nmi_handler"),
                       max_cycles=200_000)
@@ -467,6 +468,7 @@ class TestNmiKernelMode:
         for i in range(200):
             emu.memory[SCREEN + i] = 0xAA
 
+        emu.memory[0x91] = 0x7F                     # RUN/STOP held
         # Synthesise NMI frame.
         SENTINEL = 0xABCD
         emu.memory[0x0100 + emu.sp] = SENTINEL >> 8
@@ -476,6 +478,7 @@ class TestNmiKernelMode:
         emu.memory[0x0100 + emu.sp] = 0x20          # P
         emu.sp = (emu.sp - 1) & 0xFF
 
+        emu.press_stop()                    # RUN/STOP+RESTORE: STOP held
         emu.run_until(emu.sym("main_loop_top"),
                       start_at=emu.sym("cse_nmi_handler"),
                       max_cycles=200_000)
@@ -523,6 +526,7 @@ class TestNmiKernelMode:
         emu.memory[emu.sym("dbg_reason")]       = DBG_BRK
         emu.memory[emu.sym("step_state")]       = 0x42  # arbitrary non-zero
 
+        emu.memory[0x91] = 0x7F                     # RUN/STOP held
         # Synthesise NMI frame.
         SENTINEL = 0xABCD
         emu.memory[0x0100 + emu.sp] = SENTINEL >> 8
@@ -532,6 +536,7 @@ class TestNmiKernelMode:
         emu.memory[0x0100 + emu.sp] = 0x20          # P
         emu.sp = (emu.sp - 1) & 0xFF
 
+        emu.press_stop()                    # RUN/STOP+RESTORE: STOP held
         emu.run_until(emu.sym("main_loop_top"),
                       start_at=emu.sym("cse_nmi_handler"),
                       max_cycles=200_000)
@@ -1542,7 +1547,10 @@ class TestDecimalFlag:
             s.e.memory[0x3000 + i] = b
         s.start("j $3000")
         s.e.run_steps(200_000)
+        s.e.press_stop()                    # RUN/STOP+RESTORE
         s.e.press_restore()
+        s.e.run_steps(200)
+        s.e.release_stop()
         s.idle()
         assert s.v("warm_guard") == 0
         assert s.v("dbg_reason") == DBG_NMI
@@ -1758,21 +1766,89 @@ class TestRefreshKeepsSession:
 
 
 class TestRefreshInEditor:
-    """main.md § Global keys: RESTORE in the editor lands in the REPL
-    (state = ST_REPL); the next key is a REPL key, the source is kept."""
+    """main.md § Global keys: RUN/STOP+RESTORE in the editor lands in
+    the REPL (state = ST_REPL); the next key is a REPL key, the source
+    is kept.  RESTORE alone does nothing (§ NMI dispatch)."""
 
-    def test_restore_in_editor_returns_to_repl(self, session):
+    def _stop(self, e, held):
+        (e.press_stop if held else e.release_stop)()
+        e.memory[0x91] = 0x7F if held else 0xFF
+
+    def test_stop_restore_in_editor_returns_to_repl(self, session):
         s, e = session, session.e
         s.keys(b"\x03")                     # RUN/STOP → editor
         assert s.v("state") == 2
-        e.memory[0x91] = 0xFF               # STOP released
+        self._stop(e, True)
         dirty = s.v("ed_dirty")
         e.press_restore()
-        e.run_steps(10)
+        e.run_steps(200)
+        self._stop(e, False)
         s.idle()
         assert s.v("state") == 1
         s.keys(b"X")
         assert s.v("ed_dirty") == dirty, "key went into the source"
+
+    def test_restore_alone_in_editor_does_nothing(self, session):
+        s, e = session, session.e
+        s.keys(b"\x03")
+        assert s.v("state") == 2
+        self._stop(e, False)
+        e.press_restore()
+        e.run_steps(10)
+        s.idle()
+        assert s.v("state") == 2, "RESTORE alone left the editor"
+        s.keys(b"X")
+        assert s.v("ed_dirty") == 1, "the editor no longer takes keys"
+
+    def test_restore_alone_at_the_prompt_keeps_the_screen(self, session):
+        s, e = session, session.e
+        s.type("? $10")
+        before = s.screen()
+        self._stop(e, False)
+        e.press_restore()
+        e.run_steps(10)
+        s.idle()
+        assert s.screen() == before, "RESTORE alone redrew the REPL"
+
+
+class TestRestoreAloneInUserland:
+    """main.md § NMI dispatch: RESTORE alone does nothing while a
+    program runs, even one running with interrupts off — the STOP key
+    is read from the keyboard at the NMI."""
+
+    def _loop(self, e, sei):
+        # [SEI;] INC $3100; JMP $3000+k
+        prog = ([0x78] if sei else []) + [0xEE, 0x00, 0x31]
+        prog += [0x4C, len(prog) - 3 & 0xFF, 0x30]
+        for i, b in enumerate(prog):
+            e.memory[0x3000 + i] = b
+
+    @pytest.mark.parametrize("sei", [False, True], ids=["irq on", "irq off"])
+    def test_restore_alone_keeps_the_program_running(self, session, sei):
+        s, e = session, session.e
+        self._loop(e, sei)
+        s.start("j $3000")
+        e.run_steps(20_000)
+        e.release_stop()
+        e.press_restore()
+        e.run_steps(20_000)
+        assert s.v("in_userland") & 0x80, "RESTORE alone broke into the program"
+        count = e.memory[0x3100]
+        e.run_steps(20_000)
+        assert e.memory[0x3100] != count, "the program stopped running"
+
+    @pytest.mark.parametrize("sei", [False, True], ids=["irq on", "irq off"])
+    def test_stop_restore_breaks_in(self, session, sei):
+        s, e = session, session.e
+        self._loop(e, sei)
+        s.start("j $3000")
+        e.run_steps(20_000)
+        e.press_stop()
+        e.press_restore()
+        e.run_steps(200)
+        e.release_stop()
+        s.idle()
+        assert s.v("dbg_reason") == DBG_NMI
 
 
 class TestRestoreDuringAssembly:
@@ -1801,9 +1877,13 @@ class TestRestoreDuringAssembly:
                 e._dispatch_pending()
         assert s.v("kernal_out") == 1
         recover = e.sym("cse_recover")
+        e.press_stop()                      # RUN/STOP+RESTORE
+        e.memory[0x91] = 0x7F
         e.press_restore()
         hits = e.run_until_with_watch(s.WAIT, [recover], max_cycles=3_000_000)
         assert hits == [], "RESTORE during `a` went through cse_recover"
+        e.release_stop()
+        e.memory[0x91] = 0xFF
         s.idle()
         assert s.v("kernal_out") == 0 and e.memory.ram[1] & 0x02
         s.type("? $10")
@@ -2174,8 +2254,10 @@ class TestContinueCommand:
         s.start("j $3000")
         while e.memory[0x3100] < 0x10:
             e.run_steps(200)
+        e.press_stop()                      # RUN/STOP+RESTORE
         e.press_restore()
-        e.run_steps(10)
+        e.run_steps(200)
+        e.release_stop()
         s.idle()
         assert s.v("dbg_reason") == DBG_NMI
         count = e.memory[0x3100]

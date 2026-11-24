@@ -107,7 +107,7 @@ platform:
 | C64 | `cse-c64.d64` | Disk image for VICE or a real 1541: `cse` (the 6510 build) and `cse-6502`, both compressed |
 | C64 | `cse-c64.prg`, `cse-c64-exo.prg` | The 6510 build — the default; it knows the illegal opcodes too — raw and exomizer-compressed |
 | C64 | `cse-c64-6502.prg`, `cse-c64-6502-exo.prg` | The 6502 build — legal opcodes only, a little smaller — raw and compressed |
-| MEGA65 | `cse-m65.d81` | Disk image for the MEGA65's drive, its SD card or xemu: `cse` |
+| MEGA65 | `cse-m65.d81` | Disk image for the MEGA65's drive, its SD card or xemu: `autoboot.c65`, which the MEGA65 boots |
 | MEGA65 | `cse-m65.prg` | The MEGA65 build |
 
 Or [build from source](#development).
@@ -117,7 +117,7 @@ Or [build from source](#development).
 | | Commodore 64 | MEGA65 |
 |---|---|---|
 | Put in the drive | `cse-c64.d64` | `cse-m65.d81` (from the SD card: `MOUNT "CSE-M65.D81"`) |
-| Type | `LOAD "CSE",8,1` then `RUN` | `DLOAD "CSE"` then `RUN` |
+| Type | `LOAD "CSE",8,1` then `RUN` | Nothing — reset, and the MEGA65 boots CSE from the disk; or `DLOAD "AUTOBOOT.C65"` then `RUN` |
 
 CSE boots into the **REPL** and shows the memory that is yours.  Type
 commands at the `AAAA:` prompt, in lowercase.
@@ -387,7 +387,7 @@ hex digits.
 | `m` | `m [HHHH]` | Hex+character dump of block-size bytes, at `HHHH` (four hex digits) if given; on the MEGA65 any other address expression too (`m main`, `m 4.2000`) |
 | `m` | `m HH [HH] ...` | Write bytes at current address: up to 8 on the C64, 16 on the MEGA65 |
 | `i` | `i` | Show the memory map, the free regions highlighted |
-| `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed |
+| `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed; in 80 columns 16-bit binary too; last, where the row has room, the value's characters in quotes, as `m` shows them |
 
 **Your zero page.**  `m` and `.` on the zero page show what your
 program sees there:
@@ -482,6 +482,7 @@ active debug session is kept.
 | SHIFT+CLR/HOME | Redraw the CSE display |
 | RUN/STOP | Switch to the editor |
 | RUN/STOP+RESTORE | Break into running code; at the prompt, redraw |
+| RESTORE alone | Nothing, anywhere — it is easy to hit by accident; RUN/STOP+RESTORE breaks and redraws |
 | ESC (MEGA65) | Redraw the CSE display; then `4`, `5` or `8` switches to 40 × 25, 80 × 50 or 80 × 25 |
 | HELP (MEGA65) | The cheat sheet, over the REPL or the editor; cursor keys scroll, HELP, ESC or RUN/STOP close |
 
@@ -511,7 +512,9 @@ session**: `t`, `o`, `c` and `r` work on the stopped program.
 
 **Registers.**  `r` fields go in any order and any subset: `a:HH`
 `x:HH` `y:HH` `s:HH` `pc:HHHH` and the 8-character flags field
-`nv-bdizc` (uppercase = set, lowercase or `-` = clear).  The MEGA65
+`nv-bdizc` (uppercase = set, lowercase or `-` = clear).  On the
+MEGA65 the field is `nvebdizc`: bit 5 is the 45GS02's
+`E` (the 8-bit stack), normally set (`E`).  The MEGA65
 adds `z:HH`, `b:HH` and the two halves of your program's memory map,
 `ml:HHHH` and `mh:HHHH` — on one row in 80 columns, on a second row
 in 40.  A bad field is `;?syntax` and changes nothing.  Edit a shown
@@ -766,6 +769,9 @@ Anywhere a value is expected:
     ldx #cols-1             ; constant
     lda #mask & $0f         ; bitwise
 
+`"a"`, `"ab"`, `"abcd"` are characters' PETSCII codes, the first
+character the low byte (`lda #"*"`, `.dw "ok"`, `? "a"`); four characters need the
+MEGA65's 32-bit values.
 Number formats: `$ff` hex (digits `0`–`9`, `a`–`f`, lowercase),
 `42` decimal, `%10101010` binary, `*` the current program counter.
 
@@ -886,7 +892,7 @@ whole map, your source text and CSE included.
     ; zp   0002-007f   126b free
     ; low  02a7-02ff    89b free
     ; low  0334-03ff   204b free
-    ; work 0800-7bff 29696b free
+    ; work 0800-7aff 29440b free
 
 | Region | Address | Use |
 |--------|---------|-----|

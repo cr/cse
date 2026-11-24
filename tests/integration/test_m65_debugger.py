@@ -362,6 +362,7 @@ def test_breakpoint_hit_restores_the_byte_and_resumes(emu):
 def test_nmi_in_user_code_breaks_at_its_pc(emu):
     ready(emu)
     user_code(emu, [0x4C, USER & 0xFF, USER >> 8])  # JMP *
+    emu.press_stop()                               # RUN/STOP+RESTORE (main.md § NMI dispatch)
     run_user(emu, USER, nmi_after=2000)            # well past the transition
     assert emu.memory[emu.cell("dbg_reason")] == DBG_NMI
     assert word(emu, "brk_pc") == USER
@@ -379,6 +380,7 @@ def test_kernel_mode_break_keeps_a_sessions_bank_state(emu, kind, stop):
     park = 0x1E00                                  # bank 0: kernel code here
     if kind == "nmi":
         user_code(emu, [0x4C, park & 0xFF, park >> 8], at=park)
+        emu.press_stop()                           # RUN/STOP+RESTORE
         emu.schedule_nmi(5)
     else:
         user_code(emu, [0x00, 0x00], at=park)
@@ -661,6 +663,7 @@ def test_the_kernel_keeps_the_cse_map_record_through_an_nmi(cse_m65_prg, m65_sna
     writes it), so a CBDOS call from the REPL still returns to CSE."""
     for k in range(_steps_to_the_hold(_broken_program(cse_m65_prg, m65_snapshot))):
         emu = _broken_program(cse_m65_prg, m65_snapshot)
+        emu.press_stop()                           # RUN/STOP+RESTORE
         emu.schedule_nmi(k)
         emu.run_until(emu.sym("cse_refresh"),
                       start_at=emu.sym("restore_userland_state"), max_cycles=300_000)

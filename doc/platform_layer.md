@@ -89,7 +89,7 @@ stretch target, not a platform
 | Seam | Host | What the upper layers see |
 |---|---|---|
 | [Constants](#constants) | `platform.inc` (L0) | named entries, cells, homes, sizes; never a literal |
-| [KERNAL calls](#kernal-calls) | `platform.inc` | `KCALL entry`, `KJMP entry`, `KC_BRANCH` |
+| [KERNAL calls](#kernal-calls) | `platform.inc` | `KCALL entry`, `KCALL_B0 entry`, `KJMP entry`, `KC_BRANCH` |
 | [Base page](#base-page) | `platform.inc`; zp.s (L0), mem.s (L1) | where CSE's zero page is; `BP_PAGE`, `BP_ABS`; the user-ZP swap |
 | [Stack](#stack) | `platform.inc` | `STACK_TOP` |
 | [Banking](#banking) | mem.s (L1), `platform.inc` | `kernal_bank_out` / `kernal_bank_in`, `kernal_out`; `BANK_PUSH`, `BANK_POP`, `BANK_IN_A`, `BANK_FORCE_IN`, `BANK_FORCE_OUT`, `BANK_KERNEL` |
@@ -174,7 +174,10 @@ or `jmp` to an entry's name is a site the KERNAL-call check refuses
 ([§ Gates](#gates)), because on m65 it would run the entry with
 `B = CSE_BP`.  The entries are the `$FFxx` names of [§ Constants](#constants);
 loader.s is exempt, as both its bodies run before CSE's base page
-exists, with `B = 0`.
+exists, with `B = 0`.  `KCALL_B0 entry` (m65) is the bare `jsr` for
+code that already runs under the prerequisites — the resident stub's
+NMI entry, which reads the STOP key with `B = 0` before it switches to
+CSE's base page ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).
 
 `KC_BRANCH op, inverse, target` (macro): a conditional branch across
 `KCALL`s.  c64: `op target`.  m65: `inverse` over a `jmp target` — a

@@ -336,7 +336,7 @@ The three CSE entries share one body, the entry's index kept on the
 stack across `MAP` (which takes every register).  The capture runs
 under the program's map with `B = 0`, so its stores into CSE's page
 are absolute (`0.1Fxx`).  It must fit the stub's area,
-`0.1FB0–0.1FFF` (the segment's assert); if the implementation cannot
+`0.1FA8–0.1FFF` (with the NMI entry's STOP check; the segment's assert); if the implementation cannot
 make it fit, `STUB_BASE` moves down within the page and the base
 page's bound with it — a delta to memory_design.md and zp.md, not a
 second page.

@@ -519,7 +519,7 @@ fu_go:  sta fu_w
 
 ; ═════════════════════════════════════════════════════════════
 ; The resident stub (m65 only) — doc/modules/mem.md § The resident
-; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FB0), visible in
+; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FA8), visible in
 ; both maps; the loader copies the STUB segment there.  Its CSE entry
 ; captures a program's bank state (userland breaks only), maps the CSE
 ; map — megabytes too: they outlast a one-MAP switch (book 14-40) —
@@ -535,13 +535,18 @@ fu_go:  sta fu_w
 
 .segment "STUB"
 
-; BRK / NMI through the KERNAL's vectors, in the program's map or the
-; CSE map; its frame on the stack, B = 0 (its entry set it).
+; NMI / BRK through the KERNAL's vectors, in the program's map or the
+; CSE map; its frame on the stack, B = 0 (its entry set it).  RESTORE
+; alone does nothing (main.md § NMI dispatch): without RUN/STOP the
+; KERNAL's frame goes back at once, nothing captured, no trap.
+stub_nmi:
+        KCALL_B0 SCANSTOPKEY    ; A bit 7 clear while STOP is held
+        asl a
+        bcs stub_back           ; RESTORE alone
+        ldx #2
+        .byte $2C               ; BIT abs: skip the next ldx
 stub_brk:
         ldx #0
-        .byte $2C               ; BIT abs: skip the next ldx
-stub_nmi:
-        ldx #2
         ; A program was running: capture its bank state.  B = 0, so
         ; $00/$01 are the CPU port; CSE's page is reached absolutely.
         bit a:BP_ABS(in_userland)
@@ -589,6 +594,7 @@ stub_user:
         pla
         M45_MAP                 ; its offsets and masks
         M45_EOM
+stub_back:                      ; the KERNAL's frame: B Z Y X A, then RTI
         pla
         M45_TAB
         M45_PLZ
@@ -604,6 +610,6 @@ brk_stub:
         .byte $42               ; signature (arbitrary non-$00)
 stub_end:
 
-        .assert stub_end - stub_brk <= $0050, error, "the resident stub overflows 0.1FB0-0.1FFF"
+        .assert stub_end - stub_nmi <= $0058, error, "the resident stub overflows 0.1FA8-0.1FFF"
 
 .endif ; PLATFORM_M65

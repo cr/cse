@@ -342,9 +342,12 @@ models none of them either.
   columns (a 0 bit selects), port B reads a 0 in the row of each held
   key in a selected column — the matrix `C64Emu` reads, shared
   (`emu_base.KeyMatrix`); `press_key()`, `press_stop()` and their
-  releases set it.  The KERNAL's frame work reads column 7, so
-  `press_stop()` and one tick make `STOP` (`$FFE1`) report the key, as
-  on the C64.
+  releases set it.  Port A starts at `$7F`, column 7, as the KERNAL's
+  IOINIT leaves it (`3.F09E`, both ROMs; the CIAs are not in a
+  snapshot), so `SCANSTOPKEY` sees a held STOP at once — the resident
+  stub's NMI check reads it so — and the KERNAL's frame work reads the
+  same column: `press_stop()` and one tick make `STOP` (`$FFE1`)
+  report the key, as on the C64.
 - **The VIC interrupt latch** (`$D019`), as xmega65 shows it
   (`m65_latches.json`): bits 0–3 latched, cleared by writing 1s to
   them (the KERNAL acknowledges with `TSB $D019`; a 0 clears nothing);

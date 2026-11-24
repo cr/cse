@@ -318,7 +318,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 | 11 | `$00` over the program region (`PROG_LO`–`PROG_HI`) by one DMA fill job (this wipes the PRG image and the loader, as on the C64) |
 | 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` and `set_charset` are screen.s's m65 bodies ([screen.md](screen.md)) |
 | 13 | `reset_globals` sets `cur_addr` to `workstart` (`$2000`): `$0800` is the screen |
-| 14 | the splash from row height − 12, `cmd_info`'s m65 free rows ([repl.md § Splash screen](repl.md#splash-screen)), the prompt on the last row |
+| 14 | the splash from row height − 13 (an empty row above the prompt, as on c64), `cmd_info`'s m65 free rows ([repl.md § Splash screen](repl.md#splash-screen)), the prompt on the last row |
 
 The order is load-bearing.  `_main` must reach `main_loop_top`
 without `cse_brk_handler` or `cse_recover` ever being entered —
@@ -462,7 +462,7 @@ it too.
 **On m65** the sequence is the same; the differences are below it:
 the stub has already restored the CSE map and `B = CSE_BP`;
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
-nothing; `brk_stub` is the stub's address in `0.1FB0–0.1FFF`; the
+nothing; `brk_stub` is the stub's address in `0.1FA8–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
 bank state — map, CPU port, `$D030`, `SYSFLAGS`, the KERNAL's map
 record — is captured at the break and
@@ -475,25 +475,46 @@ The handler never peeks opcodes; the panel's tag follows from
 
 ### NMI dispatch
 
-`cse_nmi_handler` also starts with `cld`, then tests `in_userland`
-with `bit` / `bmi` — A holds the user's live value and must not be
-loaded over before the decision, which is why `in_userland` uses the
-`$80` / 0 convention (set to `$80` by `restore_userland_state`,
-cleared by both handlers and `end_debug_body`).
+**RESTORE alone does nothing — in kernel mode and while a program
+runs.**  It is easy to hit by accident.  Both paths below need
+RUN/STOP held, read from the keyboard itself at the NMI — not from
+the IRQ's `$91` shadow, which a program running with interrupts off
+leaves stale (the C64 KERNAL's own NMI handler scans the STOP key the
+same way).  c64: `cse_nmi_handler` starts with `cld`, pushes A, X, Y
+(the $FF48 BRK shape), shows the I/O (a `$34` batch hides it), reads
+the STOP key on CIA1 (`$DC00` = `$7F`, `$DC01` bit 7 clear while STOP
+is down; `$DC00` and `$01` restored), and without STOP pulls Y, X, A
+and returns with `rti`.  m65: the STOP key is read through the
+KERNAL's `SCANSTOPKEY` (as `main_loop` reads it: CIA1 port B in the
+column the KERNAL leaves selected, `$DC00` = `$7F`) — in userland at
+the resident stub's entry (`stub_nmi`), before anything is captured:
+B is 0 there and the KERNAL mapped, as every break requires; without
+STOP the stub branches to `stub_back`, `stub_user`'s tail, which
+pulls the KERNAL's B, Z, Y, X, A and returns with `rti` — nothing of
+the program's state is touched, no Hypervisor trap is made.  In
+kernel mode the handler reads it with `KCALL SCANSTOPKEY` and leaves
+the same way.  What a program must leave in place for this —
+and how its own NMI handler keeps it by chaining — is the userland
+contract's ([§ 5.1](../userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram-under-kernal-out),
+[§ 5.5](../userland_contract.md#55-on-m65)).
 
-- **Userland** (RUN/STOP+RESTORE while user code runs): push A, X, Y
-  so the stack has the $FF48 BRK shape, `in_userland := 0`,
-  `save_userland_state`, `reg_p &= $CF`, `brk_pc` unchanged (an NMI
-  stacks the exact PC), `dbg_reason = DBG_NMI`, `dbg_bp_hit = $FF`,
-  `handler_finalize`.
+With STOP held the handler tests `in_userland` with `bit` / `bmi`
+(the `$80` / 0 convention: set to `$80` by `restore_userland_state`,
+cleared by both handlers and `end_debug_body`):
+
+- **Userland** (RUN/STOP+RESTORE while user code runs): the stack
+  already has the BRK shape, `in_userland := 0`,
+  `save_userland_state`, `reg_p &= $CF` (m65 `$EF`: bit 5 is `E`,
+  kept), `brk_pc` unchanged (an NMI stacks the exact PC), `dbg_reason
+  = DBG_NMI`, `dbg_bp_hit = $FF`, `handler_finalize`.
 - **Kernel** (RUN/STOP+RESTORE at the prompt, in the editor, or
   during a command): `jmp cse_refresh` — the interrupted kernel work
   is abandoned, the REPL is redrawn, a debug session is kept.
 
 On m65 both paths start from the stub with the KERNAL's frame in
 place, which already has the BRK shape (B, Z, Y, X, A above P), so
-the userland path skips the A, X, Y push (`.ifdef PLATFORM_C64`);
-everything after it is shared.
+there is no A, X, Y push (`.ifdef PLATFORM_C64`); everything after
+it is shared.
 
 No SEI is needed on either path: the 6502 sets I as part of the NMI
 sequence.  Both entries (KERNAL-in via $FE43 and $0318, KERNAL-out
@@ -569,6 +590,7 @@ no ZP, no CPU port.  What a user may expect afterwards is
 | RUN/STOP | Toggle REPL ↔ editor (`enter_editor` / `leave_editor`).  Edge-filtered by `stop_cooldown`: a press sets it, and while it is set further STOPs are swallowed; the `@wait` poll clears it when the KERNAL's STOP shadow `$91` reports the key released.  `hygiene_after_userland` sets it after an NMI break, so the STOP still held from RUN/STOP+RESTORE does not toggle. |
 | HELP (m65) | `help_popup` ([help.md](help.md)): the cheat sheet in a bordered window over the screen, in the REPL and in the editor, after an armed ESC sequence has ended (the key ends it) and before the state dispatch.  When RUN/STOP closed the window (C = 1), `main_loop` sets `stop_cooldown`. |
 | RUN/STOP+RESTORE | NMI — § NMI dispatch.  In userland: break into the debugger.  Otherwise `cse_refresh`, which always lands in the REPL (`state = ST_REPL`, the editor source kept), so the next keys are REPL keys, matching the screen. |
+| RESTORE alone | Nothing — at the prompt, in the editor, during a command and while a program runs (§ NMI dispatch). |
 
 ### REPL mode keys
 

@@ -118,6 +118,8 @@ expr       = add_term  (('£' | '&' | '^') add_term)*       [parse_expr]
 add_term   = mul_term  (('+' | '-') mul_term)*              [parse_add]
 mul_term   = factor    (('*' | '/' | '<<' | '>>') factor)* [parse_mul]
 factor     = '$'hex | '%'bin | decimal | '*' | label        [parse_factor]
+           | '"' c{1,2,4} '"'  (PETSCII, the first char the low byte;
+                                width ZP / ABS / FAR; c64: 4 chars is ovfl)
            | '-' factor | '!' factor | '<' factor | '>' factor
            | '(' expr ')'
 ```

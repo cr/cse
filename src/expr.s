@@ -1083,7 +1083,10 @@ parse_factor:
         beq @binary
         cmp #'*'
         beq @star
-        cmp #'<'
+        cmp #'"'
+        bne :+
+        jmp @chars
+:       cmp #'<'
         beq @lo_byte
         cmp #'>'
         beq @hi_byte
@@ -1360,6 +1363,62 @@ parse_factor:
         sta expr_wide
         clc
         rts
+; ── "c" "cc" "cccc" — characters (assembler_syntax.md § Numeric formats):
+; their PETSCII codes, the first the low byte; one is ZP, two ABS, four
+; FAR (c64: ovfl).  The first character after the quote is always one,
+; so `"""` is the quote itself.  _ex_digits counts them.
+.ifdef PLATFORM_M65
+@chars: jsr _ex_zero
+.else
+@chars: lda #0                  ; expr_val and the count
+        sta expr_val
+        sta expr_val+1
+        sta _ex_digits
+.endif
+        jsr _ex_adv_ptr         ; past the opening quote
+@ch:    PEEK_CHAR
+        beq @ch_bad             ; the line ended: no closing quote
+        ldx _ex_digits
+        beq @ch_take            ; the first is always a character
+        cmp #'"'
+        beq @ch_close
+        cpx #4
+        bcs @ch_bad             ; a fifth
+@ch_take:
+.ifndef PLATFORM_M65
+        cpx #2                  ; c64: two bytes of expr_val; the
+        bcs @ch_count           ; count goes on, to tell 3, 4 and 5
+.endif
+        sta expr_val,x
+@ch_count:
+        inc _ex_digits
+        jsr _ex_adv_ptr
+        jmp @ch
+@ch_close:
+        jsr _ex_adv_ptr         ; past the closing quote
+        dex                     ; X = count - 1: 0, 1, (2: three), 3
+        beq @ch_ok              ; one: ZP
+        cpx #2
+        beq @ch_bad             ; three
+        bcc @ch_abs             ; two: ABS
+.ifdef PLATFORM_M65
+        ldx #EXPR_FAR           ; four: FAR
+.else
+        lda #ERR_OVERFLOW       ; four: 32 bits, the c64's are 16
+        sec
+        rts
+.endif
+@ch_abs:
+        txa                     ; c64: X = 1 here; m65: 1 or EXPR_FAR
+        ora expr_wide
+        sta expr_wide
+@ch_ok: clc
+        rts
+@ch_bad:
+        lda #ERR_EXPECTED
+        sec
+        rts
+
 .endproc
 
 .ifdef PLATFORM_M65

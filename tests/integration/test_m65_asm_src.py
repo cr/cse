@@ -137,7 +137,7 @@ def test_a_label_in_a_bank_is_flat_and_its_own_bank_takes_its_low_word(s):
     assert fpeek(s, 4, 0x2000, 12) == [0xEA, 0xD0, 0xFD, 0x4C, 0x00, 0x20,
                                        0x00, 0x20, 0xA9, 0x00, 0xA9, 0x04]
     s.type("? loop")
-    s.find(r"^; \$00042000  270336$")
+    s.find(r'^; \$00042000  270336  "\. \.\."$')      # the bytes 00 20 04 00
 
 
 def test_another_banks_value_is_refused_where_16_bits_are_taken(s):

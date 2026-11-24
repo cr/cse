@@ -41,6 +41,8 @@ The BRK handler classifies the break and records the user's state;
 the NMI handler routes a userland NMI the same way (a break into
 the debugger) and a kernel-mode NMI to `cse_refresh` (the classic
 RUN/STOP+RESTORE screen recovery; the debug context is kept).
+Both need RUN/STOP held; RESTORE alone returns
+to the interrupted code — the program or CSE — untouched (§ 5.1).
 Mechanism: [main.md § cse_brk_handler](modules/main.md#cse_brk_handler),
 [§ cse_nmi_handler](modules/main.md#cse_nmi_handler).
 
@@ -199,7 +201,7 @@ map — as `RUN` would.
 | Stack page | $0100–$01FF | Yes — see § 4 (Stack contract) |
 | KERNAL editor state | $0200–$02A6 | **No** |
 | Free | $02A7–$02FF | Yes (89 B) |
-| KERNAL vectors | $0300–$0333 | **No** — CSE hooks live here |
+| KERNAL vectors | $0300–$0333 | **No** — CSE hooks live here (but for an NMI handler that chains, § 5.1) |
 | Free (incl. tape buffer) | $0334–$03FF | Yes (204 B; the tape buffer $033C–$03FB is inside it — restore it if the program uses tape) |
 | Screen + sprite ptrs | $0400–$07FF | Clobbered by the REPL (§ 2) |
 | Workspace | $0800–workend | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`) |
@@ -423,14 +425,35 @@ Three classes of action will break the kernel's recovery guarantees:
 ### 5.1 NMI vector ($0318/$0319 RAM, $FFFA RAM under kernal-out)
 
 Modifying the NMI vector breaks the **always-available RESTORE
-escape hatch**.  After a custom NMI handler is installed:
+escape hatch** — unless the new handler chains.  The NMI is CSE's
+way back from runaway code: RUN/STOP+RESTORE breaks into the debugger
+(at the prompt and in the editor: redraws), and
+RESTORE alone returns to the interrupted code with nothing touched —
+the handler reads the STOP key on the keyboard itself, so a program
+running with interrupts off is covered
+([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).  A program
+that takes the NMI over stays debuggable when its handler does what
+the KERNAL's own does — serve its own sources, pass the rest on:
 
-- RUN/STOP+RESTORE no longer enters the debugger from runaway code.
-- The user must reset to recover.
+- **Install by chaining.**  Keep the vector found at `$0318/$0319`,
+  write the new one with interrupts off, and put the old one back
+  before the program ends.  A break leaves the program's handler in
+  place, and the handler keeps working from the prompt as long as its
+  code stays in memory.
+- **Serve its own, pass on the rest.**  An NMI from the program's own
+  source — CIA2 (`$DD0D` bit 7 set; reading `$DD0D` acknowledges it)
+  — the handler serves and ends with `rti`.  Any other NMI — the
+  RESTORE key — it passes on with `jmp (old vector)`, the stack and
+  registers as it received them: P, PCL, PCH on top, A, X, Y live
+  (the KERNAL's `$FE43` entry is `sei` · `jmp ($0318)`).
+- **Keep the path reachable** while the program runs: the NMI cannot
+  be masked, so `sei` protects nothing.  With the KERNAL banked out
+  the CPU takes `$FFFA` in RAM, CSE's entry (§ 5.3): a program that
+  writes its own handler there chains from it the same way.
 
-If the user wants to install their own NMI handler, the contract is:
-do so only as part of a deliberate "no debugger" run; the user
-accepts that they cannot break out interactively.
+A handler that does not chain makes the run a deliberate "no
+debugger" run: RUN/STOP+RESTORE no longer enters the debugger from
+runaway code, and the user must reset to recover.
 
 ### 5.2 IRQ/BRK vector ($0316/$0317 RAM, $FFFE RAM under kernal-out)
 
@@ -485,6 +508,10 @@ stated in its terms.
   RUN/STOP+RESTORE escape as in § 5.1 and § 5.2; a program that wants
   its own BRK handling chains to the vector it found there.  `IIRQ`
   is the program's as it is BASIC's program's.
+  An NMI handler chains to `INMI` as § 5.1
+  describes, with the KERNAL's frame in place — its interrupt entry
+  pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
+  map as the entry left it.
 - **CSE's page** (`0.1F00–0.1FFF`: the base page and the stub) must
   survive: every break and every return passes through the stub, and
   a program that overwrites it breaks both.
@@ -496,7 +523,13 @@ stated in its terms.
   fetch run under the current map — book 14-23) and CSE's page
   visible at `$1F00` (block 0 unmapped) — a program that maps either
   away cannot break, as it could not take an interrupt under BASIC
-  65.  The capture runs the Hypervisor's `hyppo_get_mapping`, so a
+  65.  RUN/STOP+RESTORE needs the I/O at `$D000` as well (the STOP
+  key is read through `SCANSTOPKEY`, as the KERNAL's interrupt
+  handling reads the I/O, in the keyboard column the KERNAL leaves
+  selected, `$DC00` = `$7F`, which a program that scans the keyboard
+  itself puts back), and an NMI can always
+  occur: a map without the KERNAL, the I/O or block 0 — even behind
+  `sei` — cannot be broken into while it is current.  The capture runs the Hypervisor's `hyppo_get_mapping`, so a
   break costs one Hypervisor trap.
 - **`E`** (the 8-bit stack).  User code runs with `E` = 1 and must
   have it set again when a break can occur; a break with `E` = 0 puts
@@ -613,7 +646,9 @@ When user code is `j`/`g`/`c`/`t`/`o`-launched, it can rely on:
 3. CPU registers and ZP $00–$7F are what the previous break left, as
    edited with `r` (registers) and `m`/`.` (ZP).
 4. The kernel never writes a byte above the user's SP.
-5. RUN/STOP+RESTORE will break into the debugger.
+5. RUN/STOP+RESTORE will break into the debugger; RESTORE alone
+   does nothing; a program with its own NMI
+   handler keeps both by chaining (§ 5.1).
 6. A top-level RTS returns cleanly to the REPL (unless the program
    overwrote the sentinel, § 4).
 7. The workspace ($0800–workend) is the user's; CSE writes it only
@@ -630,7 +665,8 @@ record holds (§ 5.6).
 
 User code **must**:
 
-1. Preserve $80–$FF (except `$FB–$FE`), $0200–$02A6, $0300–$0333.
+1. Preserve $80–$FF (except `$FB–$FE`), $0200–$02A6, $0300–$0333
+   (`$0318/$0319` excepted for a handler that chains, § 5.1).
 2. Not overwrite the source text or the CSE runtime (workend+1 to
    $CFFF).
 3. Leave at least 64 bytes of stack headroom if a break may occur.

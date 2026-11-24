@@ -224,7 +224,7 @@ VEC_INMI        = 4
 ; ── CSE's base page, the resident stub ───────────────────────────────
 CSE_BP          = $1F               ; B while kernel code runs: 0.1F00
 BP_PAGE         = CSE_BP
-STUB_BASE       = $1FB0             ; the resident stub, to 0.1FFF
+STUB_BASE       = $1FA8             ; the resident stub, to 0.1FFF
 ZP_BASE         = $00               ; the base page's first byte (offset)
 ZP_FILL_END     = <STUB_BASE        ; cold init fills the free part to here
 
@@ -418,6 +418,14 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
   .endif
 .endmacro
 
+; KCALL_B0 entry — a KERNAL call from code that already runs under the
+; prerequisites, B = 0 and the KERNAL mapped: the resident stub's NMI
+; entry (mem.s), before it switches to CSE's base page.  A bare jsr
+; that the KERNAL-call check accepts.
+.macro KCALL_B0 entry
+        jsr entry
+.endmacro
+
 .macro KJMP entry
   .ifdef PLATFORM_C64
         jmp entry
@@ -456,6 +464,24 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 
 ; ── Terminal (§ Terminal) ────────────────────────────────────────────
 ; The inline keyboard sites outside cse_io.s.  m65: stated with P2.
+
+; STOP_KEY_UP (c64) — C = 1 while RUN/STOP is up, read from the
+; keyboard itself (CIA1's matrix: column 7 on port A, row 7 = bit 7 of
+; port B), not the IRQ's $91, which a program running with interrupts
+; off leaves stale (main.md § NMI dispatch); port A restored.  I/O
+; must be visible.  Clobbers A, X.  m65 reads it through SCANSTOPKEY.
+.ifdef PLATFORM_C64
+CIA1_PRA        = $DC00
+CIA1_PRB        = $DC01
+.macro STOP_KEY_UP
+        ldx CIA1_PRA
+        lda #$7F
+        sta CIA1_PRA
+        lda CIA1_PRB
+        stx CIA1_PRA
+        asl a                   ; C = bit 7: 1 = up
+.endmacro
+.endif
 
 ; A ← the STOP row; Z set while STOP is held (main_loop's test).
 .macro IO_STOP_DOWN

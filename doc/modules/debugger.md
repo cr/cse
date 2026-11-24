@@ -158,7 +158,7 @@ handlers' `save_userland_state` + `unpatch_all`.
 **Address:** CODE label, exported (imported by main.s and repl.s).
 
 `BRK` followed by the signature byte `$42`.  On m65 it is part of
-the resident stub at `0.1FB0–0.1FFF`, which the user map shows
+the resident stub at `0.1FA8–0.1FFF`, which the user map shows
 ([mem.md § brk_stub](mem.md#brk_stub)); `bp_range_check_step`
 accepts it as on c64.  The user program's
 top-level RTS pops the `brk_stub − 1` sentinel, lands here, and the
@@ -551,8 +551,11 @@ be given (`r x:05` sets X only).  A register field is `a:`, `x:`,
 `y:` or `s:` plus exactly two hex digits; `pc:` takes four.  The
 flags field is exactly 8 characters in `nv-bdizc` order: the
 uppercase letter sets the flag, the lowercase letter, `-` or `.`
-clears it (bit 5 stays 0).  Each field ends at a space, `;` or the
-line end.  Anything else — an unknown label, a missing or non-hex
+clears it (bit 5 stays 0).  On m65 bit 5 is the
+45GS02's `E` (the 8-bit stack): the field is `nvebdizc`, shown with
+`E` uppercase while it is set, and `e` / `E` (or `-` / `.` for clear)
+set it like any flag; a break captures it as the CPU had it.  Each
+field ends at a space, `;` or the line end.  Anything else — an unknown label, a missing or non-hex
 digit, a flags field of the wrong length or with a foreign
 character — is `;?syntax` and changes no register: the line is
 checked in full before any field is applied.  The echoed line

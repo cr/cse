@@ -180,7 +180,7 @@ THEME_DEFS := $(shell printf '%s' "$(_THEME_CODE)" | sed 's/./& /g' | \
   printf "-DTHEME_BOR=%d -DTHEME_BG=%d -DTHEME_FG=%d", m[$$1], m[$$2], m[$$3]}')
 
 # ── Version / build date ──────────────────────────────────────────────────
-VERSION  ?= 0.2
+VERSION  ?= 1.1
 BUILD_YEAR := $(shell date +%Y)
 
 # ── Introspection flag ───────────────────────────────────────────────────
@@ -350,7 +350,8 @@ $(PRG_EXO): $(PRG)
 
 # -----------------------------------------------------------------------
 # _dist — the c64 distribution D64: the compressed builds, the default
-# one (6510) as "cse"; _d81 — the m65's D81: the raw PRG as "cse".  The
+# one (6510) as "cse"; _d81 — the m65's D81: the raw PRG as
+# "autoboot.c65", the file the MEGA65 boots from the default disk.  The
 # names on a disk carry no platform part (build_system.md § The
 # release bundle).
 # -----------------------------------------------------------------------
@@ -362,7 +363,7 @@ DIST_D81 = $(ROOT)build/cse-m65.d81
 _d81:
 	@rm -f $(DIST_D81)
 	$(C1541) -format "cse $(VERSION),01" d81 $(DIST_D81) \
-	  -write $(_REL)/m65/cse-m65.prg cse
+	  -write $(_REL)/m65/cse-m65.prg autoboot.c65
 	@echo "  disk  cse-m65.d81"
 
 .PHONY: _dist
@@ -567,6 +568,6 @@ help:
 	@printf "  %-20s %s\n" "CPU=6510|6502" "target CPU (default: 6510)"
 	@printf "  %-20s %s\n" "THEME=NAME|BGF"      "colour theme (default: CLOUDY)"
 	@printf "  %-20s %s\n" "TAB_WIDTH=N"         "editor tab width, 1|2|4|8|16|32 (default: 8)"
-	@printf "  %-20s %s\n" "VERSION=STRING"      "version string (default: 0.2)"
+	@printf "  %-20s %s\n" "VERSION=STRING"      "version string (default: 1.1)"
 	@printf "  %-20s %s\n" "ROMSET=cbm|mega"     "KERNAL set for 'run' (default: cbm)"
 	@printf "  %-20s %s\n" "INTROSPECT=1"        "disable user-ZP redirect in m/. (CSE devs only)"

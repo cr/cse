@@ -263,11 +263,13 @@ class CIA1Ports(Device):
     """CIA1's keyboard matrix ports: port A ($DC00) selects columns and
     reads back; port B ($DC01) reads the held keys of `keys` (a
     KeyMatrix) in the selected columns.  (The CIAs are not captured in
-    a snapshot.)"""
+    a snapshot.)  Port A starts at $7F, column 7, as the KERNAL's IOINIT
+    leaves it (`sta $DC0D / $DD0D / $DC00` at 3.F09E, both ROMs) and as
+    SCANSTOPKEY needs it to see the STOP key."""
 
     def __init__(self, keys):
         self.keys = keys
-        self.port_a = 0xFF
+        self.port_a = 0x7F
 
     def read(self, off):
         return self.port_a if off == 0xC00 else self.keys.rows(self.port_a)

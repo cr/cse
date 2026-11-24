@@ -160,6 +160,8 @@ dbg_init:
 .ifdef PLATFORM_M65
         sta reg_z
         sta reg_b
+        ldx #$20                ; P: E set, as a run starts on m65
+        stx reg_p               ; (userland_contract.md § 3 On m65)
 .endif
         sta dbg_reason
         lda #STACK_TOP

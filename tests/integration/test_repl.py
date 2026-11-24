@@ -810,6 +810,47 @@ class TestCalculator:
 
 # ── I. Register display (r command) ──────────────────────────
 
+class TestCalculatorCharacters:
+    """assembler_syntax.md § Numeric formats, repl.md `?`: quoted
+    characters (one or two on the c64, the first the low byte); the
+    row ends with the value's characters as `m` shows them; no 16-bit
+    binary in 40 columns."""
+
+    @staticmethod
+    def _rows(cpu):
+        """The screen as shown in the lowercase set."""
+        def ch(sc):
+            sc &= 0x7F
+            if 1 <= sc <= 0x1A:
+                return chr(sc + 0x60)
+            if 0x41 <= sc <= 0x5A:
+                return chr(sc)
+            return chr(sc) if 0x20 <= sc <= 0x3F else "?"
+        return ["".join(ch(cpu.memory[SCREEN + r * COLS + c]) for c in range(COLS)).rstrip()
+                for r in range(ROWS)]
+
+    @pytest.mark.parametrize("cmd,row", [
+        ('?"a"', ';   $41     65  %01000001  +65  "a"'),
+        ('?"A"', ';   $c1    193  %11000001  -63  "."'),     # m shows $c1 as `.`
+        ('?$03', ';   $03      3  %00000011  +3  "."'),
+        ('?"ab"', '; $4241  16961  "ab"'),
+        ('?$4241', '; $4241  16961  "ab"'),
+        ('?$0100', '; $0100    256  ".."'),
+    ])
+    def test_the_row_ends_with_the_characters(self, rsyms, cmd, row):
+        cpu = make_cpu(rsyms)
+        set_line_buf(cpu, rsyms, cmd)
+        run_at(cpu, rsyms.exec_line)
+        rows = self._rows(cpu)
+        assert row in rows, rows
+
+    def test_four_characters_overflow_on_the_c64(self, rsyms):
+        cpu = make_cpu(rsyms)
+        set_line_buf(cpu, rsyms, '?"abcd"')
+        run_at(cpu, rsyms.exec_line)
+        assert ";?expr ovfl" in self._rows(cpu)
+
+
 class TestRegisterDisplay:
     """'r' command displays register dump."""
 

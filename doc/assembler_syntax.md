@@ -172,6 +172,18 @@ Use `#<expr` / `#>expr` to take a byte of a 16-bit value.
 - `$ff` — hex (requires `$` prefix, digits 0-9 and a-f lowercase only)
 - `42` — decimal (bare digits)
 - `%10101010` — binary (requires `%` prefix)
+- `"a"`, `"ab"`, `"abcd"` — characters: one,
+  two or four characters between double quotes are their PETSCII
+  codes as typed (`"a"` is `$41`, `"A"` typed with SHIFT is `$c1`),
+  in memory order — the first character is the lowest byte, so a
+  value stored little-endian reads as the text: `"ab"` is `$4241`,
+  `"abcd"` `$44434241`.  One character has zero-page width, two
+  absolute width, four the far width — a 32-bit value, so on the C64,
+  whose values are 16 bits, `"abcd"` is `ovfl`.  Three characters,
+  none, more than four, or a missing closing quote are an expression
+  error (`exp val`).  `lda #"*"`, `.const nl "@"`, `.dw "ok"`,
+  `? "a"`.  Inside `.db`, `.str` and `.scr` a quoted string keeps its
+  meaning (all its characters).
 
 Hex digit count selects ZP vs ABS encoding: `$00`–`$ff` (1–2 digits)
 → ZP, `$000`–`$ffff` (3–4 digits) → ABS.  `$0042` forces absolute

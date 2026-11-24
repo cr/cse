@@ -43,7 +43,7 @@ import pytest
 
 from m65emu import M65Emu
 from m65emu.harness import TEXT_MODES, CSE_BP, flat
-from test_kernel_transition import _local_after, _scr
+from test_kernel_transition import _local_after, _scr, DBG_NMI
 
 DBG_NONE, DBG_RTS, DBG_BRK = 0, 1, 2     # src/dbg_reason.inc
 ESC, RETURN = 0x1B, 0x0D
@@ -201,9 +201,10 @@ SPLASH_FREE = ["; zp   0.000a-008f   134b free",
 
 def test_splash_and_prompt_at_80x25(s):
     rows = s.rows()
-    assert rows[13].startswith("; cse v")
-    assert rows[15:22] == SPLASH_FREE
-    assert rows[23].startswith("; man: ")
+    assert rows[12].startswith("; cse v")
+    assert rows[14:21] == SPLASH_FREE
+    assert rows[22].startswith("; man: ")
+    assert rows[23] == ""                           # an empty row, as on the c64
     assert rows[24] == "2000:"
     assert (s.v("io_cy"), s.v("io_cx")) == (24, 5)
 
@@ -212,7 +213,7 @@ def test_splash_and_prompt_at_80x25(s):
 
 def test_print_expression(s):
     s.type("? 1+2")
-    s.find(r"^;   \$03      3  %00000011  \+3$")
+    s.find(r'^;   \$03      3  %00000011  \+3  "\."$')
 
 
 def test_m_row_is_16_bytes_in_80_columns(s):
@@ -220,7 +221,7 @@ def test_m_row_is_16_bytes_in_80_columns(s):
     s.type("m")
     k, row = s.find(r"^2000:m")
     assert row == "2000:m " + " ".join(f"{b:02x}" for b in range(0x30, 0x40)) \
-        + ";0123456789:;<=>?"
+        + " ;0123456789:;<=>?"                     # a space before the `;` in 80 columns
     assert s.row(k + 1) == "2010:"
     assert s.w("cur_addr") == 0x2010
 
@@ -269,10 +270,10 @@ def test_dot_assembles_and_d_disassembles(s):
 
 
 REG80 = r"^r pc:[0-9a-f]{4} a:[0-9a-f]{2} x:[0-9a-f]{2} y:[0-9a-f]{2} " \
-        r"z:([0-9a-f]{2}) b:([0-9a-f]{2}) s:[0-9a-f]{2} [nvbdizcNVBDIZC-]{8}" \
+        r"z:([0-9a-f]{2}) b:([0-9a-f]{2}) s:[0-9a-f]{2} [nvebdizcNVEBDIZC]{8}" \
         r" ml:[0-9a-f]{4} mh:[0-9a-f]{4}$"            # the MAP (slice 3, F2)
 REG40 = r"^r pc:[0-9a-f]{4} a:[0-9a-f]{2} x:[0-9a-f]{2} y:[0-9a-f]{2} " \
-        r"s:[0-9a-f]{2} [nvbdizcNVBDIZC-]{8}$"
+        r"s:[0-9a-f]{2} [nvebdizcNVEBDIZC]{8}$"
 
 
 def test_r_is_one_row_in_80_columns_and_re_executes(s):
@@ -283,6 +284,40 @@ def test_r_is_one_row_in_80_columns_and_re_executes(s):
     s.write_row(k, row.replace("z:07", "z:11"))
     s.enter_on(k)
     assert s.v("reg_z") == 0x11
+
+
+def test_r_shows_and_sets_bit_5_as_the_45gs02_e(s):
+    """debugger.md § `r`: on m65 bit 5 of the flags is E (the 8-bit
+    stack), `nvebdizc`; a run starts with E set, P = $20."""
+    s.type("r")
+    k, row = s.find(REG80)
+    assert row.split()[8] == "nvEbdizc", row
+    s.type("r nvebdizc")
+    assert s.v("reg_p") & 0x20 == 0
+    s.type("r nvEbdizc")
+    assert s.v("reg_p") & 0x20
+    s.type("r nv-bdizc")                            # `-` clears, as for any flag
+    assert s.v("reg_p") & 0x20 == 0
+
+
+@pytest.mark.parametrize("expr,tail", [
+    ('"a"', '$41     65  %01000001  +65  "a"'),
+    ('"ab"', '$4241  16961  %0100001001000001  "ab"'),
+    ("$4241", '$4241  16961  %0100001001000001  "ab"'),
+    ('"*"+1', '$2b     43  %00101011  +43  "+"'),
+])
+def test_q_reads_and_shows_characters(s, expr, tail):
+    """assembler_syntax.md § Numeric formats, repl.md `?`: quoted
+    characters, the first the low byte; the row ends with the value's
+    characters; 16-bit binary in 80 columns."""
+    s.type(f"? {expr}")
+    s.find("^; *" + re.escape(tail) + "$")
+
+
+def test_q_in_40_columns_has_no_16_bit_binary(s):
+    mode40(s)
+    s.type("? $4241")
+    s.find(r'^; \$4241  16961  "ab"$')
 
 
 def test_r_is_two_rows_in_40_columns_each_re_executing(s):
@@ -723,7 +758,7 @@ def test_a_flat_prefix_edits_and_dumps_the_bank(s):
     fpoke(s, 4, 0x2002, range(0x41, 0x4F))
     s.line("4.2000:m")
     k, row = s.find(r"^4\.2000:m ")
-    assert row == '4.2000:m 11 22 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e;."abcdefghijklmn'
+    assert row == '4.2000:m 11 22 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e ;."abcdefghijklmn'
     assert s.row(k + 1).rstrip() == "4.2010:"
     s.write_row(k, row.replace("11 22", "33 44", 1))
     s.enter_on(k)                                         # the row re-executes
@@ -970,13 +1005,14 @@ def test_a_breakpoint_outside_user_memory_is_refused(s, addr):
 # ── 32-bit values (slice 3, F5a: expr.md § 32-bit values, repl.md § Banks) ──
 
 @pytest.mark.parametrize("expr,row", [
-    ("$12345", "$00012345  74565"),
-    ("4.2000", "$00042000  270336"),
-    ("4.2000+$10>>4", "$00042001  270337"),
-    ("-1", "$ffffffff  4294967295"),
-    ("$ffffffff", "$ffffffff  4294967295"),
-    ("1<<31", "$80000000  2147483648"),
-    ("100000*3", "$000493e0  300000"),
+    ("$12345", '$00012345  74565  "e#.."'),             # the bytes, lowest first
+    ("4.2000", '$00042000  270336  ". .."'),
+    ("4.2000+$10>>4", '$00042001  270337  ". .."'),
+    ("-1", '$ffffffff  4294967295  "...."'),
+    ("$ffffffff", '$ffffffff  4294967295  "...."'),
+    ("1<<31", '$80000000  2147483648  "...."'),
+    ("100000*3", '$000493e0  300000  "...."'),
+    ('"abcd"', '$44434241  1145258561  "abcd"'),           # four characters
 ])
 def test_q_shows_a_value_outside_16_bits_in_32(s, expr, row):
     s.type(f"? {expr}")
@@ -984,9 +1020,9 @@ def test_q_shows_a_value_outside_16_bits_in_32(s, expr, row):
 
 
 @pytest.mark.parametrize("expr,row", [
-    ("$ffff", "$ffff  65535"),
-    ("4.2000>>16", "$04      4  %00000100  +4"),
-    ("$10000-1", "$ffff  65535"),
+    ("$ffff", '$ffff  65535  %1111111111111111  ".."'),
+    ("4.2000>>16", '$04      4  %00000100  +4  "."'),
+    ("$10000-1", '$ffff  65535  %1111111111111111  ".."'),
 ])
 def test_q_keeps_the_16_bit_form_within_16_bits(s, expr, row):
     s.type(f"? {expr}")
@@ -1008,9 +1044,9 @@ def test_a_far_constant_holds_32_bits_and_a_16_bit_use_is_refused(s):
     s.find(r"^;\?5: bad val$")
     assert s.w("asm_errors") == 2
     s.type("? far")
-    s.find(r"^; \$00042000  270336$")
+    s.find(r'^; \$00042000  270336  "\. \.\."$')
     s.type("? big>>16")
-    s.find(r"^; *\$01      1  %00000001  \+1$")
+    s.find(r'^; *\$01      1  %00000001  \+1  "\."$')
 
 
 # ── `a`, `g` and `.` in a bank (slice 3, F5b: repl.md § Banks) ──────
@@ -1048,6 +1084,49 @@ def test_dot_at_a_flat_address_takes_its_own_banks_values(s):
     assert "B $40010" in s.row(k - 1)
 
 
+def test_restore_alone_does_nothing_in_the_editor_or_at_the_prompt(s):
+    """main.md § NMI dispatch: in kernel mode only RUN/STOP+RESTORE
+    redraws the REPL; RESTORE alone returns to the interrupted work."""
+    s.keys(b"\x03")                                     # RUN/STOP: the editor
+    assert s.v("state") == 2
+    s.e.press_restore()
+    s.e.run_steps(2000)
+    s.idle()
+    assert s.v("state") == 2, "RESTORE alone left the editor"
+    s.keys(b"X")
+    assert s.v("ed_dirty") == 1, "the editor no longer takes keys"
+    s.keys(b"\x03")                                     # back to the REPL
+    s.type("? $10")
+    s.find(r"^; +\$10")
+    s.e.press_restore()
+    s.e.run_steps(2000)
+    s.idle()
+    s.find(r"^; +\$10")                                  # the screen kept
+
+
+@pytest.mark.parametrize("sei", [False, True], ids=["irq on", "irq off"])
+def test_restore_alone_keeps_a_program_running_stop_restore_breaks(s, sei):
+    """main.md § NMI dispatch: in userland too, RESTORE alone returns
+    to the program untouched; RUN/STOP+RESTORE breaks in."""
+    prog = ([0x78] if sei else []) + [0xEE, 0x00, 0x31]       # [SEI;] INC $3100
+    prog += [0x4C, len(prog) - 3 & 0xFF, 0x30]                # JMP to the INC
+    s.poke(0x3000, prog)
+    s.start("j $3000")
+    s.e.run_steps(20_000)
+    s.e.press_restore()
+    s.e.run_steps(20_000)
+    assert s.v("in_userland") & 0x80, "RESTORE alone broke into the program"
+    count = s.e.memory[0x3100]
+    s.e.run_steps(20_000)
+    assert s.e.memory[0x3100] != count, "the program stopped running"
+    s.e.press_stop()
+    s.e.press_restore()
+    s.e.run_steps(2000)
+    s.e.release_stop()
+    s.idle()
+    assert s.v("dbg_reason") == DBG_NMI
+
+
 def test_restore_during_a_leaves_no_bank_and_no_32_bit_opt_in(s):
     """RESTORE in an assembly's flat segment abandons it (main.md §
     refresh_body); the 16-bit arguments after it keep their range."""
@@ -1064,7 +1143,10 @@ def test_restore_during_a_leaves_no_bank_and_no_32_bit_opt_in(s):
             break
     assert s.e.memory[bank] == 4
     s.e.memory[s.cell("_ex_far")] = 0x80                  # as if inside a `?`
+    s.e.press_stop()                                      # RUN/STOP+RESTORE
     s.e.press_restore()
+    s.e.run_steps(2000)
+    s.e.release_stop()
     s.idle(max_steps=6_000_000)
     s.type("B $40010")
     s.find(r"^;\?expr range$")
