@@ -745,7 +745,8 @@ holds; an `-rc` tag needs the first four.
    clean (required, not recommended, for a release tag).
 2. The full suite passes (`pytest -q`, and `pytest tests/emulator` on
    both verified ROMs for a release with an m65 build).
-3. `LICENSE` is present, with the right author and year; every
+3. `LICENSE` is present (the GPL-3.0 text) and the README's
+   § License names the right author and year; every
    committed binary has its provenance documented, as
    [`rom/README.md`](../rom/README.md) does for the ROMs.
 4. The user-facing examples (the root `README.md`,
