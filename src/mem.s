@@ -33,6 +33,9 @@
 
 ; ── Exports ──────────────────────────────────────────────────
         .export kernal_bank_out, kernal_bank_in
+.ifdef PLATFORM_C64
+        .export cold_enter, cold_leave
+.endif
         .export cse_start, cse_end, cse_zp_end
 .ifdef PLATFORM_C64                     ; m65: no ZP swap (§ Base page)
         .export save_userland_zp, restore_userland_zp
@@ -115,6 +118,43 @@ kernal_bank_in:
 @skip:
 .endif
         rts
+
+; ── Cold code under the KERNAL (c64; memory_design.md § Banked layout) ──
+; CCALL target (platform.inc) runs a KCODE routine: cold_enter banks
+; the KERNAL out as a batch owner (kernal_out = 2, so the bank helpers
+; of its callees are no-ops), cold_leave banks it back in.  Inside a
+; batch someone else owns (kernal_out = 1, KERNAL already out) both
+; leave it alone.  Interrupts need no guard: the RAM vector shadows
+; lead to the early handlers (above).  cold_enter keeps A, X, Y;
+; cold_leave keeps A, X, Y and P (a KCODE routine's C).
+.ifdef PLATFORM_C64
+cold_enter:
+        pha
+        lda kernal_out
+        bne @r                  ; a batch holds the KERNAL out already
+        lda CPU_PORT
+        and #$FD                ; RAM under the KERNAL: the cold code
+        sta CPU_PORT
+        lda #2
+        sta kernal_out          ; ours: the bank helpers stand still
+@r:     pla
+        rts
+
+cold_leave:
+        php
+        pha
+        lda kernal_out
+        cmp #2
+        bne @r                  ; not ours: the batch keeps its banking
+        lda #0
+        sta kernal_out
+        lda CPU_PORT
+        ora #$02
+        sta CPU_PORT
+@r:     pla
+        plp
+        rts
+.endif
 
 ; ═════════════════════════════════════════════════════════════
 ; cse_start — return the runtime start address in A/X (m65: HIMEM)

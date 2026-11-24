@@ -249,6 +249,19 @@ banked out is routed through `cse_brk_handler_early` and
 `bank_out_stub`, which restore the interrupted `$01` exactly
 ([main.md § IRQ early-entry bank-out](main.md#irq-early-entry-bank-out)).
 
+**Cold code (c64).**  `cold_enter` and `cold_leave` bracket a call
+into the KCODE segment ([memory_design.md § Banked
+layout](../memory_design.md#banked-layout-e000ffff)); the `CCALL`
+macro (platform.inc) emits `jsr cold_enter`, `jsr target`,
+`jsr cold_leave`.  `cold_enter` banks the KERNAL out and sets
+`kernal_out` = 2, which makes the helpers above no-ops for every
+routine the cold code calls; `cold_leave` clears the flag and banks
+the KERNAL in again — but only when the flag is 2: called inside a
+batch someone else owns (`kernal_out` = 1, the KERNAL already out),
+both leave the batch's banking alone.  `cold_enter` keeps A, X and Y;
+`cold_leave` keeps A, X, Y and P, so a cold routine's C reaches its
+caller.  m65: neither exists, and `CCALL` is a `jsr`.
+
 ### CPU-port aware ZP save/restore
 
 The four primitives preserve/restore ZP $00..$7F across

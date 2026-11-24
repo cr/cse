@@ -37,6 +37,9 @@
         .import screen_save, screen_restore
 .endif
         .import kernal_bank_out, kernal_bank_in
+.ifdef PLATFORM_C64
+        .import cold_enter, cold_leave  ; CCALL (mem.s)
+.endif
         .import disk_save_seq, disk_load_seq
         .import disk_seq_bytes, disk_seq_lines
         .importzp state, ed_dirty                     ; zp.s
@@ -1602,6 +1605,12 @@ _mark_clear:
         jmp ed_render
 .endproc
 
+; ── The clipboard and line-move keys: cold code (KCODE; on the c64 in
+; the RAM under the KERNAL, called through CCALL; memory_design.md
+; § Banked layout).  Nothing here calls the KERNAL: the cursor's sync
+; is ed_handle_key's, after the call.
+.segment "KCODE"
+
 ; ── _to_line — the cursor to col 0 of line A/X (cb_line), or of the
 ; last line when there are fewer.  Clobbers A, X, Y, ed_tmp, ed_scr.
 .proc _to_line
@@ -1746,9 +1755,6 @@ _goto:  lda cb_sl
         rts
 .endproc
 
-.ifdef PLATFORM_M65
-.segment "KCODE"                ; cold code (in the open on m65)
-.endif
 ; ── ed_clip_key — X = the key's index in clip_keys.  C=1 done, C=0
 ; refused (ed_handle_key blips).
 .proc ed_clip_key
@@ -2336,7 +2342,7 @@ _goto:  lda cb_sl
         jsr ed_mark_edited
         jmp @repos
 
-@clip:  jsr ed_clip_key           ; X = the key's index
+@clip:  CCALL ed_clip_key         ; X = the key's index (cold code)
         bcs @repos
 @reject:
         ; Audible feedback for refused input (left-wall

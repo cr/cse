@@ -237,18 +237,19 @@ The ordering rule for batch callers is in
     $F100-$F4F1  KDATA  lookup tables (1010 B window)
     $F4F2-$F8D9  KBSS   REPL screen save (1000 B)
     $F8DA-$F958  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
-    $F959-$FFF9  free   (1697 B)
+    $F959-$FFF9  KCODE  cold code (1697 B window)
     $FFFA-$FFFB  NMI vector shadow → cse_nmi_handler
     $FFFC-$FFFD  Reset vector (untouched)
     $FFFE-$FFFF  IRQ/BRK vector shadow → cse_brk_handler_early
 
-    KBSS 4967 B · KDATA window 1010 B · free 2209 B · vectors 6 B
+    KBSS 4967 B · KDATA window 1010 B · KCODE window 1697 B · free 512 B · vectors 6 B
 
 | Region | Defined in | Initialised by |
 |--------|-----------|----------------|
 | Symbol table | `sym_table` (symtab.s) | `sym_clear` at cold init and before each assembly |
 | Name heap | `SYM_HEAP`/`SYM_HEAP_END` (symtab.s) | `sym_clear` resets the heap pointer; names are written before they are read |
 | KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
+| KCODE | the `KCODE` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | REPL screen save | `REPL_SCREEN` (editor.s) | `enter_editor` writes it before `leave_editor` reads it |
 | Cold-init ZP snapshot | `COLD_ZP` (main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
 | Vector shadows | main.s | `setup_interrupts` |
@@ -260,6 +261,25 @@ linker region in `c64_cse.cfg.in` (and `c64_trial.cfg`) is exactly
 that window, `start = $F100`, `size = $03F2`, so a KDATA that grows
 into the screen save fails the link (test_makefile_guards.py pins
 both configs).
+
+**Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
+routine — nor anything that does — lives in the RAM under the KERNAL,
+$F959–$FFF9, where it costs no workspace.  It runs with the KERNAL
+banked out: a resident caller reaches it through `CCALL`
+(platform.inc), which brackets the call with `cold_enter` /
+`cold_leave` ([mem.md § Banking protocol](modules/mem.md#banking-protocol)).
+Cold code may call resident code as long as that code calls no
+KERNAL routine (`io_sync`, `io_getc`, the disk and the screen-mode
+routines do); an interrupt meanwhile goes through the RAM vector
+shadows, as for any banked-out window.  The linker region is the
+window (`start = $F959`, `size = $06A1`), so cold code that outgrows
+it fails the link; C64Emu stops a test whose PC is in KCODE with the
+KERNAL in, or under the KERNAL outside KCODE with it out
+([testing.md § C64Emu](testing.md#c64emu--emulator-class)).  Its
+tenants: the editor's clipboard and line-move keys (`ed_clip_key` and
+its helpers, editor.md) and the gap buffer's clipboard routines
+(gap_buffer.md).  On m65 KCODE is a segment of CSE's window like
+CODE, and `CCALL` is a plain `jsr`.
 
 ## Warmstart entry points
 

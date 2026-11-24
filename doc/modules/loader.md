@@ -17,8 +17,8 @@
 segment at `$080D`).  Registers, stack and `$01` are whatever BASIC
 left.
 **Out:** does not return.  Tail-jumps to `_main` after relocation:
-CODE + RODATA at their runtime addresses, BSS zeroed, KDATA at its
-runtime address under the KERNAL.  `$01` is unchanged.
+CODE + RODATA at their runtime addresses, BSS zeroed, KDATA and
+KCODE at their runtime addresses under the KERNAL.  `$01` is unchanged.
 **Clobbers:** A, X, Y; SP (reset to `STACK_TOP`); ZP `$02–$05` (`ptr1`,
 `ptr2`); the LOADER segment's own memory once `_main` reclaims it as
 workspace.
@@ -53,7 +53,7 @@ zp (`stub_cold_target`, the cold target's cell), the KERNAL's
 linker-supplied symbols
 `__CODE_LOAD__`, `__CODE_RUN__`, `__CODE_SIZE__`, `__RODATA_SIZE__`,
 `__BSS_RUN__`, `__BSS_SIZE__`, `__KDATA_LOAD__`, `__KDATA_RUN__`,
-`__KDATA_SIZE__`; on m65 also, for the stub copy, `__STUB_LOAD__`,
+`__KDATA_SIZE__`, `__KCODE_LOAD__`, `__KCODE_RUN__`, `__KCODE_SIZE__`; on m65 also, for the stub copy, `__STUB_LOAD__`,
 `__STUB_RUN__`, `__STUB_SIZE__`; for KCODE, which rides in the
 install's one block, `__KCODE_SIZE__`; for the help text's copy to
 the reserve, `__HELP_LOAD__`, `__HELP_RUN__` and `__HELP_SIZE__`.
@@ -93,6 +93,9 @@ Sequence (LOADER segment, load = run = $080D):
    (≥ $F100, under the KERNAL bank) — backward memcpy, top-down.
    Pure stores under the KERNAL reach the RAM beneath it whatever
    `$01` says, so the copy needs no banking.
+4b. Copy KCODE, the cold code, the same way to its runtime position
+   ($F959, under the KERNAL; [memory_design.md § Banked
+   layout](../memory_design.md#banked-layout-e000ffff)).
 5. `jmp _main` — control transfers to the runtime image.
 
 Only BSS is zeroed.  The rest of the banked RAM under the KERNAL
@@ -138,7 +141,7 @@ image in bank 0):
    itself: it runs in the `$2000–$7FFF` window the CSE map replaces.
 
 The m65 body does the C64 body's work (relocate, clear BSS, place
-KDATA — and KCODE and the help text, which the C64 has not) with the platform's means; the two share the entry, the
+KDATA and KCODE — and the help text, which the C64 has not) with the platform's means; the two share the entry, the
 contract shape and this document.
 
 ## Caveats

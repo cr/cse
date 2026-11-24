@@ -427,6 +427,21 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
   .endif
 .endmacro
 
+; CCALL target — call cold code (the KCODE segment).  c64: KCODE runs
+; in the RAM under the KERNAL, so the call banks the KERNAL out around
+; it (mem.s cold_enter / cold_leave: A, X, Y and the routine's P kept);
+; cold code calls no KERNAL routine and nothing that does.  m65: KCODE
+; is in CSE's window, a plain jsr.
+.macro CCALL target
+  .ifdef PLATFORM_C64
+        jsr cold_enter
+        jsr target
+        jsr cold_leave
+  .else
+        jsr target
+  .endif
+.endmacro
+
 ; A conditional branch across KCALLs: `op target` on c64; on m65,
 ; where a KCALL is 13 bytes, `inverse` over a JMP.  KC_BRANCH bmi, bpl, @t
 .macro KC_BRANCH op, inverse, target

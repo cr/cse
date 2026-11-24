@@ -201,6 +201,29 @@ class C64Emu(EmuBase):
     # Placed in I/O area ($D000–$DFFF) which CSE never executes from.
     SENTINEL = 0xDFF0
 
+    def _load_symbols(self, map_path):
+        """The symbols, and with a KCODE segment the guard on it
+        (_kcode_guard)."""
+        super()._load_symbols(map_path)
+        run = self._syms.get("__KCODE_RUN__")
+        size = self._syms.get("__KCODE_SIZE__")
+        self._kcode = (run, run + size) if run and size else None
+        self._high_check = self._kcode_guard if self._kcode else None
+
+    def _kcode_guard(self, pc):
+        """memory_design.md § Banked layout: the cold code (KCODE) runs
+        in the RAM under the KERNAL with the KERNAL banked out (CCALL),
+        and nothing else does — a PC in KCODE with the KERNAL in runs
+        ROM bytes, a PC under the KERNAL outside KCODE with it out runs
+        RAM that is no code."""
+        lo, hi = self._kcode
+        inside = lo <= pc < hi
+        if inside == self._mem.hiram and pc < 0xFFFA:
+            what = ("KCODE entered with the KERNAL in (a call without CCALL)"
+                    if inside else "RAM under the KERNAL run outside KCODE "
+                    "(cold code reached a KERNAL routine)")
+            raise RuntimeError(f"{self.NAME}: ${pc:04X}: {what}")
+
     def __init__(self, rom_path=None):
         # KERNAL is required.  BASIC and CHARGEN are optional — if
         # missing, LORAM / CHAREN banking simply has no ROM to

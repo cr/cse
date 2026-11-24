@@ -359,6 +359,11 @@ gb_clip_drop:
         sta clip_base+1
         jmp _src_bot
 
+; ── The clipboard's and the line moves' routines: cold code (KCODE;
+; editor.s ed_clip_key is their only caller, through CCALL).  They
+; call gb_insert and _src_bot, resident, which call no KERNAL routine.
+.segment "KCODE"
+
 ; ── _back_n — save_ptr = gap_lo - ed_tmp: the n bytes before the cursor;
 ; both pointers' banks the source bank.  Clobbers A.
 _back_n:
@@ -563,6 +568,8 @@ _back_n:
         jmp @lp
 @r:     rts
 .endproc
+
+.segment "CODE"
 
 ; ══════════════════════════════════════════════════════════
 ; ══════════════════════════════════════════════════════════

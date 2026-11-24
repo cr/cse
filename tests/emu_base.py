@@ -146,6 +146,7 @@ class EmuBase:
         self._pending = []
         self._jiffy_interval = 0
         self._traps = {}            # pc → fn(emu), see add_trap()
+        self._high_check = None     # fn(pc) at every PC >= $E000 (C64Emu: KCODE)
         self._bus = None            # the serial bus: empty until attach_drive()
 
     # ── registers ─────────────────────────────────────────────────
@@ -201,10 +202,13 @@ class EmuBase:
         hits = []
         cpu = self._cpu
         traps = self._traps
+        high = self._high_check
         for n in range(max_cycles):
             pc = cpu.pc
             if pc == stop:
                 return n, hits
+            if high is not None and pc >= 0xE000:
+                high(pc)
             if traps and pc in traps:
                 traps[pc](self)
                 if cpu.pc != pc:            # the trap ran the routine

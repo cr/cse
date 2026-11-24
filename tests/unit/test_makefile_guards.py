@@ -180,6 +180,14 @@ def test_c64_config_bounds_kdata_below_the_repl_screen(cfg):
     assert areas["KDATA"] == (0xF100, 0xF4F2 - 0xF100)
 
 
+@pytest.mark.parametrize("cfg", ["c64_cse.cfg.in", "c64_trial.cfg"])
+def test_c64_config_bounds_kcode_below_the_vectors(cfg):
+    """memory_design.md § Banked layout: the cold code from the end of
+    the cold-init ZP snapshot ($F959) to the vectors ($FFFA)."""
+    areas = _areas((ROOT / "src" / cfg).read_text())
+    assert areas["KCODE"] == (0xF959, 0xFFFA - 0xF959)
+
+
 # ── src/m65_cse.cfg: each region bounded ──────────────────────────
 
 # memory area → (start, size): build_system.md § The m65 builds

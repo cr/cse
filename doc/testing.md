@@ -1754,6 +1754,14 @@ On construction:
   HIRAM: BASIC; CHAREN = 0: the character ROM over I/O); a read of
   `$01` returns the DDR-gated value.  Writes always go to the RAM
   underneath.
+- With a KCODE segment in the symbols (`__KCODE_RUN__`,
+  `__KCODE_SIZE__`), a **KCODE guard** checks every PC at `$E000` and
+  above: a PC in KCODE with the KERNAL in (cold code called without
+  `CCALL`, so ROM bytes would run) or under the KERNAL outside KCODE
+  with the KERNAL out (cold code reached a KERNAL routine) stops the
+  run with `RuntimeError` — so every test that runs cold code checks
+  the rule of [memory_design.md § Banked
+  layout](memory_design.md#banked-layout-e000ffff).
 - Screen RAM ($0400–$07E7) filled with $20 (space).
 - Color RAM ($D800–$DBE7) filled with $01 (white).
 - KERNAL ZP state initialised: cursor at row 0 col 0, screen line

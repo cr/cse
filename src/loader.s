@@ -3,8 +3,9 @@
 ;
 ; Runs once at startup from the LOADER segment ($080D).
 ; Copies CODE+RODATA from their load position to the runtime
-; position in high memory, zeros BSS, copies KDATA to $F100+
-; under KERNAL, then jumps to _main (now at its runtime address).
+; position in high memory, zeros BSS, copies KDATA to $F100+ and
+; KCODE (the cold code) to $F959+ under KERNAL, then jumps to _main
+; (now at its runtime address).
 ; After the jump, the loader's memory is reclaimed as workspace.
 ;
 ; Copy direction: **top-down** (backward memcpy — highest byte
@@ -28,6 +29,7 @@
         .import __RODATA_SIZE__
         .import __BSS_RUN__, __BSS_SIZE__
         .import __KDATA_LOAD__, __KDATA_RUN__, __KDATA_SIZE__
+        .import __KCODE_LOAD__, __KCODE_RUN__, __KCODE_SIZE__
 
 ; ── ZP (borrowed — only used during loader, before _main) ────
 ; Same addresses as zp.s's rp_ptr/rp_ptr2, but the
@@ -78,6 +80,19 @@ loader_entry:
         sta ptr2+1
         ldx #>__KDATA_SIZE__
         lda #<__KDATA_SIZE__
+        jsr copy_pages_back
+
+        ; ── 4b. Copy KCODE to $F959+ (cold code under KERNAL) ──
+        lda #<__KCODE_LOAD__
+        sta ptr1
+        lda #>__KCODE_LOAD__
+        sta ptr1+1
+        lda #<__KCODE_RUN__
+        sta ptr2
+        lda #>__KCODE_RUN__
+        sta ptr2+1
+        ldx #>__KCODE_SIZE__
+        lda #<__KCODE_SIZE__
         jsr copy_pages_back
 
         ; ── 5. Jump to _main (now at runtime address) ────────
