@@ -41,7 +41,7 @@
         .export gb_cursor_left, gb_cursor_right, gb_home
         .export gb_ensure_room
         .export gb_clip_copy, gb_delete, gb_clip_put, gb_clip_drop, gb_rev
-        .export clip_base
+        .export clip_base, cb_len
         .export ed_insert_string
         .export ed_read_rewind, ed_read_byte, ed_read_line
         .export check_buf_end
@@ -52,6 +52,11 @@
         ; ZP vars (declared in zp.s)
         .importzp gap_lo, gap_hi, buf_base, ed_top_ptr
         .importzp read_ptr, ed_tmp, ed_scr, ed_dirty
+.ifdef PLATFORM_C64
+        .importzp ed_undo               ; zp.s: every edit ends the undo
+.else
+        .import ed_undo
+.endif
 
         ; Strings (L0 RODATA)
         .import s_workstart, s_workend
@@ -114,6 +119,7 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 .endif
         lda #0
         sta ed_dirty
+        sta ed_undo             ; nothing to undo
         sta ed_total_lines+1
 .ifdef PLATFORM_M65
         sta gap_lo+3            ; their megabyte
@@ -597,6 +603,7 @@ _back_n:
 @not_cr:
         lda #1
         sta ed_dirty
+        sta ed_undo             ; an edit ends the undo (editor.md)
         sec                     ; success
         rts
 @full:
@@ -635,6 +642,7 @@ _back_n:
 @not_cr:
         lda #1
         sta ed_dirty
+        sta ed_undo             ; an edit ends the undo (editor.md)
 @done:  rts
 .endproc
 

@@ -186,7 +186,7 @@ def _const(name):
 def test_c64_config_puts_kdata_and_kcode_in_khigh(cfg):
     text = (ROOT / "src" / cfg).read_text()
     areas = _areas(text)
-    assert areas["KHIGH"] == (0xEF8F, 0xFFFA - 0xEF8F)
+    assert areas["KHIGH"] == (0xEF93, 0xFFFA - 0xEF93)
     assert "KDATA" not in areas and "KCODE" not in areas
     for seg in ("KDATA", "KCODE"):
         assert re.search(rf"^\s*{seg}:.*run\s*=\s*KHIGH", text, re.M), seg
@@ -196,10 +196,11 @@ def test_c64_config_puts_kdata_and_kcode_in_khigh(cfg):
 
 def test_c64_kbss_blocks_are_packed_below_khigh():
     """The name heap's end, the cold-init ZP snapshot ($01-$7F), the
-    editor's prompt (16 B), then KHIGH."""
+    editor's prompt (16 B), the undo's record (4 B), then KHIGH."""
     assert _const("SYM_HEAP_END") == _const("COLD_ZP") == 0xEF00
     assert _const("ED_PROMPT") == _const("COLD_ZP") + 0x7F
-    assert _const("ED_PROMPT") + 16 == 0xEF8F
+    assert _const("UNDO_REC") == _const("ED_PROMPT") + 16
+    assert _const("UNDO_REC") + 4 == 0xEF93
 
 
 def test_c64_repl_screen_save_is_under_the_io():

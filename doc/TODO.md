@@ -327,7 +327,66 @@ the platforms is.
 
 ### Phase F — undo
 
-Moved to [§ Ideas › Features](#features) (operator, 2026-11-24).
+Moved to [§ Ideas › Features](#features) (operator, 2026-11-24); back
+in the plan as **one level for the block operations** (operator,
+2026-11-25: no journal, no redo; the journal stays an idea).
+
+**Done 2026-11-25** (editor.md § Clipboard and line moves, *Undo*;
+zp.md; memory_design.md § Banked layout; gap_buffer.md):
+- **C=+Z (MEGA+Z) undoes the last cut, paste or line / block move**
+  (C=+X, C=+V, C=+K / C=+J), once: afterwards there is nothing to
+  undo (no redo).  Typing, DEL, RETURN, INS and TAB are not undoable,
+  and any of them ends the chance to undo, as do a copy, `ed_new`, a
+  load and `k`.  Cursor moves, the mark, find, go-to, page / top /
+  end, leaving the editor and coming back, `a` and `s` keep it.
+  Nothing to undo: refused (a blip).  With F3's key combinations off,
+  C=+Z types its graphic.
+- **What it restores.**  A **cut**: the clipboard's lines back where
+  they were (a cut of the last lines gets its CR before them back),
+  the cursor at col 0 of the first.  A **paste**: the pasted lines
+  deleted, the cursor at col 0 of the line they were pasted above.  A
+  **move**: the opposite move, the mark and the cursor back with the
+  lines, col 0.  `ed_dirty` set, the view moved as little as it can.
+  Refused, the undo kept, when a cut's lines no longer fit.
+- **State.**  `ed_undo` (c64 ZP `$7F`, the last free byte: CSE's zero
+  page is full; m65 zp.s's BSS): 0 / 1 nothing, 2 a cut, 3 a cut of
+  the last lines, 4 a paste, 5 a move up, 6 a move down.
+  `gb_insert` and `gb_backspace` store their `ed_dirty` 1 there too,
+  `gb_init` its 0; the copy stores 0.  `UNDO_REC` (4 B; c64
+  `$EF8F–$EF92` under the KERNAL, KHIGH now `$EF93–$FFF9`, 4 199 B;
+  m65 BSS): a cut's first line; a paste's line below the pasted lines
+  and its byte count (`cb_len`, exported); a move's cursor line and
+  mark.
+- **Structure.**  Cold code in `ed_clip_key`: a 13th `clip_keys`
+  entry (`$AD`); the operations record themselves at their end; a
+  cut's undo is the paste's body (`@put`, factored out of `@paste`)
+  at its line, a paste's a `gb_delete` of its bytes, a move's the
+  opposite move.  The undo of a cut of the last lines inserts a CR at
+  the text's end, puts the lines there and takes the clipboard's last
+  CR off (no CR when it was all of the text).
+- **Found on the way:** the cut stored its type before its own
+  `gb_backspace` (the CR before the last lines), which stored 1 over
+  it — the type is stored after.  Cold init's free-ZP fill (`_main`
+  step 10) stored before it compared, so with no byte free it wrote
+  `$FF` to `$80`, the user's (BASIC's CHRGET): it compares first now.
+- **Measured:** resident +7 B on both C64 builds (the three stores
+  and the key's table byte, as estimated) and +2 B for the fill's
+  check; KCODE +227 B (2 889 → 3 116 B: 402 B free on the 6510, 683 B
+  on the 6502; estimate ~+170 B).  Both runtime starts stay at
+  `$7C00`.  PRGs: 6510 24 292 → 24 528 B, 6502 23 944 → 24 180 B,
+  m65 32 938 → 33 207 B (+269, the help row `mega+z  undo` included;
+  budgets raised in their own commit).
+- **Tests:** editor_clip.py's undo cases (both platforms: a cut mid-
+  text, of the last lines, of all of them, of the only line; a paste,
+  a block paste, a paste after a cut; swaps and block moves, the mark
+  back; nothing to undo; a second undo; typing, DEL, RETURN and a copy
+  ending it; cursor keys, the mark, top / end and a find keeping it;
+  the view); editor_seq.py's model learns the key (the undo restores
+  the lines, the cursor's line and the mark before the operation);
+  `TestClipboardFullBuffer` (a refused undo keeps it),
+  `TestUndoAcrossTheRepl` (c64: cold start, leaving the editor, `k`,
+  F3); the m65 cases in test_m65_source_editor.py and test_m65_repl.py;
+  test_makefile_guards.py (the KBSS packing).
 
 ### Order and gates
 
@@ -1153,7 +1212,8 @@ Exploratory, not yet scoped.
 
 ### Features
 
-- [ ] **Editor undo / redo** (C=+Z / C=+Y).  Analysis of 2026-11-24:
+- [ ] **Editor undo / redo** (C=+Z / C=+Y; one level for the block
+  operations is v1.1 Phase F, done; the journal and redo remain).  Analysis of 2026-11-24:
   one level (the last cut, paste, swap or move) ~150 B; a journal of
   inserts and deletes, runs coalesced, undo and redo ~500 B plus the
   journal's RAM — on the m65 in the source bank, on the C64 only with

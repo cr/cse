@@ -5,7 +5,7 @@ c64 and m65 tests.
 Owner: doc/modules/editor.md
 
 Contract source: editor.md § Clipboard and line moves (mark, cut, copy,
-paste, the swaps and the block moves, the view after them), § Page,
+paste, the swaps and the block moves, the view after them; undo), § Page,
 top and end, and § Key handling (UP, DOWN, HOME, RETURN, a printable).  testing.md Principle 22 (model-based
 sequences): the matrices (editor_cap.py, editor_clip.py) pin each key
 from a load; this drives seeded random sequences, where the state one
@@ -28,20 +28,23 @@ import random
 
 from editor_cap import UP, DOWN, HOME, RETURN
 from editor_clip import MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN, PG_UP, PG_DOWN, TOP, END
+from editor_clip import UNDO
 
 X = ord("X")
 KEYS = [UP, DOWN, DOWN, UP, MARK, CUT, COPY, PASTE, PASTE, SWAP_UP, SWAP_DOWN,
-        SWAP_UP, SWAP_DOWN, HOME, RETURN, X, PG_UP, PG_DOWN, TOP, END]
+        SWAP_UP, SWAP_DOWN, HOME, RETURN, X, PG_UP, PG_DOWN, TOP, END, UNDO, UNDO]
 KEEP_MARK = (UP, DOWN, HOME, MARK, CUT, COPY, SWAP_UP, SWAP_DOWN)
 ROWS = 22                                    # the source rows of the modes run
 
 
 class Model:
-    """The text as lines, the cursor's line, the mark, the clipboard."""
+    """The text as lines, the cursor's line, the mark, the clipboard, and
+    the undo: the lines, cursor's line and mark the last cut, paste or
+    move undoes to (None: nothing to undo)."""
 
     def __init__(self, lines, rows=ROWS):
         self.lines, self.cur, self.mark, self.clip = list(lines), 0, None, []
-        self.rows = rows
+        self.rows, self.undo = rows, None
 
     def text(self):
         return b"\r".join(self.lines)
@@ -51,6 +54,15 @@ class Model:
         L = self.lines
         if k not in KEEP_MARK:
             self.mark = None
+        before = (list(L), self.cur, self.mark)
+        if k in (RETURN, X, COPY):               # an edit, or the clipboard replaced
+            self.undo = None
+        if k == UNDO:
+            if self.undo is None:
+                return True
+            L[:], self.cur, self.mark = self.undo
+            self.undo = None
+            return False
         if k == UP:
             if self.cur == 0:
                 return True
@@ -68,9 +80,11 @@ class Model:
                 del L[lo:hi + 1]
                 L[:] = L or [b""]
                 self.cur = min(lo, len(L) - 1)
+                self.undo = (before[0], lo, None)
         elif k == PASTE:
             if not self.clip:
                 return True
+            self.undo = (before[0], self.cur, None)
             L[self.cur:self.cur] = self.clip
             self.cur += len(self.clip)
         elif k in (SWAP_UP, SWAP_DOWN):          # the selected lines, the mark with them
@@ -82,6 +96,7 @@ class Model:
                 L[lo - 1:hi + 1] = L[lo:hi + 1] + [L[lo - 1]]
             else:
                 L[lo:hi + 2] = [L[hi + 1]] + L[lo:hi + 1]
+            self.undo = before
             self.cur += d
             if self.mark is not None:
                 self.mark += d

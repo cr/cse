@@ -141,7 +141,8 @@ set is written "symtab ZP" below.
 **In:** none
 **Out:** empty buffer — `buf_base = gap_lo = gap_hi = BUF_END`,
 `ed_top_ptr = BUF_END`, `src_top = src_bot = BUF_END`, `ed_total_lines = 1`
-(the implicit empty line), `ed_dirty = 0`.
+(the implicit empty line), `ed_dirty = 0`, `ed_undo = 0` (nothing to
+undo).
 **Clobbers:** A.
 
 **Leaf — does not touch the symbol table.**  Callers that need
@@ -171,7 +172,9 @@ later use is a cheap check.
 **Out:** C=1 success, C=0 failure (buffer full — byte discarded,
 nothing changed).  Calls `gb_ensure_room` first, then stores at the
 cursor (= `gap_lo`); `gap_lo` advances by 1.  Bumps
-`ed_total_lines` if the byte is CR.  Sets `ed_dirty` on success.
+`ed_total_lines` if the byte is CR.  Sets `ed_dirty` on success, and
+stores the same 1 in `ed_undo`: an edit ends the block operations'
+undo (editor.md § Clipboard and line moves, Undo).
 **Clobbers:** A, Y, `ed_tmp`; when the buffer grows also X,
 `ed_scr`, `read_ptr` (= save_ptr) and symtab ZP.
 
@@ -179,8 +182,8 @@ cursor (= `gap_lo`); `gap_lo` advances by 1.  Bumps
 **In:** none
 **Out:** byte immediately before the cursor is deleted (`gap_lo -= 1`).
 Decrements `ed_total_lines` if the deleted byte was CR.  Sets
-`ed_dirty`.  No-op (and `ed_dirty` untouched) if the cursor is at
-`buf_base`.
+`ed_dirty`, and `ed_undo` to the same 1 (as `gb_insert`).  No-op (and
+both untouched) if the cursor is at `buf_base`.
 **Clobbers:** A, Y.
 
 ### gb_cursor_left / gb_cursor_right

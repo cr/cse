@@ -29,7 +29,7 @@
         .import ed_ensure_init
         .import gb_insert, gb_backspace
         .import gb_cursor_left, gb_cursor_right, gb_home
-        .import gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base
+        .import gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len
         .import check_buf_end
         .import ed_total_lines
         .import update_workend
@@ -48,9 +48,10 @@
 .ifdef PLATFORM_C64
         .importzp cur_project_name, ed_prompt         ; zp.s
         .importzp ed_keys_off                         ; zp.s (F3)
+        .importzp ed_undo                             ; zp.s (the undo)
 .else
         .import cur_project_name, ed_prompt           ; zp.s's BSS (zp.md)
-        .import ed_keys_off
+        .import ed_keys_off, ed_undo
 .endif
         .import scr_lo, scr_hi
         .importzp disk_ptr
@@ -144,13 +145,13 @@ st_hx:  .byte $30,$31,$32,$33,$34,$35,$36,$37
         .byte $38,$39,$01,$02,$03,$04,$05,$06
 
 ; The keys the mark survives (the first 10: _mark_policy) and, from the
-; 6th, the C= (MEGA) keys + B X C K J V F G U D T E in ed_clip_key's
+; 6th, the C= (MEGA) keys + B X C K J V F G U D T E Z in ed_clip_key's
 ; order (editor.md § Clipboard and line moves, § Find and go-to,
 ; § Page, top and end).
 ed_keys:
         .byte CH_CURS_UP, CH_CURS_DOWN, CH_CURS_LEFT, CH_CURS_RIGHT, CH_HOME
 clip_keys:
-        .byte $BF, $BD, $BC, $A1, $B5, $BE, $BB, $A5, $B8, $AC, $A3, $B1
+        .byte $BF, $BD, $BC, $A1, $B5, $BE, $BB, $A5, $B8, $AC, $A3, $B1, $AD
 CLIP_KEYS = * - clip_keys
 
 ; ── CODE ─────────────────────────────────────────────────────
@@ -1507,6 +1508,7 @@ cb_eof:    .res 1               ; the selection ends the text (no CR after it)
 cb_t:      .res 2               ; _sel_row: the row's line; _select: the mark's
 .ifdef PLATFORM_M65
 ED_PROMPT: .res 16              ; the prompt (c64: platform.inc, under the KERNAL)
+UNDO_REC:  .res 4               ; the undo's record (c64: platform.inc, likewise)
 .endif
 .segment "CODE"
 
@@ -1774,9 +1776,9 @@ _goto:  lda cb_sl
         pha
         rts
 @lo:    .lobytes @mark-1, @cut-1, @copy-1, @up-1, @down-1, @paste-1
-        .lobytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1
+        .lobytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1, @undo-1
 @hi:    .hibytes @mark-1, @cut-1, @copy-1, @up-1, @down-1, @paste-1
-        .hibytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1
+        .hibytes @find-1, @goto-1, @pgup-1, @pgdn-1, @top-1, @end-1, @undo-1
 
         ; ── C=+B: the mark on the cursor's line, or cleared there
 @mark:  lda ed_cur_line
@@ -1810,20 +1812,28 @@ _goto:  lda cb_sl
         sta ed_cur_line
         lda sel_lo+1
         sta ed_cur_line+1
+        jsr @rec                ; the undo: its first line
         plp
-        bcc @col0
+        php
+        bcc @c_rec
         lda sel_lo              ; at the end: the CR before them goes
         ora sel_lo+1
-        beq @col0
+        beq @c_rec
         jsr gb_backspace
         jsr @prev
         jsr gb_home
+@c_rec: plp                     ; ed_undo = 2, 3 at the end (after the
+        lda #1                  ;   backspace's 1)
+        rol
+        sta ed_undo
 @col0:  lda #0
         sta ed_cur_col
         jmp _view_fix
 
         ; ── C=+C: copy; the cursor returns
-@copy:  jsr _here               ; cb_sl / cb_col = the cursor's place
+@copy:  lda #0                  ; the undo ended: a cut's needs the clipboard
+        sta ed_undo
+        jsr _here               ; cb_sl / cb_col = the cursor's place
         jsr _sel_bytes
         lsr cb_eof
         jsr gb_clip_copy
@@ -1834,16 +1844,23 @@ _goto:  lda cb_sl
         rts
 
         ; ── C=+V: paste above the cursor's line
-@paste: jsr _here
-        jsr gb_home
-        lda ed_total_lines
-        sta cb_line
-        lda ed_total_lines+1
-        sta cb_line+1
+@paste: jsr @put
+        bcc @no
+        lda #4                  ; the undo: the line below them, their bytes
+        sta ed_undo
+        jsr @rec
+        lda cb_len
+        sta UNDO_REC+2
+        lda cb_len+1
+        sta UNDO_REC+3
+        jmp @col0
+@put:   jsr _here               ; the clipboard at the cursor's line, C=1;
+        jsr gb_home             ;   C=0 refused, the cursor back
+        jsr @tot
         jsr gb_clip_put
-        bcc @undo
-        lda ed_cur_line         ; its line moved down by the pasted lines
-        clc
+        bcc @back
+@adj:   lda ed_cur_line         ; its line moved by the lines the text
+        clc                     ;   gained (ed_total_lines - cb_line)
         adc ed_total_lines
         tax
         lda ed_cur_line+1
@@ -1856,8 +1873,14 @@ _goto:  lda cb_sl
         tya
         sbc cb_line+1
         sta ed_cur_line+1
-        jmp @col0
-@undo:  jsr _goto               ; refused: the cursor back
+        sec
+        rts
+@tot:   lda ed_total_lines      ; cb_line = the line count before
+        sta cb_line
+        lda ed_total_lines+1
+        sta cb_line+1
+        rts
+@back:  jsr _goto               ; refused: the cursor back
 @no:    clc
         rts
 
@@ -1869,6 +1892,8 @@ _goto:  lda cb_sl
         lda sel_lo
         ora sel_lo+1
         beq @no                 ; they start on line 1
+        lda #5                  ; the undo: a move up
+        sta ed_undo
         jsr _here
         jsr @dec_sl             ; the cursor's line: one up
         lda ed_mark1            ; the mark too, when set (≥ 2: no wrap)
@@ -1888,6 +1913,16 @@ _goto:  lda cb_sl
         sbc #0
         sta cb_s+1
         jmp @swap
+@u_move:                        ; undo: the opposite move, from where it
+        pha                     ;   left the cursor and the mark
+        lda UNDO_REC+2
+        sta ed_mark1
+        lda UNDO_REC+3
+        sta ed_mark1+1
+        jsr @u_line
+        pla
+        cmp #6
+        beq @up                 ; a move down: up; a move up: down
 @down:  jsr _select
         lda sel_hi              ; L: the line below them
         clc
@@ -1901,6 +1936,8 @@ _goto:  lda cb_sl
         lda cb_t+1
         sbc ed_total_lines+1
         bcs @no
+        lda #6                  ; the undo: a move down
+        sta ed_undo
         jsr _here
         inc cb_sl               ; the cursor's line: one down
         bne :+
@@ -1955,7 +1992,16 @@ _goto:  lda cb_sl
         lda #1                  ; an edit (gb_rev leaves ed_dirty alone)
         sta ed_dirty
         jsr _goto
+        jsr @rec                ; the undo: the cursor's line and the mark
         jmp _view_fix
+
+@rec:                           ; UNDO_REC = ed_cur_line, ed_mark1
+        ldx #3
+:       lda ed_cur_line,x
+        sta UNDO_REC,x
+        dex
+        bpl :-
+        rts
 
 @to_gap:                        ; gb_rev up to the cursor
         lda gap_lo
@@ -1977,6 +2023,71 @@ _goto:  lda cb_sl
         bne :+
         dec ed_cur_line+1
 :       dec ed_cur_line
+        rts
+
+        ; ── C=+Z: the last cut, paste or move undone (§ Clipboard and line
+        ; moves, Undo), once: ed_undo 0 after it; refused, ed_undo kept
+        ; (the edits on the way store their 1 there).
+@undo:  lda ed_undo
+        pha
+        jsr @u_do
+        pla
+        bcc :+
+        lda #0
+:       sta ed_undo
+        rts
+@u_do:  cmp #5                  ; A = ed_undo
+        jcs @u_move
+        cmp #4
+        beq @u_paste
+        cmp #2
+        bcc @r0                 ; 0, 1: nothing (C=0)
+        lsr                     ; a cut: C = of the last lines
+        bcs @u_eof
+        jsr @u_line             ; its lines back at its first line
+        jsr @put
+        bcc @r0
+@u_at:  jsr @u_line             ; the cursor on the first, col 0
+        jmp _view_fix
+@u_eof: lda #$FF                ; the last lines: at the text's end,
+        tax                     ;   a CR, the lines, their last CR off
+        jsr _to_line
+        jsr _line_end
+        jsr @u_rec0
+        beq :+                  ; all of them: no CR before
+        lda #$0D
+        jsr gb_insert
+        bcc @r0
+        inc ed_cur_line
+        bne :+
+        inc ed_cur_line+1
+:       jsr @put
+        php
+        bcs :+                  ; refused: the CR taken back, if any
+        jsr @u_rec0
+        beq @u_e1
+:       jsr gb_backspace
+        jsr @prev
+@u_e1:  plp
+        bcs @u_at
+@r0:    rts
+@u_paste:                       ; the pasted bytes before the line below
+        jsr @u_line
+        lda UNDO_REC+2
+        sta ed_tmp
+        lda UNDO_REC+3
+        sta ed_tmp+1
+        jsr @tot
+        jsr gb_delete
+        jsr @adj
+        jmp _view_fix
+@u_line:                        ; the cursor to col 0 of UNDO_REC's line
+        lda UNDO_REC
+        ldx UNDO_REC+1
+        jmp _to_line
+@u_rec0:                        ; Z = UNDO_REC's line is line 1
+        lda UNDO_REC
+        ora UNDO_REC+1
         rts
 
         ; ── C=+F / C=+G: open the find / go-to prompt (§ Find and go-to)

@@ -90,7 +90,7 @@ Sequence (LOADER segment, load = run = $080D):
    runtime position (high memory) — backward memcpy, top-down.
 3. Zero the BSS region.
 4. Copy KDATA from its load position to its runtime position
-   ($EF8F, under the KERNAL bank) — backward memcpy, top-down.
+   ($EF93, under the KERNAL bank) — backward memcpy, top-down.
    Pure stores under the KERNAL reach the RAM beneath it whatever
    `$01` says, so the copy needs no banking.
 4b. Copy KCODE, the cold code, the same way to its runtime position
@@ -105,7 +105,7 @@ not touched by the loader; see
 
 **Copy direction.**  Both copies are top-down (highest byte first)
 because CSE always has `dst > src` for both regions (payload lives
-low, runtime lives high; KDATA load is below `$EF8F` run).  Backward
+low, runtime lives high; KDATA load is below `$EF93` run).  Backward
 copy is always safe under this layout.  See
 [build_system.md § The ld65 load/run split](../build_system.md#the-ld65-loadrun-split).
 

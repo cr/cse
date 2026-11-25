@@ -596,6 +596,7 @@ that is the current screen mode (switch modes at the REPL prompt).
 | C=+X, C=+C / MEGA+X, MEGA+C | Cut / copy the lines from the mark to the cursor (or the cursor's line) |
 | C=+V / MEGA+V | Paste the clipboard's lines above the cursor's line |
 | C=+K, C=+J / MEGA+K, MEGA+J | Swap the cursor's line with the line above / below; with a mark, move the marked lines up / down |
+| C=+Z / MEGA+Z | Undo the last cut, paste or move, once.  Typing, DEL, RETURN and a copy end the chance |
 | C=+F / MEGA+F | Find: type the text in the status bar, the cursor jumps to it as you type; RETURN finds the next |
 | C=+G / MEGA+G | Go to a line: type its number, RETURN |
 | C=+U, C=+D / MEGA+U, MEGA+D | Page up / down |

@@ -242,12 +242,13 @@ The ordering rule for batch callers is in
     $E600-$EEFF  KBSS   symbol name heap (2304 B)
     $EF00-$EF7E  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
     $EF7F-$EF8E  KBSS   the editor's prompt (16 B: its text, length, key)
-    $EF8F-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (4203 B)
+    $EF8F-$EF92  KBSS   the editor's undo record (4 B: a line and a word)
+    $EF93-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (4199 B)
     $FFFA-$FFFB  NMI vector shadow → cse_nmi_handler
     $FFFC-$FFFD  Reset vector (untouched)
     $FFFE-$FFFF  IRQ/BRK vector shadow → cse_brk_handler_early
 
-    KBSS 3983 B · KHIGH (KDATA + KCODE) 4203 B · vectors 6 B
+    KBSS 3987 B · KHIGH (KDATA + KCODE) 4199 B · vectors 6 B
 
 The REPL screen save (1000 B) is not here but under the I/O,
 `$D000–$D3E7` (`REPL_SCREEN`, platform.inc), since A2 (v1.1).
@@ -259,6 +260,7 @@ The REPL screen save (1000 B) is not here but under the I/O,
 | REPL screen save | `REPL_SCREEN` (editor.s; `$D000`, under the I/O) | `enter_editor` writes it before `leave_editor` reads it, both through `copy_1000` with `$01` = `$34` |
 | Cold-init ZP snapshot | `COLD_ZP` (main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
 | Editor prompt | `ED_PROMPT` (editor.s) | C=+F / C=+G set its length before anything reads it; cold code alone reads it |
+| Undo record | `UNDO_REC` (editor.s) | a cut, paste or move writes it before `ed_undo` lets C=+Z read it; cold code alone reads it |
 | KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | KCODE | the `KCODE` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | Vector shadows | main.s | `setup_interrupts` |
@@ -266,12 +268,12 @@ The REPL screen save (1000 B) is not here but under the I/O,
 The KBSS blocks are packed from `SYM_HEAP_END` ($EF00) up
 (platform.inc's constants; test_makefile_guards.py checks the
 packing).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
-`c64_trial.cfg`), `start = $EF8F`, `size = $106B`, holding KDATA and
+`c64_trial.cfg`), `start = $EF93`, `size = $1067`, holding KDATA and
 then KCODE: the cold code has whatever room KDATA leaves, and either
 growing into the vectors fails the link (test_makefile_guards.py pins
 the area in both configs).  The 6510's KDATA is 681 B and the 6502's
-400 B (`make size` lists them), so KCODE has 3 522 / 3 803 B; after
-v1.1 Phase E it holds 2 889 B, 633 / 914 B free.
+400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; after
+v1.1 Phase F it holds 3 116 B, 402 / 683 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
@@ -420,11 +422,11 @@ time, the file is a flat image:
     $0801-$080C  BASIC stub "SYS 2061"
     $080D        Loader code (discardable bootstrap)
       ...        CODE + RODATA payload
-      ...        KDATA payload (copied to $EF8F+ under the KERNAL;
+      ...        KDATA payload (copied to $EF93+ under the KERNAL;
                    KBSS regions are not in the file)
     end of file
 
-(KDATA is copied to `$EF8F+`, KCODE right after it; the KCODE payload
+(KDATA is copied to `$EF93+`, KCODE right after it; the KCODE payload
 follows KDATA's in the file.)
 
 The loader is the first code to run.  It moves the payload to its

@@ -1532,6 +1532,16 @@ def test_f3_turns_the_key_combinations_off_and_on(s):
     assert s.v("ed_keys_off") == 0 and _cell_at(s, status, 18) == 0xA0
 
 
+def test_f3_off_types_the_undo_keys_graphic(s):
+    """editor.md § Clipboard and line moves, Undo: with the combinations
+    off MEGA+Z types its graphic."""
+    s.keys(b"\x03")
+    s.keys(F3)
+    s.keys(b"\xad")
+    r, c = s.v("io_cy"), s.v("io_cx")
+    assert _cell_at(s, r, c - 1) == 0x6D
+
+
 def test_the_editor_shows_at_and_brackets_as_the_repl(s):
     """editor.md § Rendering: pet_to_scr, as io_putc."""
     from test_m65_source_editor import load_source

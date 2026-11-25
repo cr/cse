@@ -108,6 +108,7 @@ SYM_HEAP        = $E600         ;   the name heap …
 SYM_HEAP_END    = $EF00         ;   … up to here (exclusive)
 COLD_ZP         = $EF00         ;   the cold-init ZP snapshot ($01-$7F)
 ED_PROMPT       = $EF7F         ;   the editor's prompt (16 B; cold code only),
+UNDO_REC        = $EF8F         ;   the undo's record (4 B; cold code only),
                                 ;   then KDATA and KCODE (KHIGH, the configs)
 REPL_SCREEN     = $D000         ; under the I/O: the REPL screen save (1000 B,
                                 ;   copy_1000 with $01 = $34); $D3E8- the user's

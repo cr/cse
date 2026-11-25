@@ -281,6 +281,14 @@ class TestColdInitTerminalState:
                 "expected $FF (post-cold-init free-ZP fill)"
             )
 
+    def test_free_zp_fill_stops_at_80(self, emu):
+        """The fill stays below `$80` even with no free byte (zp.md: CSE's
+        zero page is full since v1.1 Phase F): `$80` is the user's
+        (BASIC's CHRGET, `CMP #$20` there), and CSE never writes it."""
+        emu.memory[0x80] = 0xC9
+        _cold_init_to_prompt(emu)
+        assert emu.memory[0x80] == 0xC9
+
     def test_zp_end_is_first_byte_after_cse_zp(self, emu, cse_prg):
         """mem.md § cse_zp_end: the first free ZP byte is the byte right
         after the ZEROPAGE segment's last byte (map file), so cold init

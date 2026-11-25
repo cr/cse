@@ -11,7 +11,8 @@ mark kept by the cursor keys, K and J and cleared by the other keys;
 paste above the cursor's line; swaps exchanging line contents with the
 CRs in place.  § Find and go-to (C= + F, + G: the prompt, its keys,
 the field in the status bar) and § Page, top and end (C= + U, + D,
-+ T, + E).
++ T, + E).  § Clipboard and line moves, *Undo* (C= + Z): the last cut,
+paste or move undone once.
 
 Every case starts from a load (editor_cap.Ed.load: the text, the
 cursor at line 0 col 0, `ed_dirty` = 0), moves the cursor with `nav`,
@@ -35,6 +36,7 @@ from editor_cap import TAB, HOME, DOWN, UP, RIGHT, RETURN, DEL
 
 MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN = 0xBF, 0xBD, 0xBC, 0xBE, 0xA1, 0xB5
 FIND, GOTO, PG_UP, PG_DOWN, TOP, END = 0xBB, 0xA5, 0xB8, 0xAC, 0xA3, 0xB1
+UNDO = 0xAD
 STOP, ESC = 0x03, 0x1B
 P_FIND, P_GOTO = 1, 2                        # ed_prompt: the prompt open
 
@@ -167,6 +169,43 @@ CASES = [
          ABC, 2, 0, blip=True, dirty=0, sel=(1, 2)),
     Clip("move a block down and back", ABCDE, k(DOWN), k(MARK, DOWN, SWAP_DOWN, SWAP_UP),
          ABCDE, 2, 0, sel=(1, 2)),
+    # undo (C= + Z): the last cut, paste or move, once
+    Clip("undo a cut", ABC, k(DOWN, RIGHT), k(CUT, UNDO), ABC, 1, 0),
+    Clip("undo a block cut", ABCDE, k(DOWN), k(MARK, DOWN, DOWN, CUT, UNDO), ABCDE, 1, 0),
+    Clip("undo a cut of the last line", ABC, k(DOWN, DOWN), k(CUT, UNDO), ABC, 2, 0),
+    Clip("undo a cut of the last lines", ABCDE, k(DOWN, DOWN, DOWN), k(MARK, DOWN, CUT, UNDO),
+         ABCDE, 3, 0),
+    Clip("undo a cut of all the lines", ABC, b"", k(MARK, DOWN, DOWN, CUT, UNDO), ABC, 0, 0),
+    Clip("undo a cut of the only line", b"AA", b"", k(CUT, UNDO), b"AA", 0, 0),
+    Clip("undo a paste", ABC, k(DOWN), k(COPY, DOWN, PASTE, UNDO), ABC, 2, 0),
+    Clip("undo a block paste", ABC, b"", k(MARK, DOWN, COPY, DOWN, PASTE, UNDO), ABC, 2, 0),
+    Clip("undo a paste after a cut undoes the paste", ABC, k(DOWN), k(CUT, PASTE, UNDO),
+         b"AA\rCC", 1, 0),
+    Clip("undo a swap up", ABC, k(DOWN, RIGHT), k(SWAP_UP, UNDO), ABC, 1, 0),
+    Clip("undo a swap down", ABC, k(DOWN, RIGHT), k(SWAP_DOWN, UNDO), ABC, 1, 0),
+    Clip("undo the second of two swaps", ABCDE, k(DOWN), k(SWAP_DOWN, SWAP_DOWN, UNDO),
+         b"AA\rCC\rBB\rDD\rEE", 2, 0),
+    Clip("undo a block move up brings the mark back", ABCDE, k(DOWN, DOWN, RIGHT),
+         k(MARK, DOWN, SWAP_UP, UNDO), ABCDE, 3, 0, sel=(2, 3)),
+    Clip("undo a block move down brings the mark back", ABCDE, k(DOWN),
+         k(MARK, DOWN, SWAP_DOWN, UNDO), ABCDE, 2, 0, sel=(1, 2)),
+    Clip("undo with nothing to undo is refused", ABC, b"", k(UNDO), ABC, 0, 0, blip=True,
+         dirty=0),
+    Clip("a second undo is refused", ABC, k(DOWN), k(CUT, UNDO, UNDO), ABC, 1, 0, blip=True),
+    Clip("typing ends the undo", ABC, k(DOWN), k(CUT) + b"Q" + k(UNDO), b"AA\rQCC", 1, 1,
+         blip=True),
+    Clip("DEL ends the undo", ABC, k(DOWN), k(CUT, RIGHT, DEL, UNDO), b"AA\rC", 1, 0,
+         blip=True),
+    Clip("RETURN ends the undo", ABC, k(DOWN), k(CUT, RETURN, UNDO), b"AA\r\rCC", 2, 0,
+         blip=True),
+    Clip("a copy ends the undo", ABC, k(DOWN), k(CUT, COPY, UNDO), b"AA\rCC", 1, 0,
+         blip=True),
+    Clip("cursor keys keep the undo", ABC, k(DOWN), k(CUT, UP, RIGHT, DOWN, UNDO), ABC, 1, 0),
+    Clip("the mark, top and end keep the undo", ABC, k(DOWN), k(CUT, MARK, TOP, END, UNDO),
+         ABC, 1, 0),
+    Clip("a find keeps the undo", ABC, k(DOWN), k(CUT, FIND) + b"A" + k(STOP, UNDO), ABC, 1, 0),
+    Clip("undo a cut below the view puts its line on the bottom row", text(FORTY),
+         k(DOWN) * 30, k(CUT, TOP, UNDO), text(FORTY), 30, 0, top=30 - (ROWS - 1)),
     # page, top and end
     Clip("page down from the top", text(FORTY), b"", k(PG_DOWN), text(FORTY), 22, 0, dirty=0,
          top=22),

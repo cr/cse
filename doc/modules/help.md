@@ -98,7 +98,7 @@ to and from the directory buffer by one DMA copy), cse_io (`io_getc`,
 | any other | Ignored |
 
 The window opens at the first line every time.  When the text fits
-the scroll keys only blip; the 69 lines of the current text scroll in
+the scroll keys only blip; the 70 lines of the current text scroll in
 every mode (80 × 50 shows 48).
 
 ### Saving the screen
@@ -122,7 +122,7 @@ sections — the REPL commands (every command of
 the global keys (RUN/STOP, ESC 4 / 5 / 8, HELP), the directives (every
 one of [assembler_syntax.md § Summary](../assembler_syntax.md#summary),
 with its arguments), the expression syntax (number formats, operators,
-`*`), separated by blank lines — 69 lines.  The commands' and the
+`*`), separated by blank lines — 70 lines.  The commands' and the
 directives' lines start with the command or the directive in an
 18-column command column, the description after it.
 

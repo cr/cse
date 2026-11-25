@@ -17,7 +17,7 @@ contains a `.segment "ZEROPAGE"` section.
 This document owns the ZP allocation table and the cross-module flag
 table below; other documents point here instead of restating them.
 
-### Exported symbols ($02–$7E: 120 bytes exported, 5 unallocated)
+### Exported symbols ($02–$7F: 121 bytes exported, 5 unallocated)
 
 "Section" is the zp.s block the bytes are listed under; "Used by" is
 every module that `.importzp`s at least one of the block's variables
@@ -48,13 +48,16 @@ every module that `.importzp`s at least one of the block's variables
 | $7C | editor | `ed_prompt` (1) — the open prompt: 0 none, 1 find, 2 go-to (editor.md § Find and go-to); m65 zp.s's BSS, below | editor, main |
 | $7D | main | `fk_chain` (1) — the F1 / F2 key chain's next key, 0 none (main.md § Layer 4); m65 zp.s's BSS | main, log (`log_open` ends it), repl (`query_user` ends it) |
 | $7E | editor | `ed_keys_off` (1) — F3: the key combinations off (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
+| $7F | editor | `ed_undo` (1) — the last block operation C=+Z can undo, 0 / 1 none (editor.md § Clipboard and line moves, Undo); m65 zp.s's BSS | editor, gap_buffer (`gb_insert`, `gb_backspace`, `gb_init` end it) |
 
 Unallocated holes: $0F, $13, $2C, $36 and $43 — held so every later
 address stays put; a new ZP cell takes one.  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
 compaction (c64)*; it changes nothing for user code.
 
-On c64: first free byte $7F; $7F is not allocated by CSE.  Which
+On c64 no byte is free: `ed_undo` took the last, $7F, in v1.1 Phase F
+(`__ZP_LAST__` = $80, so cold init's free-ZP fill has nothing to
+fill).  Which
 zero page a user program may use is
 [userland_contract.md § 3](../userland_contract.md#3-memory-regions)'s
 call (on c64 CSE saves and restores the whole of $00–$7F around every

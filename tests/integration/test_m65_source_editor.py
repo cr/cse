@@ -244,6 +244,21 @@ def test_the_clipboard(s, name, cap, case):
     editor_clip.check(M65Ed(s, name, cap), case)
 
 
+def test_leaving_the_editor_keeps_the_undo(s):
+    """editor.md § Clipboard and line moves, Undo: nothing to undo after
+    the start; leaving the editor and coming back keeps it."""
+    assert s.v("ed_undo") == 0
+    load_source(s, b"AA\rBB\rCC")
+    edit(s)
+    s.keys(b"\x11\x11" + bytes([editor_clip.CUT]))   # the last line cut
+    assert source(s) == b"AA\rBB"
+    s.keys(b"\x03")
+    s.keys(b"\x03")
+    s.keys(bytes([editor_clip.UNDO]))
+    assert source(s) == b"AA\rBB\rCC"
+    assert (s.w("ed_cur_line"), s.v("ed_cur_col")) == (2, 0)
+
+
 @pytest.mark.parametrize("name,cap", CAPS)
 def test_spaces_before_the_seed_tab_stop_at_the_cap(s, name, cap):
     """The reported scenario, from the seeded tab: HOME, then spaces."""

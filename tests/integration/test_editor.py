@@ -529,12 +529,12 @@ class TestReplScreenSave:
         emu = make_emu(cse_prg)
         repl = self._fill(emu)
         io = list(emu._mem.io[:0x3E8])
-        kbss = emu._mem.ram[0xEF00:0xEF8F]          # COLD_ZP, ED_PROMPT
+        kbss = emu._mem.ram[0xEF00:0xEF93]          # COLD_ZP, ED_PROMPT, UNDO_REC
         emu.set_cursor(12, 0)
         emu.jsr(emu.sym("enter_editor"))
         assert emu._mem.ram[0xD000:0xD3E8] == repl
         assert list(emu._mem.io[:0x3E8]) == io, "the VIC and SID untouched"
-        assert emu._mem.ram[0xEF00:0xEF8F] == kbss
+        assert emu._mem.ram[0xEF00:0xEF93] == kbss
         assert emu.memory[0x01] == 0x36, "$01 put back"
 
     def test_leave_editor_reads_the_ram_under_the_io(self, cse_prg):
@@ -975,6 +975,73 @@ class TestClipboardFullBuffer:
         ed, text = self._full(cse_prg, clip=False)
         assert ed.press(b"V") == 1
         assert ed.buffer() == text
+
+    def test_an_undo_whose_lines_cannot_fit_is_refused_and_kept(self, cse_prg):
+        """§ Clipboard and line moves, Undo: refused when the room is gone,
+        the undo kept (a cut's record poked: its line the cursor's)."""
+        ed, text = self._full(cse_prg)
+        e, m = ed.emu, ed.emu.memory
+        rec = _platform_const("UNDO_REC")
+        m[rec], m[rec + 1] = m[e.sym("ed_cur_line")], m[e.sym("ed_cur_line") + 1]
+        m[e.sym("ed_undo")] = 2
+        assert ed.press(bytes([editor_clip.UNDO])) == 1
+        assert ed.buffer() == text
+        assert self.clip(ed) == self.CLIP
+        assert m[e.sym("ed_undo")] == 2
+
+
+def _platform_const(name):
+    import re
+    text = (_SRC / "platform.inc").read_text()
+    return int(re.search(rf"^{name}\s*=\s*\$([0-9A-Fa-f]+)", text, re.M).group(1), 16)
+
+
+class TestUndoAcrossTheRepl:
+    """editor.md § Clipboard and line moves, Undo: nothing to undo after
+    the cold start; leaving the editor and coming back keeps the undo,
+    `k` ends it; with F3's combinations off C=+Z types its graphic."""
+
+    @staticmethod
+    def load(s, text):
+        """put_source, then rewound: the cursor at line 1, col 0."""
+        from test_kernel_transition import put_source
+        put_source(s, text)
+        for _ in text:
+            s.call("gb_cursor_left")
+
+    @staticmethod
+    def text(s):
+        e, m = s.e, s.e.memory
+        return bytes(m[s.w("buf_base"):s.w("gap_lo")]) + \
+            bytes(m[s.w("gap_hi"):e.sym("__CODE_RUN__")])
+
+    def test_nothing_to_undo_after_the_cold_start(self, session):
+        assert session.v("ed_undo") == 0
+
+    def test_leaving_the_editor_keeps_the_undo(self, session):
+        s = session
+        self.load(s, b"AA\rBB\rCC")
+        s.keys(b"\x03\x11\x11" + bytes([editor_clip.CUT]))  # the last line cut
+        assert self.text(s) == b"AA\rBB"
+        s.keys(b"\x03\x03" + bytes([editor_clip.UNDO]))    # the REPL and back
+        assert self.text(s) == b"AA\rBB\rCC"
+        assert (s.w("ed_cur_line"), s.v("ed_cur_col")) == (2, 0)
+
+    def test_k_ends_the_undo(self, session):
+        s = session
+        self.load(s, b"AA\rBB")
+        s.keys(b"\x03" + bytes([editor_clip.CUT]) + b"\x03")
+        assert s.v("ed_undo") >= 2
+        s.start("k")
+        s.keys(b"Y")
+        assert s.v("ed_undo") == 0
+
+    def test_f3_off_types_the_graphic(self, session):
+        from test_kernel_transition import F3
+        s = session
+        s.keys(b"\x03" + F3 + bytes([editor_clip.UNDO]))
+        row = 0x0400 + 40 * s.e.memory[0xD6]
+        assert s.e.memory[row + s.e.memory[0xD3] - 1] == 0x6D
 
 
 def test_the_clipboard_keys_stay_characters_in_the_repl(session):

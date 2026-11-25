@@ -10,8 +10,8 @@
 | [`tests/integration/test_editor.py`](../../tests/integration/test_editor.py) | test contract |
 | [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG in each text mode (P2 T10, § On m65) |
 | [`tests/integration/editor_cap.py`](../../tests/integration/editor_cap.py) | test contract — the line cap's matrix (§ Long lines and the overflow indicator): every entry point, a case that fits and one that would pass the cap, run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25) |
-| [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present; run by test_editor.py (c64) and test_m65_source_editor.py |
-| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model (testing.md Principle 22): the text, the cursor's line, the refusals and the view's least move after every key; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
+| [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present, the undo; run by test_editor.py (c64) and test_m65_source_editor.py |
+| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model (testing.md Principle 22): the text, the cursor's line, the refusals and the view's least move after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
 
 ## Purpose
 
@@ -176,7 +176,7 @@ are BSS too, declared inside their `.proc`; CODE is never written
 | `visual_col` | — | A = column | visual column of the cursor (0..254) |
 | `line_vwidth` | `ed_scr` = line start | A = width | visual width up to CR/EOF; `$FF` on 8-bit overflow |
 | `cursor_line_vwidth` | — | A = width | `find_line_start` + `line_vwidth`; `_ins_capped`'s measure |
-| `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the twelve C= keys (`clip_keys`: B X C K J V F G U D T E) through a jump table (§ Clipboard and line moves, § Find and go-to, § Page, top and end) |
+| `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the thirteen C= keys (`clip_keys`: B X C K J V F G U D T E Z) through a jump table (§ Clipboard and line moves, § Find and go-to, § Page, top and end) |
 | `ed_prompt_key` | A = the key | — | the open prompt's key (§ Find and go-to); it blips a refusal itself |
 | `_pr_draw` | — | — | the prompt field: the keyword and the text typed, status cols 1–17 |
 | `_search` | A = 0 from the cursor, 1 after it | C=1 found, `cb_s` = the match | the find's text, wrapping, the gap stepped over (`_next`, `_match`) |
@@ -358,10 +358,10 @@ means: `io_blip`, nothing changes.
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
 | C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
-| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the twelve C= keys above, $DB–$FF; with the key combinations off, $7F–$9F and $C0 instead of $7F–$C0). | — |
+| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; with the key combinations off, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
 **The key combinations off.**  F3 (main.md §
-Global keys) toggles `ed_keys_off`.  While it is set the twelve C= /
+Global keys) toggles `ed_keys_off`.  While it is set the thirteen C= /
 MEGA keys above are no commands: they and every other C= letter
 ($A1–$BF) are printables, inserted as their PETSCII graphic.  The
 status bar shows a `g` in col 18 (§ Screen layout).  F1 and F2 leave
@@ -630,6 +630,7 @@ edits, leaving and entering the editor, `a`, `s` and RUN/STOP+RESTORE;
 | C=+X (cut) | The selected lines are copied into the clipboard (the old one dropped) and deleted (`gb_clip_copy`, `gb_delete`).  Cutting the last line, which has no CR, adds one to the clipboard and deletes the CR before the cut lines, so no empty line is left behind.  Refused when the clipboard would reach below the buffer's floor (as copy). | col 0 of the line now in the cut lines' place (the last line, when they were at the end) |
 | C=+C (copy) | The selected lines are copied into the clipboard (the old one dropped); the text is unchanged.  Refused if the clipboard would reach below the buffer's floor (`BUF_FLOOR`); the old clipboard then stays. | unchanged |
 | C=+V (paste) | The clipboard's lines are inserted above the cursor's line; the clipboard stays, so pasting again repeats them.  Refused if the clipboard is empty or the gap and the growth left (the clipboard kept) cannot hold it. | col 0 of the line it was on (now below the pasted lines) |
+| C=+Z (undo) | The last cut, paste or move undone, once (**Undo**, below): a cut's lines back, a paste's lines deleted, a move moved back.  Refused when there is nothing to undo or a cut's lines no longer fit. | col 0 of the first restored line (cut), of the line the lines were pasted above (paste), of the cursor's line before the move (move) |
 | C=+K / C=+J | The cursor's line and the line above / below exchange their contents; the CRs between lines stay where they are (so the last line needs none).  Done in place by three reversals (`gb_rev`: the upper line, the lower line, then both): no free byte needed.  Refused on line 1 / the last line. | on its own line, now one up / down, same column |
 
 **Moving a block.**  With a mark set, C=+K / C=+J
@@ -640,19 +641,46 @@ part, the lower part, then both).  The mark and the cursor move with
 the lines (the cursor's column kept), so the block stays selected and
 shown inverted; K and J join the keys that keep the mark (`ed_keys`'
 first 10: the cursor keys, HOME, B, X, C, K, J; `clip_keys` in the
-order B X C K J V F G U D T E).  Refused when the lines start on line
+order B X C K J V F G U D T E Z).  Refused when the lines start on line
 1 (K) or end on the last line (J).  Without a mark, K and J swap the
 cursor's line as before — the same code, the selection being that
 one line.
 
-`ed_dirty` is set by cut, paste and swap, not by the mark or copy.
+**Undo.**  C=+Z undoes the last cut, paste or move (a swap or a
+block move), once: afterwards there is nothing to undo — no redo.  A
+cut's lines come back where they were from the clipboard, which still
+holds them (a cut of the last lines gets its CR before them back and
+the clipboard's added one is dropped); a paste's lines are deleted; a
+move is undone by the opposite move, from the cursor's line and the
+mark it left, so the mark (when one was set) and the cursor go back
+with the lines.  Typing, DEL, RETURN, INS and TAB are not undoable,
+and every one of them ends the chance to undo — every edit goes
+through `gb_insert` / `gb_backspace`, which store their `ed_dirty` 1
+in `ed_undo` too — as do a copy (it replaces the clipboard a cut's
+undo needs), a load, `ed_new` and `k` (`gb_init`'s 0).  Cursor moves,
+the mark, find, go-to, page / top / end, leaving the editor and coming
+back (an empty text excepted: it gets its seed tab, an edit), `a` and
+`s` keep it.  A refused undo — nothing to undo, or a cut's lines that
+no longer fit (the room the cut freed can be a page short) — blips
+and keeps the undo.  With F3's key combinations off, C=+Z types its
+graphic as the other C= letters do.  `ed_undo` (zp.md; c64 `$7F`) is
+0 or 1 for nothing, 2 a cut, 3 a cut of the last lines, 4 a paste, 5
+a move up, 6 a move down; the operations record themselves at their
+end in `UNDO_REC` (4 B: c64 under the KERNAL after the prompt, cold
+code alone reads it; m65 BSS) — a cut its first line, a paste the
+line below the pasted lines and their byte count, a move the cursor's
+line and the mark after it.  The undo is `ed_clip_key`'s 13th key and
+reuses the operations' code: a cut's undo is a paste at its line, a
+paste's a `gb_delete` of its bytes.
+
+`ed_dirty` is set by cut, paste, swap and undo, not by the mark or copy.
 The view (`_view_fix`) moves as little as it can, as the cursor keys
 move it (§ Rendering): it stays when the cursor's line is still in the
 view the key began with; else it scrolls until that line is on the top
 row (the line went above the view) or on the bottom row (below it) — a
 paste or a swap down on the bottom row scrolls by the lines the cursor
 moved down.  (The moves a key makes on the way, `_to_line`, leave
-`ed_top_line` as it was.)  Cut, paste and swap then redraw in full.
+`ed_top_line` as it was.)  Cut, paste, swap and undo then redraw in full.
 The line cap is untouched: lines move whole (§ Long lines, the
 entry-point table).
 

@@ -310,10 +310,12 @@ FK_F2 = * - fk_keys + 1
         jsr cse_zp_end
         tax
         lda #$FF
-@zp:    sta ZP_BASE,x
+@zp:    cpx #ZP_FILL_END        ; compared first: none may be free (c64,
+        bcs @zp_done            ;   zp.md), and $80 is the user's
+        sta ZP_BASE,x
         inx
-        cpx #ZP_FILL_END
-        bcc @zp
+        bcc @zp                 ; (always: C=0 from the cpx)
+@zp_done:
 
         ; ── 11. Fill free workspace with $00 ──
 .ifdef PLATFORM_M65
