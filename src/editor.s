@@ -47,11 +47,11 @@
         .importzp state, ed_dirty                     ; zp.s
 .ifdef PLATFORM_C64
         .importzp cur_project_name, ed_prompt         ; zp.s
-        .importzp ed_keys_off                         ; zp.s (F3)
+        .importzp ed_quote                            ; zp.s (F3)
         .importzp ed_undo                             ; zp.s (the undo)
 .else
         .import cur_project_name, ed_prompt           ; zp.s's BSS (zp.md)
-        .import ed_keys_off, ed_undo
+        .import ed_quote, ed_undo
 .endif
         .import scr_lo, scr_hi
         .importzp disk_ptr
@@ -776,9 +776,9 @@ _ed_cur_row:
         ldy #0
         FAR_STA ed_scr
 
-        lda ed_keys_off         ; F3: the key combinations off — a
-        beq @keys_on            ;   normal `g` in col 18 (editor.md
-        lda #$07                ;   § Screen layout)
+        lda ed_quote            ; F3: quote mode — an inverted `q`
+        beq @keys_on            ;   in col 18 (editor.md § Screen
+        lda #$11 | $80          ;   layout)
         ldy #18
         FAR_STA ed_scr
 @keys_on:
@@ -2861,7 +2861,7 @@ _goto:  lda cb_sl
         ; ── Default: printable character ──────────
 @not_tab:
         lda @key
-        ldx ed_keys_off         ; F3: no C= commands, the graphics typed
+        ldx ed_quote            ; F3, quote mode: no C= commands, the graphics typed
         bne @gfx
         ldx #CLIP_KEYS - 1      ; a C= key?
 @ck:    cmp clip_keys,x
@@ -2875,7 +2875,7 @@ _goto:  lda cb_sl
         bcc @printable          ; $20-$7E → printable
         cmp #$C1
         bcs @hi
-        ldx ed_keys_off         ; $7F-$C0: with the keys off $A1-$BF,
+        ldx ed_quote            ; $7F-$C0: in quote mode $A1-$BF,
         beq @repos_jmp          ;   the C= letters' graphics
         cmp #$A1
         bcc @repos_jmp

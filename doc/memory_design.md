@@ -310,7 +310,7 @@ recopy).  Their bodies and order are owned by
 |-------------|--------|----------|
 | `cse_recover` | Internal CSE fault (unexpected BRK in kernel code) | hw_reinit + end_debug + refresh; SP := $FF |
 | `cse_end_debug` | The user ended the debug session (a `y` at a gate) | end_debug; SP := `kernel_init_sp` |
-| `cse_refresh` | The user asked for the view back (RUN/STOP+RESTORE in kernel mode, ESC/CLR, `R`) | refresh; SP := `reg_sp` (the session's user stack is kept) |
+| `cse_refresh` | The user asked for the view back (RUN/STOP+RESTORE in kernel mode, CLR, `R`) | refresh; SP := `reg_sp` (the session's user stack is kept) |
 
 A fault recovery also resets the REPL globals (`state`, `cur_addr`,
 `block_size`, `cur_device`) — `cse_recover` does not trust them.

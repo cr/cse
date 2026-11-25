@@ -129,7 +129,7 @@ then lands the features into that room, cheapest first.
 | B6 | Version 1.1 — done | 0 | ✓ | Same length as `0.2`: no size change. |
 | B7 | `?` takes a character, `?"A"` = 65, and shows one — done | 138 B CODE (expr 77, repl 61; KCODE left to A3) | ✓ | The character literal lives in the expression evaluator, so `lda #"a"` and `.const` get it too; `?` adds the character when the value is printable and the row has room. |
 | B8 | background.md rework — done | 0 | — | No C128 or 65C02 support claimed; MasterSeka is an Amiga tool with a step debugger and a calculator (an inspiration, not a native peer); `t` steps an instruction, there is no cycle count; CDD, not DDD; the MEGA65 build; the C128 next. |
-| B9 | Cut/copy on the cursor's line without a block | 0 | — | Already the behaviour, in the clipboard matrix on both platforms ("cut the cursor's line", "copy leaves the text").  Needs the case seen on hardware before anything changes. |
+| B9 | Cut/copy on the cursor's line without a block — done | 0 | — | Already the behaviour, in the clipboard matrix on both platforms ("cut the cursor's line", "copy leaves the text"); seen working on the device (operator, 2026-11-25), nothing changed. |
 
 ### Phase C — editor keys (into KCODE on the C64)
 
@@ -387,6 +387,32 @@ zp.md; memory_design.md § Banked layout; gap_buffer.md):
   `TestUndoAcrossTheRepl` (c64: cold start, leaving the editor, `k`,
   F3); the m65 cases in test_m65_source_editor.py and test_m65_repl.py;
   test_makefile_guards.py (the KBSS packing).
+
+### Phase G — quote mode and ESC (operator, 2026-11-25)
+
+**Done 2026-11-25** (editor.md § Screen layout, § Keystroke dispatch;
+main.md § Global keys, § REPL mode keys):
+- **F3 is quote mode**: in it the C= / MEGA letters type their PETSCII
+  graphics.  The marker is an **inverted `q`** in status col 18
+  (`$91`), flush with the reversed bar (it was a normal `g`, which
+  looked like a missing cell).  The flag is `ed_quote` (was
+  `ed_keys_off`; c64 ZP `$7E`, m65 BSS).  Help (m65): `f3  quote mode
+  on / off`.
+- **ESC only arms the mode switch** (m65): the screen is kept; `4`,
+  `5` or `8` next switches (and clears, as a switch must); any other
+  key ends the sequence and is handled.  SHIFT+CLR/HOME is the redraw
+  (help: `shift+clr  redraw the repl`).  The C64's `$1B` (CTRL+[) is
+  typed as any control code (a reversed `[`); it no longer redraws.
+- **B9 done** (above): seen working on the device.
+- **Measured:** resident −4 B on both C64 builds (as estimated): PRGs
+  6510 24 528 → 24 524 B, 6502 24 180 → 24 176 B.  m65 +3 B (the ESC
+  branch's own exit +2, the help row +1; estimate ~0): 33 207 →
+  33 210 B, its budget raised in its own commit.
+- **Tests:** the F3 tests (test_kernel_transition.py, test_m65_repl.py:
+  the inverted `q`, `ed_quote`); `test_esc_alone_only_arms` (m65: the
+  screen kept, armed, the next key handled); `test_ctrl_bracket_is_typed_not_a_redraw`
+  (c64); `TestRefreshKeepsSession` is CLR's alone now; the help text's
+  keys rows (test_help_text.py).
 
 ### Order and gates
 

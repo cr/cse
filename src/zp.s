@@ -280,17 +280,17 @@ ed_prompt:      .res 1          ; 0 none, 1 find, 2 go-to
 ; ── main.s: the F1 / F2 key chain; editor.s: F3 (main.md § Layer 4) ── $7D
 ; fk_chain: the chain's next key, an offset into fk_keys, 0 none —
 ; written by main.s, log_open (an error row) and query_user (a "no").
-; ed_keys_off: nonzero while F3 has the key combinations off.  m65:
+; ed_quote: nonzero while F3's quote mode is on.  m65:
 ; zp.s's BSS (the base page keeps its 20 free bytes).
 .ifdef PLATFORM_C64
-        .exportzp fk_chain, ed_keys_off
+        .exportzp fk_chain, ed_quote
 fk_chain:       .res 1
-ed_keys_off:    .res 1
+ed_quote:       .res 1
 .else
-        .export fk_chain, ed_keys_off
+        .export fk_chain, ed_quote
 .segment "BSS"
 fk_chain:       .res 1
-ed_keys_off:    .res 1
+ed_quote:       .res 1
 .segment "ZEROPAGE"
 .endif
 

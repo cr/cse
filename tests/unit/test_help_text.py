@@ -95,6 +95,15 @@ def test_the_keys_section_names_help():
     assert any(line.split()[0] == "help" for line in sections()["keys"])
 
 
+def test_the_keys_section_names_quote_mode_and_the_redraw():
+    """main.md § Global keys, § REPL mode keys: F3 is quote mode; the
+    redraw is SHIFT+CLR alone (ESC only arms the mode switch)."""
+    keys = sections()["keys"]
+    assert any(l.split()[0] == "f3" and "quote mode" in l for l in keys)
+    assert any(l.split()[0] == "shift+clr" for l in keys)
+    assert not any("redraw" in l and l.split()[0] == "esc" for l in keys)
+
+
 # ── the generator ────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("ch, code", [

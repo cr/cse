@@ -470,8 +470,8 @@ on every platform, written together: `C 6` sets the text colour;
 `C` alone shows the current three (`; color: fc1`).
 
 **Recovering the display.**  If your program has trashed the
-screen, press SHIFT+CLR/HOME at the REPL prompt (ESC works too on
-the MEGA65) to redraw the CSE display, or type `x` to clear it.  An
+screen, press SHIFT+CLR/HOME at the REPL prompt to redraw the CSE
+display, or type `x` to clear it.  An
 active debug session is kept.
 
 ### REPL keys
@@ -488,11 +488,11 @@ active debug session is kept.
 | RUN/STOP | Switch to the editor |
 | RUN/STOP+RESTORE | Break into running code; at the prompt, redraw |
 | RESTORE alone | Nothing, anywhere — it is easy to hit by accident; RUN/STOP+RESTORE breaks and redraws |
-| ESC (MEGA65) | Redraw the CSE display; then `4`, `5` or `8` switches to 40 × 25, 80 × 50 or 80 × 25 |
+| ESC (MEGA65) | Then `4`, `5` or `8` switches to 40 × 25, 80 × 50 or 80 × 25; ESC alone leaves the screen as it is |
 | HELP (MEGA65) | The cheat sheet, over the REPL or the editor; cursor keys scroll, HELP, ESC or RUN/STOP close |
 | F1 | Assemble and run: types `a`, then `g` when it assembled without error — from the editor too |
 | F2 | Assemble, save, run: `a`; then the save line (the binary), `s` (the source) and `g`, each only when everything before it went without error |
-| F3 | The C= / MEGA key combinations off and on; off, the editor types the C= letters' graphics and its status bar shows a `g` |
+| F3 | Quote mode on and off: on, the editor types the C= / MEGA letters' graphics and its status bar shows an inverted `q` |
 
 ## Debugging
 
@@ -603,7 +603,7 @@ that is the current screen mode (switch modes at the REPL prompt).
 | C=+T, C=+E / MEGA+T, MEGA+E | Top / end of the text |
 | RUN/STOP | Return to the REPL; in a find or go-to, end it instead |
 | F1, F2 | Leave the editor and assemble and run (F2 also saves), as in the REPL |
-| F3 | The key combinations off: every C= / MEGA letter types its graphic, a `g` in the status bar; F3 again turns them back on |
+| F3 | Quote mode: every C= / MEGA letter types its graphic, an inverted `q` in the status bar; F3 again turns it off |
 
 The command key is C= on the C64 and MEGA on the MEGA65 — the same
 key in the same place.

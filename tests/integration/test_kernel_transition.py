@@ -1755,7 +1755,7 @@ class TestBpHitAfterTableEdit:
 class TestRefreshKeepsSession:
     """main.md § Layer 3: cse_refresh keeps the debug session — SP goes
     to reg_sp, so the user's stack (the brk_stub sentinel) survives
-    CLR/HOME, ESC and RESTORE at the prompt."""
+    CLR/HOME and RESTORE at the prompt."""
 
     def _break(self, s):
         for i, b in enumerate((0xA9, 0x05, 0xA2, 0x07, 0xE8, 0x60)):
@@ -1764,11 +1764,10 @@ class TestRefreshKeepsSession:
         s.type("j $1000")
         assert s.v("dbg_reason") == DBG_BRK
 
-    @pytest.mark.parametrize("key", [0x93, 0x1B], ids=["clr", "esc"])
-    def test_key_then_c(self, session, key):
+    def test_clr_then_c(self, session):
         s = session
         self._break(s)
-        s.keys(bytes([key]))
+        s.keys(b"\x93")
         s.type("c")
         assert s.v("warm_guard") == 0
         assert s.v("dbg_reason") == DBG_RTS
@@ -2495,22 +2494,22 @@ class TestFunctionKeys:
         s.keys(b"\x03\xbb")                 # the editor, C=+F
         s.keys(F1 + F3)
         assert (s.v("state"), s.v("ed_prompt")) == (2, 1)
-        assert s.v("fk_chain") == 0 and s.v("ed_keys_off") == 0
+        assert s.v("fk_chain") == 0 and s.v("ed_quote") == 0
 
-    def test_f3_turns_the_key_combinations_off_and_on(self, session):
+    def test_f3_turns_quote_mode_on_and_off(self, session):
         s, e = session, session.e
         status = 0x0400 + 40 * 22
         s.keys(b"\x03")
         assert e.memory[status + 18] == 0xA0
         s.keys(F3)
-        assert s.v("ed_keys_off") != 0
-        assert e.memory[status + 18] == 0x07, "no g marker"
+        assert s.v("ed_quote") != 0
+        assert e.memory[status + 18] == 0x91, "no inverted q marker"
         s.keys(b"\xa1\xb0")                 # C=+K (a command), C=+A
         row = 0x0400 + 40 * e.memory[0xD6]
         col = e.memory[0xD3]
         assert list(e.memory[row + col - 2:row + col]) == [0x61, 0x70]
         s.keys(F3)
-        assert s.v("ed_keys_off") == 0 and e.memory[status + 18] == 0xA0
+        assert s.v("ed_quote") == 0 and e.memory[status + 18] == 0xA0
         before = bytes(e.memory[row:row + 40])
         s.keys(b"\xb0")                     # C=+A: ignored again
         assert bytes(e.memory[row:row + 40]) == before
@@ -2519,9 +2518,22 @@ class TestFunctionKeys:
         s = session
         before = s.screen()
         s.keys(F3)
-        assert s.v("ed_keys_off") != 0 and s.screen() == before
+        assert s.v("ed_quote") != 0 and s.screen() == before
         s.keys(F3)
-        assert s.v("ed_keys_off") == 0
+        assert s.v("ed_quote") == 0
+
+
+def test_ctrl_bracket_is_typed_not_a_redraw(session):
+    """main.md § REPL mode keys: CLR alone redraws; `$1B` (CTRL+[, the
+    C64 has no ESC key) is typed as any other control code."""
+    s, e = session, session.e
+    s.type("? 1")
+    before = [e.screen_text(r) for r in range(e.memory[0xD6])]
+    col = e.memory[0xD3]
+    s.keys(b"\x1b")
+    assert [e.screen_text(r) for r in range(e.memory[0xD6])] == before
+    assert e.memory[0xD3] == col + 1
+    assert e.memory[0x0400 + 40 * e.memory[0xD6] + col] == 0x9B     # [ reversed
 
 
 class TestMemoryCommandsTyped:

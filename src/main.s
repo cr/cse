@@ -43,9 +43,9 @@
         .export stop_cooldown
         .importzp state, in_userland, warm_cont                 ; zp.s
 .ifdef PLATFORM_C64
-        .importzp ed_prompt, fk_chain, ed_keys_off              ; zp.s
+        .importzp ed_prompt, fk_chain, ed_quote                 ; zp.s
 .else
-        .import ed_prompt, fk_chain, ed_keys_off                ; zp.s's BSS (zp.md)
+        .import ed_prompt, fk_chain, ed_quote                   ; zp.s's BSS (zp.md)
 .endif
         .export cse_recover, cse_end_debug, cse_refresh
         .export end_debug_body
@@ -624,9 +624,9 @@ main_loop:
         beq @chain
         cmp #KEY_F3
         bne @no_fkey
-        lda ed_keys_off         ; F3: the key combinations off / on
+        lda ed_quote            ; F3: quote mode on / off
         eor #1
-        sta ed_keys_off
+        sta ed_quote
         lda state               ; the REPL: silent; the editor: the
         cmp #ST_EDIT            ;   status bar's marker
         bne :+
@@ -797,17 +797,19 @@ main_loop:
         bne @not_home
         lda #0
         sta IO_CX
+@to_main:
         jmp main_loop
 @not_home:
 
-        cmp #CH_CLR
-        beq @do_clr
-        cmp #CH_ESC
-        bne @default
 .ifdef PLATFORM_M65
-        inc esc_armed           ; 0 → 1: the next key may pick a mode
+        cmp #CH_ESC             ; ESC only arms: the next key may pick a
+        bne @not_esc            ;   mode; the screen is kept (main.md)
+        inc esc_armed           ; 0 → 1
+        bne @to_main            ; (always)
+@not_esc:
 .endif
-@do_clr:
+        cmp #CH_CLR             ; CLR: the redraw (the C64's $1B, CTRL+[,
+        bne @default            ;   is typed as any control code)
         jmp cse_refresh
 @default:
         lda IO_CX

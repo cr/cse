@@ -130,7 +130,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
 | `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP); on m65 zp.s's BSS, as `cur_project_name`; read by main.s's F-keys too, cleared by `refresh_body` (main.md) |
-| `ed_keys_off` | 1 | F3's setting: 0 the key combinations on (the default), nonzero off — the C= letters type their graphics (§ Keystroke dispatch).  Toggled by main.s (F3); read by `ed_handle_key` and `ed_render_status` (the marker).  c64 ZP `$7E`, m65 zp.s's BSS |
+| `ed_quote` | 1 | F3's quote mode: 0 off (the default, the C= letters are commands), nonzero on — the C= letters type their graphics (§ Keystroke dispatch).  Toggled by main.s (F3); read by `ed_handle_key` and `ed_render_status` (the marker).  c64 ZP `$7E`, m65 zp.s's BSS |
 
 ### BSS variables
 
@@ -214,9 +214,9 @@ The status bar (40 columns, all reversed):
 0  1-16         19-23 24-27 29-32 33-36 37 38-39
 ```
 
-Col 18 shows a normal (not reversed) `g` while
-the key combinations are off (`ed_keys_off` ≠ 0, F3): the C= letters
-type graphics.  It is the bar's one free cell — the name and the
+Col 18 shows an inverted `q` (`$91`, flush with the reversed bar)
+while *quote mode* is on (`ed_quote` ≠ 0, F3): the C= letters type
+graphics.  It is the bar's one free cell — the name and the
 prompt field end at col 17 — and the same column on m65.  Drawn by
 `ed_render_status`; F3 in the editor rebuilds the bar.
 
@@ -344,7 +344,7 @@ means: `io_blip`, nothing changes.
 | DEL | `gb_backspace` (a tab goes in one step).  At col 0 of a later line: join with the previous line, the cursor at the join point — at most col 39, when the previous line is wider (loaded) — and the viewport follows if the cursor leaves it.  At col 0 of line 1: refused. | cursor row to bottom + status |
 | INS | `gb_insert($20)` then `gb_cursor_left`: opens a space at the cursor, cursor stays.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
 | RETURN | Smart indent (§ Tab character).  Refused if the buffer is full. | previous row to bottom (or scroll) + status |
-| printable ($20–$7E, $C1–$DA; with the key combinations off also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
+| printable ($20–$7E, $C1–$DA; in quote mode also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
 | C=+B / MEGA+B ($BF) | Set the mark on the cursor's line; on the marked line, clear it (§ Clipboard and line moves). | full redraw (the selection inverted) |
 | C=+X / MEGA+X ($BD) | Cut: the selected lines into the clipboard.  Refused when the clipboard would reach below the buffer's floor. | full redraw + status |
 | C=+C / MEGA+C ($BC) | Copy: the selected lines into the clipboard.  Refused if they cannot get the space. | full redraw (the selection cleared) |
@@ -358,13 +358,13 @@ means: `io_blip`, nothing changes.
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
 | C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
-| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; with the key combinations off, $7F–$9F and $C0 instead of $7F–$C0). | — |
+| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
-**The key combinations off.**  F3 (main.md §
-Global keys) toggles `ed_keys_off`.  While it is set the thirteen C= /
+**Quote mode.**  F3 (main.md §
+Global keys) toggles `ed_quote`.  While it is set the thirteen C= /
 MEGA keys above are no commands: they and every other C= letter
 ($A1–$BF) are printables, inserted as their PETSCII graphic.  The
-status bar shows a `g` in col 18 (§ Screen layout).  F1 and F2 leave
+status bar shows an inverted `q` in col 18 (§ Screen layout).  F1 and F2 leave
 the editor (main.md § Layer 4); F1–F3 inside a prompt are refused by
 it.
 
@@ -662,7 +662,7 @@ the mark, find, go-to, page / top / end, leaving the editor and coming
 back (an empty text excepted: it gets its seed tab, an edit), `a` and
 `s` keep it.  A refused undo — nothing to undo, or a cut's lines that
 no longer fit (the room the cut freed can be a page short) — blips
-and keeps the undo.  With F3's key combinations off, C=+Z types its
+and keeps the undo.  In quote mode (F3), C=+Z types its
 graphic as the other C= letters do.  `ed_undo` (zp.md; c64 `$7F`) is
 0 or 1 for nothing, 2 a cut, 3 a cut of the last lines, 4 a paste, 5
 a move up, 6 a move down; the operations record themselves at their

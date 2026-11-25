@@ -47,7 +47,7 @@ every module that `.importzp`s at least one of the block's variables
 | $7A–$7B | disk | `disk_local_ptr` (2) — disk.s's filename pointer `DISK_LOCAL_PTR` (c64 here since 2026-11-20, no longer the user's `$FD`; m65 in the base page, below) | disk |
 | $7C | editor | `ed_prompt` (1) — the open prompt: 0 none, 1 find, 2 go-to (editor.md § Find and go-to); m65 zp.s's BSS, below | editor, main |
 | $7D | main | `fk_chain` (1) — the F1 / F2 key chain's next key, 0 none (main.md § Layer 4); m65 zp.s's BSS | main, log (`log_open` ends it), repl (`query_user` ends it) |
-| $7E | editor | `ed_keys_off` (1) — F3: the key combinations off (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
+| $7E | editor | `ed_quote` (1) — F3: quote mode on (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
 | $7F | editor | `ed_undo` (1) — the last block operation C=+Z can undo, 0 / 1 none (editor.md § Clipboard and line moves, Undo); m65 zp.s's BSS | editor, gap_buffer (`gb_insert`, `gb_backspace`, `gb_init` end it) |
 
 Unallocated holes: $0F, $13, $2C, $36 and $43 — held so every later
@@ -181,7 +181,8 @@ On m65:
   (imported with `.import` by asm_line and asm_err).  Phase C's
   `ed_prompt` is zp.s's BSS too, imported with `.import` by editor
   and main, so the page keeps its 20 free bytes; so are Phase D's
-  `fk_chain` and `ed_keys_off`.
+  `fk_chain` and `ed_quote`, and `ed_undo` (also imported by
+  gap_buffer).
 - **At least 20 bytes are free** below the stub, and the segment
   ends below `$B0` (the linker bounds it); `test_platform_audit.py`
   pins both from the map file.

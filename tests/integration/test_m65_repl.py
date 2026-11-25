@@ -386,12 +386,18 @@ def test_esc_mode_at_the_prompt_clears_and_prompts(s, key, width, height):
     s.find(r"^;   \$02")
 
 
-def test_esc_alone_still_refreshes(s):
+def test_esc_alone_only_arms(s):
+    """main.md § REPL mode keys: ESC arms the mode switch and leaves the
+    screen; the next key (here RETURN) ends the sequence and is
+    handled as usual."""
     s.type("? 1")
+    before = s.rows()
     s.keys(bytes([ESC]))
-    assert s.rows()[24] == "2000:"
+    assert s.rows() == before and s.v("esc_armed") == 1
     s.type("? 2")
     s.find(r"^;   \$02")
+    s.find(r"^;   \$01")
+    assert s.v("esc_armed") == 0 and (s.width, s.height) == (80, 25)
 
 
 @pytest.mark.parametrize("key,panel", [("8", 3), ("4", 4)])
@@ -1519,17 +1525,17 @@ def _cell_at(s, r, c):
     return s.e.memory.read_flat(flat(s.v("scr_bank"), 0x0800 + r * s.width + c))
 
 
-def test_f3_turns_the_key_combinations_off_and_on(s):
+def test_f3_turns_quote_mode_on_and_off(s):
     status = s.height - 3
     s.keys(b"\x03")
     assert _cell_at(s, status, 18) == 0xA0
     s.keys(F3)
-    assert s.v("ed_keys_off") != 0 and _cell_at(s, status, 18) == 0x07
+    assert s.v("ed_quote") != 0 and _cell_at(s, status, 18) == 0x91
     s.keys(b"\xa1\xb0")                     # MEGA+K (a command), MEGA+A
     r, c = s.v("io_cy"), s.v("io_cx")
     assert [_cell_at(s, r, c - 2), _cell_at(s, r, c - 1)] == [0x61, 0x70]
     s.keys(F3)
-    assert s.v("ed_keys_off") == 0 and _cell_at(s, status, 18) == 0xA0
+    assert s.v("ed_quote") == 0 and _cell_at(s, status, 18) == 0xA0
 
 
 def test_f3_off_types_the_undo_keys_graphic(s):
