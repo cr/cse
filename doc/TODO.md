@@ -270,6 +270,61 @@ value against the start.  DMA only where it makes the code
 significantly smaller: speed is not the point, code shared across
 the platforms is.
 
+**Done 2026-11-25** (repl.md § Commands — Memory, § User-ZP view,
+§ Banks; the README's REPL commands):
+
+- **Syntax.**  `h START END PATTERN`, `f START END PATTERN`,
+  `T START END DEST` (`T` is SHIFT+T, `$D4`).  START, END and DEST are
+  address expressions, as `j`'s and `@`'s: `$` before hex (`h $0800
+  $7fff a9 "hi" 00`, `T 4.2000 $100 5.2000`).  A pattern is two-digit
+  hex bytes and `"text"` (its PETSCII bytes, as `.str`), mixed, as
+  many as the row holds.  No argument, no pattern, a bad item, an open
+  quote or anything after DEST is `;?syntax`.
+- **The range** is START through END, both included, 64 K at most;
+  END below START is `;?range`.  m65: a flat START with a CPU END
+  takes END as the length (0 is `;?range`); a CPU START with a flat
+  END, or two flat ends more than `$FFFF` apart, `;?range`.  DEST is
+  in either space.
+- **The bytes are `m`'s:** read by `zp_peek`, written by `zp_poke`
+  (the user-ZP view, the CPU's lens on m65, the KERNAL ROM and the
+  I/O as `m` shows them on the C64).
+- **`h`** prints an `m` row at every start of the pattern in the range
+  (its tail may run past END), below the command's row; **`f`**
+  repeats the pattern, the last copy cut at END; **`T`** copies,
+  downwards when DEST is above START in the same space.  None moves
+  the current address or repeats on RETURN.
+- **A write into CSE's memory is refused** before any byte: C64 the
+  source text and CSE (`clip_base–$CFFF`) and `$E000–$FFFF`; m65
+  banks 2–3, at the destination's start and every 4 K page edge after.
+- **Structure:** on the C64 the bodies (`cold_cmd` and its helpers)
+  are KCODE behind one resident entry, `@h_cold`; no pop-trick inside,
+  every error returns.  The pattern is parsed in place into
+  `line_buf`.  `zp_peek` (new, resident) is the read mirror of
+  `zp_poke`; `zp_stage_prep` is a loop over it.  No DMA.
+- **Found on the way:** cold code runs with `$01` = `$34`, which hides
+  the I/O as well as the KERNAL, so a store from it to `$D000–$DFFF`
+  lands in the RAM beneath (the A2 emulator split showed it): the C64
+  `zp_poke`, like `zp_peek`, puts `$01` = `$36` around its access.
+  The delta's own examples wrote addresses without `$` (`h 0800
+  7fff`); as expressions they are decimal or labels, so the examples
+  are corrected, the rule unchanged.
+- **Measured:** resident +42 B on both C64 builds (CODE +37: the three
+  table entries, `@h_cold`, `zp_peek` with `zp_stage_prep`, `zp_poke`'s
+  banking; BSS +5); KCODE +543 B (2 346 → 2 889 B: 633 B free on the
+  6510, 914 B on the 6502; estimate +430 B).  The 6502's runtime start fell to `$7C00`
+  (workspace 29 952 → 29 696 B, 223 B to spare; its floor lowered in
+  its own commit, operator 2026-11-25); the 6510 stays at `$7C00`
+  (157 B to spare).  PRGs: 6510 23 712 → 24 292 B, 6502 23 364 →
+  23 944 B, m65 32 176 → 32 938 B (+762, the help rows included;
+  budgets raised in their own commit).
+- **Tests:** `TestHunt`, `TestFill`, `TestTransfer`, `TestMemCmdErrors`
+  (test_repl.py), `TestMemoryCommandsTyped` (test_kernel_transition.py:
+  typed, with the IRQs running), the m65 `h` / `f` / `T` cases in
+  test_m65_repl.py (both spaces, the length form, the refusals).
+  C64Emu's KCODE guard took a drive trap's return into the ROM (LOAD
+  at `$F504`, now a KCODE label) for a call without CCALL: a trap's
+  return at the same step is the ROM's flow (testing.md § C64Emu).
+
 ### Phase F — undo
 
 Moved to [§ Ideas › Features](#features) (operator, 2026-11-24).

@@ -268,6 +268,19 @@ cold_preview_done: .res 1       ; cold-preview marker.  Set by
                                 ; never crossed the gate).  Cleared
                                 ; by main.s's end_debug_body too.
 
+; h / f / T (cold_cmd): the start and the destination, each an address
+; and (m65) its space — rec_ld / rec_st copy one to and from rp_addr —
+; and the pattern's length (T: bit 7, the copy runs downwards)
+.ifdef PLATFORM_M65
+HFT_REC = 5                     ; addr (2), flat (1), bank (2)
+.else
+HFT_REC = 2
+.endif
+HFT_SRC = 0
+HFT_DST = HFT_REC
+hft_rec:        .res 2 * HFT_REC
+hft_len:        .res 1
+
 zp_stage_buf:   .res MEM_ROW_MAX ; staging buffer for the user-ZP
                                 ; read redirect — `m` dump (a row) and
                                 ; `.` disasm (INSN_MAX B).  See repl.md
@@ -552,17 +565,8 @@ run_write_ok:
 ; ───────────────────────────────────────────────────────────
 lens_stage:
         ldy #0
-@lp:    jsr lens_at_y           ; C=1: X = the port image's index
-        bcc @far
-        lda userland_zp_buf,x
-        bcs @st                 ; always
-@far:   ldx #lens_ptr
-        jsr far_user
-        sty rp_tmp
-        ldy #0
-        FAR_LDA lens_ptr
-        ldy rp_tmp
-@st:    sta zp_stage_buf,y
+@lp:    jsr lens_peek
+        sta zp_stage_buf,y
         iny
         cpy #MEM_ROW_MAX
         bcc @lp
@@ -571,6 +575,22 @@ lens_stage:
         lda #>zp_stage_buf
         sta rp_ptr2+1
         FAR_BANK rp_ptr2, BANK_CSE
+        rts
+
+; lens_peek — zp_peek in CPU space: A = the byte the program's CPU
+; reads at rp_addr + Y (16-bit, wrapping; the user-ZP image at $00/$01).
+; Preserves Y.  Clobbers X.
+lens_peek:
+        jsr lens_at_y           ; C=1: X = the port image's index
+        bcc @far
+        lda userland_zp_buf,x
+        rts
+@far:   ldx #lens_ptr
+        jsr far_user
+        sty rp_tmp
+        ldy #0
+        FAR_LDA lens_ptr
+        ldy rp_tmp
         rts
 
 ; lens_poke — zp_poke in CPU space: A to rp_addr + Y where the
@@ -2109,12 +2129,12 @@ try_addr_or_err:
 ; ═══════════════════════════════════════════════════════════
 ; zp_stage_prep — user-ZP read redirect for m/. displays.
 ;
-; Stages MEM_ROW_MAX bytes from (rp_ptr2) into zp_stage_buf, substituting
-; userland_zp_buf[addr - ZP_SAVE_LO] for any offset whose
+; Stages MEM_ROW_MAX bytes from (rp_ptr2) into zp_stage_buf, each
+; through zp_peek: userland_zp_buf[addr - ZP_SAVE_LO] for an
 ; effective address (rp_ptr2 + Y, 16-bit, wrapping past $FFFF to
-; $00xx as (rp_ptr2),y does) falls in [ZP_SAVE_LO,
-; ZP_SAVE_LO + ZP_SAVE_LEN).  Bytes outside that range fall
-; through to live (rp_ptr2),y reads.  On completion, rp_ptr2 is
+; $00xx as (rp_ptr2),y does) in [ZP_SAVE_LO, ZP_SAVE_LO +
+; ZP_SAVE_LEN), memory as `m` shows it for the rest (on the C64 with
+; the KERNAL in, also when cold code prints a row).  On completion, rp_ptr2 is
 ; repointed at zp_stage_buf so downstream consumers ((rp_ptr2),y
 ; loads by emit_hex_cols, DOT_DASM, the compare loop in cmd_dot)
 ; see the staged image transparently.
@@ -2132,9 +2152,8 @@ try_addr_or_err:
 ; a `cmp #ZP_SAVE_LO / bcc @live` before the upper-bound check.
 ;
 ; In:  rp_ptr2 = source base address.
-; Out: zp_stage_buf populated; rp_ptr2 := zp_stage_buf when the
-;      source was in page $00 or $FF.  Callers that branch on
-;      page-0-ness must inspect rp_ptr2+1 themselves.
+; Out: zp_stage_buf populated, rp_ptr2 := zp_stage_buf (c64; m65: a
+;      flat row is read in place, a CPU row staged by lens_stage).
 ; Clobbers: A, X, Y.
 zp_stage_prep_addr:                     ; convenience entry: load
 .ifdef PLATFORM_M65
@@ -2156,29 +2175,12 @@ zp_stage_prep_addr:                     ; convenience entry: load
         ; Introspection build: no redirect.  rp_ptr2 already points
         ; at the live address; downstream consumers read live ZP.
         rts
-.else                                   ; m65: the save range is the port
-.ifdef PLATFORM_M65
-        bit rp_flat                     ; a flat address: no user-ZP
-        bmi @done                       ;   view, the bytes themselves
-.endif
-        ldx rp_ptr2+1                   ; only a page-$00 or page-$FF
-        inx                             ; base can reach the save range
-        cpx #2                          ; (a row's run from $FFF9+
-        bcs @done                       ; wraps to $00xx)
-        ldy #0
-@lp:    tya
-        clc
-        adc rp_ptr2
-        tax                             ; effective lo
-        lda rp_ptr2+1
-        adc #0                          ; effective hi ($00 also after
-        bne @live                       ; a wrap past $FFFF)
-        cpx #<(ZP_SAVE_LO + ZP_SAVE_LEN)
-        bcs @live                       ; addr ≥ save end → live
-        lda userland_zp_buf - ZP_SAVE_LO,x
-        bcc @stg                        ; C=0 here (bcs-not-taken)
-@live:  FAR_LDA rp_ptr2
-@stg:   sta zp_stage_buf,y
+.elseif .defined(PLATFORM_M65)
+        rts                             ; a flat row: the bytes themselves
+.else
+        ldy #0                          ; every byte as the REPL shows it
+@lp:    jsr zp_peek                     ; (keeps Y)
+        sta zp_stage_buf,y
         iny
         cpy #MEM_ROW_MAX
         bcc @lp
@@ -2186,8 +2188,52 @@ zp_stage_prep_addr:                     ; convenience entry: load
         sta rp_ptr2
         lda #>zp_stage_buf
         sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE
-@done:  rts
+        rts
+.endif
+.endproc
+
+; ═══════════════════════════════════════════════════════════
+; zp_peek — the byte the REPL shows at rp_ptr2 + Y (repl.md § User-ZP
+; view), the read mirror of zp_poke: in the save range the user's
+; image (userland_zp_buf), else memory — on the C64 read with $01 =
+; PORT_SEED, the view `m` shows (the KERNAL ROM at $E000, BASIC out),
+; also when cold code calls it with the KERNAL out.  m65: a flat
+; address the byte itself, a CPU one through the CPU's lens (rp_addr
+; + Y).
+; In:  rp_ptr2 = base, Y = offset.  Out: A.  Preserves Y.  Clobbers X.
+; ═══════════════════════════════════════════════════════════
+.proc zp_peek
+.ifdef PLATFORM_M65
+        bit rp_flat
+        bmi :+
+        jmp lens_peek
+:       FAR_LDA rp_ptr2
+        rts
+.else
+.ifndef INTROSPECT
+        tya
+        clc
+        adc rp_ptr2
+        tax                             ; effective lo
+        lda rp_ptr2+1
+        adc #0                          ; effective hi ($00 also after
+        bne @live                       ; a wrap past $FFFF)
+        cpx #<(ZP_SAVE_LO + ZP_SAVE_LEN)
+        bcs @live
+        lda userland_zp_buf - ZP_SAVE_LO,x
+        rts
+@live:
+.endif
+        lda CPU_PORT
+        pha
+        lda #PORT_SEED
+        sta CPU_PORT
+        lda (rp_ptr2),y
+        tax
+        pla
+        sta CPU_PORT
+        txa
+        rts
 .endif
 .endproc
 
@@ -2198,7 +2244,7 @@ zp_stage_prep_addr:                     ; convenience entry: load
 ; past $FFFF to $00xx as (rp_ptr2),y does), substituting
 ; userland_zp_buf[addr - ZP_SAVE_LO] when the effective address
 ; is in [ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN).  Otherwise stores
-; through (rp_ptr2),y as normal.  An edit run from $FFFC on thus
+; through (rp_ptr2),y (c64: with $01 = PORT_SEED).  An edit run from $FFFC on thus
 ; never reaches the live CPU port or CSE's own ZP.  Unconditional — user-ZP edits
 ; always land in userland_zp_buf so they're the image `c` restores
 ; on the next userland entry.  See repl.md § User-ZP view.
@@ -2233,7 +2279,19 @@ zp_stage_prep_addr:                     ; convenience entry: load
         sta userland_zp_buf - ZP_SAVE_LO,x
         rts
 @pop:   pla
-@live:  FAR_STA rp_ptr2
+@live:
+.ifdef PLATFORM_C64
+        pha                             ; with $01 = PORT_SEED, as zp_peek
+        lda CPU_PORT                    ; reads: from cold code ($34) too,
+        tax                             ; a write to $D000-$DFFF reaches
+        lda #PORT_SEED                  ; the I/O, as `m`'s does
+        sta CPU_PORT
+        pla
+        sta (rp_ptr2),y
+        stx CPU_PORT
+.else
+        FAR_STA rp_ptr2
+.endif
         rts
 .endif
 .endproc
@@ -3186,6 +3244,456 @@ mem_row:
         CUR_FROM_RP
         jmp io_clear_eol
 .endproc
+
+; ═══════════════════════════════════════════════════════════
+; h / f / T — hunt, fill, transfer (repl.md § Commands — Memory):
+;   h START END PATTERN    an `m` row at every address of the range
+;                          where the pattern begins
+;   f START END PATTERN    the pattern repeated over the range
+;   T START END DEST       the range copied to DEST, overlap-safe
+; The range is START-END, both included, 64 K at most; m65: a flat
+; START with a CPU END takes END as the length.  The bytes are `m`'s:
+; read by zp_peek, written by zp_poke.  A destination in CSE's memory
+; is refused before any byte is written.
+; c64: cold code, run by exec_line's @h_cold through cold_enter /
+; cold_leave — a frame below a handler, so no pop-trick helper here:
+; every error returns.  m65: the handler itself.
+; ═══════════════════════════════════════════════════════════
+.segment "KCODE"
+.proc cold_cmd
+        jsr hft_addr            ; START
+        bcs @r
+        ldx #HFT_SRC
+        jsr rec_st
+        jsr hft_addr            ; END
+        bcs @r
+        jsr hft_count           ; rp_cnt = the bytes - 1
+        bcs @range
+        lda rp_opc
+        cmp #$D4                ; T
+        beq @t
+        jsr hft_pattern         ; into line_buf, hft_len
+        bcs @syntax
+        lda rp_opc
+        cmp #$46                ; f
+        beq @f
+        jmp hunt
+@f:     ldx #HFT_SRC
+        jsr dest_ok
+        bcs @range
+        jmp fill
+@t:     jsr hft_addr            ; DEST
+        bcs @r
+        ldx #HFT_DST
+        jsr rec_st
+        jsr skip_peek_ptr1      ; nothing after it
+        beq :+
+        cmp #';'
+        bne @syntax
+:       ldx #HFT_DST
+        jsr dest_ok
+        bcs @range
+        jmp transfer
+@range: lda #<str_range
+        ldx #>str_range
+        jmp log_err
+@syntax:
+        jmp _syntax_err
+@r:     rts
+.endproc
+
+; hft_addr — the next address argument into rp_addr (m65: and its
+; space, addr_flat's rule).  C=0 done; C=1 an error, printed (no
+; argument: `;?syntax`).
+hft_addr:
+.ifdef PLATFORM_M65
+        lda #$80
+        sta ta_flat
+.endif
+        jsr try_expr
+        bcc @no
+.ifdef PLATFORM_C64
+        lda expr_val
+        sta rp_addr
+        lda expr_val+1
+        sta rp_addr+1
+.endif
+        clc
+        rts
+@no:    bne @err                ; an expression error, printed
+        jsr _syntax_err         ; none
+@err:   sec
+        rts
+
+; hft_count — rp_cnt := END (rp) - START (the record), the range's
+; bytes - 1.  m65: a flat START with a CPU END: END is the length
+; (1-$FFFF); a CPU START with a flat END, or two flat ends more than
+; $FFFF apart, refused.  C=1: `;?range`.
+hft_count:
+.ifdef PLATFORM_M65
+        bit hft_rec + HFT_SRC + 2
+        bpl @cpu
+        bit rp_flat
+        bmi @sub                ; flat - flat
+        lda rp_addr             ; flat + a length
+        ora rp_addr+1
+        beq @bad
+        lda rp_addr
+        sec
+        sbc #1
+        sta rp_cnt
+        lda rp_addr+1
+        sbc #0
+        sta rp_cnt+1
+        clc
+        rts
+@cpu:   bit rp_flat
+        bmi @bad
+@sub:
+.endif
+        lda rp_addr
+        sec
+        sbc hft_rec + HFT_SRC
+        sta rp_cnt
+        lda rp_addr+1
+        sbc hft_rec + HFT_SRC + 1
+        sta rp_cnt+1
+.ifdef PLATFORM_M65
+        lda rp_bank             ; the bank words' difference: 0
+        sbc hft_rec + HFT_SRC + 3
+        tax
+        lda rp_bank+1
+        sbc hft_rec + HFT_SRC + 4
+        bcc @bad                ; END below START
+        stx rp_tmp
+        ora rp_tmp
+        bne @bad                ; more than 64 K
+        clc
+        rts
+.else
+        bcc @bad                ; END below START
+        clc
+        rts
+.endif
+@bad:   sec
+        rts
+
+; hft_pattern — the pattern after the range: two hex digits a byte,
+; "text" its bytes, as many as the row holds, parsed into line_buf
+; from its start (each byte is written behind the parse position).
+; hft_len = its length.  C=1: none, a bad item or an open quote.
+hft_pattern:
+        ldx #0
+@item:  stx hft_len
+        jsr skip_peek_ptr1      ; A = the next byte, Y = 0
+        beq @end
+        cmp #';'
+        beq @end
+        cmp #$22                ; "
+        beq @text
+        jsr is_hex_at_ptr1
+        beq @bad
+        iny
+        jsr is_hex_at_ptr1
+        beq @bad
+        jsr parse_hex2_ptr1
+        ldx hft_len
+@put:   sta line_buf,x
+        inx
+        bne @item               ; always
+@text:  jsr @adv
+@tl:    ldy #0
+        FAR_LDA rp_ptr
+        beq @bad                ; no closing quote
+        jsr @adv
+        ldx hft_len
+        cmp #$22
+        beq @item               ; (X = the length)
+        sta line_buf,x
+        inx
+        stx hft_len
+        bne @tl                 ; always
+@end:   lda hft_len
+        beq @bad
+        clc
+        rts
+@bad:   sec
+        rts
+@adv:   pha
+        lda #1
+        jsr adv_ptr1
+        pla
+        rts
+
+; dest_ok — may f / T write the range's bytes from the record at X?
+; C=1: no.  c64: not the source text and CSE (clip_base-$CFFF) nor
+; $E000-$FFFF (the RAM under the KERNAL) — a run wrapping past $FFFF
+; reaches it too.  m65: no byte in banks 2-3 (cur_write_ok), checked
+; at the start and at every 4 K page edge after it.
+dest_ok:
+.ifdef PLATFORM_C64
+        lda hft_rec,x
+        clc
+        adc rp_cnt
+        sta rp_tmp              ; the last byte
+        lda hft_rec+1,x
+        adc rp_cnt+1
+        bcs @no                 ; past $FFFF
+        cmp #$E0
+        bcs @no
+        tay
+        lda hft_rec+1,x
+        cmp #$D0
+        bcs @ok                 ; in the I/O
+        lda rp_tmp
+        cmp clip_base
+        tya
+        sbc clip_base+1
+        bcs @no                 ; the last byte at or above clip_base
+@ok:    clc
+        rts
+@no:    sec
+        rts
+.else
+        jsr rec_ld
+        lda rp_cnt
+        sta rp_next_lo          ; the bytes left after this one
+        lda rp_cnt+1
+        sta rp_next_lo+1
+@lp:    jsr cur_write_ok
+        bcs @r
+        lda #0                  ; to the next 4 K page: $1000 - (addr & $0FFF)
+        sec
+        sbc rp_addr
+        sta rp_tmp
+        lda rp_addr+1
+        and #$0F
+        sta rp_tmp2
+        lda #$10
+        sbc rp_tmp2
+        sta rp_tmp2
+        lda rp_next_lo
+        sec
+        sbc rp_tmp
+        tax
+        lda rp_next_lo+1
+        sbc rp_tmp2
+        bcc @ok                 ; the range ends before it
+        sta rp_next_lo+1
+        stx rp_next_lo
+        lda rp_addr
+        clc
+        adc rp_tmp
+        sta rp_addr
+        lda rp_addr+1
+        adc rp_tmp2
+        sta rp_addr+1
+        bcc @lp
+        RP_CARRY
+        jmp @lp
+@ok:    clc
+@r:     rts
+.endif
+
+; rec_ld / rec_st — rp_addr (m65: and its space) from / to the record
+; at X (HFT_SRC, HFT_DST).  Preserve X, Y.
+rec_ld:
+        lda hft_rec,x
+        sta rp_addr
+        lda hft_rec+1,x
+        sta rp_addr+1
+.ifdef PLATFORM_M65
+        lda hft_rec+2,x
+        sta rp_flat
+        lda hft_rec+3,x
+        sta rp_bank
+        lda hft_rec+4,x
+        sta rp_bank+1
+.endif
+        rts
+rec_st:
+        lda rp_addr
+        sta hft_rec,x
+        lda rp_addr+1
+        sta hft_rec+1,x
+.ifdef PLATFORM_M65
+        lda rp_flat
+        sta hft_rec+2,x
+        lda rp_bank
+        sta hft_rec+3,x
+        lda rp_bank+1
+        sta hft_rec+4,x
+.endif
+        rts
+
+; at_rp — rp_ptr2 := rp_addr in its space (FAR_CUR), Y = 0: for zp_peek /
+; zp_poke.  m65: clobbers X.
+at_rp:
+        lda rp_addr
+        sta rp_ptr2
+        lda rp_addr+1
+        sta rp_ptr2+1
+        FAR_CUR rp_ptr2
+        ldy #0
+        rts
+
+; rp_inc / rp_dec — rp_addr one up / down: a CPU address wraps at
+; $FFFF, a flat one carries into its bank (m65).
+rp_inc:
+        inc rp_addr
+        bne @r
+        inc rp_addr+1
+        bne @r
+        RP_CARRY
+@r:     rts
+rp_dec:
+        lda rp_addr
+        bne @lo
+        lda rp_addr+1
+        bne @hi
+.ifdef PLATFORM_M65
+        bit rp_flat
+        bpl @hi
+        lda rp_bank
+        bne @bk
+        lda rp_bank+1           ; the flat space wraps at 28 bits
+        sec
+        sbc #1
+        and #$0F
+        sta rp_bank+1
+@bk:    dec rp_bank
+.endif
+@hi:    dec rp_addr+1
+@lo:    dec rp_addr
+        rts
+
+; cnt_next — a byte done: C=1 when it was the last (rp_cnt was 0),
+; else rp_cnt - 1 and C=0.
+cnt_next:
+        lda rp_cnt
+        bne @lo
+        lda rp_cnt+1
+        beq @last
+        dec rp_cnt+1
+@lo:    dec rp_cnt
+        clc
+        rts
+@last:  sec
+        rts
+
+; ── h: every start of the pattern, an `m` row ──
+hunt:
+        jsr nl_clear            ; the command's row stays
+        ldx #HFT_SRC
+        jsr rec_ld
+@lp:    jsr at_rp
+@cmp:   jsr zp_peek             ; keeps Y
+        cmp line_buf,y
+        bne @next
+        iny
+        cpy hft_len
+        bcc @cmp
+        lda #0                  ; a hit: its row
+        jsr emit_mem
+        jsr newline
+@next:  jsr rp_inc
+        jsr cnt_next
+        bcc @lp
+        rts
+
+; ── f: the pattern repeated ──
+fill:
+        jsr nl_clear            ; the command's row stays
+        ldx #HFT_SRC
+        jsr rec_ld
+        ldx #0
+@lp:    stx rp_save             ; the pattern's index
+        jsr at_rp               ; (m65: clobbers X)
+        ldx rp_save
+        lda line_buf,x
+        jsr zp_poke
+        jsr rp_inc
+        jsr cnt_next
+        bcs @r
+        ldx rp_save
+        inx
+        cpx hft_len
+        bcc @lp
+        ldx #0
+        beq @lp                 ; always
+@r:     rts
+
+; ── T: the range to DEST, downwards when DEST is above START in the
+; same space ──
+transfer:
+        jsr nl_clear            ; the command's row stays
+        ldx #HFT_DST
+        jsr rec_ld              ; rp = DEST
+        lda #0
+.ifdef PLATFORM_M65
+        ldx rp_flat
+        cpx hft_rec + HFT_SRC + 2
+        bne @go                 ; two spaces: upwards
+.endif
+        lda hft_rec + HFT_SRC   ; START - DEST: C=0 when DEST is above
+        cmp rp_addr
+        lda hft_rec + HFT_SRC + 1
+        sbc rp_addr+1
+.ifdef PLATFORM_M65
+        lda hft_rec + HFT_SRC + 3
+        sbc rp_bank
+        lda hft_rec + HFT_SRC + 4
+        sbc rp_bank+1
+.endif
+        lda #0
+        bcs @go
+        jsr rp_add_cnt          ; downwards: from both ends' last byte
+        ldx #HFT_DST
+        jsr rec_st
+        ldx #HFT_SRC
+        jsr rec_ld
+        jsr rp_add_cnt
+        ldx #HFT_SRC
+        jsr rec_st
+        lda #$80
+@go:    sta hft_len             ; bit 7: downwards
+@lp:    ldx #HFT_SRC
+        jsr rec_ld
+        jsr at_rp
+        jsr zp_peek
+        pha
+        jsr @step
+        ldx #HFT_SRC
+        jsr rec_st
+        ldx #HFT_DST
+        jsr rec_ld
+        jsr at_rp
+        pla
+        jsr zp_poke
+        jsr @step
+        ldx #HFT_DST
+        jsr rec_st
+        jsr cnt_next
+        bcc @lp
+        rts
+@step:  bit hft_len
+        bmi :+
+        jmp rp_inc
+:       jmp rp_dec
+
+; rp_add_cnt — rp_addr += rp_cnt (a flat address carries).
+rp_add_cnt:
+        lda rp_addr
+        clc
+        adc rp_cnt
+        sta rp_addr
+        lda rp_addr+1
+        adc rp_cnt+1
+        sta rp_addr+1
+        bcc @r
+        RP_CARRY
+@r:     rts
+.segment "CODE"
 
 ; ═══════════════════════════════════════════════════════════
 ; Kernel → userland command gates.
@@ -5153,6 +5661,12 @@ cmd_info = cmd_info_cold
         jmp cmd_info
 .ifdef PLATFORM_M65
 @h_map: jmp cmd_map
+@h_cold = cold_cmd              ; h f T, in the open
+.else
+@h_cold:                        ; h f T: cold code (cold_cmd)
+        jsr cold_enter
+        jsr cold_cmd
+        jmp cold_leave
 .endif
 
 @h_at:  ; @ — set address.  Parse+EOI-check → apply.
@@ -5693,7 +6207,7 @@ cmd_info = cmd_info_cold
         .byte '.', 'd', 'm', 'b', 'r', 'l', 's', 'i'
         .byte '@', '+', '-', 'j', 'g', 't', 'o', 'k'
         .byte $C2, $C3, 'u', 'a', '?', $D1, '$', 'x'
-        .byte 'c', $D2
+        .byte 'c', $D2, 'h', 'f', $D4   ; h f T: cold_cmd
 .ifdef PLATFORM_M65
         .byte $CD               ; M: the program's map (repl.md § Banks)
 .endif
@@ -5702,7 +6216,7 @@ cmd_info = cmd_info_cold
         .byte <@h_dot, <@h_d, <@h_m, <@h_b, <@h_r, <@h_l, <@h_s, <@h_i
         .byte <@h_at, <@h_plus, <@h_minus, <@h_j, <@h_g, <@h_t, <@h_o, <@h_k
         .byte <@h_blk, <@h_col, <@h_u, <@h_a, <@h_calc, <@h_quit, <@h_dir, <@h_x
-        .byte <@h_c, <@h_reset
+        .byte <@h_c, <@h_reset, <@h_cold, <@h_cold, <@h_cold
 .ifdef PLATFORM_M65
         .byte <@h_map
 .endif
@@ -5710,7 +6224,7 @@ cmd_info = cmd_info_cold
         .byte >@h_dot, >@h_d, >@h_m, >@h_b, >@h_r, >@h_l, >@h_s, >@h_i
         .byte >@h_at, >@h_plus, >@h_minus, >@h_j, >@h_g, >@h_t, >@h_o, >@h_k
         .byte >@h_blk, >@h_col, >@h_u, >@h_a, >@h_calc, >@h_quit, >@h_dir, >@h_x
-        .byte >@h_c, >@h_reset
+        .byte >@h_c, >@h_reset, >@h_cold, >@h_cold, >@h_cold
 .ifdef PLATFORM_M65
         .byte >@h_map
 .endif

@@ -2514,3 +2514,22 @@ class TestFunctionKeys:
         assert s.v("ed_keys_off") != 0 and s.screen() == before
         s.keys(F3)
         assert s.v("ed_keys_off") == 0
+
+
+class TestMemoryCommandsTyped:
+    """repl.md § Commands — Memory: h / f / T typed, through main_loop and
+    the cold-code entry with the IRQs running (the KCODE guard watching)."""
+
+    def test_f_t_h_typed(self, session):
+        s, e = session, session.e
+        e.enable_jiffy_clock()
+        s.type("f $3000 $30ff 00")
+        s.type('f $3010 $3013 a9 "x"')
+        assert [e.memory[0x3010 + k] for k in range(5)] == [0xA9, 0x58, 0xA9, 0x58, 0]
+        s.type("T $3010 $3013 $3080")
+        assert [e.memory[0x3080 + k] for k in range(4)] == [0xA9, 0x58, 0xA9, 0x58]
+        s.type("h $3000 $30ff a9 58")
+        hits = re.findall(r"^(30[0-9a-f]{2}):m ", s.screen(), re.M)
+        assert hits == ["3010", "3012", "3080", "3082"], s.screen()
+        assert e.memory[0x01] == 0x36 and s.v("kernal_out") == 0
+        assert re.search(r"^[0-9a-f]{4}:T \$3010", s.screen(), re.M), "the command row stays"

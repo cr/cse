@@ -1,6 +1,9 @@
 repl              [ ] optional
 m [addr]          dump a block
 m bb [bb ..]      edit bytes at @
+h a e bb/"t" ..   hunt: m rows
+f a e bb/"t" ..   fill
+T a e dest        copy
 . insn            assemble at @
 . bb [bb ..] insn bytes, then insn
 d                 disassemble a block

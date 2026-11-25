@@ -823,6 +823,77 @@ def test_flat_zero_is_ram_the_cpu_view_is_the_programs_port(s):
     assert row.split()[1] == "ff"                       # the run premise's port
 
 
+# ── h / f / T on m65: both spaces (TODO § Phase E) ──────────────────
+
+def m_hits(s):
+    return [r.split(":")[0] for r in s.rows() if re.match(r"^[0-9a-f.]+:m ", r)]
+
+
+@pytest.mark.parametrize("cmd", ["h 4.2000 4.2fff a9 42",
+                                 "h 4.2000 $1000 a9 42"])    # a length
+def test_h_hunts_a_bank(s, cmd):
+    fpoke(s, 4, 0x2000, [0] * 0x1000)
+    fpoke(s, 4, 0x2100, [0xA9, 0x42])
+    fpoke(s, 4, 0x2FFF, [0xA9])
+    fpoke(s, 4, 0x3000, [0x42])                 # the tail past END
+    s.type(cmd)
+    assert m_hits(s)[-2:] == ["4.2100", "4.2fff"]
+
+
+def test_h_in_the_cpu_space_and_text(s):
+    s.poke(0x3000, [0] * 0x100)
+    s.poke(0x3040, [0x48, 0x49])
+    s.type('h $3000 $30ff "hi"')
+    assert m_hits(s)[-1] == "3040"
+
+
+def test_f_fills_a_bank_and_keeps_the_prompt(s):
+    fpoke(s, 4, 0x2000, [0] * 16)
+    s.type("@ $2000")
+    s.type("f 4.2000 4.2008 11 22")
+    assert fpeek(s, 4, 0x2000, 10) == [0x11, 0x22] * 4 + [0x11, 0]
+    assert prompt(s) == "2000:"
+
+
+def test_t_copies_the_programs_view_into_a_bank(s):
+    s.poke(0x3000, range(0x40, 0x50))
+    s.type("T $3000 $300f 4.2000")
+    assert fpeek(s, 4, 0x2000, 16) == list(range(0x40, 0x50))
+
+
+def test_t_overlapping_in_a_bank(s):
+    fpoke(s, 4, 0x2000, range(0x40, 0x50))
+    s.type("T 4.2000 4.200f 4.2008")
+    assert fpeek(s, 4, 0x2008, 16) == list(range(0x40, 0x50))
+    s.type("T 4.2008 $10 4.2000")
+    assert fpeek(s, 4, 0x2000, 16) == list(range(0x40, 0x50))
+
+
+@pytest.mark.parametrize("cmd", ["f 3.2000 3.2000 00",         # bank 3, flat
+                                 "f $e000 $e000 00",              # the KERNAL through the map
+                                 "f $cff0 $e000 77",              # a later page refused: nothing
+                                 "T $3000 $300f 2.c000",
+                                 "f 1.fff0 2.000f 00"])         # the second bank refused
+def test_hft_writes_into_the_rom_banks_are_refused(s, cmd):
+    before = [fpeek(s, 0, 0xCFF0, 16), fpeek(s, 1, 0xFFF0, 16), fpeek(s, 3, 0x2000),
+              fpeek(s, 2, 0xC000), fpeek(s, 3, 0xE000)]
+    s.type(cmd)
+    s.find(r"^;\?range")
+    assert [fpeek(s, 0, 0xCFF0, 16), fpeek(s, 1, 0xFFF0, 16), fpeek(s, 3, 0x2000),
+            fpeek(s, 2, 0xC000), fpeek(s, 3, 0xE000)] == before
+
+
+@pytest.mark.parametrize("cmd", ["f $2000 4.2000 00",           # a CPU start, a flat end
+                                 "f 4.0000 5.0000 00",          # more than 64 K
+                                 "f 4.2000 0 00",               # a length of 0
+                                 "f 4.2010 4.2000 00"])         # END below START
+def test_hft_range_errors(s, cmd):
+    fpoke(s, 4, 0x2000, [0x99] * 16)
+    s.type(cmd)
+    s.find(r"^;\?range")
+    assert fpeek(s, 4, 0x2000, 16) == [0x99] * 16
+
+
 # ── the program's map (slice 3, F2: repl.md § Banks, mem.md § far_user) ──
 
 def test_r_shows_the_programs_map(s):

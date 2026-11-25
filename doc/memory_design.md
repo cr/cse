@@ -271,7 +271,7 @@ then KCODE: the cold code has whatever room KDATA leaves, and either
 growing into the vectors fails the link (test_makefile_guards.py pins
 the area in both configs).  The 6510's KDATA is 681 B and the 6502's
 400 B (`make size` lists them), so KCODE has 3 522 / 3 803 B; after
-A2 it holds 2 346 B, 1 176 / 1 457 B free.
+v1.1 Phase E it holds 2 889 B, 633 / 914 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,

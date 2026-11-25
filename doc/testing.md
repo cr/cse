@@ -1778,7 +1778,8 @@ On construction:
   the first half is what a missing `CCALL` does: a PC at one of
   KCODE's labels, reached from below `$E000` (the step before ran
   below `$E000`, or the harness started the run there) and not by an
-  interrupt entry.  `TestKcodeGuard` (test_repl.py) pins both halves,
+  interrupt entry; a trap on a jump-table entry (a virtual drive's)
+  that returns into the ROM is the ROM's flow.  `TestKcodeGuard` (test_repl.py) pins both halves,
   the jiffy IRQ through `UDTIM` with KCODE over it, and `io_sync` with the
   KERNAL out.
 - Screen RAM ($0400–$07E7) filled with $20 (space).

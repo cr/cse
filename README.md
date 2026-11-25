@@ -388,6 +388,9 @@ hex digits.
 | `d` | `d` | Disassemble block-size bytes |
 | `m` | `m [HHHH]` | Hex+character dump of block-size bytes, at `HHHH` (four hex digits) if given; on the MEGA65 any other address expression too (`m main`, `m 4.2000`) |
 | `m` | `m HH [HH] ...` | Write bytes at current address: up to 8 on the C64, 16 on the MEGA65 |
+| `h` | `h START END PATTERN` | Hunt: an `m` row at every address from START to END where the pattern begins, ready to edit.  The pattern is hex bytes and `"text"`, mixed: `h $0800 $7fff a9 "hi" 00` |
+| `f` | `f START END PATTERN` | Fill START to END with the pattern, repeated: `f $2000 $2fff 00` |
+| `T` | `T START END DEST` | Copy START to END to DEST; overlapping ranges are safe.  On the MEGA65 a flat START with a 16-bit END takes END as a length: `T 4.2000 $100 5.2000` |
 | `i` | `i` | Show the memory map, the free regions highlighted |
 | `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed; in 80 columns 16-bit binary too; last, where the row has room, the value's characters in quotes, as `m` shows them |
 
@@ -1008,7 +1011,7 @@ leading `;` makes the row a comment, so RETURN on it does nothing.
 | `;?cpu` | Mnemonic isn't valid for the current CPU mode (`lax` in mode `6502` on the C64's 6510 build, `taz` in mode `6502` on the MEGA65) |
 | `;?expr <detail>` | Expression error.  `<detail>` is one of: `exp val` (expected a value), `ovfl` (overflow), `exp )` (missing parenthesis), `undef` (undefined symbol), `div0` (divide by zero); on the MEGA65 also `range` (a value too wide for the argument) |
 | `;?bad val` | `b -N` with N not 1–8 |
-| `;?range` | An address outside your memory (`b`), or a save of 0 bytes; on the MEGA65 also a write into banks 2–3 and a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5 |
+| `;?range` | An address outside your memory (`b`), or a save of 0 bytes; on the MEGA65 also a write into banks 2–3 and a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`) |
 | `;?full` | All 8 breakpoints are in use |
 | `;?cmd` | Unknown REPL command |
 | `;?no ctx` | `c` with no program stopped at a break; `t` / `o` after the program has ended |

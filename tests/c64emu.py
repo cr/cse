@@ -249,14 +249,16 @@ class C64Emu(EmuBase):
         KERNAL routine).  With it in, the ROM's own code runs in
         KCODE's range too (the NMI entry, the jump table), so a call
         without CCALL is a jump from below $E000, not an interrupt
-        entry, to one of KCODE's labels."""
+        entry, to one of KCODE's labels.  A trap on a jump-table entry
+        (a virtual drive's) runs the routine without a step and returns
+        into the ROM at the same step: the ROM's flow too."""
         if pc >= 0xFFFA:
             return
         lo, hi = self._kcode
         inside = lo <= pc < hi
         if self._mem.hiram:
             if (inside and pc in self._kcode_labels
-                    and self._high_step != self._steps - 1
+                    and self._high_step < self._steps - 1
                     and self._int_step != self._steps):
                 raise RuntimeError(f"{self.NAME}: ${pc:04X}: KCODE entered "
                                    "with the KERNAL in (a call without CCALL)")

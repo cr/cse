@@ -179,9 +179,9 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 
 ### Memory
 
-**BSS (88 bytes):** the c64 builds.  On m65 repl.o's BSS is 164
+**BSS (93 bytes):** the c64 builds.  On m65 repl.o's BSS is 175
 bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
-`rp_hexbuf` and `zp_stage_buf`.
+`rp_hexbuf`, `zp_stage_buf` and `hft_rec`.
 
 | Variable | Size | Purpose |
 |----------|------|---------|
@@ -206,6 +206,8 @@ bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
 | `rp_dis_bp` | 1 | `cmd_step`: disabled breakpoint slot × `SLOT_SIZE` (4, m65 6; $FF = none) |
 | `rp_hexbuf` | 3 (m65 5; `INSN_MAX`) | `cmd_dot` hex byte parse: up to `INSN_MAX` pairs, the longest instruction |
 | `cold_preview_done` | 1 | Cold-preview marker |
+| `hft_rec` | 4 (m65 10) | `h` / `f` / `T`: the start and the destination, each an address (m65: and its space); `rec_ld` / `rec_st` copy one to and from `rp_addr` ([§ `h`, `f`, `T`](#h-f-t)) |
+| `hft_len` | 1 | `h` / `f`: the pattern's length; `T`: bit 7, the copy runs downwards |
 | `zp_stage_buf` | 8 (m65 16; `MEM_ROW_MAX`) | User-ZP staging buffer for `m` dump and `.` disasm ([§ User-ZP view](#user-zp-view)) |
 | `wl_vcol` | 1 | `warn_long_lines`: visual column of the current line |
 | `wl_line` | 2 | `warn_long_lines`: 0-based line number |
@@ -560,6 +562,8 @@ to or accepted from the REPL user:
 | `.` disasm | read `INSN_MAX` bytes (3, m65 5) for the disassembler | yes — staged into `zp_stage_buf` |
 | `.` hex poke | write each parsed byte | yes — lands in `userland_zp_buf` |
 | `.` mnemonic | `asm_line` emits into `rp_hexbuf`, then `zp_poke` per byte (c64, an instruction starting below `$80`; m65: the lens) | yes — lands in `userland_zp_buf` |
+| `h`, `T` read | `zp_peek` per byte | yes |
+| `f`, `T` write | `zp_poke` per byte | yes — lands in `userland_zp_buf` |
 
 For reads (`zp_stage_prep`) and writes (`zp_poke`) the effective
 address is the full 16-bit `base + offset`, which wraps past `$FFFF`
@@ -571,9 +575,13 @@ live CPU port or CSE's own ZP, and `m fffc` shows the user's
 range reads and writes go to memory: $80–$FF is KERNAL ZP and not
 mirrored.
 
-`zp_stage_prep` fills `zp_stage_buf` (`MEM_ROW_MAX` bytes) from `(rp_ptr2)`,
-taking `userland_zp_buf` bytes for in-range offsets and live bytes
-for the rest, then points `rp_ptr2` at the buffer, so `emit_dot` (which copies
+`zp_peek` (A = the byte at `rp_ptr2` + Y) is the read mirror of
+`zp_poke`: the `userland_zp_buf` byte in the save range, else memory
+— on the C64 read with `$01` = `$36`, and `zp_poke` writes with it,
+so cold code, which runs with `$01` = `$34`, sees and writes the
+KERNAL ROM and the I/O as `m` does.  `zp_stage_prep` fills
+`zp_stage_buf` (`MEM_ROW_MAX` bytes) from `(rp_ptr2)` through it, every
+row (c64), then points `rp_ptr2` at the buffer, so `emit_dot` (which copies
 the staged bytes into `_dasm_in` and enters `dasm_insn_pre` with the
 real PC, so branch targets stay right), `emit_hex_cols` and `cmd_dot`'s compare loop read the view
 uniformly.  `zp_poke` (A = byte, `rp_ptr2` + Y = address) mirrors it
@@ -619,7 +627,45 @@ SHIFT+CLR/HOME) are main.s's: [main.md § Keyboard](main.md#keyboard).
 
 | Key | Name     | Addressed | Example                     | Notes                                      |
 |-----|----------|-----------|-----------------------------|----------------------------------------------|
+| `h` | hunt     | —         | `h $0800 $7fff a9 "hi" 00` | `h START END PATTERN`: an `m` row at every address of START–END where the pattern begins (its tail may run past END), below the command's row.  The pattern: two-digit hex bytes and `"text"` (PETSCII, as `.str`), mixed, as many as the row holds.  See [§ `h`, `f`, `T`](#h-f-t). |
+| `f` | fill     | —         | `f $2000 $2fff 00`          | `f START END PATTERN`: the pattern repeated over START–END, the last copy cut at END. |
+| `T` | transfer | —         | `T $2000 $2fff $3000`        | `T START END DEST` (SHIFT+T): copy START–END to DEST, downwards when DEST is above START in the same space, so an overlap is safe. |
 | `m` | memory   | yes       | `1000:m` dump, `1000:m a9 00 …` edit, `m 2000` dump at $2000 | An optional 4-digit hex address (not an expression) after `m` overrides `cur_addr`; on m65 any other first word that is not an edit byte is an address expression (`m main`, `m $2000`, `m 4.2000`; [§ Banks](#banks-m65)).  Bare = dump `block_size` bytes; with hex pairs = edit up to 8 bytes (16 on m65, `MEM_ROW_MAX`, in either width).  Rejects trailing garbage (§ Single-expression command contract). |
+
+#### `h`, `f`, `T`
+
+START, END and DEST are address expressions, as `j`'s and `@`'s (`$`
+before hex; on m65 32-bit, [§ Banks](#banks-m65)).  The range is
+START through END, both included, 64 K at most: END below START is
+`;?range`.  On m65 a flat START with a CPU END takes END as the
+length (1–`$FFFF`); a CPU START with a flat END, or two flat ends
+more than `$FFFF` apart, is `;?range`; DEST is in either space
+(`T $2000 $2fff 4.2000` copies the program's view into bank 4).  No
+argument, no pattern, a bad pattern item, an open quote or anything
+after DEST is `;?syntax`.  None of the three moves the current
+address or repeats on RETURN.
+
+The bytes are `m`'s: read through `zp_peek`, written through
+`zp_poke` ([§ User-ZP view](#user-zp-view)).  **A write into CSE's
+memory is refused** before any byte is written (`;?range`): on the
+C64 a destination reaching `clip_base–$CFFF` (the source text and
+CSE) or `$E000–$FFFF` (the RAM under the KERNAL, where a write
+lands — a run wrapping past `$FFFF` reaches it); on m65 a byte in
+banks 2–3, checked at the destination's start and at every 4 K page
+edge after it (the CPU map translates per page).  `m` and `.` keep
+their own rules.
+
+**On the C64 the bodies are cold code** (`cold_cmd` and its helpers,
+KCODE): the three keys share one resident entry, `@h_cold`, which
+runs `cold_cmd` between `cold_enter` and `cold_leave`.  That is a
+frame below a handler's level, so `cold_cmd` uses no pop-trick
+helper (`try_expr_or_err`, `try_addr_or_err`, `_require_eoi_or_err`):
+every error returns through `cold_leave`.  On m65 `cold_cmd` is the
+handler.  The pattern is parsed in place into `line_buf` from its
+start (each byte is written behind the parse position).  The
+commands use no DMA: their byte loops over `zp_peek` / `zp_poke` are
+the same on both platforms.  A 64 K hunt takes seconds on the C64;
+RUN/STOP+RESTORE ends it as any command.
 
 ### Commands — Assembly / Disassembly
 
@@ -1259,8 +1305,8 @@ debugger's step follows the real CPU ([debugger.md § Next-PC](debugger.md#next-
     e   reserved — editor mode (source buffer)
     p   reserved — print / evaluate
     v   reserved — visual mode
-    f h n q w y z    free
-    all SHIFTed letters except B C Q R (and M on m65)    free
+    n q w y z    free
+    all SHIFTed letters except B C Q R T (and M on m65)    free
 
 ### Emitters
 

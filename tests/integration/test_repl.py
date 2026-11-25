@@ -14,6 +14,8 @@ The disk commands (`s`, `l`, `$`) are in test_repl_disk.py, on a
 virtual drive.
 """
 
+import re
+
 import pytest
 from c64emu import C64Emu
 
@@ -1527,6 +1529,208 @@ class TestKcodeGuard:
         cpu.enable_jiffy_clock()
         hits = cpu.run_steps(20_000, watch=[0xF69B])    # no guard stop
         assert hits, "no IRQ reached UDTIM"
+
+
+# ── h / f / T — hunt, fill, transfer (TODO § Phase E; repl.md § Commands — Memory) ──
+
+class _MemCmd:
+    """A command through exec_line on a cleared screen, the cursor at
+    row 0; the rows it printed come back as lower-case text."""
+
+    @staticmethod
+    def cpu(rsyms):
+        """A REPL as cold init leaves it: the gap buffer set up, so
+        clip_base (workend + 1) is the runtime start."""
+        cpu = make_cpu(rsyms)
+        cpu.jsr(cpu.sym("ed_ensure_init"))
+        return cpu
+
+    @staticmethod
+    def run(cpu, rsyms, cmd):
+        for i in range(SCREEN, SCREEN + 1000):
+            cpu.memory[i] = 0x20
+        cpu.set_cursor(0, 0)
+        set_line_buf(cpu, rsyms, cmd)
+        run_at(cpu, rsyms.exec_line)
+        return [read_screen_row(cpu, r).lower() for r in range(25)]
+
+    @staticmethod
+    def hits(rows):
+        """The addresses of the `m` rows printed."""
+        return [int(r[:4], 16) for r in rows if re.match(r"^[0-9a-f]{4}:m ", r)]
+
+    @staticmethod
+    def err(rows):
+        return [r for r in rows if r.startswith(";?")]
+
+    @staticmethod
+    def zero(cpu, lo, hi):
+        for a in range(lo, hi):
+            cpu.memory[a] = 0
+
+
+class TestHunt(_MemCmd):
+
+    def test_hex_pattern_hits_and_cur_addr_kept(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x0900, 0x2000)
+        for a in (0x1000, 0x1234):
+            cpu.memory[a], cpu.memory[a + 1] = 0xA9, 0x42
+        cpu.memory[0x1500] = 0xA9                    # half a pattern
+        set_cur_addr(cpu, rsyms, 0x4321)
+        rows = self.run(cpu, rsyms, "h $0900 $1fff a9 42")
+        assert self.hits(rows) == [0x1000, 0x1234]
+        assert rows[1].startswith("1000:m a9 42 00"), "below the command's row"
+        assert get_cur_addr(cpu, rsyms) == 0x4321
+        assert cpu.memory[rsyms.last_cmd] == 0, "h does not repeat"
+
+    def test_text_and_mixed_patterns(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x0900, 0x2000)
+        for k, b in enumerate([0xA9, 0x48, 0x49, 0x00]):   # a9 "hi" 00
+            cpu.memory[0x1800 + k] = b
+        cpu.memory[0x1100], cpu.memory[0x1101] = 0x48, 0x49
+        assert self.hits(self.run(cpu, rsyms, 'h $0900 $1fff "hi"')) == [0x1100, 0x1801]
+        assert self.hits(self.run(cpu, rsyms, 'h $0900 $1fff a9 "hi" 00')) == [0x1800]
+
+    def test_hits_at_both_ends_the_tail_past_end(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x0F00, 0x1200)
+        for a in (0x1000, 0x10FF):
+            cpu.memory[a], cpu.memory[a + 1] = 0xA9, 0x42
+        assert self.hits(self.run(cpu, rsyms, "h $1000 $10ff a9 42")) == [0x1000, 0x10FF]
+        assert self.hits(self.run(cpu, rsyms, "h $1001 $10fe a9 42")) == []
+
+    def test_no_hit_prints_nothing(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x0900, 0x2000)
+        rows = self.run(cpu, rsyms, "h $0900 $1fff de ad")
+        assert self.hits(rows) == [] and self.err(rows) == []
+
+    def test_the_users_zero_page(self, rsyms):
+        cpu = self.cpu(rsyms)
+        cpu.memory[rsyms.userland_zp_buf + 0x10] = 0x5A
+        cpu.memory[rsyms.userland_zp_buf + 0x11] = 0x5B
+        assert self.hits(self.run(cpu, rsyms, "h $0000 $007f 5a 5b")) == [0x0010]
+
+    def test_the_kernal_rom_as_m_shows_it(self, rsyms):
+        """zp_peek reads with the KERNAL in: cold code sees the ROM,
+        and the hit's row shows it."""
+        cpu = self.cpu(rsyms)
+        rom = cpu._mem.rom_kernal
+        pat = [0x6C, 0x26, 0x03]                     # CHROUT: jmp ($0326)
+        want = [0xE000 + k for k in range(0x2000 - 2) if list(rom[k:k + 3]) == pat]
+        assert 0xFFD2 in want
+        rows = self.run(cpu, rsyms, "h $e000 $ffff 6c 26 03")
+        assert self.hits(rows) == want
+        row = next(r for r in rows if r.startswith("ffd2:m"))
+        assert row.split(";")[0].split()[1:9] == [f"{b:02x}" for b in rom[0x1FD2:0x1FDA]]
+
+
+class TestFill(_MemCmd):
+
+    def test_pattern_repeated_last_copy_cut(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x1FF0, 0x2020)
+        set_cur_addr(cpu, rsyms, 0x4321)
+        rows = self.run(cpu, rsyms, "f $2000 $2009 a1 b2 c3")
+        assert cpu.memory[0x1FFF] == 0 and cpu.memory[0x200A] == 0
+        assert [cpu.memory[0x2000 + k] for k in range(10)] == [0xA1, 0xB2, 0xC3] * 3 + [0xA1]
+        assert self.err(rows) == [] and get_cur_addr(cpu, rsyms) == 0x4321
+
+    def test_text_one_byte_range(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x2000, 0x2010)
+        self.run(cpu, rsyms, 'f $2000 $2003 "ab"')
+        assert [cpu.memory[0x2000 + k] for k in range(5)] == [0x41, 0x42, 0x41, 0x42, 0]
+        self.run(cpu, rsyms, "f $2008 $2008 ee ff")
+        assert [cpu.memory[0x2007 + k] for k in range(3)] == [0, 0xEE, 0]
+
+    def test_the_users_zero_page(self, rsyms):
+        cpu = self.cpu(rsyms)
+        live = [cpu.memory[0x10 + k] for k in range(4)]
+        self.run(cpu, rsyms, "f $0010 $0013 77")
+        assert [cpu.memory[rsyms.userland_zp_buf + 0x10 + k] for k in range(4)] == [0x77] * 4
+        assert [cpu.memory[0x10 + k] for k in range(4)] == live
+
+    def test_the_io_is_written(self, rsyms):
+        cpu = self.cpu(rsyms)
+        self.run(cpu, rsyms, "f $d020 $d020 05")
+        assert cpu._mem.io[0x020] == 0x05
+
+
+class TestTransfer(_MemCmd):
+
+    SRC = list(range(0x30, 0x48))
+
+    def _setup(self, cpu, at=0x2000):
+        self.zero(cpu, 0x1FF0, 0x3020)
+        for k, b in enumerate(self.SRC[:16]):
+            cpu.memory[at + k] = b
+
+    @pytest.mark.parametrize("src, dest", [(0x2000, 0x3000),    # apart
+                                           (0x2000, 0x2008),    # up, overlapping
+                                           (0x2008, 0x2000)])   # down, overlapping
+    def test_copy_is_overlap_safe(self, rsyms, src, dest):
+        cpu = self.cpu(rsyms)
+        self._setup(cpu, src)
+        set_cur_addr(cpu, rsyms, 0x4321)
+        rows = self.run(cpu, rsyms, f"T ${src:04x} ${src + 15:04x} ${dest:04x}")
+        assert self.err(rows) == []
+        assert [cpu.memory[dest + k] for k in range(16)] == self.SRC[:16]
+        assert cpu.memory[dest + 16] == (0 if dest == 0x3000 else cpu.memory[dest + 16])
+        assert get_cur_addr(cpu, rsyms) == 0x4321
+
+
+class TestMemCmdErrors(_MemCmd):
+
+    def _image(self, cpu):
+        return ([cpu._mem.ram[a] for a in range(0x1FF0, 0x2100)],
+                [cpu._mem.ram[a] for a in range(0x7C00, 0xC000, 7)],    # CSE's code
+                [cpu._mem.ram[a] for a in range(0xE000, 0x10000, 7)])
+
+    @pytest.mark.parametrize("cmd", [
+        "f $c000 $c00f 00",            # CSE
+        "f $e000 $e00f 00",            # the RAM under the KERNAL
+        "f $cff0 $d00f 00",            # CSE into the I/O
+        "T $2000 $200f $cff8",          # a destination reaching CSE
+        "T $2000 $200f $fff8",          # a destination wrapping past $FFFF
+    ])
+    def test_writes_into_cse_are_refused(self, rsyms, cmd):
+        cpu = self.cpu(rsyms)
+        before = self._image(cpu)
+        rows = self.run(cpu, rsyms, cmd)
+        assert self.err(rows) == [";?range"]
+        assert self._image(cpu) == before
+
+    def test_the_refusal_starts_at_the_source_text(self, rsyms):
+        cpu = self.cpu(rsyms)
+        clip = get_word(cpu, cpu.sym("clip_base"))
+        top = clip - 1                                # workend
+        rows = self.run(cpu, rsyms, f"f ${top - 1:04x} ${top:04x} 55")
+        assert self.err(rows) == [] and cpu.memory[top] == 0x55
+        before = cpu.memory[clip]
+        rows = self.run(cpu, rsyms, f"f ${top:04x} ${clip:04x} 66")
+        assert self.err(rows) == [";?range"]
+        assert (cpu.memory[top], cpu.memory[clip]) == (0x55, before)
+
+    @pytest.mark.parametrize("cmd, err", [
+        ("f $2010 $2000 00", ";?range"),          # END below START
+        ("h $2000 $2fff", ";?syntax"),            # no pattern
+        ('h $2000 $2fff "ab', ";?syntax"),        # no closing quote
+        ("h $2000 $2fff zz", ";?syntax"),         # not a byte
+        ("f $2000", ";?syntax"),                 # no END
+        ("T $2000 $200f", ";?syntax"),            # no DEST
+        ("T $2000 $200f $3000 x", ";?syntax"),     # past DEST
+        ("f nosuch $2000 00", ";?expr undef"),
+    ])
+    def test_errors_write_nothing(self, rsyms, cmd, err):
+        cpu = self.cpu(rsyms)
+        self.zero(cpu, 0x1FF0, 0x3100)
+        before = self._image(cpu)
+        rows = self.run(cpu, rsyms, cmd)
+        assert self.err(rows) == [err]
+        assert self._image(cpu) == before and cpu.memory[0x3000] == 0
 
 
 class TestBreakCommand:
