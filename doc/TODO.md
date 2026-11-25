@@ -42,6 +42,44 @@ then lands the features into that room, cheapest first.
   KCODE (+1 000 B of capacity); a later undo journal could live there
   too.  Needs `$01` = `$34` windows with the same early-handler rule.
   Decided after A1 is measured.
+
+  **Done 2026-11-25** (memory_design.md § Banked layout,
+  editor.md § Mode switching, userland_contract.md § 3):
+  - **The REPL screen save is the RAM under the I/O**, `$D000–$D3E7`
+    (`REPL_SCREEN`).  `copy_1000` brackets itself with `$01` = `$34`
+    (the caller's `$01` kept, `and #$FC`, put back), the only code
+    that touches the save: `enter_editor` writes it, `leave_editor`
+    reads it.  An interrupt in the window is one in `a`'s `$34`
+    passes: the IRQ through the `$FFFE` shadow, the NMI handler
+    showing the I/O for its STOP check.
+  - **The context rows come from the screen itself**, right after
+    the save, downwards (rows 22–23 → 23–24 with the cursor on row
+    24); the clear of rows 0–21 is gone (`ed_render` pads every row).
+  - **Under the KERNAL:** `COLD_ZP` `$EF00`, `ED_PROMPT` `$EF7F`,
+    KHIGH `$EF8F–$FFF9` (4 203 B).  KCODE has 3 522 / 3 803 B, 1 176 B
+    free on the 6510, 1 457 B on the 6502.
+  - **The userland contract** (operator, 2026-11-25): the RAM under
+    `$D000–$D3E7` is CSE's while the editor is open; `$D3E8–$DFFF`
+    stays the user's.
+  - **C64Emu** keeps the I/O registers apart (`io`, 4 KB), mapped as
+    the PLA does (CHAREN and LORAM or HIRAM); `ram` holds the RAM under
+    them.  A `$35` port now shows the I/O to the CIA reads too.
+  - **Measured:** resident −59 B on both C64 builds (estimate −45:
+    `copy_1000` +10, `leave_editor` −6, `enter_editor` −63); m65
+    unchanged.  The 6502's runtime start went back up to `$7D00`
+    (workspace 29 696 → 29 952 B, 10 B to spare; its floor raised
+    with the feature); the 6510 stays at `$7C00` (198 B to spare).
+    PRGs: 6510 23 771 → 23 712 B, 6502 23 423 → 23 364 B.
+  - **Tests:** `TestReplScreenSave` (test_editor.py: the save in the
+    RAM and not the registers, `$01` put back, `leave_editor` reading
+    it, the context rows for cursor rows 0, 1, 10, 24, the rows below
+    the source blank), `TestRamUnderIo` (test_c64emu_banking.py),
+    test_makefile_guards.py (KHIGH, the KBSS packing, `REPL_SCREEN`).
+    `TestKcodeGuard`'s ROM-in-KCODE case runs the jiffy IRQ through
+    `UDTIM` (`$F69B`): KCODE no longer reaches the NMI entry `$FE43`.
+  - **Stale on the way:** main.md gave `COLD_ZP` as `$F8DA`,
+    userland_contract.md left `$7C–$7F` to CSE unallocated, loader.md
+    and symtab.md had the C0 addresses.
 - **A3. A size pass over the hot code.**  The largest routines on the
   C64: `exec_line` 1 092 B, `ed_handle_key` 749, `list_directory` 521,
   `mode_parse` 381, `process_line` 377, `parse_mul` + `_parse_factor_body`
@@ -146,7 +184,7 @@ later status-bar prompt (operator).
   the KBSS packing).
 - **Left for later:** KCODE has 176 B on the 6510 — Phase E (~340 B)
   needs room: A2 (the REPL screen save under the I/O, +1 000 B) or a
-  size pass over the cold code.
+  size pass over the cold code.  (A2 done 2026-11-25: 1 176 B free.)
 
 ### Phase D — the function keys (operator, 2026-11-24)
 

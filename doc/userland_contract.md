@@ -208,6 +208,8 @@ map — as `RUN` would.
 | Source text | workend+1 – runtime start − 1 | **No** — the editor's buffer |
 | CSE runtime | runtime start – $CFFF | **No** — overwriting CSE is fatal |
 | I/O | $D000–$DFFF | Yes |
+| RAM under the I/O | $D000–$D3E7 | Clobbered when the editor opens — the REPL screen save ([memory_design.md § Banked layout](memory_design.md#banked-layout-e000ffff)); live only while the editor is open, when no program runs.  Sprites or a character set kept under the I/O (VIC bank 3) go above $D3E7 |
+| RAM under the I/O | $D3E8–$DFFF | Yes |
 | Banked under KERNAL | $E000–$FFFF | **No** — CSE owns the banked layout |
 
 `workend` and the runtime start move with the source text and the
@@ -220,7 +222,7 @@ user code runs again, so CSE's own ZP variables never meet the
 user's.  Between runs, `m` and `.` on $00–$7F show and edit the
 user's image, not CSE's live ZP.  Before the first run the image is
 zero except the CPU port: `$00` = $2F, `$01` = $36.  That CSE leaves
-$7C–$7F unallocated ([zp.md](modules/zp.md)) concerns CSE only; it
+$7F unallocated ([zp.md](modules/zp.md)) concerns CSE only; it
 does not change what user code may use.  `$00`/`$01` are the CPU
 port: see § 5.3.
 

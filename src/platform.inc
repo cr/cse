@@ -106,10 +106,11 @@ WORKSTART       = $0800         ; the workspace's first byte
 SYM_TABLE       = $E000         ; under the KERNAL: the symbol table
 SYM_HEAP        = $E600         ;   the name heap …
 SYM_HEAP_END    = $EF00         ;   … up to here (exclusive)
-REPL_SCREEN     = $EF00         ;   the REPL screen save (1000 B)
-COLD_ZP         = $F2E8         ;   the cold-init ZP snapshot ($01-$7F)
-ED_PROMPT       = $F367         ;   the editor's prompt (16 B; cold code only),
+COLD_ZP         = $EF00         ;   the cold-init ZP snapshot ($01-$7F)
+ED_PROMPT       = $EF7F         ;   the editor's prompt (16 B; cold code only),
                                 ;   then KDATA and KCODE (KHIGH, the configs)
+REPL_SCREEN     = $D000         ; under the I/O: the REPL screen save (1000 B,
+                                ;   copy_1000 with $01 = $34); $D3E8- the user's
 ROM_BASE_HI     = $E0           ; the debugger does not step into ROM
 
 ; ── Screen ───────────────────────────────────────────────────────────

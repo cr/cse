@@ -1514,15 +1514,19 @@ class TestKcodeGuard:
         with pytest.raises(RuntimeError, match="outside KCODE"):
             cpu.jsr(0xFFF0)                             # PLOT's address: RAM
 
-    def test_nmi_through_the_rom_in_kcode_range(self, rsyms):
+    def test_irq_through_the_rom_in_kcode_range(self, rsyms):
+        """The jiffy IRQ with the KERNAL in: $EA31 calls UDTIM ($F69B),
+        ROM code in KCODE's range (since A2 KCODE no longer reaches the
+        NMI entry $FE43)."""
         cpu = make_cpu(rsyms)
         lo, hi = self._kcode(cpu)
-        assert lo <= 0xFE43 < hi, "KCODE no longer covers the NMI entry"
+        assert lo <= 0xF69B < hi, "KCODE no longer covers UDTIM"
         for i, b in enumerate([0x4C, 0x00, 0x30]):      # jmp $3000
             cpu.memory[0x3000 + i] = b
         cpu.pc = 0x3000
-        cpu.press_restore()                             # $FFFA → $FE43, ROM
-        cpu.run_steps(400)                              # no guard stop
+        cpu.enable_jiffy_clock()
+        hits = cpu.run_steps(20_000, watch=[0xF69B])    # no guard stop
+        assert hits, "no IRQ reached UDTIM"
 
 
 class TestBreakCommand:

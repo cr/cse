@@ -258,7 +258,7 @@ m65 zp.s's BSS ([zp.md](zp.md)).  Written by main.s (the F-key, the
 feed, `refresh_body`), `log_open` (an error row) and `query_user` (a
 "no"), all of which set it to 0 but the F-key.
 
-`COLD_ZP` (`$F8DA`, 127 B under the KERNAL) holds the `$01–$7F`
+`COLD_ZP` (`$EF00`, 127 B under the KERNAL) holds the `$01–$7F`
 snapshot taken at cold init for `cse_exit_to_basic`.
 
 The cross-module flags main.s reads and writes (`state`,

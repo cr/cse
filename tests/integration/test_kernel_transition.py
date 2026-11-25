@@ -1148,7 +1148,7 @@ class TestTagClassification:
               (proves the pop-trick helper fired), and
           (b) log ";?syntax" on screen (proves log_err ran).
 
-        CSE always renders to $0400; REPL_SCREEN at $F4F2 is just
+        CSE always renders to $0400; REPL_SCREEN at $D000 is just
         a save buffer for editor takeover.  Format is `;?syntax`
         with NO space between `;` and `?` (log_err's prefix is
         just the two chars, the str follows immediately)."""

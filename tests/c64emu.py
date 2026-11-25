@@ -70,6 +70,14 @@ class BankedMemory:
       bit 0 (LORAM)  — BASIC ROM at $A000-$BFFF when set (also needs HIRAM)
       bit 1 (HIRAM)  — KERNAL ROM at $E000-$FFFF when set
       bit 2 (CHAREN) — I/O at $D000-$DFFF when set, else character ROM
+                       (either needs LORAM or HIRAM; with neither,
+                       $D000-$DFFF is RAM)
+
+    The I/O has bytes of its own (`io`, 4 KB): read and written while
+    it is mapped (CHAREN = 1 and LORAM or HIRAM = 1, as $35-$37).
+    `ram` is the 64 KB of RAM, the RAM under the I/O included: read
+    with $30 / $34, written whenever the I/O is not mapped.  So a test
+    sees whether a store went into the VIC's registers or below them.
 
     CSE runtime default: $01 = $36 = 0011 0110 → LORAM=0 (BASIC
     banked out), HIRAM=1 (KERNAL visible), CHAREN=1 (I/O visible).
@@ -91,7 +99,7 @@ class BankedMemory:
     """
 
     __slots__ = (
-        'ram',
+        'ram', 'io',
         'rom_kernal', 'rom_basic', 'rom_chargen',
         'loram', 'hiram', 'charen',
         'external_01',
@@ -106,6 +114,7 @@ class BankedMemory:
 
     def __init__(self, rom_kernal, rom_basic=None, rom_chargen=None):
         self.ram = [0] * 65536
+        self.io  = [0] * 4096                   # $D000-$DFFF registers
         self.rom_kernal  = list(rom_kernal)     # 8 KB $E000-$FFFF
         self.rom_basic   = list(rom_basic)   if rom_basic   else None
         self.rom_chargen = list(rom_chargen) if rom_chargen else None
@@ -133,36 +142,45 @@ class BankedMemory:
         # BASIC ROM overlay (LORAM + HIRAM both required)
         if 0xA000 <= addr <= 0xBFFF and self.loram and self.hiram and self.rom_basic:
             return self.rom_basic[addr - 0xA000]
-        # Character ROM overlay ($D000-$DFFF when CHAREN=0 and HIRAM=1)
-        if 0xD000 <= addr <= 0xDFFF and self.hiram and not self.charen and self.rom_chargen:
-            return self.rom_chargen[addr - 0xD000]
-        # CIA1 keyboard matrix read ($DC01 returns row bits for
-        # the column mask written to $DC00; pressed keys = 0 bits,
-        # unpressed = 1).  Only modelled when I/O is actually visible
-        # (HIRAM=1 and CHAREN=1).
-        if addr == 0xDC01 and self.hiram and self.charen:
-            return self.keys.rows(self.ram[0xDC00])
-        # CIA2 ICR read — bit 4 = RESTORE-latched NMI.  Reading ICR
-        # clears all latched bits (real-hardware semantics).
-        if addr == 0xDD0D and self.hiram and self.charen:
-            val = self.cia2_nmi_latch
-            self.cia2_nmi_latch = 0
-            return val
-        # CIA2 port A: the serial (IEC) bus with no device attached.
-        # The open-collector lines are pulled high unless the C64
-        # itself pulls them low through its inverting drivers, so
-        # CLK IN (bit 6) = NOT CLK OUT (bit 4) and DATA IN (bit 7) =
-        # NOT DATA OUT (bit 5).  The KERNAL's serial routines then
-        # see "device not present" (ST = $80, error 5) at once.
-        if addr == 0xDD00 and self.hiram and self.charen:
-            val = self.ram[0xDD00]
-            return (val & 0x3F) | ((~val << 2) & 0xC0)
+        if 0xD000 <= addr <= 0xDFFF:
+            return self._read_d(addr)
         # DDR-gated $01 read: output bits return latched, input bits
         # return external pin state.
         if addr == 0x01:
             ddr     = self.ram[0x00]
             latched = self.ram[0x01]
             return ((latched & ddr) | (self.external_01 & (ddr ^ 0xFF))) & 0xFF
+        return self.ram[addr]
+
+    def _io_mapped(self):
+        return self.charen and (self.loram or self.hiram)
+
+    def _read_d(self, addr):
+        """$D000-$DFFF: the I/O, the character ROM or the RAM under."""
+        if self._io_mapped():
+            # CIA1 keyboard matrix read ($DC01 returns row bits for
+            # the column mask written to $DC00; pressed keys = 0 bits,
+            # unpressed = 1).  Only when the I/O is mapped.
+            if addr == 0xDC01:
+                return self.keys.rows(self.io[0xC00])
+            # CIA2 ICR read — bit 4 = RESTORE-latched NMI.  Reading ICR
+            # clears all latched bits (real-hardware semantics).
+            if addr == 0xDD0D:
+                val = self.cia2_nmi_latch
+                self.cia2_nmi_latch = 0
+                return val
+            # CIA2 port A: the serial (IEC) bus with no device attached.
+            # The open-collector lines are pulled high unless the C64
+            # itself pulls them low through its inverting drivers, so
+            # CLK IN (bit 6) = NOT CLK OUT (bit 4) and DATA IN (bit 7) =
+            # NOT DATA OUT (bit 5).  The KERNAL's serial routines then
+            # see "device not present" (ST = $80, error 5) at once.
+            if addr == 0xDD00:
+                val = self.io[0xD00]
+                return (val & 0x3F) | ((~val << 2) & 0xC0)
+            return self.io[addr - 0xD000]
+        if (self.loram or self.hiram) and self.rom_chargen:
+            return self.rom_chargen[addr - 0xD000]
         return self.ram[addr]
 
     def __setitem__(self, key, val):
@@ -188,6 +206,9 @@ class BankedMemory:
             self.loram  = bool(val & 0x01)
             self.hiram  = bool(val & 0x02)
             self.charen = bool(val & 0x04)
+        elif 0xD000 <= addr <= 0xDFFF and self._io_mapped():
+            self.io[addr - 0xD000] = val
+            return
         self.ram[addr] = val
 
 
@@ -291,7 +312,7 @@ class C64Emu(EmuBase):
         for i in range(SCREEN, SCREEN_END):
             self._mem.ram[i] = 0x20      # space screen code
         for i in range(COLOR_RAM, COLOR_END):
-            self._mem.ram[i] = 0x01      # white
+            self._mem.io[i - 0xD000] = 0x01  # white
 
         # -- KERNAL ZP state --
         self._mem.ram[CUR_COL] = 0

@@ -514,6 +514,66 @@ class TestLeaveEditor:
         assert emu.memory[emu.sym("state")] == ST_REPL
 
 
+class TestReplScreenSave:
+    """The REPL screen save is the RAM under the I/O, $D000-$D3E7,
+    written and read by copy_1000 with $01 = $34 and put back after
+    (editor.md § Mode switching; memory_design.md § Banked layout)."""
+
+    @staticmethod
+    def _fill(emu):
+        for i in range(1000):
+            emu.memory[0x0400 + i] = (i * 7 + 3) & 0x7F
+        return [emu.memory[0x0400 + i] for i in range(1000)]
+
+    def test_the_save_lands_under_the_io_not_in_its_registers(self, cse_prg):
+        emu = make_emu(cse_prg)
+        repl = self._fill(emu)
+        io = list(emu._mem.io[:0x3E8])
+        kbss = emu._mem.ram[0xEF00:0xEF8F]          # COLD_ZP, ED_PROMPT
+        emu.set_cursor(12, 0)
+        emu.jsr(emu.sym("enter_editor"))
+        assert emu._mem.ram[0xD000:0xD3E8] == repl
+        assert list(emu._mem.io[:0x3E8]) == io, "the VIC and SID untouched"
+        assert emu._mem.ram[0xEF00:0xEF8F] == kbss
+        assert emu.memory[0x01] == 0x36, "$01 put back"
+
+    def test_leave_editor_reads_the_ram_under_the_io(self, cse_prg):
+        emu = make_emu(cse_prg)
+        self._fill(emu)
+        emu.jsr(emu.sym("enter_editor"))
+        emu._mem.ram[0xD000 + 5] = 0x13
+        emu._mem.ram[0xD000 + 999] = 0x14
+        emu.jsr(emu.sym("leave_editor"))
+        assert (emu.memory[0x0405], emu.memory[0x07E7]) == (0x13, 0x14)
+        assert emu.memory[0x01] == 0x36
+
+    @pytest.mark.parametrize("cy, src", [(24, 22), (10, 8), (1, 0), (0, 0)])
+    def test_context_rows_are_the_two_repl_rows_above_the_cursor(
+            self, cse_prg, cy, src):
+        """Rows 23-24 show REPL rows max(0, cy - 2) and the next, taken
+        from the screen; with the cursor on row 24 the copy overlaps
+        its source (rows 22-23 to 23-24)."""
+        emu = make_emu(cse_prg)
+        for r in range(25):
+            for c in range(40):
+                emu.memory[0x0400 + r * 40 + c] = (r * 3 + c) & 0x3F
+        want = [emu.memory[0x0400 + src * 40 + i] for i in range(80)]
+        emu.set_cursor(cy, 0)
+        emu.jsr(emu.sym("enter_editor"))
+        assert [emu.memory[0x0400 + 920 + i] for i in range(80)] == want
+
+    def test_rows_below_the_source_are_blank(self, cse_prg):
+        """No clear before the render: ed_render pads every row 0-21."""
+        emu = make_emu(cse_prg)
+        for i in range(1000):
+            emu.memory[0x0400 + i] = 0x01             # 'a' everywhere
+        emu.jsr(emu.sym("enter_editor"))
+        for r in range(1, 22):
+            row = [emu.memory[0x0400 + r * 40 + c] for c in range(40)]
+            assert row == [0x20] * 40, f"row {r}"
+        assert all(emu.memory[0x0400 + c] & 0x7F == 0x20 for c in range(40))
+
+
 # ── ed_save_source / ed_load_source return codes (editor.md § File I/O) ────
 #
 # Without a drive C64Emu models an empty serial bus (testing.md § C64Emu),

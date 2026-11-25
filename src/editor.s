@@ -39,7 +39,6 @@
 .ifdef PLATFORM_M65
         .import screen_save, screen_restore
 .endif
-        .import kernal_bank_out, kernal_bank_in
 .ifdef PLATFORM_C64
         .import cold_enter, cold_leave  ; CCALL (mem.s)
 .endif
@@ -2836,8 +2835,16 @@ _goto:  lda cb_sl
 
 .ifdef PLATFORM_C64                     ; m65: screen_save / screen_restore
 ; ── copy_1000 — copy 1000 bytes from (save_ptr) to (ed_scr) ──
-; Ascending copy: 3 pages + 232 bytes
+; Ascending copy: 3 pages + 232 bytes.  With $01 = $34 (all RAM): the
+; REPL screen save is the RAM under the I/O (memory_design.md § Banked
+; layout).  The caller's $01 is put back; an IRQ in the window goes
+; through the $FFFE shadow (cse_brk_handler_early), an NMI shows the
+; I/O for its STOP check, both put $01 back as they found it.
 .proc copy_1000
+        lda CPU_PORT
+        pha
+        and #$FC                ; LORAM = HIRAM = 0: all RAM
+        sta CPU_PORT
         ldx #3
         ldy #0
 @page:  FAR_LDA save_ptr
@@ -2854,6 +2861,8 @@ _goto:  lda cb_sl
         iny
         dex
         bne @rem
+        pla
+        sta CPU_PORT
         rts
 .endproc
 .endif
@@ -2867,10 +2876,7 @@ _goto:  lda cb_sl
         sta repl_cur_y
 
 .ifdef PLATFORM_C64
-        ; Save REPL screen RAM to banked RAM at REPL_SCREEN.
-        ; Pure writer to the under-KERNAL region — stores pass through
-        ; to RAM regardless of $01 bit 1, so no banking is required.
-        ; Source SCREEN ($0400) is in main RAM and is also unbanked.
+        ; Save REPL screen RAM to REPL_SCREEN, under the I/O
         lda #<SCREEN
         sta save_ptr
         lda #>SCREEN
@@ -2880,6 +2886,25 @@ _goto:  lda cb_sl
         lda #>REPL_SCREEN
         sta ed_scr+1
         jsr copy_1000
+        ; The context strip, from the screen itself: REPL rows
+        ; max(0, cy - 2) and the next to rows 23-24.  Downwards, so
+        ; rows 22-23 (the cursor on row 24) do not overwrite their own
+        ; source; nothing has drawn yet.
+        lda repl_cur_y
+        sec
+        sbc #2
+        bcs :+
+        lda #0
+:       tax
+        lda scr_lo,x
+        sta save_ptr
+        lda scr_hi,x
+        sta save_ptr+1
+        ldy #79
+@ctx:   lda (save_ptr),y
+        sta SCREEN + 23 * 40,y
+        dey
+        bpl @ctx
 .else
         jsr screen_save         ; the mode's width x height to REPL_SCREEN
 .endif
@@ -2944,75 +2969,7 @@ _goto:  lda cb_sl
 @in_view:
 .endif
 
-.ifdef PLATFORM_C64
-        ; Clear editor area (rows 0-21) with spaces
-        lda #<SCREEN
-        sta ed_scr
-        lda #>SCREEN
-        sta ed_scr+1
-        ; 22 * 40 = 880 bytes
-        ldx #3                  ; 3 pages
-        lda #$20
-        ldy #0
-@clr_pg:
-        FAR_STA ed_scr
-        iny
-        bne @clr_pg
-        inc ed_scr+1
-        dex
-        bne @clr_pg
-        ; 880 - 768 = 112 remaining
-        ldx #112
-@clr_rem:
-        FAR_STA ed_scr
-        iny
-        dex
-        bne @clr_rem
-
-        ; Copy 2 REPL lines above prompt to rows 23-24
-        ; prompt_row = repl_cur_y
-        ; src_row = max(0, prompt_row - 2)
-        lda repl_cur_y
-        sec
-        sbc #2
-        bcs @have_src_row
-        lda #0                  ; clamp to 0
-@have_src_row:
-        ; A = src_row in REPL screen
-        ; Compute offset: src_row * 40
-        ; Use scr_lo/scr_hi tables but for REPL_SCREEN base
-        tax                     ; X = src_row
-        lda scr_lo,x
-        sec
-        sbc #<SCREEN
-        sta save_ptr            ; low offset from SCREEN base
-        lda scr_hi,x
-        sbc #>SCREEN
-        sta save_ptr+1          ; high offset
-        ; Add REPL_SCREEN base
-        lda save_ptr
-        clc
-        adc #<REPL_SCREEN
-        sta save_ptr
-        lda save_ptr+1
-        adc #>REPL_SCREEN
-        sta save_ptr+1
-
-        ; Dest: SCREEN + 23*40 = SCREEN + 920
-        lda #<(SCREEN + 920)
-        sta ed_scr
-        lda #>(SCREEN + 920)
-        sta ed_scr+1
-
-        ; Copy 80 bytes (2 rows)
-        jsr kernal_bank_out
-        ldy #79
-@ctx:   FAR_LDA save_ptr
-        FAR_STA ed_scr
-        dey
-        bpl @ctx
-        jsr kernal_bank_in
-.else
+.ifndef PLATFORM_C64
         ; ed_render draws every source row and the bar; the context rows
         ; (height − 2, − 1) are the REPL rows max(0, cy − 2) and the next,
         ; from the saved screen
@@ -3065,8 +3022,7 @@ _goto:  lda cb_sl
 ; ── leave_editor — switch from editor to REPL ─────────────────
 .proc leave_editor
 .ifdef PLATFORM_C64
-        ; Restore REPL screen from banked RAM
-        jsr kernal_bank_out
+        ; Restore REPL screen from REPL_SCREEN, under the I/O
         lda #<REPL_SCREEN
         sta save_ptr
         lda #>REPL_SCREEN
@@ -3076,7 +3032,6 @@ _goto:  lda cb_sl
         lda #>SCREEN
         sta ed_scr+1
         jsr copy_1000
-        jsr kernal_bank_in
 .else
         jsr screen_restore      ; REPL_SCREEN to the mode's screen
 .endif

@@ -79,10 +79,10 @@ class TestBasicBanking:
 class TestChargenBanking:
     def test_io_visible_by_default(self):
         emu = C64Emu()
-        # CSE default ($36) has CHAREN=1; $D000-$DFFF is I/O (RAM
-        # in the emulator, since we don't model VIC/SID/CIA registers
-        # as overlays — just passive RAM).
-        emu._mem.ram[0xD020] = 0x77
+        # CSE default ($36) has CHAREN=1; $D000-$DFFF is I/O: bytes of
+        # its own (passive, but for the CIA ports modelled below), not
+        # the RAM under it.
+        emu._mem.io[0x020] = 0x77
         assert emu.memory[0xD020] == 0x77
 
     def test_chargen_mapped_when_charen_clear(self):
@@ -102,6 +102,52 @@ class TestChargenBanking:
         emu._mem.ram[0xD000] = 0x99
         emu.memory[0x01] = 0x30      # HIRAM=0, CHAREN=0
         assert emu.memory[0xD000] == 0x99    # RAM, not CHARGEN
+
+
+# ── The RAM under the I/O (testing.md § C64Emu) ───────────────────────
+
+class TestRamUnderIo:
+    """The I/O has bytes of its own, read and written while it is
+    mapped (CHAREN = 1 and LORAM or HIRAM = 1); with neither ROM line
+    set ($30, $34) $D000-$DFFF is the RAM under it; with CHAREN = 0 a
+    write goes to that RAM."""
+
+    @pytest.mark.parametrize("port", [0x35, 0x36, 0x37])
+    def test_io_mapped_reads_and_writes_the_io(self, port):
+        emu = C64Emu()
+        emu.memory[0x01] = port
+        emu.memory[0xD020] = 0x0E
+        assert emu.memory[0xD020] == 0x0E
+        assert emu._mem.io[0x020] == 0x0E and emu._mem.ram[0xD020] == 0
+
+    @pytest.mark.parametrize("port", [0x30, 0x34])
+    def test_all_ram_reads_and_writes_the_ram_under_the_io(self, port):
+        emu = C64Emu()
+        emu._mem.io[0x020] = 0x0E
+        emu.memory[0x01] = port
+        assert emu.memory[0xD020] == 0               # not the register
+        emu.memory[0xD020] = 0x55
+        emu.memory[0xD3E7] = 0xAA
+        assert emu.memory[0xD020] == 0x55
+        assert emu._mem.ram[0xD020] == 0x55 and emu._mem.ram[0xD3E7] == 0xAA
+        assert emu._mem.io[0x020] == 0x0E            # the I/O untouched
+        emu.memory[0x01] = 0x36
+        assert emu.memory[0xD020] == 0x0E            # the I/O again
+
+    def test_chargen_mapped_write_goes_to_the_ram(self):
+        emu = C64Emu()
+        emu.memory[0x01] = 0x33                      # chargen, BASIC, KERNAL
+        emu.memory[0xD100] = 0x66
+        assert emu._mem.ram[0xD100] == 0x66 and emu._mem.io[0x100] == 0
+        emu.memory[0x01] = 0x34
+        assert emu.memory[0xD100] == 0x66
+
+    def test_cia_ports_need_the_io_mapped(self):
+        """With `$35` (I/O, no ROMs) the keyboard is read as with `$36`."""
+        emu = C64Emu()
+        emu.memory[0x01] = 0x35
+        emu.memory[0xDC00] = 0x00
+        assert emu.memory[0xDC01] == 0xFF            # no key held
 
 
 # ── DDR gating on $00/$01 ─────────────────────────────────────────────

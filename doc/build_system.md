@@ -55,7 +55,7 @@
 | [`tests/unit/test_m65memory.py`](../tests/unit/test_m65memory.py) | test contract — `M65Memory` against every state of `m65_mem.json`, plus colour RAM, ROM protection, the CPU port, the page-table triggers and `MAP` run on `MPU45GS02` |
 | [`tests/integration/test_c64emu.py`](../tests/integration/test_c64emu.py) | test contract — exercises the C64Emu harness itself (construction, banking, `jsr`, the KERNAL buffer, `PLOT`, `GETIN`, screen access) |
 | [`tests/unit/test_c64emu_disk.py`](../tests/unit/test_c64emu_disk.py) | test contract — C64Emu's virtual IEC drive: the `Drive1541` model (channels, commands, status, directory, the D64 reader) and the drive under the real KERNAL (`OPEN`/`CHKIN`/`CHRIN`/`CHKOUT`/`CHROUT`/`CLOSE`/`LOAD`/`SAVE`), `add_trap()` |
-| [`tests/integration/test_c64emu_banking.py`](../tests/integration/test_c64emu_banking.py) | test contract — `$01` banking + KERNAL/BASIC ROM mapping |
+| [`tests/integration/test_c64emu_banking.py`](../tests/integration/test_c64emu_banking.py) | test contract — `$01` banking + KERNAL/BASIC ROM mapping, the I/O apart from the RAM under it |
 | [`tests/integration/test_c64emu_cia.py`](../tests/integration/test_c64emu_cia.py) | test contract — C64-only: the matrix hidden under the character ROM (CHAREN=0) |
 | [`tests/integration/test_c64emu_interrupts.py`](../tests/integration/test_c64emu_interrupts.py) | test contract — C64-only: the interrupt vector fetched through the banking |
 | [`tests/integration/test_c64emu_jiffy.py`](../tests/integration/test_c64emu_jiffy.py) | test contract — C64-only: the jiffy tick makes the C64 KERNAL count `$A0`–`$A2` |
@@ -651,8 +651,9 @@ the spirit of the golden files:
   code that moves into KCODE (it still loads from the PRG), so the
   workspace has a gate of its own: `RUNTIME_FLOOR` holds each C64
   build's runtime start (`RUNTIME_START`, the `CODE` run address in
-  its release map) at or above a floor, `$7C00` for both (the 6510's
-  since v1.1 Phase C, the 6502's since Phase D).  It is a
+  its release map) at or above a floor: `$7C00` for the 6510 (since
+  v1.1 Phase C), `$7D00` for the 6502 (Phase D lowered it to `$7C00`,
+  A2 won the page back).  It is a
   ratchet too: a commit that wins a page raises the floor in the same
   commit; lowering it is a decision of its own, in a commit of its
   own, as a budget raise is.

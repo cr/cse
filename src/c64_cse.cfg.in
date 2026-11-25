@@ -17,7 +17,7 @@ MEMORY {
     LOADIMG:  file = %O,  define = yes, start = __HEADER_LAST__, size = $D000 - __HEADER_LAST__;
     RUNTIME:  file = "",               start = @@RUNTIME_START@@, size = $D000 - @@RUNTIME_START@@;
     BSS:      file = "",               start = @@BSS_START@@,     size = $D000 - @@BSS_START@@;
-    KHIGH:    file = "",               start = $F377,            size = $0C83;   # KDATA, then KCODE, under the KERNAL, to the vectors ($FFFA)
+    KHIGH:    file = "",               start = $EF8F,            size = $106B;   # KDATA, then KCODE, under the KERNAL, to the vectors ($FFFA)
 }
 SEGMENTS {
     ZEROPAGE: load = ZP,       type = zp;

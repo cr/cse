@@ -914,7 +914,7 @@ whole map, your source text and CSE included.
 | Workspace | `$0800`–`workend` | Your programs and data |
 | Source text | above `workend` | The editor's source |
 | CSE | above the source, up to `$cfff` | CSE's code and data |
-| I/O | `$d000`–`$dfff` | VIC-II, SID, CIA |
+| I/O | `$d000`–`$dfff` | VIC-II, SID, CIA; in the RAM behind it, `$d000`–`$d3e7` holds the REPL's screen while the editor is open, the rest is yours |
 | KERNAL ROM | `$e000`–`$ffff` | and, in the RAM behind it, CSE's tables |
 
 CSE banks the BASIC ROM out, so the workspace runs unbroken from

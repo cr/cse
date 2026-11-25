@@ -1756,7 +1756,15 @@ On construction:
   PLA does (HIRAM: KERNAL, used by `mem.s::kernal_bank_out`; LORAM +
   HIRAM: BASIC; CHAREN = 0: the character ROM over I/O); a read of
   `$01` returns the DDR-gated value.  Writes always go to the RAM
-  underneath.
+  underneath, but for `$D000–$DFFF`: the I/O has bytes of its own
+  (`io`, 4 KB; `ram` is the 64 KB of RAM), read and written while
+  it is mapped (CHAREN = 1 and LORAM or HIRAM = 1, as `$35`–`$37`);
+  with `$34` (or `$30`) the RAM under it is read and written; with
+  CHAREN = 0 and HIRAM or LORAM set the character ROM is read and a
+  write goes to the RAM.  So a test sees whether a save went into
+  the VIC's registers or into the RAM below them (test_editor.py
+  `TestReplScreenSave`; the model: test_c64emu_banking.py
+  `TestRamUnderIo`).
 - With a KCODE segment in the symbols (`__KCODE_RUN__`,
   `__KCODE_SIZE__`), a **KCODE guard** checks every PC at `$E000` and
   above: a PC in KCODE with the KERNAL in (cold code called without
@@ -1766,12 +1774,12 @@ On construction:
   the rule of [memory_design.md § Banked
   layout](memory_design.md#banked-layout-e000ffff).
   With the KERNAL in, the ROM's own code runs in KCODE's range too
-  (its NMI entry `$FE43`, later the IRQ entry and the jump table), so
+  (since A2 its `UDTIM`, `$F69B`, and the code after it), so
   the first half is what a missing `CCALL` does: a PC at one of
   KCODE's labels, reached from below `$E000` (the step before ran
   below `$E000`, or the harness started the run there) and not by an
   interrupt entry.  `TestKcodeGuard` (test_repl.py) pins both halves,
-  an NMI through `$FE43` with KCODE over it, and `io_sync` with the
+  the jiffy IRQ through `UDTIM` with KCODE over it, and `io_sync` with the
   KERNAL out.
 - Screen RAM ($0400–$07E7) filled with $20 (space).
 - Color RAM ($D800–$DBE7) filled with $01 (white).

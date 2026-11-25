@@ -108,7 +108,7 @@ setting.
 **Depends on:** gap_buffer (gb_init, ed_ensure_init, gb_insert,
 gb_backspace, gb_cursor_left, gb_cursor_right, gb_home,
 check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
-io_blip, scr_lo, scr_hi), mem (kernal_bank_out, kernal_bank_in),
+io_blip, scr_lo, scr_hi), mem (c64: cold_enter, cold_leave),
 disk (disk_save_seq, disk_load_seq, disk_seq_bytes, disk_seq_lines),
 screen (m65: screen_save, screen_restore),
 zp (cur_project_name, state, ed_dirty, disk_ptr and the editor ZP
@@ -295,10 +295,16 @@ every key going to a prompt the status bar no longer showed).
 
 **`enter_editor`:**
 1. Save the REPL cursor (`CUR_COL`, `CUR_ROW`).
-2. Save REPL screen RAM (1000 bytes) to the REPL screen save buffer
-   under the KERNAL ROM ([memory_design.md § Banked
-   layout](../memory_design.md)).  A pure write passes through to the
-   RAM under the ROM, so no banking is needed.
+2. Save REPL screen RAM (1000 bytes) to the REPL screen save, the
+   RAM under the I/O at `$D000–$D3E7` ([memory_design.md § Banked
+   layout](../memory_design.md#banked-layout-e000ffff)): `copy_1000`
+   writes it with `$01` = `$34` (all RAM) and puts `$01` back.  Then
+   the context strip: copy two REPL rows — starting two rows above
+   the REPL cursor row, or row 0 when the cursor is in rows 0–1 — to
+   rows 23–24, from the screen itself, before anything else draws.
+   The copy runs downwards (last byte first), so rows 22–23 → 23–24
+   (the cursor on row 24) do not overwrite their own source.  No
+   banking.
 3. `ed_ensure_init`.
 4. Smart indent seed: if the buffer is **truly empty** — both
    `gap_lo == buf_base` (no content before the gap) AND
@@ -308,17 +314,14 @@ every key going to a prompt the status bar no longer showed).
    because after `ed_load_source` the cursor is at the start:
    `gap_lo == buf_base` holds although the loaded source lives in
    `[gap_hi, BUF_END)`.
-5. Clear rows 0–21.
-6. Context strip: copy two rows of the saved REPL screen — starting
-   two rows above the REPL cursor row, or row 0 when the cursor is
-   in rows 0–1 — to rows 23–24 (reading the save buffer needs
-   `kernal_bank_out` / `kernal_bank_in`).
-7. Full render (`ed_render`).
-8. Sync the KERNAL cursor to the editor cursor, `state = ST_EDIT`.
+5. Full render (`ed_render`): it draws each of rows 0–21 in full,
+   padded with spaces, so nothing clears them first (until v1.1 A2
+   the C64 cleared rows 0–21 here; the m65 never did).
+6. Sync the KERNAL cursor to the editor cursor, `state = ST_EDIT`.
 
-**`leave_editor`:** copy the saved REPL screen back
-(`kernal_bank_out` for the read), restore the REPL cursor
-(`io_sync`), `state = ST_REPL`.
+**`leave_editor`:** copy the saved REPL screen back (`copy_1000`,
+its own `$34`), restore the REPL cursor (`io_sync`),
+`state = ST_REPL`.
 
 This is a full screen swap — no shared display area.  The editor
 owns all 25 rows while active; the REPL gets its screen back

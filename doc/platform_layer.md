@@ -677,8 +677,8 @@ through far pointers with the mode's bank.
 
 The editor saves and restores the REPL screen around itself
 ([editor.md](modules/editor.md)) into a buffer whose home is
-`REPL_SCREEN`: under the KERNAL on c64, bracketed by the banking
-calls where it reads the buffer; in the data window on m65, sized for
+`REPL_SCREEN`: the RAM under the I/O on c64 (`$D000`), read and
+written by `copy_1000` with `$01` = `$34`; in the data window on m65, sized for
 80 × 50 (4000 bytes), saved and restored by one DMA copy of the
 current mode's width × height bytes between the screen's bank and
 `3.B000` (screen.s's `screen_save` / `screen_restore`).  A mode change while the editor runs is refused (the saved

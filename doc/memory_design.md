@@ -192,6 +192,8 @@ and banking hazards).
       ...        CSE BSS
       ...        Slack below $D000 (under one page; unused, not cleared)
     $D000-$DFFF  I/O (VIC-II, SID, CIA1, CIA2)
+      $D000-$D3E7  the RAM under the I/O: the REPL screen save
+                   (1000 B; § Banked layout)
     $E000-$FFFF  Banked data under KERNAL ROM (see § Banked layout)
 
 The ZP lines are the CSE view.  During a user run the whole of
@@ -220,8 +222,13 @@ bank-out](modules/main.md#irq-early-entry-bank-out)); the $FFFA
 shadow points straight at `cse_nmi_handler`.  **Writes always pass
 through** to the underlying RAM regardless of $01 bit 1, so
 pure-writer code (`sym_clear`, `setup_interrupts`, the loader's
-KDATA copy, the REPL-screen save in `enter_editor`) does not bank —
-only readers do.
+KDATA copy) does not bank — only readers do.  The RAM under the I/O
+is different: a write with the I/O mapped goes to the I/O registers,
+so the REPL screen save there is written and read with `$01` = `$34`
+(all RAM), in `copy_1000` (editor.s), which puts the caller's `$01`
+back.  An interrupt in that window is one in a `$34` batch: the IRQ
+through the $FFFE shadow, the NMI handler showing the I/O for its
+STOP check, both putting `$01` back as they found it.
 
 The `kernal_out` ZP flag lets long-running batches (`asm_assemble`
 over both passes) hold the KERNAL banked out across many inner calls:
@@ -233,21 +240,23 @@ The ordering rule for batch callers is in
 
     $E000-$E5FF  KBSS   symbol table (256 slots × 6 B = 1536 B)
     $E600-$EEFF  KBSS   symbol name heap (2304 B)
-    $EF00-$F2E7  KBSS   REPL screen save (1000 B)
-    $F2E8-$F366  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
-    $F367-$F376  KBSS   the editor's prompt (16 B: its text, length, key)
-    $F377-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (3203 B)
+    $EF00-$EF7E  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
+    $EF7F-$EF8E  KBSS   the editor's prompt (16 B: its text, length, key)
+    $EF8F-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (4203 B)
     $FFFA-$FFFB  NMI vector shadow → cse_nmi_handler
     $FFFC-$FFFD  Reset vector (untouched)
     $FFFE-$FFFF  IRQ/BRK vector shadow → cse_brk_handler_early
 
-    KBSS 4983 B · KHIGH (KDATA + KCODE) 3203 B · vectors 6 B
+    KBSS 3983 B · KHIGH (KDATA + KCODE) 4203 B · vectors 6 B
+
+The REPL screen save (1000 B) is not here but under the I/O,
+`$D000–$D3E7` (`REPL_SCREEN`, platform.inc), since A2 (v1.1).
 
 | Region | Defined in | Initialised by |
 |--------|-----------|----------------|
 | Symbol table | `sym_table` (symtab.s) | `sym_clear` at cold init and before each assembly |
 | Name heap | `SYM_HEAP`/`SYM_HEAP_END` (symtab.s) | `sym_clear` resets the heap pointer; names are written before they are read |
-| REPL screen save | `REPL_SCREEN` (editor.s) | `enter_editor` writes it before `leave_editor` reads it |
+| REPL screen save | `REPL_SCREEN` (editor.s; `$D000`, under the I/O) | `enter_editor` writes it before `leave_editor` reads it, both through `copy_1000` with `$01` = `$34` |
 | Cold-init ZP snapshot | `COLD_ZP` (main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
 | Editor prompt | `ED_PROMPT` (editor.s) | C=+F / C=+G set its length before anything reads it; cold code alone reads it |
 | KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
@@ -257,12 +266,12 @@ The ordering rule for batch callers is in
 The KBSS blocks are packed from `SYM_HEAP_END` ($EF00) up
 (platform.inc's constants; test_makefile_guards.py checks the
 packing).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
-`c64_trial.cfg`), `start = $F377`, `size = $0C83`, holding KDATA and
+`c64_trial.cfg`), `start = $EF8F`, `size = $106B`, holding KDATA and
 then KCODE: the cold code has whatever room KDATA leaves, and either
 growing into the vectors fails the link (test_makefile_guards.py pins
 the area in both configs).  The 6510's KDATA is 681 B and the 6502's
-400 B (`make size` lists them), so KCODE has 2 522 / 2 803 B; after
-Phase C it holds 2 346 B, 176 / 457 B free.
+400 B (`make size` lists them), so KCODE has 3 522 / 3 803 B; after
+A2 it holds 2 346 B, 1 176 / 1 457 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
@@ -411,11 +420,11 @@ time, the file is a flat image:
     $0801-$080C  BASIC stub "SYS 2061"
     $080D        Loader code (discardable bootstrap)
       ...        CODE + RODATA payload
-      ...        KDATA payload (copied to $F377+ under the KERNAL;
+      ...        KDATA payload (copied to $EF8F+ under the KERNAL;
                    KBSS regions are not in the file)
     end of file
 
-(KDATA is copied to `$F377+`, KCODE right after it; the KCODE payload
+(KDATA is copied to `$EF8F+`, KCODE right after it; the KCODE payload
 follows KDATA's in the file.)
 
 The loader is the first code to run.  It moves the payload to its
