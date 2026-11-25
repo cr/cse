@@ -84,6 +84,8 @@ _as_conv:       .res 1          ; emit_string convert-to-screen-code flag
 _eb_idx:        .res 1          ; .bas string length
 _eb_end:        .res 1          ; .bas: from the string's start past its close
 _ib_idx:        .res 1          ; write index into _insn_buf
+_as_q           = _eb_end       ; the operand copy's quote state (.bas's
+                                ;   _eb_end is a directive's, never live here)
 
 ; ── Segment tracking (streaming during pass 1) ──────────────────────────
 _seg_pc:        .res 2          ; start address of current segment
@@ -1616,16 +1618,28 @@ _too_long_err:
         beq @asm_insn
 
         ; Operand: copy into _insn_buf after a space, expanding each
-        ; local reference `.name` to `scope.name`.  @put bounds every
+        ; local reference `.name` to `scope.name` — outside quotes: in
+        ; them `;` and `.` are characters, and the first character
+        ; after the opening quote is taken whatever it is (`"""` is the
+        ; quote; expr.md § Character literals).  @put bounds every
         ; byte (INSN_MAX) — a longer text is `too long`.
         lda #' '
         jsr @put
+        lda #0                  ; outside quotes
+        sta _as_q
 @exp:   ldy #0
         lda (_as_ptr),y
         beq @asm_insn
+        ldx _as_q               ; in quotes: copied as is
+        bne @inq
         cmp #';'
         beq @asm_insn
-        cmp #'.'
+        cmp #'"'
+        bne @dot
+        ldx #2                  ; an opening quote: its first character
+        stx _as_q               ;   is taken, whatever it is
+        bne @ecp                ; (always)
+@dot:   cmp #'.'
         bne @ecp
         ldx _ib_idx             ; a dot inside a name (main.loop) is
         lda _insn_buf-1,x       ; qualified: no scope prefix
@@ -1640,7 +1654,13 @@ _too_long_err:
         beq @ecp
         jsr @put
         iny
-        bne @sc2
+        bne @sc2                ; (always: a scope name is short)
+@inq:   dex                     ; 2 → 1: the first character, taken
+        bne @q1
+        cmp #'"'                ; 1: a quote closes them (X = 0)
+        beq @q1
+        inx                     ; else still inside (X = 1)
+@q1:    stx _as_q
 @ecp:   ldy #0
         lda (_as_ptr),y
         jsr @put

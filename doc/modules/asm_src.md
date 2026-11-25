@@ -297,7 +297,11 @@ any of them.
    characters) and, after one space, the operand are copied into
    `_insn_buf`, each local reference `.name` in the operand expanded
    to `scope.name` (a dot inside a name — `main.loop` — is left
-   alone).  `asm_line` assembles the text; on a zero return the
+   alone).  Inside quotes nothing is expanded and a `;` is a
+   character, not the comment: the copy keeps a quote state
+   (`_as_q`), and the first character after an opening quote is
+   taken whatever it is (`"""` is the quote), as expr's character
+   literals read it.  `asm_line` assembles the text; on a zero return the
    `asm_err_code` category selects the message: 0 → `bad insn`,
    1 → the `expr_error_str` text, 2 → `cpu`.
 
@@ -342,7 +346,7 @@ count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
 | `_insn_buf` | 58 | instruction text: mnemonic word ≤ 8 + space + operand with locals expanded, NUL — `@put` refuses the 58th byte with `too long` |
 | `_as_conv` | 1 | `.scr` screen-code conversion flag |
 | `_eb_idx` | 1 | `.bas` string length |
-| `_eb_end` | 1 | `.bas`: the string's closing quote, 0 when the line ends inside it, $FF without a string |
+| `_eb_end` | 1 | `.bas`: the string's closing quote, 0 when the line ends inside it, $FF without a string; an instruction's operand copy reuses it as `_as_q`, its quote state (never live at once) |
 | `_ib_idx` | 1 | write index into `_insn_buf` |
 | `_seg_pc` | 2 | current segment start |
 | `_min_pc` | 2 | lowest segment start ($FFFF = no segment) |

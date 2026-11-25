@@ -169,14 +169,14 @@ layout](gap_buffer.md#buffer-layout)).
 | `cb_eof` | 1 | the selection ends the text (no CR after it) |
 | `cb_t` | 2 | `_sel_row`: the row's line; `_select`: the mark's; the swaps: the lower line's start |
 
-Sixteen proc-local scratch bytes (`ed_render_line`, `div10`,
+Seventeen proc-local scratch bytes (`ed_render_line`, `div10`,
 `ed_render_status`, `ed_render_range`, `visual_col`, `line_vwidth`,
-`_ins_capped`, `advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
+`_ins_capped` (2), `advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
 `ed_handle_key`) are BSS too, declared inside their `.proc`; CODE is
 never written
 ([memory_design.md § Design Principles](../memory_design.md#design-principles)).
 
-**BSS (50 bytes):** the table's 34 and the sixteen; m65 70, with
+**BSS (51 bytes):** the table's 34 and the seventeen; m65 71, with
 `ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 

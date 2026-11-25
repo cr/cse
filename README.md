@@ -643,9 +643,9 @@ cursor's line and column.
 
     [label:]  [instruction | directive]  [; comment]
 
-Blank lines and comment-only lines are ignored.  Case does not
-matter, except in hex digits (lowercase) and inside quotes (kept as
-typed).
+Blank lines and comment-only lines are ignored.  A `;` inside quotes
+is a character, not a comment (`lda #";"`).  Case does not matter,
+except in hex digits (lowercase) and inside quotes (kept as typed).
 
 ### Labels
 

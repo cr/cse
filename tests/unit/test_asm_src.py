@@ -529,6 +529,23 @@ MANUAL_TESTS += [
      "expect_errors": 0},
 ]
 
+# An instruction's operand is copied with its quotes (assembler_syntax.md
+# § Comments, § Character literals): a `;` inside quotes is a character,
+# not a comment; `.name` inside quotes is not a local label; the first
+# character after the opening quote is always taken (`"""` is $22).
+MANUAL_TESTS += [
+    {"name": "a quoted ; in an operand is a character",
+     "source": '.org $c000\n  lda #";"\n  lda #";" ; and a comment',
+     "expect_org": 0xC000, "expect_bytes": [0xA9, 0x3B, 0xA9, 0x3B], "expect_errors": 0},
+    {"name": "a quoted quote in an operand",
+     "source": '.org $c000\n  lda #"""\n  lda #""" ; ";"',
+     "expect_org": 0xC000, "expect_bytes": [0xA9, 0x22, 0xA9, 0x22], "expect_errors": 0},
+    {"name": "a quoted .name in an operand is no local label",
+     "source": '.org $c000\nmain:\n  jmp ".a"\n  jmp .b\n.b: rts',
+     "expect_org": 0xC000, "expect_bytes": [0x4C, 0x2E, 0x41, 0x4C, 0x06, 0xC0, 0x60],
+     "expect_errors": 0},
+]
+
 ERROR_TESTS = [
     {
         "name": "undefined symbol",

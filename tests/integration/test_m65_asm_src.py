@@ -77,6 +77,13 @@ def rows(s):
     return [r.rstrip() for r in s.rows()]
 
 
+def test_an_operands_quotes_keep_a_semicolon_and_a_dot(s):
+    """assembler_syntax.md § Comments, § Character literals: a `;` in
+    quotes is a character, a quoted `.a` no local label."""
+    assert assemble(s, '\t.org $3000\rmain:\tlda #";" ; c\r\tjmp ".a"\r') == 0
+    assert fpeek(s, 0, 0x3000, 5) == [0xA9, 0x3B, 0x4C, 0x2E, 0x41]
+
+
 @pytest.mark.parametrize("bank", [1, 4, 5])
 def test_a_flat_org_assembles_into_the_bank(s, bank):
     fpoke(s, 0, 0x2000, [0xEA] * 3)

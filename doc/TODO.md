@@ -442,7 +442,7 @@ memory_design.md, `cse_refresh`'s triggers; the README's keys):
 **Done 2026-11-25** (editor.md § Keystroke dispatch; repl.md § `i`;
 help.md; zp.md; symtab.md; main.md § NMI dispatch; disk.md;
 platform_layer.md § Far memory): what the two doc passes found in
-the code, as one cycle (the quoted-`;` bug in § Bugs stays a cycle
+the code, as one cycle (the quoted-`;` bug in § Bugs was a cycle
 of its own).
 - **A refused insert keeps the undo:** `_ins_capped` keeps `ed_undo`
   as it keeps `ed_dirty` (the gap buffer's take-back stored 1 there).
@@ -473,8 +473,9 @@ of its own).
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the CDD Maintenance
 round the milestone calls for, the merge of `dev` into `main` and the
-v1.1 tag (§ Next, *v1.1 release*).  One bug found in the v1.1 doc
-review is open (§ Bugs › Both platforms, the quoted `;`).
+v1.1 tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review
+found (an instruction operand's quoted `;`) is fixed (§ Records ›
+Fixed bugs).
 
 The gates still apply to every later phase and landing: each is its
 own CDD cycle with its doc delta, tests and budget commit; its C64
@@ -546,12 +547,7 @@ marked.
 
 ### Both platforms
 
-- [ ] **An instruction operand's quoted `;` cuts the line** (`lda
-  #";"` → `exp val`): asm_src.s's `@exp` copy into `_insn_buf` stops
-  at the first `;` regardless of quotes, and expands `.name` inside
-  quotes (`lda #".a"` with a scope set).  Directives (`.db ";"`,
-  `.const k ";"`) and the REPL's `.` are fine.  No test covers it.
-  Found in the v1.1 doc review, 2026-11-25.  Own CDD cycle.
+(None open.)
 
 ### Test gaps
 
@@ -4940,6 +4936,22 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-25, the v1.1 doc review) **An instruction
+  operand's quoted `;` cut the line** (`lda #";"` → `exp val`), and a
+  quoted `.name` was expanded as a local label (`jmp ".a"` after
+  `main:` read `"main.a"`): asm_src.s's `@exp` copy into `_insn_buf`
+  knew no quotes.  Directives and the REPL's `.` were fine (they hand
+  `asm_line` the whole text).  Fix: the copy keeps a quote state
+  (`_as_q`, aliasing `.bas`'s `_eb_end`): inside quotes `;` and `.`
+  are characters, and the first character after the opening quote is
+  taken whatever it is (`"""` is the quote), as expr.md's character
+  literals read them.  +32 B resident on every build (budget
+  017a23d).  Tests: test_asm_src.py's three quoted-operand cases,
+  test_m65_asm_src.py `test_an_operands_quotes_keep_a_semicolon_and_a_dot`.
+  *Escape.*  B7 (`?"A"`, character literals) taught the expression
+  evaluator quotes; the source assembler's operand copy predates it
+  and its tests had no quoted operand with a `;` or a `.`.
 
 - [x] (fixed 2026-11-21, Escape Analysis) **The editor's cap let a line
   pass the last column, and RIGHT followed it into the next row.**  A
