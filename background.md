@@ -9,8 +9,8 @@ Complements the user-facing [README](README.md) (the manual) and the
 
 ## What CSE is
 
-CSE (C64 Screen Editor) is an integrated assembler development
-environment that runs natively on Commodore's 6502 machines: the
+CSE (Commodore Screen Editor) is an integrated assembler development
+environment that runs natively on Commodore's 6502 family machines: the
 Commodore 64 and the MEGA65, which runs it in its own MEGA65 mode.  A
 Commodore 128 runs the C64 build in C64 mode; a native C128 build is
 next.  Editor, assembler, disassembler, hex monitor, expression
