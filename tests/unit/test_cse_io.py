@@ -363,7 +363,7 @@ class TestHex:
     @pytest.mark.parametrize("val,scr0,scr1", [
         (0x00, 0x30, 0x30),  # "00"
         (0x09, 0x30, 0x39),  # "09"
-        (0x0A, 0x30, 0x01),  # "0A" (hex_tab[10] = $01)
+        (0x0A, 0x30, 0x01),  # "0A" (a–f are screen codes $01–$06)
         (0x0F, 0x30, 0x06),  # "0F"
         (0x10, 0x31, 0x30),  # "10"
         (0x42, 0x34, 0x32),  # "42"
@@ -776,8 +776,8 @@ class TestIoUtoa:
         cpu = make_cpu(io)
         cpu.memory[io.dec_buf + 5] = 0
         _jsr_with_carry(cpu, io.io_utoa, a=0x34, x=0x12, carry=False)
-        # io_utoa uses dec_buf[5] as a scratch byte during conversion
-        # but writes 0 back at the end.  Must be 0 on return.
+        # io_utoa stores the NUL at [5] after the digits.  Must be 0 on
+        # return.
         assert cpu.memory[io.dec_buf + 5] == 0, \
             f"dec_buf[5] not restored to NUL: ${cpu.memory[io.dec_buf + 5]:02X}"
 
@@ -995,10 +995,11 @@ class TestScreenRowTables:
 
 
 class TestDecPowTables:
-    """dec_pow_lo/dec_pow_hi hold powers of 10 indexed 0..4:
-    [1, 10, 100, 1000, 10000] — low and high bytes."""
+    """dec_pow_lo/dec_pow_hi hold powers of 10 indexed 0..4, high to
+    low (the index is dec_buf's digit position):
+    [10000, 1000, 100, 10, 1] — low and high bytes."""
 
-    POWERS = [1, 10, 100, 1000, 10000]
+    POWERS = [10000, 1000, 100, 10, 1]
 
     @pytest.mark.parametrize("idx,val", list(enumerate(POWERS)))
     def test_pow_lo(self, io, idx, val):

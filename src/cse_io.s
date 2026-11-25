@@ -66,13 +66,9 @@ scr_hi: .res 50
 .segment "RODATA"
 .endif
 
-hex_tab:                ; screen codes for hex digits 0-9, a-f
-        .byte $30,$31,$32,$33,$34,$35,$36,$37
-        .byte $38,$39,$01,$02,$03,$04,$05,$06
-
-; Powers of 10 (low→high): io_utoa indexes 4→0 via dex/bpl
-dec_pow_lo:     .byte <1, <10, <100, <1000, <10000
-dec_pow_hi:     .byte >1, >10, >100, >1000, >10000
+; Powers of 10 (high→low): io_utoa's index is dec_buf's position
+dec_pow_lo:     .byte <10000, <1000, <100, <10, <1
+dec_pow_hi:     .byte >10000, >1000, >100, >10, >1
 
 ; ── CODE ────────────────────────────────────────────────────
 .segment "CODE"
@@ -326,18 +322,23 @@ io_puthex2:
         lsr
         lsr
         lsr
-        tax
-        lda hex_tab,x           ; screen code for hi nibble
         ldy IO_CX
-        FAR_STA _io_scr
-        iny
+        jsr _hex_digit          ; hi nibble
         pla                     ; recover byte
+        jsr _hex_digit          ; lo nibble
+        jmp _col_clamp
+
+; _hex_digit — the low nibble of A as a screen code ($30–$39, a–f
+; $01–$06) at _io_scr + Y; Y + 1.  Clobbers A.
+_hex_digit:
         and #$0F
-        tax
-        lda hex_tab,x           ; screen code for lo nibble
+        cmp #10
+        bcc :+
+        sbc #$39                ; a–f: borrows (C = 0), so the adc
+:       adc #$30                ;   makes n − 9; 0–9: n + $30
         FAR_STA _io_scr
         iny
-        jmp _col_clamp
+        rts
 
 ; ── io_utoa — 16-bit unsigned to PETSCII decimal in dec_buf ──
 ;
@@ -369,13 +370,11 @@ io_utoa:
         stx _io_tmp+1          ; dividend hi
 
         ; ── core: 5-digit conversion into dec_buf[0..4] ──
-        ; Outer: X counts buf position 0..4
+        ; Outer: X = the buf position 0..4, also the power's index
+        ;        (dec_pow high→low: X=0→10000, X=4→1)
         ; Inner: Y counts digit value for each power of 10
-        ; Power index = 4-X (X=0→10000, X=4→1)
-        ldx #4                 ; power-of-10 index (4=10000..0=1)
-        ldy #0                 ; buf position
-@pow:   sty dec_buf+5          ; save buf pos (NUL slot as temp; NUL stored below)
-        ldy #0                 ; digit counter
+        ldx #0
+@pow:   ldy #0                 ; digit counter
 @sub:   lda _io_tmp
         sec
         sbc dec_pow_lo,x
@@ -393,14 +392,13 @@ io_utoa:
         pla                    ; discard tentative lo
         tya
         ora #'0'               ; A = PETSCII digit
-        ldy dec_buf+5          ; Y = buf position
-        sta dec_buf,y          ; store digit
-        iny                    ; next buf pos
-        dex                    ; next power
-        bpl @pow
+        sta dec_buf,x          ; store digit
+        inx                    ; next position and power
+        cpx #5
+        bcc @pow
 
         lda #0
-        sta dec_buf,y          ; NUL terminator at [5]
+        sta dec_buf,x          ; NUL terminator at [5]
 
         ; ── shared post-pass: replace leading '0' with ' ' ──
         ; X ends as first significant offset (or 4 for zero)

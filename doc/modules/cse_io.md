@@ -100,9 +100,8 @@ Total 6 bytes; on m65 113.
 |------|------|---------|-----------|
 | `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, log.s, disk.s, main.s, repl.s and (m65) help.s. |
 | `scr_hi[25]` | 25 | High bytes of same | **Exported** — same importers as `scr_lo`. |
-| `hex_tab[16]` | 16 | Screen codes for hex digits: $30–$39, $01–$06 | Internal — used by io_puthex2.  Not exported. |
-| `dec_pow_lo[5]` | 5 | Powers of 10: <1, <10, <100, <1000, <10000 | **Exported**, no importer; only `io_utoa` uses them. |
-| `dec_pow_hi[5]` | 5 | Powers of 10: >1, >10, >100, >1000, >10000 | **Exported** — as `dec_pow_lo`. |
+| `dec_pow_lo[5]` | 5 | Powers of 10, high to low: <10000, <1000, <100, <10, <1 (the index is `dec_buf`'s digit position) | **Exported**, no importer; only `io_utoa` uses them. |
+| `dec_pow_hi[5]` | 5 | Powers of 10: >10000, >1000, >100, >10, >1 | **Exported** — as `dec_pow_lo`. |
 
 ### io_init
 **In:** none
@@ -188,12 +187,13 @@ not one: `io_puts` would read `3.1Fxx` or bank 3 instead.
 
 **Behavior:**
 1. Compute screen address from scr_lo/scr_hi[CUR_ROW]
-2. Write hex_tab[v >> 4] at CUR_COL
-3. Write hex_tab[v & $0F] at CUR_COL + 1
+2. Write the digit of v >> 4 at CUR_COL
+3. Write the digit of v & $0F at CUR_COL + 1
 4. Advance CUR_COL by 2 (clamped at 39)
 
-**Output screen codes:** hex_tab values: $30–$39 for 0–9, $01–$06
-for a–f (lowercase).
+**Output screen codes:** $30–$39 for 0–9, $01–$06 for a–f
+(lowercase), by arithmetic (`_hex_digit`: n + $30, or n − 9 from 10
+on) — no table.
 
 ### io_puthex4
 
@@ -225,8 +225,9 @@ into `dec_buf` (CLC: 0–4, SEC: always 0)
 2. Replace leading '0's with ' ' (the last digit always stays)
 3. Return the offset in A
 
-`dec_buf[5]` holds the buffer position during the conversion and
-gets its NUL at the end — callers see the NUL, never the scratch.
+One index walks both `dec_buf` and the powers (stored high to low),
+so the conversion needs no position scratch; `dec_buf[5]` gets its NUL
+at the end.
 
 ### io_putdec
 
