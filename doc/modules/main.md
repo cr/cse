@@ -8,8 +8,8 @@
 |------|------|
 | [`src/main.s`](../../src/main.s) | implementation (6502 assembly) |
 
-**Test coverage** — Pattern A (out-of-tier) per
-[testing.md § Principle 9](../testing.md).  No dedicated test file
+**Test coverage** — skip-reason pattern A (out-of-tier) per
+[testing.md § Principles](../testing.md#principles), item 9.  No dedicated test file
 for `main.s`; it is exercised at Tier I on the production PRG in
 [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py):
 vectors (`TestSetupInterrupts`), cold init (`TestColdInitHandoff`,
@@ -102,9 +102,8 @@ registers; the user's bank state captured — the port and the map by
 the stub, `$D030` (into `um_d030`, then the premise's `$64`), the
 program's `SYSFLAGS` and the KERNAL's map record (`um_sysflags`,
 `um_kmap`, the CSE map into the record) by `save_userland_state`'s
-m65 tail; base page 0
-untouched (no swap).  The same sequence
-(§ BRK dispatch); `brk_stub` is the stub's
+m65 tail; base page 0 untouched (no swap).  The same sequence
+([§ BRK dispatch](#brk-dispatch)); `brk_stub` is the stub's
 ([mem.md § The resident stub](mem.md#the-resident-stub-m65-only)).
 **Clobbers:** everything.
 
@@ -119,12 +118,12 @@ out): SP+1..SP+3 = P, PCL, PCH; A/X/Y live.
 (`stub_nmi`, reached through `INMI`) under the CSE map with `B =
 CSE_BP`, the KERNAL's frame as for a BRK: SP+1..SP+8 = B, Z, Y, X,
 A, P, PCL, PCH; only with RUN/STOP held at the stub's read (a
-RESTORE alone returns from the stub, § NMI dispatch); on the userland
-path the stub has captured the port and the map, and
-`save_userland_state` captures `$D030`.  **Out:** as on c64.  The userland path pushes
-nothing — the frame already has the BRK shape — and the user's A is
-in the frame, not live, so the `bit` / `bmi` test is kept only
-because it is the shared code.  **Clobbers:** everything.
+RESTORE alone returns from the stub, [§ NMI dispatch](#nmi-dispatch));
+on the userland path the stub has captured the port and the map, and
+`save_userland_state` captures `$D030`.  **Out:** as on c64.  The
+userland path pushes nothing — the frame already has the BRK shape —
+and the user's A is in the frame, not live, so the `bit` / `bmi` test
+is kept only because it is the shared code.  **Clobbers:** everything.
 
 ### cse_brk_handler_early
 c64 only (`.ifdef PLATFORM_C64`; [platform_layer.md § IRQ early
@@ -180,7 +179,9 @@ break, `STACK_TOP` without a session), `refresh_body`, falls through into
 table); `reset_globals` (`state = ST_REPL`, `cur_addr` = `workstart`
 (c64 `$0800`, m65 `$2000`; m65 also `cur_flat = 0`),
 `block_size = $10`, `cur_device = 8`, `run_user_pending = 0`);
-`io_init`, `theme_init`, `restore_colors`, `set_charset`.
+`io_init`, `theme_init`, `restore_colors`, `set_charset` (main.s: the
+lower/upper-case character set — c64 `$D018` bit 1, m65 `$0E`
+through `BSOUT`).
 **Clobbers:** A, X, Y (and what its callees clobber).
 
 Caller: `cse_recover`.
@@ -191,8 +192,8 @@ code runs: a kernel fault captures nothing); `setup_interrupts` goes
 through `VECTOR`; `dbg_init` seeds the saved bank state with the run
 premise's, as the session ends anyway (`end_debug_body`), and writes
 the CSE map into the KERNAL's map record ([debugger.md § dbg_init](debugger.md#dbg_init));
-`restore_colors` and `set_charset` are the display's m65 bodies
-([platform_layer.md § Display](../platform_layer.md#display)).
+`io_init` reads the geometry, and `restore_colors` is the display's
+m65 body ([platform_layer.md § Display](../platform_layer.md#display)).
 
 ### end_debug_body
 **In:** none
@@ -213,10 +214,12 @@ Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`.
 can land inside a bank-out window, e.g. RUN/STOP+RESTORE during `a`,
 which abandons the assembly); on m65 `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
-cleared); `reset_screen`; cursor at row 24,
-column 0, that row cleared.  Also `ed_prompt = 0`
-(a find or go-to prompt does not outlive the editor's view — editor.md
-§ Find and go-to) and `fk_chain = 0` (a key chain ends, § Layer 4).
+cleared); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
+24), column 0, that row cleared.  Also `ed_prompt = 0` (a find or
+go-to prompt does not outlive the editor's view —
+[editor.md § Find and go-to](editor.md#find-and-go-to)) and
+`fk_chain = 0` (a key chain ends,
+[§ Layer 4](#layer-4-main_loop-event-loop)).
 **Clobbers:** A, X, Y.
 
 Callers: `cse_recover`, `cse_refresh`.
@@ -314,7 +317,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 11. **Workspace fill** — `$00` from `$0800` up to the page of
     `cse_start` (this also wipes the BASIC stub and the loader).
 12. **I/O + screen** — `io_init`, `theme_init`, `reset_screen`,
-    `set_charset`.
+    `set_charset` (the lower/upper-case set, as in `hw_reinit_body`).
 13. **Global state** — `reset_globals` (as in `hw_reinit_body`).
 14. **Splash** — version line, `cmd_info` in splash mode (its rows:
     [repl.md § Splash screen](repl.md#splash-screen)), manual line,
@@ -335,7 +338,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 | 5 | `dbg_init` without the CPU-port seeds: there are no ZP save buffers ([mem.md § ZP swap on m65](mem.md#zp-swap-on-m65)) |
 | 10 | the free part of CSE's base page is filled, from `cse_zp_end` up to the stub (`ZP_FILL_END` = `<STUB_BASE`); base page 0, the user's, is not touched |
 | 11 | `$00` over the program region (`PROG_LO`–`PROG_HI`) by one DMA fill job (this wipes the PRG image and the loader, as on the C64) |
-| 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` and `set_charset` are screen.s's m65 bodies ([screen.md](screen.md)) |
+| 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` is screen.s's m65 body ([screen.md](screen.md)); `set_charset` sends `$0E` through `BSOUT` |
 | 13 | `reset_globals` sets `cur_addr` to `workstart` (`$2000`): `$0800` is the screen |
 | 14 | the splash from row height − 13 (an empty row above the prompt, as on c64), `cmd_info`'s m65 free rows ([repl.md § Splash screen](repl.md#splash-screen)), the prompt on the last row |
 
@@ -348,9 +351,9 @@ init: the first transition to userland is the user's first
 
 #### Layer 2: `setup_interrupts`
 
-See Interface above.  The four vectors stay pointed at CSE for the
-program's lifetime; only `cse_exit_to_basic` undoes the page-3 pair
-(KERNAL RESTOR).
+See Interface above.  The vectors stay pointed at CSE for the
+program's lifetime; only `cse_exit_to_basic` undoes them (c64: the
+page-3 pair, by KERNAL RESTOR; m65: the Hypervisor reset).
 
 #### Layer 3: Reason-named warmstart entry points
 
@@ -383,13 +386,14 @@ main_loop_top:   ...
 ```
 
 `cse_recover` and `cse_end_debug` end any debug session and reset SP
-to `STACK_TOP` ([platform_layer.md § Stack](../platform_layer.md#stack)).  `cse_refresh` keeps the session, so it resets SP to
-`reg_sp`: the user's stack above it (the `brk_stub` sentinel and
-whatever the program pushed) stays intact under the kernel's own
-calls, and `c`/`t`/`o` resume correctly after CLR or
-RUN/STOP+RESTORE at the prompt.  With no session `reg_sp` is `STACK_TOP`.
-On the next `main_loop_top` pass a live session's break panel is
-shown again (`post_run_cleanup`).
+to `STACK_TOP` ([platform_layer.md § Stack](../platform_layer.md#stack)).
+`cse_refresh` keeps the session, so it resets SP to `reg_sp`: the
+user's stack above it (the `brk_stub` sentinel and whatever the
+program pushed) stays intact under the kernel's own calls, and
+`c`/`t`/`o` resume correctly after CLR or RUN/STOP+RESTORE at the
+prompt.  With no session `reg_sp` is `STACK_TOP`.  On the next
+`main_loop_top` pass a live session's break panel is shown again
+(`post_run_cleanup`).
 
 `cse_recover` also resets the REPL globals (`reset_globals`:
 `cur_addr`, `block_size`, `cur_device`) and the step state; the
@@ -547,7 +551,7 @@ pulls the same frame and returns with `rti`.  What a program must
 leave in place for this —
 and how its own NMI handler keeps it by chaining — is the userland
 contract's ([§ 5.1](../userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram-under-kernal-out),
-[§ 5.5](../userland_contract.md#55-on-m65)).
+[§ 5.4](../userland_contract.md#54-on-m65)).
 
 With STOP held the handler tests `in_userland` with `bit` / `bmi`
 (the `$80` / 0 convention: set to `$80` by `restore_userland_state`,
@@ -638,13 +642,13 @@ no ZP, no CPU port.  What a user may expect afterwards is
 
 | Key | Action |
 |-----|--------|
-| RUN/STOP | Toggle REPL ↔ editor (`enter_editor` / `leave_editor`).  In the editor with a prompt open (`ed_prompt` ≠ 0, editor.md § Find and go-to) it goes to `ed_handle_key` instead, which ends the prompt; the editor stays.  Edge-filtered by `stop_cooldown`: a press sets it, and while it is set further STOPs are swallowed; the `@wait` poll clears it when the STOP key reads released (c64 the KERNAL's STOP shadow `$91`, m65 `SCANSTOPKEY`).  `hygiene_after_userland` sets it after an NMI break, so the STOP still held from RUN/STOP+RESTORE does not toggle. |
+| RUN/STOP | Toggle REPL ↔ editor (`enter_editor` / `leave_editor`).  In the editor with a prompt open (`ed_prompt` ≠ 0, [editor.md § Find and go-to](editor.md#find-and-go-to)) it goes to `ed_handle_key` instead, which ends the prompt; the editor stays.  Edge-filtered by `stop_cooldown`: a press sets it, and while it is set further STOPs are swallowed; the `@wait` poll clears it when the STOP key reads released (c64 the KERNAL's STOP shadow `$91`, m65 `SCANSTOPKEY`).  `hygiene_after_userland` sets it after an NMI break, so the STOP still held from RUN/STOP+RESTORE does not toggle. |
 | HELP (m65) | `help_popup` ([help.md](help.md)): the cheat sheet in a bordered window over the screen, in the REPL and in the editor, after an armed ESC sequence has ended (the key ends it) and before the state dispatch.  When RUN/STOP closed the window (C = 1), `main_loop` sets `stop_cooldown`. |
 | RUN/STOP+RESTORE | NMI — § NMI dispatch.  In userland: break into the debugger.  Otherwise `cse_refresh`, which always lands in the REPL (`state = ST_REPL`, the editor source kept), so the next keys are REPL keys, matching the screen. |
 | RESTORE alone | Nothing — at the prompt, in the editor, during a command and while a program runs (§ NMI dispatch). |
 | F1 ($85) | Assemble and run: the key chain `a` RETURN `g` RETURN (§ Layer 4); from the editor it first leaves it. |
 | F2 ($89) | Assemble, save the binary and the source, run: `a`, the save line, `s`, `g` (§ Layer 4); from the editor it first leaves it. |
-| F3 ($86) | Quote mode on / off: toggles `ed_quote` ([editor.md](editor.md) § Keystroke dispatch); in the editor the status bar is rebuilt (`ed_render_status`: its marker).  In the REPL silent — it types the graphics either way. |
+| F3 ($86) | Quote mode on / off: toggles `ed_quote` ([editor.md § Keystroke dispatch](editor.md#keystroke-dispatch)); in the editor the status bar is rebuilt (`ed_render_status`: its marker).  In the REPL silent — it types the graphics either way. |
 
 With a prompt open in the editor (`ed_prompt` ≠
 0) F1–F3 go to `ed_handle_key` like every key — the prompt refuses
@@ -660,11 +664,11 @@ editor ignores them.  The codes are the same on both platforms
 | Cursor keys | Move within the screen, no wrap.  Refused (blip) at the screen edges. |
 | RETURN | `read_line` the cursor row, `exec_line`, then the userland dispatch or `show_prompt` (§ Layer 4). |
 | DEL | Backspace, shifting the rest of the row left.  Refused at col 0, or below col 6 on an `AAAA:cmd` row (`:` in col 4). |
-| INS | Right-shift the row from the cursor, opening a space there (any column, 0 included); the character pushed into column 39 is dropped, column 39 stays blank.  Only the cursor row changes. |
+| INS | Right-shift the row from the cursor, opening a space there (any column, 0 included); the character pushed into the last column (39; m65 `LAST_COL`) is dropped, that column stays blank.  Only the cursor row changes. |
 | HOME | Cursor to col 0 of the current row. |
 | TAB (m65) | Nothing: `$09` reaches the REPL untranslated and is not a printable character (in the editor it is a tab, [editor.md § Tab character](editor.md#tab-character)).  SHIFT+SPACE types `$A0`, a printable. |
 | CLR (SHIFT+CLR/HOME) | `cse_refresh`: redraw the REPL screen, prompt on the bottom row; a debug session is kept.  ESC (`$1B`; on the C64 CTRL+[) does not redraw: on the C64 it is typed as any other control code, on m65 it arms the mode switch (below). |
-| ESC 4 / 5 / 8 (m65) | ESC only arms `esc_armed`, the screen kept; a `4`, `5` or `8` as the next key switches the mode (`screen_mode_set`: 40 × 25, 80 × 50, 80 × 25) and jumps to `cse_refresh` — the screen cleared, the prompt on the mode's last row (D-P2-9).  Any other key ends the sequence and is handled as usual.  ESC is armed in the REPL only, so the editor never switches. |
+| ESC 4 / 5 / 8 (m65) | ESC only arms `esc_armed`, the screen kept; a `4`, `5` or `8` as the next key switches the mode (`screen_mode_set`: 40 × 25, 80 × 50, 80 × 25) and jumps to `cse_refresh` — the screen cleared, the prompt on the mode's last row.  Any other key ends the sequence and is handled as usual.  ESC is armed in the REPL only, so the editor never switches. |
 
 #### Editor mode keys
 

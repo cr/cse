@@ -16,8 +16,9 @@
 ## Interface
 
 ### mn_classify (dispatcher, mn_classify.s)
-Forwards to `mn6_classify` or `mn7_classify` depending on build-time
-`USE_MN6` define.  Default: mn7.
+A `jmp` to `mn6_classify` (build define `USE_MN6`, the c64-6502
+build) or `mn7_classify` (every other build); In / Out / Clobbers are
+the classifier's.
 
 ### mn6_classify / mn7_classify
 **In:** `mn_c1`, `mn_c2`, `mn_c3` (ZP, normalized 1–26: A=1..Z=26);
@@ -37,7 +38,7 @@ successful classify to recover the base opcode byte and the packed
 
 **Packed profile byte:** `bits 7:6 = cat`, `bits 5:0 = pidx` (the
 profile index, numbered per CPU set by the generator — see
-[opcode_lookup.md § Profile index layout](opcode_lookup.md#design)).
+[opcode_lookup.md § Profile index layout](opcode_lookup.md#profile-index-layout)).
 `cat` is the key's CPU category; its meaning is per platform:
 
 | `cat` | C64 CPU sets and the CMOS mode | m65 CPU set |
@@ -49,14 +50,14 @@ profile index, numbered per CPU set by the generator — see
 
 A set holds only its own keys, so a category it has no key of never
 occurs: the C64 sets have no `cat` 01 or 11 key, the CMOS mode no
-`cat` 10 one.  The gate that reads `cat` is [asm_line.md § asm_cpu × category gate
-matrix](asm_line.md#asm_cpu--category-gate-matrix).
+`cat` 10 one.  The gate that reads `cat` is
+[asm_line.md § asm_cpu × category gate matrix](asm_line.md#asm_cpu--category-gate-matrix).
 
 **Depends on:** zp (`mn_c1`, `mn_c2`, `mn_c3`, `mn7_h_tmp` /
-`mn6_h_tmp`), mn7 or mn6 (`mn{7,6}_classify`), mn7_tables or mn6_tables (GENERATED — `mn7_hash_t`,
-`mn7_fp`, `mn7_base_op`, `mn7_profile`; or `mn6_hash_t`, `mn6_fp_c2`,
-`mn6_fp`, `mn6_base_op`, `mn6_profile`; selected per build-time
-`USE_MN6`)
+`mn6_h_tmp`), mn7 or mn6 (`mn{7,6}_classify`), mn7_tables or
+mn6_tables (GENERATED — `mn7_hash_t`, `mn7_fp`, `mn7_base_op`,
+`mn7_profile`; or `mn6_hash_t`, `mn6_fp_c2`, `mn6_fp`, `mn6_base_op`,
+`mn6_profile`; selected by `USE_MN6`)
 
 ### Memory
 
@@ -64,10 +65,10 @@ matrix](asm_line.md#asm_cpu--category-gate-matrix).
 |---|---|---|---|
 | zp.s ZP | `mn_c1`, `mn_c2`, `mn_c3` | 1 B each | **Inputs.**  `asm_line.s` writes all three before every `jsr mn_classify`.  Values are 1–26 (A=1..Z=26); the caller refuses non-letters before normalizing. |
 | zp.s ZP | `mn7_h_tmp` / `mn6_h_tmp` | 1 B (one address, only one classifier linked) | **Scratch.**  mn7: `c3>>2` during the fingerprint check; mn6: `c1×8`, then the computed fingerprint. |
-| mn7_tables.s RODATA | `mn7_hash_t` | 27 B | T[c2] hash perturbation, generated per CPU set from `dev/hashes.py`; exported to mn7.s only.  Byte values are an implementation detail subsumed by the classifier's observable behaviour (`test_mn7_full_sweep`). |
+| mn7_tables.s RODATA | `mn7_hash_t` | 27 B | T[c2] hash perturbation, one per CPU set: the C64 sets' from `dev/hashes.py`, the m65 set's pinned in `dev/mnemonic_tables.py` (`mn7gs`); exported to mn7.s only.  Byte values are an implementation detail subsumed by the classifier's observable behaviour (`test_mn7_full_sweep`). |
 | mn6_tables.s RODATA | `mn6_hash_t`, `mn6_fp_c2` | 27 B each | Same status as `mn7_hash_t`; `mn6_fp_c2` is the fingerprint's c2 term. |
 | mn7_tables.s KDATA | `mn7_fp`, `mn7_base_op`, `mn7_profile` | 128 B each | `mn7_base_op` / `mn7_profile` are **re-exported via mn_classify** (see above).  `mn7_fp` is read only by `mn7_classify`. |
-| mn6_tables.s KDATA | `mn6_fp`, `mn6_base_op`, `mn6_profile` | 64 B each | Same split: `base_op` / `profile` re-exported; `fp` internal. |
+| mn6_tables.s KDATA | `mn6_fp`, `mn6_base_op`, `mn6_profile` | 64 B each | Same split: `mn6_base_op` / `mn6_profile` re-exported; `mn6_fp` internal. |
 
 ## Variants
 
@@ -84,25 +85,30 @@ matrix](asm_line.md#asm_cpu--category-gate-matrix).
 | Table size | 3×64 + 27 + 27 = 246 B | 3×128 + 27 = 411 B | 411 B | 411 B |
 | Build flag | `-D USE_MN6` | default | default | default |
 
-The 6510 and the CMOS mode share mn7's `T`, collision-free over the
-114 names of both sets together (legal, illegal and CMOS); each block holds its own
-set's keys, and a name of the other set hashes to an empty slot.
+The 6510 and the CMOS mode share mn7's `T`, collision-free over the 114
+names of both sets together (legal, illegal and CMOS); each block holds
+its own set's keys, and a name of the other set hashes to an empty slot.
 
-The m65 `mn7` is the same routine over the m65 key set's
-tables (bbbc64 names that table set `mn7gs`): the form admits no false positive for
-any key set on a 7-bit table, so only `T` differs, found by the
-generator's displacement search over the sorted keys.
+The m65 `mn7` is the same routine over the m65 key set's tables (the
+generator's `mn7gs`): the form admits no false positive for any key
+set on a 7-bit table — the slot and the fingerprint together fix all
+three letters — so only `T` differs.  It is pinned in the generator,
+which checks that its displacement search over the sorted keys
+reproduces it.
 
 Both use the same table layout per slot: fingerprint (1B),
 base_op (1B), profile (1B), in KDATA.  Both use a 27-byte T[c2]
-lookup in RODATA (index 0 = unused, 1–26 = A–Z).
+lookup in RODATA (index 0 = unused, 1–26 = A–Z); mn6 adds its
+27-byte `mn6_fp_c2`.
 
 ## Design
 
 1. Compute hash from the three normalized character values (1–26)
 2. Index the fingerprint table at the hash slot
 3. Compare computed fingerprint against stored fingerprint
-4. Match → C=0, return slot in A.  Mismatch → C=1.
+4. Match → C=0, return slot in A (and X).  Mismatch → C=1.  mn6
+   rejects a slot whose stored fingerprint is `$00` (empty) first: its
+   computed fingerprint can be 0; mn7's is never below 8.
 
 The fingerprint check eliminates false positives (mn7 has zero;
 mn6 has 16, all requiring two simultaneous typos from any legal
@@ -119,8 +125,8 @@ range).
 
 ## Caveats
 
-- Both classifiers clobber Y.  Caller must `ldy #0` after the call
-  if Y is needed.
+- Both classifiers clobber Y (Y = `mn_c2`).  Caller must `ldy #0`
+  after the call if Y is needed.
 - Input values are 1-based (A=1..Z=26).  Index 0 in T[] is never
   read; the generator writes `$FF` there for mn7 and `$00` for mn6.
 - mn6 does not recognize CMOS, illegal or 4510 mnemonics.

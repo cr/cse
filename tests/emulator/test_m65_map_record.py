@@ -2,7 +2,7 @@
 
 Owner: doc/platform_layer.md
 
-Contract source: [userland_contract.md § 5.6](../../doc/userland_contract.md#56-on-m65-memory-maps-and-kernal-calls)
+Contract source: [userland_contract.md § 5.5](../../doc/userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)
 (rule 2); [platform_layer.md § User transitions](../../doc/platform_layer.md#user-transitions)
 (the map record).
 

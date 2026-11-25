@@ -11,15 +11,13 @@
 ## Interface
 
 No callable routines.  All exports are RODATA labels — NUL-terminated
-byte strings consumed by `io_puts` / the `puts` macro, or by direct
-byte-indexing (e.g. `str_flag_ch`).
+byte strings an importer prints with `puts <label>` (the macro in
+`macros.inc`, see [log.md](log.md)) or `io_puts`, or reads by direct
+byte-indexing (`str_flag_ch`, `err_str_lo` / `err_str_hi`).
 
 ### Exported labels
 
-Grouped by importer (from the `.import` lines).  Each label is RODATA;
-an importer reads the bytes via `puts <label>` (the macro in
-`macros.inc`, see [log.md](log.md)), `io_puts`, or by direct
-byte-indexing (e.g. `str_flag_ch`).
+Grouped by importer (from the `.import` lines).
 
 #### repl group
 
@@ -72,7 +70,7 @@ URL, the only two strings imported by main.s.
 `VERSION_STR` is composed at assemble time.  `strings.s`
 includes `version.inc` from the build directory (Makefile-
 generated, per build); the file defines `VERSION_STRING` as the
-Makefile's `VERSION` value (e.g. `"0.2"`).  The final bytes
+Makefile's `VERSION` value (e.g. `"1.1"`).  The final bytes
 are `"cse v" + VERSION_STRING + " by cr"`.  See
 [build_system.md § Version propagation](../build_system.md#version-propagation).
 
@@ -130,23 +128,26 @@ no ZP, no BSS).  It `.include`s the build's `version.inc`.
 ### Rationale
 
 One module holds every user-facing string, so duplicates are visible
-and the corpus is easy to audit and optimise.  Duplicate strings are stored once
-via aliases; short strings that are suffixes of longer ones share
-storage via offset aliases (`label = host + N`).
+and the corpus is easy to audit and optimise.  Duplicate strings are
+stored once via aliases; short strings that are suffixes of longer
+ones share storage via offset aliases (`label = host + N`).
 
 ### What is NOT here
 
-- **Info tables** (`info_tbl_h1..tail`, `INFO_TBL_*_ROWS`) remain in
-  `repl.s` because the row-count constants are computed from segment
-  arithmetic (`(* - label) / 8`) and cannot be exported/imported in ca65.
-- **Non-string RODATA** (decimal power tables, CPU-pair lookup, etc.)
-  remains in its owning module.
+- **Info tables** (`info_tbl_h1` … `info_tbl_tail`, `INFO_TBL_*_ROWS`)
+  are in `repl.s` because the row-count constants are computed from
+  segment arithmetic (`(* - label) / 8`) and cannot be
+  exported/imported in ca65.
+- **Non-string RODATA** (cse_io.s's decimal power tables, asm_src.s's
+  `cpu_names`, etc.) stays in its owning module.
 
 ### Naming convention
 
-String labels use the `str_` prefix; the assembler's messages use
-`s_` and the expression errors `err_`.  Label names should match string content — e.g.
-`str_no_ctx` for `"no ctx"`, not a stale name from a prior wording.
+String labels use the `str_` prefix; the source assembler's
+messages, the built-in symbol names and the manual line use `s_`, the
+expression errors `err_`.  Label names should match string content —
+e.g. `str_no_ctx` for `"no ctx"`, not a stale name from a prior
+wording.
 
 ### String style convention
 
@@ -172,7 +173,8 @@ semantic role.
   bytes that are not visible in the label name.
 - `s_exp_quot` also contains an embedded `$22` (the error shows the
   expected quote character).
-- Suffix aliases (`str_dots`, `str_full`, `str_tag_src`,
-  `str_tag_cse`, `str_dname`) depend on the
-  host string's layout — changing the host string content will silently
-  break the alias.
+- Suffix and prefix aliases (`str_dots`, `str_full`, `str_tag_src`,
+  `str_tag_cse`, `str_dname`) depend on the host string's layout —
+  changing the host string content will silently break the alias.
+- `str_dname` is the whole `"$----"`; its user (disk.s's `SETNAM`)
+  passes a length of 1.

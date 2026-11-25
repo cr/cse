@@ -3,7 +3,7 @@
 Owner: doc/modules/asm_src.md
 
 Contract source: [asm_line.md § Branches](../../doc/modules/asm_line.md#branches-zone-b)
-(the width rule), [symtab.md § Pass stamp](../../doc/modules/symtab.md#pass-stamp-mega_support);
+(the width rule), [symtab.md § Pass stamp](../../doc/modules/symtab.md#pass-stamp);
 [assembler_syntax.md § Directives](../../doc/assembler_syntax.md#directives)
 and [asm_src.md § _emit_byte](../../doc/modules/asm_src.md#_emit_byte)
 (the banks, slice 3 F5b).

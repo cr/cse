@@ -20,7 +20,7 @@
 | [`tests/emu_base.py`](../tests/emu_base.py) | implementation — `EmuBase`, what C64Emu and M65Emu share: registers, run loops, word access, symbols, screen-code decoding, `run_steps()`, the interrupt scheduler and jiffy tick, `KeyMatrix` and the keyboard calls, `place_prg()` and `load_prg()` (placement with segment relocation), `screen_text()`, `set_cursor()`, `init_cse()`, PC traps (`add_trap()`), the virtual drives (`attach_drive()`, `detach_drive()`, `drive()`) |
 | [`tests/asm_dasm_runner.py`](../tests/asm_dasm_runner.py) | implementation — exhaustive asm_line / dasm_insn sweeps on py65, or M65Emu for the m65 set (output + cycles) |
 | [`dev/capture_golden.py`](../dev/capture_golden.py) | implementation — records the asm/dasm golden files from a known-good tree |
-| [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `asm_dasm_<cpu set>.json`, one per CPU set, by `dev/capture_golden.py`; `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
+| [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `asm_dasm_<cpu set>.json`, one per CPU set, by `dev/capture_golden.py`; `c64_prg_sha256.json` is platform_layer.md's; `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
 | [`tests/unit/test_golden_asm_dasm.py`](../tests/unit/test_golden_asm_dasm.py) | test contract — behaviour and speed against the golden files (TODO § M65, gates 2–3) |
 | [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within budget (TODO § M65, gate 1); each C64 build's runtime start at or above its floor ([§ Size gate](#size-gate)) |
 | [`tests/unit/test_build_freshness.py`](../tests/unit/test_build_freshness.py) | test contract — no test runs on a stale binary: the PRG fixtures always run `make`, objects depend on their includes, bundles on `src/*.inc` |
@@ -29,7 +29,7 @@
 | [`tests/integration/test_release_smoke.py`](../tests/integration/test_release_smoke.py) | test contract — the release 6510 PRG boots from `SYS 2061` to the main loop and shows its splash |
 | [`tests/unit/test_makefile_guards.py`](../tests/unit/test_makefile_guards.py) | test contract — `make release` / `debug PLATFORM=m65` build the m65-45gs02 PRG through `src/m65_cse.cfg`; `make release` / `disk PLATFORM=m65` write the D81 with `c1541`, the PRG as `autoboot.c65`; `make release` writes the D64 with the exomizer builds as `cse` and `cse-6502`; `make run PLATFORM=m65` (and `TARGET=m65`) starts `$(XMEGA65)` with the release PRG and the D81 on unit 8, not VICE; `make size PLATFORM=m65` reports the m65 PRG; an unknown platform is refused, and an unknown C64 CPU; each m65 region is bounded and an overflow fails the link; the C64 configs' KHIGH area (`$EF93`, to the vectors) with KDATA then KCODE, the KBSS blocks packed below it and `REPL_SCREEN` under the I/O; `-DINTROSPECT` only with `INTROSPECT=1` |
 | [`tests/integration/test_m65_roms.py`](../tests/integration/test_m65_roms.py) | test contract — the verified MEGA65 ROMs (§ MEGA65 ROM): with any M65Emu snapshot present, each verified ROM has one, of the current snapshot format |
-| [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the m65 PRG boots to `_main` in xmega65 on each ROM, the installed machine M65Emu's `install_prg()` makes; `typed_run`, the typed-key loop it shares with `test_m65_step.py` and `test_m65_asm_run.py` |
+| [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the m65 PRG boots to `_main` in xmega65 on each ROM, the installed machine M65Emu's `install_prg()` makes; `typed_run`, the typed-key loop most typed Tier X tests share |
 | [`tests/unit/test_build_parity.py`](../tests/unit/test_build_parity.py) | test contract — bundle `PROD_DEFS` equal the Makefile's `-D` sets (the CMOS mode has no Makefile build) |
 | [`tests/unit/test_mnemonic_tables.py`](../tests/unit/test_mnemonic_tables.py) | test contract — the profile-row model of `dev/mnemonic_tables.py` |
 | [`tests/unit/test_dasm_tables.py`](../tests/unit/test_dasm_tables.py) | test contract — the disassembler model of `dev/dasm_tables.py` |
@@ -41,14 +41,14 @@
 | [`dev/capture_m65_dma.py`](../dev/capture_m65_dma.py) | implementation — records `m65_dma.json` (DMA jobs as xmega65 runs them) |
 | [`dev/capture_m65_latches.py`](../dev/capture_m65_latches.py) | implementation — records `m65_latches.json` (the `$D019` and `$DD0D` interrupt latches as xmega65 shows them) |
 | [`dev/capture_m65_premise.py`](../dev/capture_m65_premise.py) | implementation — records `m65_premise.json` (the run premise of a `RUN`-started PRG and `hyppo_getversion`'s answer, per ROM) in xmega65 |
-| [`dev/capture_m65_editor.py`](../dev/capture_m65_editor.py) | implementation — records `m65_editor.json` (analysis task A1: the screen editor's jump-table entries, `SCRORG` and `PLOT` per mode and window, logical lines, an interrupted `BSOUT`, quote and insert mode, the keyboard calls, the base-page cells each call writes, per ROM) in xmega65 |
+| [`dev/capture_m65_editor.py`](../dev/capture_m65_editor.py) | implementation — records `m65_editor.json` (the screen editor's jump-table entries, `SCRORG` and `PLOT` per mode and window, logical lines, an interrupted `BSOUT`, quote and insert mode, the keyboard calls, the base-page cells each call writes, per ROM) in xmega65 |
 | [`tests/unit/test_m65_premise.py`](../tests/unit/test_m65_premise.py) | test contract — memory_design.md's run premise against every entry of `m65_premise.json`, the entries' agreement across ROMs, M65Emu's `hyppo_getversion` |
 | [`dev/capture_m65_mem.py`](../dev/capture_m65_mem.py) | implementation — records `m65_mem.json` (the CPU view's translation per banking state) in xmega65 |
 | [`tests/fixtures/m65_keys.json`](../tests/fixtures/m65_keys.json) | dependency — the PETSCII the MEGA65's typing queue presents for its keys and `$D60A`'s modifier bits, from xemu's hardware tables (the monitor cannot type a key, so no recording); the REPL and editor suites type with it; back-link-exempt (JSON) |
 | [`tests/fixtures/mega65_instruction_set.csv`](../tests/fixtures/mega65_instruction_set.csv) | dependency — the MEGA65 compendium's instruction tables (bbbc64's `dev/mega65_opcode_extract.py` output, copied unchanged); `MPU45GS02`'s decoder source; back-link-exempt (CSV) |
 | [`tests/unit/test_mpu45gs02.py`](../tests/unit/test_mpu45gs02.py) | test contract — `MPU45GS02` against the fixture, the 45GS02-specific behaviour and every case of `m65_cpu.json` |
 | [`tests/unit/test_m65emu_harness.py`](../tests/unit/test_m65emu_harness.py) | test contract — the M65Emu harness without a snapshot: `jsr`, `run_until`, registers, `load_prg` into bank 0, `screen_text`, the I/O log, `restore()`, `load_snapshot()` refusing a missing or outdated snapshot, the per-ROM snapshot directories |
-| [`tests/integration/test_m65_editor.py`](../tests/integration/test_m65_editor.py) | test contract — M65Emu against `m65_editor.json`: the recorder's own probes, run on M65Emu with each snapshot's ROM, answer as xmega65 recorded (P2 T1) |
+| [`tests/integration/test_m65_editor.py`](../tests/integration/test_m65_editor.py) | test contract — M65Emu against `m65_editor.json`: the recorder's own probes, run on M65Emu with each snapshot's ROM, answer as xmega65 recorded |
 | [`tests/integration/test_m65emu.py`](../tests/integration/test_m65emu.py) | test contract — M65Emu on the real MEGA65 KERNAL: the reference runs (`CHROUT`, the DMA scroll) match xmega65's, `GETIN` reads injected keys, and the parity calls reach the KERNAL — the jiffy tick's frame work, STOP through the matrix, RESTORE's NMI, `PLOT`; the virtual IEC drive behind the KERNAL's jump table — `OPEN` · `CHKIN` · `CHRIN`, `LOAD`, an absent unit failing without a hang (skipped without the snapshot) |
 | [`tests/unit/test_m65dma.py`](../tests/unit/test_m65dma.py) | test contract — the DMA controller against every job of `m65_dma.json`, plus snapshot restore and the modes that raise |
 | [`tests/unit/test_m65devices.py`](../tests/unit/test_m65devices.py) | test contract — the keyboard queue and `inject_key()`, the CIA1 matrix port, the VIC interrupt latch (`$D019`) and the CIA2 interrupt register (`$DD0D`) against `m65_latches.json`, the Hypervisor traps, device claims and the unmodelled-I/O log |
@@ -118,10 +118,15 @@
 | `make` | Build orchestration |
 | `python3` | Table generation (`dev/mnemonic_tables.py`, `dev/dasm_tables.py`, `dev/help_text.py`) |
 | `exomizer` | SFX compressor — produces self-extracting PRG for disk |
+| `c1541` | VICE's disk tool — writes the D64 and the D81 |
+| `x64sc` / `xmega65` | VICE's C64 / Xemu's MEGA65 emulator — `make run`; xmega65 also runs Tier X and the M65Emu recordings |
 | `pytest` | Test runner (via pipenv virtualenv) |
-| `py65` | Python 6502 CPU emulator, used by `C64Emu` |
+| `py65` | Python 6502 CPU emulator, used by `C64Emu` and the bundles; `MPU45GS02` subclasses its MPU |
 
 ## Main build pipeline
+
+The C64 builds (the m65 build links once:
+[§ The m65 builds](#the-m65-builds)):
 
 ```
 src/*.s ──ca65──► build/src/*.o ──┐
@@ -155,8 +160,8 @@ checks compare the high byte only.  It fills three placeholders of
 `@@RUNTIME_START@@`, `@@BSS_START@@` (`RUNTIME_START` + CODE +
 RODATA + DATA, rounded up to an even address: the BSS segment is
 2-aligned, [disk.md § Caveats](modules/disk.md#caveats); `PAD`
-above is that byte) and `@@BUF_FLOOR@@` (the source/output split of the
-workspace: `$0800` + one ninth of the workspace, rounded down to a
+above is that byte) and `@@BUF_FLOOR@@` (the source/output split of
+the workspace: `$0800` + one ninth of the workspace, rounded down to a
 page).  It prints the result as a `layout:` line, and stops the
 build when `RUNTIME_START` falls below `$0900`.
 
@@ -169,10 +174,9 @@ in KHIGH, one area under the KERNAL from `$EF93` to the vectors
 (`$FFFA`), the same in both C64 configs; either growing into the
 vectors fails the link
 ([memory_design.md § Banked layout](memory_design.md#banked-layout-e000ffff)).
-The figures of a build
-(runtime start, segment sizes, free regions) are the `layout:` line
-and `make size`; this document states none, since every change moves
-them.
+The figures of a build (runtime start, segment sizes, free regions)
+are the `layout:` line and `make size`; this document states none,
+since every change moves them.
 
 **Incremental builds.**  Each object's prerequisites are its source,
 every file it `.include`s (`macros.inc`, `log.inc`, `dasm_mne_idx.s`,
@@ -217,18 +221,19 @@ CODE: load = LOADIMG, run = RUNTIME, type = ro, define = yes;
 The loader (`loader.s`, in the LOADER segment) runs at its load
 address ($080D).  It copies CODE+RODATA from their LOADIMG
 position to their RUNTIME position, zeros BSS, copies KDATA and
-KCODE (the cold code) under the KERNAL, then `jmp _main`.  After the jump, the loader's
-memory ($0800–LOADER_END) becomes part of the workspace.
+KCODE (the cold code) under the KERNAL, then `jmp _main`.  After the
+jump, the loader's memory ($0800–LOADER_END) becomes part of the
+workspace.
 
 **Copy direction: top-down.**  The loader uses a reverse-direction
-memcpy (highest byte first) for the CODE+RODATA, KDATA and KCODE copies.
-Backward copy is safe whenever `dst >= src`, which is exactly the
-direction CSE uses — payload at low addresses, runtime at high.
-This means the build has no payload/runtime overlap ceiling: CODE
-+ RODATA may grow all the way up to `RUNTIME_START` without
-tripping any sanity check in `compute_layout.py`.  The only
-remaining layout gate is the workspace-overlap check
-(`RUNTIME_START < $0900`).
+memcpy (highest byte first) for the CODE+RODATA, KDATA and KCODE
+copies.  Backward copy is safe whenever `dst >= src`, which is exactly
+the direction CSE uses — payload at low addresses, runtime at high.
+This means the build has no payload/runtime overlap ceiling: CODE +
+RODATA may grow all the way up to `RUNTIME_START` without tripping
+any sanity check in `compute_layout.py`.  Its only layout
+gate is the workspace-overlap check (`RUNTIME_START < $0900`); the
+runtime floor of [§ Size gate](#size-gate) is a test's.
 
 No C compiler, no `c64.lib` — the entire codebase is hand-written
 6502 assembly.
@@ -315,7 +320,7 @@ Exomizer serves the C64 builds only, with its default target (`-t
 | Disk (single) | `make disk` | `c64`: a D64 per build in the build dir (for quick iteration); `m65`: as `release`, the distribution D81 |
 | Run | `make run` | Build release + launch in VICE (`c64`) or xmega65 (`m65`) |
 | Tables | `make tables` | Run the generators, `dev/mnemonic_tables.py`, `dev/dasm_tables.py` and `dev/help_text.py`, when a generator or its input is newer than `build/.tables.stamp` ([§ Table generation](#table-generation)) |
-| Tests | `make test` | Build both debug + release, check the ROMs, then run all pytest tests |
+| Tests | `make test` | Build both debug + release, check the ROMs, then run pytest on its `testpaths` (Tier U and Tier I; Tier X runs by path, [§ Running tests](#running-tests)) |
 | Check ROMs | `make check-roms` | Fail with copy instructions when `rom/kernal_cbm.bin` is missing (a prerequisite of `test`) |
 | MEGA65 ROM | `make m65-rom` | Copy the MEGA65 ROM from xmega65's data directory to `rom/mega65.rom` ([§ MEGA65 ROM](#mega65-rom)) |
 | Size | `make size` | Size breakdown of selected release PRG (`CPU=`): the segments in file order (their sum the PRG's size), the modules, the categories; the memory map on `c64` only |
@@ -345,7 +350,7 @@ absolute address.
 
 | Variable | Default | Effect |
 |----------|---------|--------|
-| `PLATFORM` | `c64` | Target platform (`c64` / `m65`).  `m65` builds the MEGA65 PRG and D81 ([§ The m65 builds](#the-m65-builds)) and the m65 test bundles.  Every target works on m65 (`release`, `debug`, `disk`, `run`, `size`; `help`, `themes`, `clean`, `clean-tables`, `tables`, `m65-rom`, `check-roms`); an unknown platform is refused.  `TARGET=` on the command line is a synonym (`make run TARGET=m65`); giving both with different values is an error |
+| `PLATFORM` | `c64` | Target platform (`c64` / `m65`).  `m65` builds the MEGA65 PRG and D81 ([§ The m65 builds](#the-m65-builds)); the test bundles do not depend on it (`conftest.Bundle` builds every set's).  Every target works on m65 (`release`, `debug`, `disk`, `run`, `size`; `help`, `themes`, `clean`, `clean-tables`, `tables`, `m65-rom`, `check-roms`); an unknown platform is refused.  `TARGET=` on the command line is a synonym (`make run TARGET=m65`); giving both with different values is an error |
 | `XMEGA65` | `/Applications/xmega65.app/Contents/MacOS/xmega65` | The xmega65 executable: `make run PLATFORM=m65` starts it, and `tests/xmega65.py` reads the same environment variable (Tier X, the M65Emu recordings) |
 | `CPU` | `6510` on `c64`; `45gs02` on `m65` (fixed) | Target CPU for `run`/`disk`/`size` (`c64`: `6502` / `6510`; any other is refused) |
 | `THEME` | `CLOUDY` | Named theme or 3-digit hex code (`make themes` for list) |
@@ -393,8 +398,8 @@ python`), `PYTEST` (`pipenv run pytest`), `VICE` (`x64sc`), `C1541`,
 PRG names are the same in both profiles — the `release/` vs `debug/`
 directory disambiguates.
 
-A C64 cartridge is a planned future target (R5) using the same source
-with a different linker config.
+A C64 cartridge is a planned future target using the same source
+with a different linker config ([TODO § R5](TODO.md#r5--cartridge-rom-crt)).
 
 ## Build-time options
 
@@ -468,8 +473,8 @@ the consumer is part of):
 The m65 build ships as a PRG and a D81
 ([§ The m65 builds](#the-m65-builds)).  `PLATFORM=m65` builds the
 m65-45gs02 PRG and its D81; `conftest.PROD_DEFS` holds its defines
-beside the C64 sets' and the CMOS mode's, and its test bundles run on M65Emu's
-`MPU45GS02` (its far stores need the 45GS02).
+beside the C64 sets' and the CMOS mode's, and its test bundles run on
+M65Emu's `MPU45GS02` (its far stores need the 45GS02).
 
 ### The m65 builds
 
@@ -515,7 +520,7 @@ placement per window.  `KCODE` marks cold code — code that could live
 somewhere harder to reach (glossary); m65 has room for it in the open,
 so it follows KDATA in CSE's window and its callers `jsr` it directly.
 The m65 test bundles' config (`dev/m65_test.cfg`) has the segment
-too.  The help popup's text (`HELP`, help.md) lives
+too.  The help popup's text (`HELP`, [help.md](modules/help.md)) lives
 in the reserve `3.C000`, which the CSE map does not show (`$C000` is
 the interface ROM): read through a far pointer, it takes no room in
 CSE's window.
@@ -560,26 +565,27 @@ uncompressed.
   `01`), holding the PRG as `autoboot.c65`, the file the MEGA65 boots
   from the default disk at reset; `DLOAD "AUTOBOOT.C65"` and `RUN`
   start it as well.
-- No cartridge: a later release's, from the m65 analysis task A3's
-  record ([TODO § The m65 cartridge](TODO.md#the-m65-cartridge-later-release)).
+- No cartridge: that is a later release's
+  ([TODO § The m65 cartridge](TODO.md#the-m65-cartridge-later-release)).
 
 **Run.**  `make run PLATFORM=m65` builds the release PRG and the D81
 and starts `$(XMEGA65)` with both: `-prg build/release/m65/cse-m65.prg
 -prgmode 65` loads the PRG into the MEGA65's memory and RUNs it once
 BASIC 65 is up (a MEGA65-mode PRG at `$2001` needs no `-go64`), and
 `-8 build/cse-m65.d81` mounts the D81 as unit 8 — the C64 run's
-`-autostart` PRG plus `-8` D64.  xmega65 starts
-with its own configuration — the user's SD image and ROM, its window,
-its keymap — so the run is what the user sees on a MEGA65.  In
-xmega65's default keymap RUN/STOP is the PC's End key (fn+→ on a Mac),
-RESTORE Page Down, and the PC's Escape is the MEGA65's ESC.  Automation never starts xmega65 without
-`-headless` ([testing.md § Tier X](testing.md#tier-x--xmega65-m65-automated));
+`-autostart` PRG plus `-8` D64.  xmega65 starts with its own
+configuration — the user's SD image and ROM, its window, its keymap —
+so the run is what the user sees on a MEGA65.  In xmega65's default
+keymap RUN/STOP is the PC's End key (fn+→ on a Mac), RESTORE Page
+Down, and the PC's Escape is the MEGA65's ESC.  Automation never
+starts xmega65 without `-headless`
+([testing.md § Tier X](testing.md#tier-x--xmega65-m65-automated));
 `make run` is for people.
 
 **Gates.**  The C64 release PRGs stay byte-identical through every
-m65 step ([platform_layer.md § Gates](platform_layer.md#gates)); the
-m65 PRG's two banks are bounded by the linker as above, and its size
-is in `BUDGET` ([§ Size gate](#size-gate)).
+m65 step ([platform_layer.md § Gates](platform_layer.md#gates)); each
+region the m65 PRG runs in is bounded by the linker as above, and its
+size is in `BUDGET` ([§ Size gate](#size-gate)).
 
 ## Table generation
 
@@ -596,27 +602,35 @@ every build comes from `dev/instruction_set.py`; no source file
 restates one by hand.  Each generated file holds one block per CPU
 set that uses it, guarded by that set's `CPU_<top>` define, so a build
 assembles only its own block (`mn6_tables.s` has the one `{6502}`
-block, `mn7_tables.s` the 6510, 65C02 and m65 blocks — the C64
-and CMOS ones over one `T` (the 6510 and 65C02 names), each block
-with its own set's keys, the m65 one over `mn7gs`, mn7's form with its
-own `T`, defined in `mnemonic_tables.py`).  The *format* of a table is the same in every
-block; its *content and size* are the CPU set's — a C64 block never
-carries 4510 or 45GS02 entries.  The m65 block adds what only its set
-needs: a third mask plane, the zone bounds, the Q map,
+block, `mn7_tables.s` the 6510, 65C02 and m65 blocks — the C64 and
+CMOS ones over one `T` (the 6510 and 65C02 names), each block with its
+own set's keys, the m65 one over `mn7gs`, mn7's form with its own `T`,
+defined in `mnemonic_tables.py`).  The *format* of a table is the same
+in every block; its *content and size* are the CPU set's — a C64 block
+never carries 4510 or 45GS02 entries.  The m65 block adds what only
+its set needs: a third mask plane, the zone bounds, the Q map,
 byte-wide dasm modes, and its tables in KDATA.  The exception is
 `oplen_tbl.s`: one 64-byte table (2 bits per opcode) shared by both
 C64 builds, the 6510's lengths (every 6502 row is a 6510 row), and
 none for m65, whose debugger steps by the disassembler's 45GS02
-length.  A set
-is validated derive-or-die: the tables must reproduce every row of
-every view of the set (on m65 the prefixed rows too) and mask out
-everything else.
+length.  A set is validated derive-or-die: the tables must reproduce
+every row of every view of the set (on m65 the prefixed rows too) and
+mask out everything else.
 
 `instruction_set.py` and `hashes.py` are shared with bbbc64 and
 identical in both repositories.  `mnemonic_tables.py` and
 `dasm_tables.py` are cse's own since the per-CPU-set tables: they
 write ca65 only, and bbbc64 adopts the asm model in its own cycle
 ([TODO § M65](TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1)).
+
+Run with `make tables` (the generators; the stamp depends on them
+and on their inputs) or directly with `python3 dev/mnemonic_tables.py`,
+`python3 dev/dasm_tables.py` and `python3 dev/help_text.py` (input
+`src/help.txt`, output `src/help_text.s`).  Generated files carry a
+"do not edit" comment.  Their owning docs are
+[mn_classify.md](modules/mn_classify.md),
+[opcode_lookup.md](modules/opcode_lookup.md), [dasm.md](modules/dasm.md)
+and, for the help text, [help.md](modules/help.md).
 
 ### Golden files
 
@@ -638,6 +652,23 @@ the HEAD it was recorded on, with `-dirty` marking the uncommitted
 changes the carrying commit then makes (a size-budget commit may land
 between the two; `dev/capture_golden.py`).
 
+The m65 harness has golden files of its own, recorded in xmega65
+(each recorder needs xmega65 and a configured MEGA65 SD image):
+`m65_cpu.json` records the 45GS02 case by case
+(`dev/capture_m65_golden.py`; `test_mpu45gs02.py` holds M65Emu's CPU to
+it); `m65_mem.json` the CPU view's translation per banking state
+(`dev/capture_m65_mem.py`; `test_m65memory.py`, `M65Memory`);
+`m65_dma.json` DMA jobs (`dev/capture_m65_dma.py`; `test_m65dma.py`);
+`m65_latches.json` the two interrupt latches
+(`dev/capture_m65_latches.py`; `test_m65devices.py`); `m65_premise.json`
+the run premise and the Hypervisor's answers, one entry per ROM
+(`dev/capture_m65_premise.py`; `test_m65_premise.py`); `m65_editor.json`
+the MEGA65 screen editor's API, per ROM (`dev/capture_m65_editor.py`;
+`test_m65_editor.py`).  They are re-recorded by hand when xmega65 is
+updated or a case or state is added; a changed recording is a
+behaviour change of the reference, which that commit states
+([testing.md § M65Emu](testing.md#m65emu--the-m65-integration-harness)).
+
 ### Size gate
 
 `tests/integration/test_size_budget.py` holds each release PRG
@@ -654,24 +685,23 @@ the spirit of the golden files:
   states the feature and the growth in bytes per build.  A failing
   size gate is never fixed by raising the budget inside the commit
   that caused it.
-- **Runtime floor.**  The PRG size does not see
-  code that moves into KCODE (it still loads from the PRG), so the
-  workspace has a gate of its own: `RUNTIME_FLOOR` holds each C64
-  build's runtime start (`RUNTIME_START`, the `CODE` run address in
-  its release map) at or above a floor, `$7C00` for both C64 builds.
-  It is a
-  ratchet too: a commit that wins a page raises the floor in the same
-  commit; lowering it is a decision of its own, in a commit of its
-  own, as a budget raise is.
+- **Runtime floor.**  The PRG size does not see code that moves into
+  KCODE (it still loads from the PRG), so the workspace has a gate of
+  its own: `RUNTIME_FLOOR` holds each C64 build's runtime start
+  (`RUNTIME_START`, the `CODE` run address in its release map) at or
+  above a floor, `$7C00` for both C64 builds.  It is a ratchet too: a
+  commit that wins a page raises the floor in the same commit;
+  lowering it is a decision of its own, in a commit of its own, as a
+  budget raise is.
 - **m65 work** may not grow any C64 build at all
   ([TODO § M65](TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1),
   acceptance gate 1); a C64 defect it finds is fixed as a C64 change
-  under *Growth*, in its own commit; moving the C64 builds onto the platform layer
-  leaves them byte-identical ([platform_layer.md § Gates](platform_layer.md#gates)).
+  under *Growth*, in its own commit; moving the C64 builds onto the
+  platform layer leaves them byte-identical
+  ([platform_layer.md § Gates](platform_layer.md#gates)).
 - **The m65 build**, m65-45gs02, is in `BUDGET` under the same
-  ratchet; CSE's window and the reserve are bounded by the linker
-  as well
-  ([§ The m65 builds](#the-m65-builds)).
+  ratchet; CSE's window and the reserve are bounded by the linker as
+  well ([§ The m65 builds](#the-m65-builds)).
 - **Parallel fix tracks.**  When independent fixes run in parallel
   worktrees, every worktree is cut from the integration branch, none
   touches `BUDGET`, and the budget is re-measured once after the
@@ -679,31 +709,6 @@ the spirit of the golden files:
   (`dev/audit_doc.py`; a modify/delete conflict can resurrect a
   deleted file) and the full suite run before any of the tracks' TODO
   items is ticked.
-
-`tests/fixtures/golden/m65_cpu.json` records the 45GS02 as xmega65
-executes it, case by case (`dev/capture_m65_golden.py`, which needs
-xmega65 and a configured MEGA65 SD image); `test_mpu45gs02.py` holds
-M65Emu's CPU to it.  `m65_mem.json` (`dev/capture_m65_mem.py`) records
-the CPU view's translation per banking state; `test_m65memory.py`
-holds `M65Memory` to it; `m65_dma.json` (`dev/capture_m65_dma.py`)
-and `test_m65dma.py` do the same for the DMA controller, `m65_latches.json`
-(`dev/capture_m65_latches.py`) and `test_m65devices.py` for the two
-interrupt latches, `m65_premise.json` (`dev/capture_m65_premise.py`,
-one entry per ROM) and `test_m65_premise.py` for the run premise and
-the Hypervisor's answers.  They are
-re-recorded when xmega65 is
-updated or a case or state is added; a changed recording is a
-behaviour change of the reference, which that commit states
-([testing.md § M65Emu](testing.md#m65emu--the-m65-integration-harness)).
-
-Run with `make tables` (the generators; the stamp depends on them
-and on their inputs; `dev/help_text.py`'s input is `src/help.txt`,
-its output `src/help_text.s`, its owning doc [help.md](modules/help.md))
-or directly with `python3 dev/mnemonic_tables.py`,
-`python3 dev/dasm_tables.py` and `python3 dev/help_text.py`.
-Generated files carry a "do not edit" comment.  Their owning docs are
-[mn_classify.md](modules/mn_classify.md),
-[opcode_lookup.md](modules/opcode_lookup.md) and [dasm.md](modules/dasm.md).
 
 ## The release bundle
 
@@ -733,13 +738,14 @@ Each disk is named `cse <VERSION>`, id
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and `m65`,
-every pull request and every `v*` tag, on `ubuntu-24.04`:
+every pull request, every `v*` tag and on demand
+(`workflow_dispatch`), on `ubuntu-24.04`:
 
 1. **Toolchain** — cc65 (`ca65`, `ld65`) and VICE (for `c1541` only)
    from apt; exomizer 3.1.2 built from its source archive, checked
    against its SHA-256 and cached; Python 3.14 and the `Pipfile.lock`
    packages through pipenv.
-2. **Tests** — `pytest -q` with `CSE_ROMLESS=1`: Tier U and Tier I as
+2. **Tests** — `pytest -q -rs` with `CSE_ROMLESS=1`: Tier U and Tier I as
    `testpaths` selects them.  No VICE emulator and no xmega65 run
    (Tier X stays by path, [testing.md § Tier
    X](testing.md#tier-x--xmega65-m65-automated)), and the tests that
@@ -828,7 +834,8 @@ protocol works regardless of which KERNAL is loaded.
 `make test` requires both the **debug** and **release** builds.
 Most tests (including C64Emu-based tests) run against the debug
 6510 PRG (`build/debug/6510/cse.prg`, the default build), which has
-full symbol coverage via its `.lbl` file (all labels).  The
+full symbol coverage via its `.lbl` file (all labels); the m65 tests
+run against the debug m65 PRG the same way.  The
 `cse_release_prg` fixture serves the shipping binary:
 `test_release_smoke.py` boots the release 6510 PRG from its `SYS`
 target through the loader to the main loop.
@@ -841,7 +848,8 @@ coverage; the list of bundles and their variants is
 ### How it works
 
 1. The PRG fixtures (`cse_prg`, `cse_release_prg`,
-   `cse_prg_per_cpu`) run `make debug` (or `make release`) once per
+   `cse_prg_per_cpu`; `cse_m65_prg`, `cse_m65_release_prg` with
+   `PLATFORM=m65`) run `make debug` (or `make release`) once per
    session, whether or not the PRG exists — make is incremental, so
    the PRG is never older than its sources.  A bundle rebuilds when it
    is missing, older than a source, a shared include (`src/*.inc`),
@@ -849,8 +857,10 @@ coverage; the list of bundles and their variants is
    another `-D` set (recorded in its `.flags` stamp).
 2. `conftest.py` parses the `.lbl` file (VICE label format) for
    all symbols at absolute addresses.
-3. Each test creates a fresh `C64Emu`, loads the PRG, looks up
-   function addresses by name, and calls them via `emu.jsr()`.
+3. Each test creates a fresh `C64Emu`, loads the PRG (an `M65Emu`
+   installs the m65 PRG, [testing.md § The m65 PRG on
+   M65Emu](testing.md#the-m65-prg-on-m65emu)), looks up function
+   addresses by name, and calls them via `emu.jsr()`.
 
 `load_prg()` (`tests/emu_base.py`) handles the load/run address
 split: after loading the PRG at its file address, it copies each
@@ -905,8 +915,8 @@ searches xmega65's data directory (`$XEMU_MEGA65_DIR` if set, else
 `hdos/MEGA65.ROM`), accepts only a 128 KB image with a C65/MEGA65
 KERNAL (vectors at `$3FFFA`), copies it — replacing a stale copy — and
 prints its version (`V920421` …, at offset `$16`); it exits non-zero,
-listing the places searched, when there is none.  The xmega65 driver finds
-the SD image (`mega65.img`) in the same directory.
+listing the places searched, when there is none.  The xmega65 driver
+finds the SD image (`mega65.img`) in the same directory.
 
 M65Emu takes its ROM from a post-boot snapshot, not from this file.
 `dev/capture_m65_state.py` records one snapshot per ROM it is given —
@@ -921,8 +931,9 @@ each ROM): **920413**, the floor (MEGA65 release 0.97; the loader
 refuses anything older), and **920421**, the current ROM — the one
 the installed xmega65 ships, which `make m65-rom` copies.  A newer ROM
 joins the list by its own commit: its snapshot captured, the m65
-tiers green on it, this paragraph and `test_m65_roms.py`'s list
-updated.
+tiers green on it, this paragraph and the harness's `VERIFIED_ROMS`
+(`tests/m65emu/harness.py`) updated — `test_m65_roms.py` holds the two
+equal.
 
 `rom/mega65_open.rom`, the MEGA65 build of the Open ROMs — the
 project's only MEGA65 image — is committed next to it, pinned to an
@@ -949,6 +960,10 @@ pipenv run pytest tests/unit -q
 
 # Only Tier I (the PRG fixtures)
 pipenv run pytest tests/integration -q
+
+# Tier X, by path only (starts xmega65 headless; skipped, with the
+# reason, without it or the SD image)
+pipenv run pytest tests/emulator -q
 
 # Specific file
 pipenv run pytest tests/unit/test_expr.py -q

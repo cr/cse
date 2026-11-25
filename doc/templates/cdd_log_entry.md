@@ -70,8 +70,8 @@ prefix to make scanning easy.  Each item has three components:
 symptom (what was observed), underlying gap (what was missing),
 evidence (what session / bug / artefact carries the trace).
 
-**Suggested amendments.**  IDs are project-defined (per
-[`TODO.md` § Conventions](../TODO.md)).  Each amendment proposes
+**Suggested amendments.**  IDs and tiers per
+[`README.md` § CDD Log](../README.md#cdd-log).  Each amendment proposes
 a concrete home — the destination must exist (or be a new
 artefact named explicitly).  Amendments without proposed homes
 cannot triage cleanly.

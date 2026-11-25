@@ -17,19 +17,21 @@
 `asm_pc` (ZP, value of the `*` operand)
 **Out:** A = return code (table below), also stored in `last_err`;
 `expr_val` (ZP, 16-bit result; m65 32-bit), `expr_wide` (ZP, 0 =
-ZP-eligible, 1 = ABS; m65 3 = FAR); `expr_ptr` advanced to the first unparsed byte
-([§ Partial-mode contract](#partial-mode-contract)); `expr_fwd`
+ZP-eligible, 1 = ABS; m65 3 = FAR); `expr_ptr` advanced to the first
+unparsed byte ([§ Partial-mode contract](#partial-mode-contract));
+`expr_fwd`
 (BSS, exported): nonzero iff the expression read a symbol that is
 undefined (rc 5, see [§ Undefined symbols](#undefined-symbols)) or
 one that `sym_lookup` reported with `sym_fwd` — a forward reference
 in the current pass
-([symtab.md § Pass stamp](symtab.md#pass-stamp-mega_support)).  Bit 7
+([symtab.md § Pass stamp](symtab.md#pass-stamp)).  Bit 7
 marks the undefined case (rc 5); a `sym_fwd` read only sets other
 bits and also makes the result wide, matching the ABS size pass 0
 gave the then-undefined symbol.
-**Clobbers:** A, X, Y; `_ex_tmp`, `_ex_digits` (ZP; m65 BSS); `_ex_depth`,
-`_mul_tmp`, `_div_rem`, on m65 `_ex_sp`, `_ex_stk`, `_ex_far` (BSS); `sym_name`, and through `sym_lookup`
-`sym_val`, `sym_wide`, `sym_fwd` and symtab's ZP scratch.  **Writes
+**Clobbers:** A, X, Y; `_ex_tmp`, `_ex_digits` (ZP; m65 BSS);
+`_ex_depth`, `_mul_tmp`, `_div_rem`, on m65 `_ex_sp`, `_ex_stk`,
+`_ex_far` (BSS); `sym_name`, and through `sym_lookup` `sym_val`,
+`sym_wide`, `sym_fwd` and symtab's ZP scratch.  **Writes
 the input text:** a shifted letter ($C1–$DA) inside a label is folded
 to $41–$5A in place, and the byte after each label is NUL'd for the
 lookup and then restored.
@@ -37,7 +39,8 @@ lookup and then restored.
 `expr_eval` owns its KERNAL banking — callers don't manage it.  It
 brackets the evaluation with `kernal_bank_out` / `kernal_bank_in`
 because `sym_lookup` reads `sym_table` and the name heap
-(`SYM_HEAP`) under the KERNAL ROM.  `sym_lookup` saves and restores the caller's `$01`, so it
+(`SYM_HEAP`) under the KERNAL ROM (c64; on m65 the helpers are
+no-ops).  `sym_lookup` saves and restores the caller's `$01`, so it
 keeps this banking; inside an `asm_assemble` batch (`kernal_out` = 1)
 both helpers are no-ops.  Same wrapper structure as `asm_line`
 (`asm_line.s`) and `dasm_insn` (`dasm.s`).  Test contract:
@@ -59,7 +62,8 @@ symbol) leaves `$01` bit 1 set and the I flag clear.
 | 7 | m65: the value is outside −$FFFF…$FFFF ([§ 32-bit values](#32-bit-values-m65)); never from `expr_eval32` | `range` |
 
 ### expr_eval32 (m65)
-`expr_eval` without the range check — the 32-bit value as computed ([§ 32-bit values](#32-bit-values-m65)).
+`expr_eval` without the range check — the 32-bit value as computed
+([§ 32-bit values](#32-bit-values-m65)).
 **In / Out / Clobbers:** as `expr_eval`.
 
 ### expr_reset (m65)
@@ -103,8 +107,13 @@ m65: 218 bytes — `_ex_tmp` (4), `_ex_digits` (1), `_mul_tmp` and
 stack `_ex_stk` (198,
 [§ 32-bit values](#32-bit-values-m65)).
 
-**Depends on:** cse_io (`io_is_blank`), symtab (`sym_lookup`, `sym_fwd`), mem
-(`kernal_bank_out` / `kernal_bank_in` for the wrapper), strings
+**RODATA:** none on the c64; on m65 18 bytes, `_ex_op_lo` /
+`_ex_op_hi` (9 each) — `_ex_binop`'s dispatch to the 32-bit
+operators.
+
+**Depends on:** cse_io (`io_is_blank`), symtab (`sym_lookup`,
+`sym_fwd`), mem (`kernal_bank_out` / `kernal_bank_in` for the
+wrapper), strings
 (`err_str_lo` / `err_str_hi`), zp (`expr_ptr`,
 `expr_val`, `expr_wide`, `asm_pc`, `sym_name`, `sym_val`, `sym_wide`,
 `_ex_tmp`, `_ex_digits`)
@@ -241,8 +250,9 @@ An undefined symbol does not stop the parse.  It reads as 0 (wide)
 and sets `expr_fwd`; the parse goes on to the end of the expression,
 so `expr_ptr` stops where it would for a defined symbol.  A later
 hard error (2, 3, 4, 6) is still returned as such; otherwise the
-return code is 5 (undefined).  Callers that tolerate a forward
-reference — the assembler's pass 0 ([addr_mode.md § Forward-reference handling](addr_mode.md#forward-reference-handling),
+return code is 5 (undefined).  Callers that tolerate a forward reference
+— the assembler's pass 0
+([addr_mode.md § Forward-reference handling](addr_mode.md#forward-reference-handling),
 `.db`/`.dw`) — thereby see the expression's full extent and size the
 statement exactly as pass 1 will.
 
@@ -258,12 +268,13 @@ meaningful continuation syntax the caller consumes next.
 
 **Consequence for single-expression callers.**  Callers that expect
 *exactly one complete expression and nothing else* (the REPL's `?`,
-`@`, `B`, `C` commands) **must enforce their own end-of-input check**
-after `expr_eval` returns success — skip trailing whitespace, then
-verify the next byte is `$00` (end of line_buf) or `';'` (comment
-start).  Anything else is trailing garbage and must be reported as
-a syntax error at the caller's contract tier.  See
-[repl.md § `?` command](repl.md) for the reference implementation.
+`@`, `B`, `C` and the others of
+[repl.md § Single-expression command contract](repl.md#single-expression-command-contract))
+**must enforce their own end-of-input check** after `expr_eval`
+returns success — skip trailing whitespace, then verify the next byte
+is `$00` (end of line_buf) or `';'` (comment start).  Anything else is
+trailing garbage and must be reported as a syntax error at the
+caller's contract tier.
 
 **Stopping positions** (pinned by
 `tests/unit/test_expr.py::TestStopContract`):
@@ -287,18 +298,19 @@ operator peek fails, `expr_ptr` stays where `skip_sp` last parked it.
 
 ## Caveats
 
-- `skip_sp` skips $20 (space) and the tabs $A0 and $09 between tokens (`io_is_blank`).
+- `skip_sp` skips $20 (space) and the tabs $A0 and $09 between
+  tokens (`io_is_blank`).
 - `expr_ptr` is advanced past the parsed prefix on return (see
   § Partial-mode contract above for the formal statement).
 - `expr_wide` is reset to 0 at the start of each `expr_eval` call.
   No contamination from previous calls.
 - Label characters: a label starts with a letter and continues with
   letters, digits and `.`.  A `.name` local reference reaches expr
-  already rewritten to `scope.name` by asm_src (`_insn_buf` rebuild);
-  a `.` at the start of a factor is `ERR_EXPECTED`.  Letters are PETSCII $41–$5A (the
-  unshifted letter keys); a shifted letter ($C1–$DA) is folded to
-  $41–$5A **in the input text** and then matches.  No underscore.  The
-  label grammar the assembler enforces at definition is
+  already rewritten to `scope.name` by asm_src (`_insn_buf` rebuild); a
+  `.` at the start of a factor is `ERR_EXPECTED`.  Letters are PETSCII
+  $41–$5A (the unshifted letter keys); a shifted letter ($C1–$DA) is
+  folded to $41–$5A **in the input text** and then matches.  No
+  underscore.  The label grammar the assembler enforces at definition is
   [assembler_syntax.md § Labels](../assembler_syntax.md#labels).
 - Hex digits: `0`–`9` and the letters `a`–`f` as typed unshifted
   (PETSCII $41–$46, or ASCII $61–$66); shifted letters are not hex

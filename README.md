@@ -390,7 +390,7 @@ hex digits.
 | `f` | `f START END PATTERN` | Fill START to END with the pattern, repeated: `f $2000 $2fff 00` |
 | `T` | `T START END DEST` | Copy START to END to DEST (SHIFT+T); overlapping ranges are safe.  On the MEGA65 a flat START with a 16-bit END takes END as a length: `T 4.2000 $100 5.2000` |
 | `i` | `i` | Show the memory map, the free regions highlighted |
-| `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed; in 80 columns 16-bit binary too; last, where the row has room, the value's characters in quotes, as `m` shows them |
+| `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed; in 80 columns values from 256 to `$ffff` also 16-bit binary; last, where the row has room, the value's characters in quotes, as `m` shows them |
 
 **Your zero page.**  `m` and `.` on the zero page show what your
 program sees there:
@@ -494,10 +494,11 @@ display, or type `x` to clear it.  An active debug session is kept.
 ## Debugging
 
 Your program runs until it returns with `rts` (`; rts` and the
-final registers), hits a breakpoint or a `brk` (`; brk at $PC`,
-registers, and the next instruction), or you press
-RUN/STOP+RESTORE (`; nmi at $PC`).  A break opens a **debug
-session**: `t`, `o`, `c` and `r` work on the stopped program.
+final registers), hits a breakpoint (`; brk N at $PC`, N its slot)
+or a `brk` (`; brk at $PC`) — each with the registers and the next
+instruction — or you press RUN/STOP+RESTORE (`; nmi at $PC`).  A
+break opens a **debug session**: `t`, `o`, `c` and `r` work on the
+stopped program.
 
 - `t` / `o` with no session show a **preview** (`; dbg at $PC`,
   registers, the instruction) of the code at the current address
@@ -506,8 +507,10 @@ session**: `t`, `o`, `c` and `r` work on the stopped program.
   panel.  Pressing RETURN on an empty prompt takes another step, and
   the steps line up as a trace.
 - `c` right after a breakpoint stop deletes that breakpoint, then
-  continues — set it again with `b` to keep stopping there.  `c`
-  steps over a `brk` you put in your code.
+  continues — set it again with `b` to keep stopping there.
+- `c` and `o` step over a `brk` you put in your code, and the byte
+  after it, its signature byte (`brk` then `.db $NN`); `t` stays on
+  it.
 - A step whose next instruction lies outside your memory (a jump
   into ROM or into CSE) is refused with `;!range`; the session
   stays, `c` runs on.  Stepping into a `jsr` to the ROM (C64:
@@ -564,7 +567,7 @@ saves bytes `$2000..$3000` inclusive, i.e. `$1001` bytes.  If end ≤
 start, the arg is treated as a length.  End = 0 saves one block size.
 
 After a source load or save CSE prints `; Nl Mb` (lines, bytes) and
-warns `;!long LNN` for each line wider than the editor shows (39
+warns `;!long LNN` for each line wider than a source line may be (39
 columns on the C64, 79 on the MEGA65).  Loading source over unsaved
 edits asks `;!load? y/n` first.
 
@@ -621,10 +624,11 @@ that space comes off the top of your workspace (`workend` moves down
 while the clipboard holds lines); on the MEGA65 off the source
 text's bank.
 
-**Long lines.**  The editor never lets a line grow past its width.
-A line that is already longer — loaded from a file written elsewhere
-— shows `>` in the last column and cannot be extended.  The
-assembler reads a line as far as the editor shows it and warns
+**Long lines.**  Typing never makes a line wider than the editor's
+line width.  A line that is wider — loaded from a file written
+elsewhere, or joined to the line above by DEL — shows `>` in the
+last column and cannot be extended.  The assembler reads the first
+39 characters of a line (79 on the MEGA65) and warns
 `;!N: truncated` about the rest.
 
 **The status bar** shows `*` when there are unsaved changes, the
@@ -656,7 +660,8 @@ underscore — the keyboard has none.  Refer to another global's local
 as `main.loop`.  Put a global label before the first local one: a
 reference to a local with no global above it is `;?N: exp val`.
 
-The symbol table holds 256 symbols — labels and constants.
+The symbol table holds 256 symbols — your labels and constants, and
+the built-in `workstart` and `workend`.
 
 ### Constants
 
@@ -699,8 +704,9 @@ An immediate operand must fit a byte (0–255, or −128…−1); use
 `#<expr` / `#>expr` to take a byte of a larger value.
 
 **`a` as an operand.**  `asl a`, `lsr a`, `rol a` and `ror a` (and
-`inc a` / `dec a` in the 4510 modes) mean the accumulator.  With any
-other mnemonic, `a` is an ordinary label.  If you define a label `a`
+`inc a` / `dec a` in the 4510 modes, `asr a` / `neg a` too; on the
+45GS02 also `deq a` / `inq a`) mean the accumulator.  With any other
+mnemonic, `a` is an ordinary label.  If you define a label `a`
 and write `asl a`, the accumulator wins and the assembler warns
 `;!a shadow`.
 
@@ -818,8 +824,9 @@ A label defined later in the source can be used in instructions,
     .dw end
     end: rts
 
-The exceptions are the values that decide sizes — `.res`, `.align`
-and `.const` — which need their symbols defined above them.
+The exceptions need their symbols defined above them: `.res` and
+`.align`, whose values decide sizes, and `.const`, which is
+evaluated on the spot.
 
 ### Example
 
@@ -918,7 +925,7 @@ whole map, your source text and CSE included.
 | Source text | above `workend` | The editor's source |
 | CSE | above the source, up to `$cfff` | CSE's code and data |
 | I/O | `$d000`–`$dfff` | VIC-II, SID, CIA; in the RAM behind it, `$d000`–`$d3e7` holds the REPL's screen while the editor is open, the rest is yours |
-| KERNAL ROM | `$e000`–`$ffff` | and, in the RAM behind it, CSE's tables |
+| KERNAL ROM | `$e000`–`$ffff` | and, in the RAM behind it, CSE's symbol table, tables and seldom-used code |
 
 CSE banks the BASIC ROM out, so the workspace runs unbroken from
 `$0800` up to the source text.
@@ -949,9 +956,9 @@ CSE banks the BASIC ROM out, so the workspace runs unbroken from
 | Banks 4, 5 | `4.0000`–`5.ffff` | Yours |
 | Attic RAM | `800.0000` and up | Yours |
 
-CSE runs in MEGA65 mode and lives in the ROM banks, so bank 0 above
-`$2000` is all yours.  BASIC 65 is not running while CSE is: the
-memory it would use is free.
+CSE runs in MEGA65 mode and lives in the ROM banks, so bank 0 from
+`$2000` to `$bfff` is all yours.  BASIC 65 is not running while CSE
+is: the memory it would use is free.
 
 ### Your program's rules
 
@@ -1030,8 +1037,8 @@ runs nothing, `+ nosuch` moves nowhere.
 | `;!<action>? y/n` | Confirm `del src` (`k`), `quit` (`Q`), `init` (`R`), `load`, `asm`, `go`; `y` proceeds, any other key cancels |
 | `;!range` | A step was refused: its next instruction is outside your memory |
 | `;!stk N` | Your program's stack pointer was below `$40` at the break (`N` is its value, decimal): CSE needs 64 bytes of stack below it |
-| `;!long LNN` | Source line `NN` is wider than the editor shows (after a load or save) |
-| `;!a shadow` | A source line wrote `asl a` (or another accumulator form) while a label `a` is defined.  The accumulator wins. |
+| `;!long LNN` | Source line `NN` is wider than a source line may be: 39 columns on the C64, 79 on the MEGA65 (after a load or save) |
+| `;!a shadow` | An instruction — in the source or after `.` — wrote `asl a` (or another accumulator form) while a label `a` is defined.  The accumulator wins. |
 
 ### Source-assembly messages
 
@@ -1086,9 +1093,9 @@ boots at reset; `DLOAD` then `RUN` start either file from any disk.
 - **Keys.**  TAB is the editor's tab, as SHIFT+SPACE (it stores
   `$09`, SHIFT+SPACE `$a0`); in the REPL it does nothing.  MEGA is the
   editor's command key.  The function keys reach CSE raw: their BASIC
-  macros are off while CSE reads keys, and a program you run finds
-  them as you left them.  F9–F14 and the ALT combinations do nothing
-  in CSE yet.
+  macros are off while CSE reads keys; a program you run finds them
+  as `RUN` would, and what it sets stays its own across a break.
+  F9–F14 and the ALT combinations do nothing in CSE yet.
 - **The CPU.**  The assembler and the disassembler speak the 45GS02
   by default, and the 4510 or the plain 6502 on request
   ([CPU modes](#cpu-modes)).

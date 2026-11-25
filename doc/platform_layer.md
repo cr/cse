@@ -56,11 +56,10 @@ parallel modules, no duplicated bodies.
 **Zero cost on the C64 builds.**  The layer is assembly-time only —
 constants, macros and `.ifdef` bodies; no jump tables, no vectors, no
 added `jsr` levels.  Each c64 expansion below is the instruction
-sequence the C64 code has at that site, so moving the C64 build onto
-the seams leaves every C64 release PRG byte-identical, and every
-platform body is invisible to the other platforms' builds: the
-slice-1 hard constraint (no C64 build grows or slows for m65) holds
-by construction ([§ Gates](#gates)).
+sequence the C64 code has at that site, so the seams cost the C64
+builds nothing, and every platform body is invisible to the other
+platforms' builds: the hard constraint (no C64 build grows or slows
+for m65) holds by construction ([§ Gates](#gates)).
 
 Shapes: a **constant** for an address, a cell, a size or a home; a
 **macro** for an inline site whose instructions differ per platform;
@@ -73,15 +72,15 @@ proc.
 | Platform | Define | Machine | Status |
 |---|---|---|---|
 | c64 | `PLATFORM_C64` | C64 (and the C128 in C64 mode), stock KERNAL | shipping |
-| m65 | `PLATFORM_M65` | MEGA65 in MEGA65 mode; **MEGA65 ROM 920413 (release 0.97) or later, Hyppo 1.2 or later** — the ROM floor | R7 slice 2 ([TODO](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)) |
+| m65 | `PLATFORM_M65` | MEGA65 in MEGA65 mode; **MEGA65 ROM 920413 (release 0.97) or later, Hyppo 1.2 or later** — the ROM floor | shipping; the walk on a real MEGA65 open ([TODO § M65 — open work](TODO.md#m65--open-work-r7)) |
 | c128 | `PLATFORM_C128` | C128 in C128 mode (MMU, VDC) | reserved — R3 / R4 ([TODO § Roadmap](TODO.md#roadmap)); the seams are shaped so it adds a column, not a refactor |
 
 The Makefile passes exactly one platform define to every assembly,
 the C64 builds included.  A seam whose body is the same on two
-platforms states so once.  Every seam has its m65 body (P0–P3 stated
-them milestone by milestone, [§ Pending bodies](#pending-bodies)).  The m65 build
-is m65-45gs02 ([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets)).  The Open ROMs are a
-stretch target, not a platform
+platforms states so once.  Every seam has its m65 body
+([§ Pending bodies](#pending-bodies)).  The m65 build is m65-45gs02
+([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets)).
+The Open ROMs are a stretch target, not a platform
 ([memory_design.md § Target Compatibility](memory_design.md#target-compatibility)).
 
 ## The seams
@@ -93,14 +92,14 @@ stretch target, not a platform
 | [Base page](#base-page) | `platform.inc`; zp.s (L0), mem.s (L1) | where CSE's zero page is; `BP_PAGE`, `BP_ABS`; the user-ZP swap |
 | [Stack](#stack) | `platform.inc` | `STACK_TOP` |
 | [Banking](#banking) | mem.s (L1), `platform.inc` | `kernal_bank_out` / `kernal_bank_in`, `kernal_out`; `BANK_PUSH`, `BANK_POP`, `BANK_IN_A`, `BANK_FORCE_IN`, `BANK_FORCE_OUT`, `BANK_KERNEL`, `CCALL` |
-| [Far memory](#far-memory) | `platform.inc`; zp.s | `FAR_PTR`, `FAR_BANK`, `FAR_LDA`, `FAR_STA`, `FAR_ORA` |
+| [Far memory](#far-memory) | `platform.inc`; zp.s, mem.s | `FAR_PTR`, `FAR_BANK`, `FAR_BANK_SCREEN`, `FAR_USER`, `FAR_LDA`, `FAR_STA`, `FAR_ORA` |
 | [User transitions](#user-transitions) | `platform.inc`; mem.s hosts the m65 resident stub | `PLAT_TO_USER` |
 | [Vectors](#vectors) | main.s (L5) | `setup_interrupts` |
 | [Interrupt frame](#interrupt-frame) | `platform.inc`; debugger.s, main.s | `FRAME_DEPTH` and the offsets derived from it |
 | [IRQ early entry](#irq-early-entry) | main.s | c64 only |
 | [Cold start and exit](#cold-start-and-exit) | main.s | `_main`'s hardware steps, `cse_exit_to_basic`, `PLAT_COLD_START` |
-| [Terminal](#terminal) | cse_io.s (L1), `platform.inc` | cse_io's routines; `IO_CX`, `IO_CY`, `IO_STOP_DOWN`, `IO_KBHIT`, `IO_KBD_FLUSH` |
-| [Display](#display) | screen.s (L2), `platform.inc` | screen's routines; `PLAT_HYGIENE`; the geometry |
+| [Terminal](#terminal) | cse_io.s (L1), `platform.inc` | cse_io's routines; `IO_CX`, `IO_CY`, `IO_STOP_DOWN`, `IO_KBHIT`, `IO_KBD_FLUSH`, `STOP_KEY_UP` (c64) |
+| [Display](#display) | screen.s (L2), `platform.inc` | screen's routines; `PLAT_HYGIENE`, `FAR_BANK_SCREEN`; the geometry |
 | [Screen save](#screen-save) | editor.s | the REPL screen saved and restored around the editor |
 | [Disk bank](#disk-bank) | disk.s, `platform.inc` | `PLAT_SETBNK` |
 | [Info map](#info-map) | repl.s | the rows of `i`, one `.ifdef` data block per platform |
@@ -123,9 +122,9 @@ platform lacks is absent there, so a stray use fails to assemble.
 
 | Group | c64 | m65 |
 |---|---|---|
-| KERNAL entries CSE calls | `GETIN $FFE4`, `PLOT $FFF0`, `RESTOR $FF8A`, `CINT $FF81`; the file calls `SETLFS $FFBA`, `SETNAM $FFBD`, `OPEN $FFC0`, `CLOSE $FFC3`, `CHKIN $FFC6`, `CHKOUT $FFC9`, `CLRCHN $FFCC`, `CHRIN $FFCF`, `CHROUT $FFD2`, `LOAD $FFD5`, `READST $FFB7`, `LISTEN $FFB1`, `UNLSN $FFAE` | the same addresses for the same calls (book I-5/6), except `RESTOR` and `CINT`, which the m65 exit does not need; plus `VECTOR $FF8D`, `SETBNK $FF6B`, `SCRORG $FFED`, `SYSFLAGS $FF47`, `ScanStopKey $FFEA`.  `BSOUT` (`CHROUT`), `BASIN` (`CHRIN`), `GETIN` and `STOP` are `JMP ($nnnn)` in the jump table, the others `JMP` (recorded, A1).  ROM 920413 lacks `VERSIONQ`, `RESET_RUN` and `CURSOR` (recorded: `$FF35` holds `$FF`); CSE does not use them |
+| KERNAL entries CSE calls | `GETIN $FFE4`, `PLOT $FFF0`, `RESTOR $FF8A`, `CINT $FF81`; the file calls `SETLFS $FFBA`, `SETNAM $FFBD`, `OPEN $FFC0`, `CLOSE $FFC3`, `CHKIN $FFC6`, `CHKOUT $FFC9`, `CLRCHN $FFCC`, `CHRIN $FFCF`, `CHROUT $FFD2`, `LOAD $FFD5`, `READST $FFB7`, `LISTEN $FFB1`, `UNLSN $FFAE` | the same addresses for the same calls (book I-5/6), except `RESTOR` and `CINT`, which the m65 exit does not need; plus `VECTOR $FF8D`, `SETBNK $FF6B`, `SCRORG $FFED`, `SYSFLAGS $FF47`, `SCANSTOPKEY $FFEA` (the book's `ScanStopKey`).  `BSOUT` (`CHROUT`), `BASIN` (`CHRIN`), `GETIN` and `STOP` are `JMP ($nnnn)` in the jump table, the others `JMP` (recorded, A1).  ROM 920413 lacks `VERSIONQ`, `RESET_RUN` and `CURSOR` (recorded: `$FF35` holds `$FF`); CSE does not use them |
 | KERNAL internals called directly | `$EA31` (the IRQ body, from the early entry), `$FCE2` (cold start, the fallback); BASIC's warm-start vector `($A002)` | none |
-| KERNAL cells | `ST $90`, the STOP row `$91`, the key count `$C6`, the blink switch `$CC`, `$CE`, the cursor column `$D3`, `$D4`, `$D5`, the cursor row `$D6`, `$D8`, the line-link table `$D9–$F1`, `CHRCOLOR $0286`, `KEY_REPEAT $028A`, the charset lock `$0291` | none, read or written (book 14-13: KERNAL variables are not an interface): `ST` → `READSS`; STOP → `ScanStopKey`; the keys → `GETIN`; the cursor → CSE's cells and `PLOT`; the editor's modes and lines → `ESC O`, `HOME HOME`, `PLOT`; the colour → a colour code through `BSOUT`; the charset lock → `SYSFLAGS` bit 7; key repeat → the hardware's, no setting ([§ Terminal](#terminal), A1 in [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).  One exception: the KERNAL's map record `0.011C–011F`, which holds the CSE map while CSE runs ([§ User transitions](#user-transitions)) |
+| KERNAL cells | `ST $90`, the STOP row `$91`, the key count `$C6`, the blink switch `$CC`, `$CE`, the cursor column `$D3`, `$D4`, `$D5`, the cursor row `$D6`, `$D8`, the line-link table `$D9–$F1`, `CHRCOLOR $0286`, `KEY_REPEAT $028A`, the charset lock `$0291` | none, read or written (book 14-13: KERNAL variables are not an interface): `ST` → `READSS` (`READST`); STOP → `SCANSTOPKEY`; the keys → `GETIN`; the cursor → CSE's cells and `PLOT`; the editor's modes and lines → `ESC O`, `HOME HOME`, `PLOT`; the colour → a colour code through `BSOUT`; the charset lock → `SYSFLAGS` bit 7; key repeat → the hardware's, no setting ([§ Terminal](#terminal), A1 in [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).  One exception: the KERNAL's map record `0.011C–011F`, which holds the CSE map while CSE runs ([§ User transitions](#user-transitions)) |
 | Vector table | `$0316` (`IBRK`), `$0318` (`INMI`) written directly; RAM shadows `$FFFA`/`$FFFE`; `$0314` (`IIRQ`) untouched | the KERNAL's table, read and written only through `VECTOR` |
 | `FRAME_DEPTH` | 3 | 5 ([§ Interrupt frame](#interrupt-frame)) |
 | Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `SYM_HEAP_END`, `REPL_SCREEN`, `COLD_ZP`, `ED_PROMPT` and `UNDO_REC` (c64; m65 editor.s's BSS), `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
@@ -139,7 +138,7 @@ platform lacks is absent there, so a stray use fails to assemble.
 | BASIC format | `SYS` token `$9E`, `REM` token `$8F` | the same in BASIC 65 |
 | CPU-port seeds | `$00 = $2F`, `$01 = $36` | the run premise's `$00 = $FF`, `$01 = $85`: the kernel's port while CSE runs, and a fresh start's ([§ User transitions](#user-transitions)) |
 | `$D030` seed (m65) | — | `$64`, the run premise's: the kernel's while CSE runs, and a fresh start's |
-| DMAgic | none | the job-list address and trigger registers `$D700–$D705` (the loader's install, `_main`'s step 11); the F018B option and the job commands |
+| DMAgic | none | the job list's address and trigger registers `DMA_LIST_BANK` `$D702`, `DMA_LIST_HI` `$D701`, `DMA_START_ENH` `$D705` (the loader's install, `_main`'s step 11, screen.s's jobs); the F018B option and the job commands |
 | The free-ZP fill (`_main` step 10) | `ZP_BASE` `$00`, `ZP_FILL_END` `$80` | `ZP_BASE` `$00`, `ZP_FILL_END` = `STUB_BASE`'s low byte: the free part of CSE's base page |
 | The jump-table page (the loader's gate) | none | `KERNAL_JUMP_PAGE` `$FF00`: every entry CSE calls is in it |
 | `DISK_LOCAL_PTR` (disk.s's private pointer) | `disk_local_ptr` at `$7A`, a 2-byte cell of CSE's swapped `$00–$7F` (zp.s), not the user's free `$FB–$FE` | `disk_local_ptr`, a 2-byte cell of CSE's base page (zp.s): it reads only filenames in CSE's own view, so it needs no bank ([disk.md § On m65](modules/disk.md#on-m65)) |
@@ -147,7 +146,8 @@ platform lacks is absent there, so a stray use fails to assemble.
 
 **Hypervisor services (m65).**  The documented Hypervisor traps the
 m65 build uses (book Appendix N, "available since Hyppo 1.2"); each
-is `lda #<service>` · `sta <register>` · `clv`:
+is the `HYPPO service, trap` macro, `lda #service` · `sta trap` ·
+`clv`:
 
 | Service | Trap | In / Out | Effect |
 |---|---|---|---|
@@ -238,7 +238,8 @@ A static check pins the rule ([§ Gates](#gates)).
 
 The user-ZP swap is mem.s's four primitives, their two buffers and
 debugger.s's seeds, all `.ifdef PLATFORM_C64`; on m65 the transitions
-switch `B` and `save_userland_state`'s swap tail is an `rts`.
+switch `B`, and `save_userland_state`'s swap tail falls through into
+`bank_state_swap` ([§ User transitions](#user-transitions)).
 
 The **user-ZP view** of `m`, `.` and the step engine (repl.s's
 `zp_stage_prep`, `zp_poke`; debugger.s's `peek_user`): on c64 the
@@ -318,7 +319,8 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   the 45GS02's flat pointer).  The c64 ZP layout does not move.
 - **Bank:** `FAR_BANK name, bank` sets the pointer's bank wherever
   the pointer is set.  c64: empty.  m65: `lda #bank` · `sta name+2` ·
-  `lda #0` · `sta name+3`; **Clobbers:** A, N/Z (no site needs A kept;
+  `lda #0` · `sta name+3` (for `BANK_USER` without the second
+  `lda`: A is 0 already); **Clobbers:** A, N/Z (no site needs A kept;
   the same for `FAR_BANK_SCREEN`).  The banks are constants:
   `BANK_USER` (0: user memory, the screen in 40 × 25 and 80 × 25, the
   KERNAL's pages), `BANK_SCREEN50` (4: the screen in 80 × 50),
@@ -337,10 +339,9 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   `disk_ptr` (`DIR_BANK` for the directory walk), `_io_tmp`
   (`FAR_USER` in `disk_save_prg`, `FAR_BANK_SCREEN` in `@putc_inv`).
   Before its set site a far pointer's bank is 0 (`BANK_USER`): the
-  loader clears CSE's base page.  A
-  pointer that only ever reaches bank 0 below `$C000` has no set
-  site at all: its bank is the loader's 0 for the whole session, and
-  zp.md says so in its entry.
+  loader clears CSE's base page.  A pointer that only ever reaches
+  bank 0 below `$C000` has no set site at all: its bank is the
+  loader's 0 for the whole session, and zp.md says so in its entry.
 - **User addresses:** `FAR_USER name` (macro) — the pointer's
   offset holds a *user address*, the 16-bit address user code sees
   (what `m`, `.`, `d`, `a`, `b`, `j`, `g`, `brk_pc` and the step
@@ -404,12 +405,11 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   matters.  The c64 is not affected.  Code that needs the user
   address after `FAR_USER` reads it from where it came (`rp_addr`,
   `brk_pc`, the breakpoint table), never from the pointer, whose high
-  byte the I/O row rewrites.  The P1 analysis lists every set site of
-  the five user-memory pointers with its row
-  ([TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).
+  byte the I/O row rewrites.  [zp.md](modules/zp.md) lists every set
+  site of the five user-memory pointers with its bank.
 - **Access:** `FAR_LDA name` / `FAR_STA name` — `A` ← / → the byte at
-  the pointer + `Y`; `FAR_ORA name` — `A` ← `A` OR that byte (disk.s's
-  directory walk tests a link for zero).
+  the pointer + `Y`; `FAR_ORA name` — `A` ← `A` OR that byte (no site
+  expands it at present).
 
 | Platform | `FAR_LDA` / `FAR_STA` / `FAR_ORA` | Clobbers |
 |---|---|---|
@@ -418,11 +418,11 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
 | c128 | `(name),y` with the MMU's bank, settled by R3 | — |
 
 The store's added N/Z clobber matters only at a site that tests a
-flag set before the store; no `FAR_STA` site does (checked by the P0
-refactor: each is followed by an instruction that sets N/Z itself, a
-`jmp`, or an `rts` whose callers do not test N/Z).  The KERNAL keeps no invariant on the `Z` register.  User-stack
-peeks (`lda $0100,x` in debugger.s) need no far access: page 1 is
-bank 0, visible in both maps.  What user memory is per platform is
+flag set before the store; no `FAR_STA` site does: each is followed
+by an instruction that sets N/Z itself, a `jmp`, or an `rts` whose
+callers do not test N/Z.  The KERNAL keeps no invariant on the `Z`
+register.  User-stack peeks (`lda $0100,x` in debugger.s) need no
+far access: page 1 is bank 0, visible in both maps.  What user memory is per platform is
 [userland_contract.md § 3](userland_contract.md#3-memory-regions);
 where the source text lives,
 [memory_design.md § Source Code Storage](memory_design.md#source-code-storage).
@@ -440,7 +440,7 @@ user's registers, P and SP, in the user machine of
 | Platform | `PLAT_TO_USER` | User → kernel |
 |---|---|---|
 | c64 | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `rti` | the vectors reach the handlers directly |
-| m65 | `$D030` and the CPU port back to the user's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the user map's `MAP` operands above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
+| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the CPU port and the KERNAL's map record back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
 
 **The user's bank state (m65).**  The debugger is transparent to the
 program's banking as it is to its registers: a break captures the
@@ -469,29 +469,28 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   window.
 - **Install** (`PLAT_TO_USER` and `stub_user`): first a `MAP` of the
   CSE map onto itself, which holds IRQ and NMI off until `stub_user`'s
-  `EOM` (recorded, T3); then `in_userland` (on m65 set here, inside
+  `EOM` (recorded); then `in_userland` (on m65 set here, inside
   the hold); `$D030`, then the CPU port, then the KERNAL's map record
   back to the captured values while the kernel's code is still mapped
   (none moves the CSE map's code and data windows, which `MAP`
-  places); the map in `stub_user`,
-  megabytes first, then offsets and masks — the second `MAP`'s
-  operands on the stack — and `EOM` once.
+  places); the map in `stub_user`, megabytes first, then offsets and
+  masks — the second `MAP`'s operands on the stack — and `EOM` once.
 - **The program's `SYSFLAGS`** (function-key macros, the Mega + Shift
   and No Scroll locks) travels with the bank state, though it is KERNAL
   state, not banking: `save_userland_state` reads it (`KCALL
   SYSFLAGS`, C = 1) into `um_sysflags` (debugger.s's BSS), the
   hygiene sets CSE's (bits 5 and 7, [§ Display](#display)); `_rtu_body`
-  writes the program's back before `PLAT_TO_USER` (a KERNAL call cannot
-  run inside its `MAP` hold); a fresh start gives the run premise's `$00` (P2,
-  operator 2026-11-18: CSE reads raw function keys, a program finds
-  its own).
+  writes the program's back before `PLAT_TO_USER` (a KERNAL call
+  cannot run inside its `MAP` hold); a fresh start gives the run
+  premise's `$00` (D-P2-3: CSE reads raw function keys, a program
+  finds its own).
 - **The KERNAL's map record** (`0.011C–011F`, A X Y Z for `MAP`),
   likewise KERNAL state: the "KERNAL-managed memory map" `JSRFAR`
   restores (book I-31) — and so do the interface ROM's IEC / DOS calls
   (`LDQ $011C` · `MAP` at `2.CBF6` on both ROMs, and the KERNAL's at
-  `3.F263` on 920413, `3.F2C2` on 920421; recorded).  A KERNAL call through CBDOS made
-  under CSE's map would return under the record's map — the `SYS` map
-  — with CSE's code mapped away (Tier X found it, P3).  So while CSE
+  `3.F263` on 920413, `3.F2C2` on 920421; recorded).  A KERNAL call
+  through CBDOS made under CSE's map would return under the record's
+  map — the `SYS` map — with CSE's code mapped away.  So while CSE
   runs the record holds the CSE map: `bank_state_swap`, the kernel's
   half of the capture, takes the program's into `um_kmap` (debugger.s's
   BSS) and writes the CSE map first, before `$D030` and `SYSFLAGS` — at
@@ -502,8 +501,8 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   NMI (`cse_refresh`) after a resume began never finds the program's
   record live (one at a break's entry, before `bank_state_swap`, finds
   it and `$D030` the program's, as any capture in progress); a fresh
-  start gives the run premise's, the user map (`00 E0 00 83`).  The one KERNAL
-  cell CSE writes on m65 (P3, operator 2026-11-19: D-P3-8).
+  start gives the run premise's, the user map (`00 E0 00 83`).  It is
+  the one KERNAL cell CSE writes on m65 (D-P3-8).
 - **Fresh start** (`j`, `g`): the bank state is the run premise's —
   the user map, the port `$FF` / `$85`, `$D030` = `$64`, `SYSFLAGS`
   `$00`, the user map in the KERNAL's map record — written into
@@ -585,7 +584,7 @@ is impossible.
 
 cse_io.s ([cse_io.md § Interface](modules/cse_io.md#interface)), and
 for the inline sites in other modules two `platform.inc` cells
-(`IO_CX`, `IO_CY`) and three macros.
+(`IO_CX`, `IO_CY`) and four macros.
 
 | Name | c64 | m65 |
 |---|---|---|
@@ -593,12 +592,13 @@ for the inline sites in other modules two `platform.inc` cells
 | `io_sync` | `KJMP PLOT` with C = 0 | the same; `PLOT` is relative to the editor's window, which CSE keeps at the full screen (`kernal_screen_reset`) |
 | `io_getc` / `io_kbhit` | `GETIN`; `$C6` | `KCALL GETIN` — its three sources: a function-key macro, the KERNAL buffer `ADDKEY` feeds, the hardware typing queue (book I-30s, F-3); `io_kbhit` through a one-key lookahead that `GETIN` fills (no KERNAL means peeks), which `io_getc` takes first |
 | `IO_CX`, `IO_CY` (the cursor cells; main, repl, editor, log, disk, screen, cse_io) | `$D3`, `$D6` | CSE's own two cells in its base page — no KERNAL cell is read or written on m65 (book 14-13); `io_sync` tells the KERNAL |
-| `IO_STOP_DOWN` (main_loop's STOP-held test) | `lda $91` · `cmp #$7F` | `KCALL ScanStopKey` · `cmp #$7F`: A = `$7F` while STOP is held, `$FF` otherwise (recorded), no side effects |
-| `IO_KBHIT` (main_loop's inline peek; A ≠ 0 and Z clear when a key waits) | `lda $C6` | `jsr io_kbhit` (the lookahead; Z from A) |
+| `IO_STOP_DOWN` (main_loop's STOP-held test) | `lda $91` · `cmp #$7F` | `KCALL SCANSTOPKEY` · `cmp #$7F`: A = `$7F` while STOP is held, `$FF` otherwise (recorded), no side effects |
+| `IO_KBHIT` (main_loop's inline peek, help.s's `help_wait`; A ≠ 0 and Z clear when a key waits) | `lda $C6` | `jsr io_kbhit` (the lookahead; Z from A) |
+| `STOP_KEY_UP` (`cse_nmi_handler`'s STOP test; C = 1 while RUN/STOP is up; clobbers A, X; the I/O visible) | CIA1's matrix read directly (column 7 on `$DC00`, row 7 = bit 7 of `$DC01`), port A put back — not the IRQ's `$91`, stale under a program that runs with interrupts off | — : the resident stub reads the key through `KCALL_B0 SCANSTOPKEY` ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)) |
 | `IO_KBD_FLUSH` (repl's drains) | `sta $C6` (A = 0) | `GETIN` until it answers 0 (recorded: empty answers A = 0, C = 0), the lookahead emptied |
 | `scr_lo` / `scr_hi`, the width | RODATA tables of `SCREEN` + 40·row; `COLS = 40` | run-time tables and width from `SCRORG` after `HOME HOME`: A / Z the top-left address, X + 1 columns, Y + 1 rows (recorded: X / Y are the window's right column and bottom row, not the book's width and height); the bank from `$D062` (80 × 50: 4) |
 | `io_blip` | SID voice 1 | the same |
-| The MEGA65's keys (TAB, HELP, F9–F14, ALT / MEGA / CTRL combinations) | — | the PETSCII the hardware typing queue presents (`$D619`) and `GETIN` passes on unchanged with the macros off (P2 T2, `tests/fixtures/m65_keys.json` from xemu's tables): TAB `$09`, passed on as is, HELP `$84` (it opens the help popup, [help.md](modules/help.md)), ESC `$1B`, F9 / F11 / F13 `$10 $16 $19`, F10 / F12 / F14 (shifted) `$15 $17 $1A` — the codes of CTRL + P, V, Y, U, W, Z, so `GETIN` cannot tell them apart; the ALT combinations have no PETSCII.  `$D60A`'s modifier bits: SHIFT left / right 0 / 1, CTRL 2, MEGA 3, ALT 4, NO SCROLL 5, CAPS LOCK 6 (book F-3).  With the macros on (the run premise) `GETIN` expands a function key into its BASIC macro |
+| The MEGA65's keys (TAB, HELP, F9–F14, ALT / MEGA / CTRL combinations) | — | the PETSCII the hardware typing queue presents (`$D619`) and `GETIN` passes on unchanged with the macros off (recorded: `tests/fixtures/m65_keys.json`, from xemu's tables): TAB `$09`, passed on as is, HELP `$84` (it opens the help popup, [help.md](modules/help.md)), ESC `$1B` (it arms the mode switch, `ESC 4` / `5` / `8`), F9 / F11 / F13 `$10 $16 $19`, F10 / F12 / F14 (shifted) `$15 $17 $1A` — the codes of CTRL + P, V, Y, U, W, Z, so `GETIN` cannot tell them apart; the ALT combinations have no PETSCII.  `$D60A`'s modifier bits: SHIFT left / right 0 / 1, CTRL 2, MEGA 3, ALT 4, NO SCROLL 5, CAPS LOCK 6 (book F-3).  With the macros on (the run premise) `GETIN` expands a function key into its BASIC macro |
 
 ### Display
 
@@ -619,12 +619,12 @@ cse_io.s's geometry, and two macros.
 **The geometry.**  On c64 the width, height and screen address are
 constants; on m65 they are run-time state — `scr_width` and
 `scr_last_col` in CSE's base page (every character's clamp reads
-them), `scr_height`, `scr_last_row`, `scr_ed_rows`, `scr_ed_last`, `scr_bank`,
-`scr_size` and `scr_lo` / `scr_hi` (50 rows) in cse_io's BSS (the base
-page is full) — set by `io_geometry` at cold start and after every
-mode change.  An inline site names them through **operand defines**, which
-expand to an immediate on c64 (byte-identical) and to a base-page cell
-on m65:
+them), `scr_height`, `scr_last_row`, `scr_ed_rows`, `scr_ed_last`,
+`scr_bank`, `scr_size` and `scr_lo` / `scr_hi` (50 rows) in cse_io's
+BSS — set by `io_geometry` at cold start and after every mode
+change.  An inline site names them through **operand defines**,
+which expand to an immediate on c64 (byte-identical) and to the cell
+on m65 (a base-page or a BSS cell):
 
 | Define | c64 | m65 |
 |---|---|---|
@@ -633,6 +633,17 @@ on m65:
 | `ED_ROWS`, `ED_STATUS_ROW` (the editor: height − 3, its status row) | `#22`, `#22` | `scr_ed_rows`, the same cell |
 | `ED_LAST` (the editor's last source row: height − 4) | `#21` | `scr_ed_last` |
 
+So `cpy WIDTH` is `cpy #40` on c64 and `cpy scr_width` on m65.  A size
+a loop counts (a screen copy, the save) is a DMA job's length on m65
+(width × height, computed by `io_geometry` into `scr_size`), not a
+loop bound.  Every screen pointer is a far pointer; `FAR_BANK_SCREEN
+name` sets its bank from `scr_bank` (c64: empty; m65: `lda scr_bank` ·
+`sta name+2` · `lda #0` · `sta name+3`, clobbering A) — zp.md lists
+them.  The modes: 80 × 25 (default) and 40 × 25 at `0.0800`, 80 × 50
+at `4.0800`; `ESC 4` / `5` / `8` typed at the prompt reach
+`screen_mode_set` (CSE reads its keys itself, so it obeys these
+sequences itself).
+
 Two build-time maxima size the buffers that hold a row:
 `SCREEN_WIDTH_MAX` (40; m65 80 — `line_buf` is 2 more) and
 `MEM_ROW_MAX`, the most bytes an `m` row shows or an edit takes (8;
@@ -640,33 +651,21 @@ m65 16 — `zp_stage_buf`; repl.md, *By width*).  `LINE_MAX` (39; m65
 79) is a source line's length: the assembler's read (`_line_buf` is
 one more) and `warn_long_lines`; the editor's typing cap is the last
 column (`LAST_COL`), which equals `LINE_MAX` in 80 columns and is 39
-in 40.  A routine that
-depends on the mode reads the cells: `mem_row` (repl.s, m65) gives 16
-in 80 columns, 8 in 40; `emit_reg` and `cmd_step`'s panel height test
-`scr_width` against 80.
+in 40.  A routine that depends on the mode reads the cells: `mem_row`
+(repl.s, m65) gives 16 in 80 columns, 8 in 40; `emit_reg` and
+`cmd_step`'s panel height test `scr_width` against 80.
 
-so `cpy WIDTH` is `cpy #40` on c64 and `cpy scr_width` on m65.  A
-size a loop counts (a screen copy, the save) is a DMA job's length on
-m65 (width × height, computed by `io_geometry` into `scr_size`), not a
-loop bound.  Every screen pointer is a far pointer; `FAR_BANK_SCREEN
-name` sets its bank from `scr_bank` (c64: empty; m65: `lda scr_bank` ·
-`sta name+2` · `lda #0` · `sta name+3`, clobbering A) — zp.md lists them.
-The modes: 80 × 25 (default) and 40 × 25 at `0.0800`, 80 × 50 at
-`4.0800`; `ESC 4` / `5` / `8` typed at the prompt
-reach `screen_mode_set` (CSE reads its keys itself, so it obeys these
-sequences itself).
-
-`kernal_screen_reset` on m65 (A1, recorded): `ESC O` through `BSOUT`
-— quote and insert mode off (a program can leave either on; both
-survive `PLOT` and turn every later control code, `HOME` included,
-into a printed glyph) — then `HOME HOME` (a program's window does not
-survive a break, CSE needs the full screen), then `io_kbd_flush` (the
-keys typed while the program ran are dropped, as the c64 body's `$C6`
-= 0 drops them); the caller's `io_sync` follows.  There is no line-link table to repair: the MEGA65
-editor's logical lines follow the screen's content, and a `BSOUT` a
-program's NMI abandoned leaves nothing `PLOT` does not resync.  The
-rest of the display's m65 bodies (VIC-IV registers, colours, the
-fill) are the table's.
+`kernal_screen_reset` on m65 (A1, recorded): `ESC O` through `BSOUT` —
+quote and insert mode off (a program can leave either on; both survive
+`PLOT` and turn every later control code, `HOME` included, into a
+printed glyph) — then `HOME HOME` (a program's window does not survive
+a break, CSE needs the full screen), then `io_kbd_flush` (the keys
+typed while the program ran are dropped, as the c64 body's `$C6` = 0
+drops them); the caller's `io_sync` follows.  There is no line-link
+table to repair: the MEGA65 editor's logical lines follow the screen's
+content, and a `BSOUT` a program's NMI abandoned leaves nothing `PLOT`
+does not resync.  The rest of the display's m65 bodies (VIC-IV
+registers, colours, the fill) are the table's.
 
 On m65 the screen is at `0.0800` in 40 × 25 and 80 × 25 and at
 `4.0800` in 80 × 50 (recorded), so the display bodies reach it
@@ -677,12 +676,13 @@ through far pointers with the mode's bank.
 The editor saves and restores the REPL screen around itself
 ([editor.md](modules/editor.md)) into a buffer whose home is
 `REPL_SCREEN`: the RAM under the I/O on c64 (`$D000`), read and
-written by `copy_1000` with `$01` = `$34`; in the data window on m65, sized for
-80 × 50 (4000 bytes), saved and restored by one DMA copy of the
-current mode's width × height bytes between the screen's bank and
-`3.B000` (screen.s's `screen_save` / `screen_restore`).  A mode change while the editor runs is refused (the saved
-screen is the mode's).  The colour RAM is not saved on either
-platform: `restore_colors` repaints it.
+written by `copy_1000` with `$01` = `$34`; in the data window on m65,
+sized for 80 × 50 (4000 bytes), saved and restored by one DMA copy of
+the current mode's width × height bytes between the screen's bank and
+`3.B000` (screen.s's `screen_save` / `screen_restore`).  A mode
+change while the editor runs is refused (the saved screen is the
+mode's).  The colour RAM is not saved on either platform:
+`restore_colors` repaints it.
 
 On m65 the help popup saves the screen under its window
 the same way into the directory buffer `2.D000` (`screen_stash` /
@@ -710,10 +710,10 @@ block per platform (`.ifdef`), each stating that platform's map in
 dynamic rows is the c64 map's.  On m65 the rows are
 [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode)'s
 bank table — the user's regions (base page 0's `$0A–$8F` and
-`$FB–$FF`, `0.1600–0.1EFF`, the program region
-with `workstart` / `workend`, bank 1 above the DOS buffers, bank 4
-in 40 × 25 and 80 × 25, bank 5), CSE's page (`base`), the source region, CSE's code and
-data windows — each written with its bank, `b.aaaa-bbbb`
+`$FB–$FF`, `0.1600–0.1EFF`, the program region with `workstart` /
+`workend`, bank 1 above the DOS buffers, bank 4 in 40 × 25 and
+80 × 25, bank 5), CSE's page (`base`), the source region, CSE's code
+and data windows — each written with its bank, `b.aaaa-bbbb`
 ([glossary.md](glossary.md)).
 
 ### Loader
@@ -724,15 +724,10 @@ body per platform: the C64's copy loop; the m65's gate and install
 
 ## Pending bodies
 
-No m65 body is pending.  From P0 to P3, a seam whose m65 contract was
-*stated with P<n>* but not yet written assembled to `PLAT_PENDING n`
-(a `BRK` and the milestone as its signature byte), so the m65 build
-linked every module from P0 on and a pending body stopped in a
-recognisable break; a companion, `PLAT_PENDING_VALUE`, gave the
-constants inline code named before their milestone placeholder values
-in CSE's base page.  A test held the count of pending sites, which
-only went down; the last went with P3, and P5 retired the macros and
-the count.
+No m65 body is pending: no source names `PLAT_PENDING`, which
+`test_platform_audit.py` holds.  The placeholder mechanism the m65
+bring-up used is recorded in
+[TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer).
 
 ## Raw-byte instructions
 
@@ -777,26 +772,22 @@ code.
 
 ## Gates
 
-1. **Byte-identical C64 builds.**  Moving the C64 build onto the
-   seams and every later platform body leave each C64 release PRG
-   byte-identical: `test_platform_audit.py` compares each with its
-   SHA-256 in `tests/fixtures/golden/c64_prg_sha256.json`, re-recorded
-   only by a commit that deliberately changes a C64 build
+1. **Byte-identical C64 builds.**  A seam or a platform body leaves
+   each C64 release PRG byte-identical: `test_platform_audit.py`
+   compares each with its SHA-256 in
+   `tests/fixtures/golden/c64_prg_sha256.json`, re-recorded only by a
+   commit that deliberately changes a C64 build
    ([testing.md § Tier U](testing.md#tier-u--unit-module--linking-down));
    the size and golden gates stand beside it
    ([build_system.md § Size gate](build_system.md#size-gate)).
 2. **The literal audit** ([§ The rule](#the-rule)): zero sites.
-   (While the C64 build moved onto the seams it was a ratchet against
-   a recorded baseline, which each seam's commit lowered, so every
-   commit of the refactor was green and none could add a site; the
-   Info map seam emptied it.)  Beside it, the base-page check
-   ([§ Base page](#base-page); zero from the start), the stack-top
-   check ([§ Stack](#stack): no literal `#$FF` put in SP or `reg_sp`;
-   zero from the start), the raw-byte
-   audit ([§ Raw-byte instructions](#raw-byte-instructions)), the
-   KERNAL-call check ([§ KERNAL calls](#kernal-calls): no bare `jsr`
-   or `jmp` to a jump-table entry outside platform.inc and loader.s;
-   zero from the start — it found the one site the seam had missed).
+   Beside it, each at zero sites too: the base-page check
+   ([§ Base page](#base-page)), the stack-top check
+   ([§ Stack](#stack): no literal `#$FF` put in SP or `reg_sp`), the
+   raw-byte audit ([§ Raw-byte instructions](#raw-byte-instructions)),
+   the KERNAL-call check ([§ KERNAL calls](#kernal-calls): no bare
+   `jsr` or `jmp` to a jump-table entry outside platform.inc and
+   loader.s).
 3. **Per-seam tests.**  Each seam's platform body is pinned at the
    tier its host module uses ([testing.md](testing.md)): the m65
    bodies on M65Emu, the c64 bodies by the existing suite.
@@ -829,8 +820,9 @@ document lists, for each such fact, the book page it rests on or the
 recording that will confirm it (a golden file, or a Tier X test that
 the TDD plan names); Step 2 checks the list, and a fact with neither
 does not enter the delta.  A fact taken from memory or from an
-emulator's source is a hypothesis.  Cautionary example (P1): "the
-45GS02 cannot read `MAP`, so the map is lost at a break" came from
-memory (the book's `hyppo_get_mapping` answers it; the operator caught
-it at Step 2), and "a flat access to `0`/`1` reaches the CPU port"
-came from the xemu source (T1's recording overruled it).
+emulator's source is a hypothesis.  Cautionary example (the m65
+bring-up): "the 45GS02 cannot read `MAP`, so the map is lost at a
+break" came from memory (the book's `hyppo_get_mapping` answers it;
+the operator caught it at Step 2), and "a flat access to `0`/`1`
+reaches the CPU port" came from the xemu source (the `flat_port`
+recording overruled it).

@@ -161,7 +161,7 @@ bank as it likes — the stub captures its map (through the
 Hypervisor's `hyppo_get_mapping`, as the CPU cannot read `MAP`), its
 CPU port and `$D030` at every break, and the resume installs them
 again — provided the KERNAL and CSE's page stay where an interrupt
-finds them ([userland_contract.md § 5.5](userland_contract.md#55-on-m65)).
+finds them ([userland_contract.md § 5.4](userland_contract.md#54-on-m65)).
 
 ## 5. NMI contract
 
@@ -170,7 +170,10 @@ prompt that always works.**  Interrupting the kernal or the kernel
 may leave state broken; that is the price of an always-reliable
 RESTORE.
 
-The NMI handler dispatches on `in_userland` without touching A
+The gesture is RUN/STOP+RESTORE: RESTORE alone returns at once, in
+the kernel and in a program alike, so an accidental press costs
+nothing ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).
+With RUN/STOP held, the NMI handler dispatches on `in_userland`
 (`bit in_userland`, so bit 7 decides — the flag is `$80` while user
 code runs, 0 in the kernel):
 

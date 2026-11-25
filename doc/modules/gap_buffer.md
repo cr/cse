@@ -41,11 +41,11 @@ KERNAL machinery because that lives at L4.
 ```
 
 - **`buf_base`** — floor of the buffer.  Grows downward (`buf_base -=
-  $100`) when `gb_ensure_room` needs more space, never below
-  `__BUF_FLOOR__`.
+  $100`) when `gb_ensure_room` needs more space; the clipboard below it
+  never goes below `BUF_FLOOR`.
 - **`gap_lo`** — first byte of the gap.  Bytes `[buf_base, gap_lo)`
-  are pre-cursor content (below `buf_base`, the clipboard: § The
-  clipboard below the text).
+  are pre-cursor content (below `buf_base`, the clipboard:
+  [§ The clipboard below the text](#the-clipboard-below-the-text)).
 - **`gap_hi`** — first byte after the gap.  Bytes `[gap_hi, BUF_END)`
   are post-cursor content.
 - **`BUF_END`** (c64: `__CODE_RUN__`) — ceiling, exclusive.  Fixed at
@@ -69,21 +69,22 @@ KERNAL machinery because that lives at L4.
 **On m65** the layout is the same, in the source region
 ([memory_design.md § Source Code Storage](../memory_design.md#source-code-storage)):
 `BUF_END` and `BUF_FLOOR` are platform constants, offsets inside
-the source bank (`$C000` and `$4000`).  The buffer's pointers are far pointers
-([zp.md](zp.md)): their 16-bit offsets are the arithmetic above, the
-same code on both platforms, and their bank is set to the source bank
+the source bank (`$C000` and `$4000`).  The buffer's pointers are far
+pointers ([zp.md](zp.md)): their 16-bit offsets are the arithmetic
+above, the same code on both platforms, and their bank is set to the source bank
 wherever they are set into the text (`FAR_BANK`): `gap_lo`, `gap_hi`,
 `buf_base` and `ed_top_ptr` live in the text, so `gb_init` sets their
 banks once and every other site rewrites their offsets only; the
 shared scratch pointers get theirs in the routine that points them —
 `ed_tmp` in `gb_home` (and editor.s's `find_line_start`,
 `prev_line_start`), `ed_scr` / `save_ptr` in `gb_ensure_room`'s copy
-and `read_ptr` in `ed_read_rewind` (`BANK_SRC`); `ed_read_line`'s
+and the clipboard routines, and `read_ptr` in `ed_read_rewind`
+(`BANK_SRC`); `ed_read_line`'s
 destination and `ed_insert_string`'s text are in CSE's view
 (`BANK_CSE`, the latter again after each `gb_insert`, whose growth
-borrows `save_ptr`).  editor.s points `ed_scr`, `ed_tmp` and `save_ptr`
-at the screen with `FAR_BANK_SCREEN`.  The byte accesses
-go through `FAR_LDA` / `FAR_STA`
+borrows `save_ptr`).  editor.s points `ed_scr`, `ed_tmp` and
+`save_ptr` at the screen with `FAR_BANK_SCREEN`.  The byte accesses go
+through `FAR_LDA` / `FAR_STA`
 ([platform_layer.md § Far memory](../platform_layer.md#far-memory)),
 whose m65 clobbers (the `Z` register; N/Z on a store) no caller here
 relies on, so no clobber list below changes.  On m65 the source text
@@ -92,8 +93,9 @@ space.
 
 ### The clipboard below the text
 
-The editor's clipboard (editor.md § Clipboard and line
-moves) is the bottom of the buffer's region, **below the text**:
+The editor's clipboard
+([editor.md § Clipboard and line moves](editor.md#clipboard-and-line-moves))
+is the bottom of the buffer's region, **below the text**:
 
 ```
     clip_base     buf_base       gap_lo        gap_hi          BUF_END
@@ -111,10 +113,10 @@ moves) is the bottom of the buffer's region, **below the text**:
 - Nothing that edits or walks the text sees it: the reader, the
   rendering, line counting, save, the cursor moves and the inserts
   all work at `buf_base` and above, exactly as without a clipboard.
-- **Growth carries it.**  The growth (`gb_ensure_room`) moves `[clip_base, gap_lo)` down a
-  page — the clipboard and the pre-gap text together — so the
-  clipboard stays right below the text.  The growth limit is
-  `clip_base − 256 ≥ BUF_FLOOR`.
+- **Growth carries it.**  The growth (`gb_ensure_room`) moves
+  `[clip_base, gap_lo)` down a page — the clipboard and the pre-gap
+  text together — so the clipboard stays right below the text.  The
+  growth limit is `clip_base − 256 ≥ BUF_FLOOR`.
 - **The document wins.**  When `gb_ensure_room` cannot grow, it drops
   the clipboard (`clip_base = buf_base`) and grows again: the text
   gets every byte it would have had without a clipboard.
@@ -140,9 +142,10 @@ set is written "symtab ZP" below.
 ### gb_init
 **In:** none
 **Out:** empty buffer — `buf_base = gap_lo = gap_hi = BUF_END`,
-`ed_top_ptr = BUF_END`, `src_top = src_bot = BUF_END`, `ed_total_lines = 1`
-(the implicit empty line), `ed_dirty = 0`, `ed_undo = 0` (nothing to
-undo).
+`clip_base = BUF_END` (no clipboard), `ed_top_ptr = BUF_END`,
+`src_top = src_bot = BUF_END`, `ed_total_lines = 1` (the implicit
+empty line), `ed_dirty = 0`, `ed_undo = 0` (nothing to undo); on m65
+the four text pointers' banks set to `BANK_SRC`.
 **Clobbers:** A.
 
 **Leaf — does not touch the symbol table.**  Callers that need
@@ -150,7 +153,8 @@ the `workend` symbol republished after a `buf_base` change call
 `update_workend` (or `define_ws_syms`) explicitly:
 - `editor.s::ed_init` does so as part of its full reset wrapper.
 - `main.s` cold init does so via `define_ws_syms` right after
-  `ed_ensure_init` ([main.md § Layer 1](main.md)).
+  `ed_ensure_init`
+  ([main.md § Layer 1](main.md#layer-1-_main-cold-init-one-time-setup)).
 
 This is what lets cold init call `ed_ensure_init` before `sym_clear`
 has set up the name heap.  `editor.s::ed_init` resets the rendering
@@ -174,7 +178,8 @@ nothing changed).  Calls `gb_ensure_room` first, then stores at the
 cursor (= `gap_lo`); `gap_lo` advances by 1.  Bumps
 `ed_total_lines` if the byte is CR.  Sets `ed_dirty` on success, and
 stores the same 1 in `ed_undo`: an edit ends the block operations'
-undo (editor.md § Clipboard and line moves, Undo).
+undo ([editor.md § Clipboard and line moves](editor.md#clipboard-and-line-moves),
+*Undo*).
 **Clobbers:** A, Y, `ed_tmp`; when the buffer grows also X,
 `ed_scr`, `read_ptr` (= save_ptr) and symtab ZP.
 
@@ -196,16 +201,18 @@ across the gap.  No-op at the respective buffer end (`buf_base` /
 ### gb_clip_copy / gb_delete / gb_clip_put / gb_clip_drop / gb_rev
 
 `gb_clip_copy`, `gb_delete`, `gb_clip_put` and `gb_rev` are cold
-code on the c64 (`KCODE`): editor.s's `ed_clip_key`, itself cold,
-reached through `CCALL`, is their only caller.  `gb_clip_drop` stays
-resident: `gb_ensure_room` calls it.
+code (`KCODE`; on the c64 under the KERNAL, on m65 in CSE's window):
+editor.s's `ed_clip_key`, itself cold, reached through `CCALL`, is
+their only caller.  `gb_clip_drop` stays resident: `gb_ensure_room`
+calls it.
 
 - **`gb_clip_copy`** — In: `ed_tmp` = *n*, C=1: add a CR.  Out: C=1 —
   the *n* bytes before the cursor (and the CR) are the clipboard,
   copied to `buf_base − n(+1)` … `buf_base` (the old one dropped), the
   text unchanged, `ed_dirty` untouched; C=0 — they would reach below
-  `BUF_FLOOR`: nothing changed, the old clipboard kept.  On the c64
-  `workend` republished.
+  `BUF_FLOOR`: nothing changed, the old clipboard kept.  On C=1
+  `src_bot` = `clip_base` and `workend` republished (on m65 the same
+  constant).
 - **`gb_delete`** — In: `ed_tmp` = *n*.  The *n* bytes before the
   cursor deleted (`gap_lo −= n`), `ed_total_lines` less their CRs,
   `ed_dirty` set.  With `gb_clip_copy` it is the editor's cut.
@@ -213,8 +220,9 @@ resident: `gb_ensure_room` calls it.
   cursor (`gb_insert` each: after them on return), the clipboard
   kept; C=0 — an empty clipboard, or the gap and the growth left
   cannot hold it: nothing changed.
-- **`gb_clip_drop`** — `clip_base = buf_base`; on the c64 `workend`
-  republished.  Called by `gb_ensure_room` when it cannot grow.
+- **`gb_clip_drop`** — `clip_base = buf_base`, `src_bot` with it,
+  `workend` republished.  Called by `gb_ensure_room` when it cannot
+  grow.
 - **`gb_rev`** — In: `save_ptr` = a byte of the text before the gap,
   A/X = an end (exclusive) up to `gap_lo`.  The bytes between reversed
   in place; the tool of the line swaps, the block moves and their
@@ -223,8 +231,8 @@ resident: `gb_ensure_room` calls it.
   parts exchanged).
 
 **Clobbers** (copy, delete, put, drop): A, X, Y, `ed_tmp`, `ed_scr`,
-`read_ptr` (= save_ptr), symtab ZP.  `gb_rev`: A, Y, `ed_scr`,
-`read_ptr` (= save_ptr).
+`read_ptr` (= save_ptr), the BSS counters `cb_*`, symtab ZP.
+`gb_rev`: A, Y, `ed_scr`, `read_ptr` (= save_ptr).
 
 ### gb_home
 **In:** none
@@ -330,21 +338,25 @@ growth).  Both symbols are absolute (`sym_wide = 1`).
 **On m65:** `workstart` and `workend` are the program region's
 bounds, `PROG_LO` and `PROG_HI`
 ([memory_design.md § Memory Map — m65](../memory_design.md#memory-map--m65-mega65-mode));
-`workend` does not move, because the source text is not in bank 0.  `update_workend`
-still runs where it runs on c64 and defines the same value.
+`workend` does not move, because the source text is not in bank 0.
+`update_workend` still runs where it runs on c64 and defines the same
+value.
 
 `define_ws_syms` is called from `main.s` cold init and from
 `asm_src.s::asm_assemble` after `sym_clear`.  `update_workend` is
-called by `gb_ensure_room` after a gap grow shifts `buf_base` down,
-and by `editor.s::ed_init` after every full editor reset.  It is
-**not** called by `gb_init` (see § gb_init).
+called wherever `clip_base` moves — `gb_ensure_room` after a growth,
+`gb_clip_copy`, `gb_clip_drop` — and by `editor.s::ed_init` after
+every full editor reset.  It is **not** called by `gb_init` (see
+[§ gb_init](#gb_init)).
 
 ### Memory
 
 **BSS (15 bytes):** `ed_total_lines` (2), `src_top` (2), `src_bot` (2);
 the clipboard's start `clip_base` (2); the copier's count `cb_cnt` (2)
 and CRs `cb_crs` (2); `gb_clip_put`'s length `cb_len` (2);
-`gb_clip_copy`'s added-CR flag `cb_cr` (1).
+`gb_clip_copy`'s added-CR flag `cb_cr` (1).  Exported: `ed_total_lines`
+(editor.s, repl.s), `src_top` / `src_bot` (repl.s), `clip_base`
+(editor.s, repl.s), `cb_len` (editor.s).
 
 **ZP (from zp.s, allocation in [zp.md](zp.md)):** `gap_lo`, `gap_hi`,
 `buf_base`, `ed_top_ptr`, `read_ptr` (= save_ptr), `ed_tmp`, `ed_scr`,
@@ -352,9 +364,10 @@ and CRs `cb_crs` (2); `gb_clip_put`'s length `cb_len` (2);
 
 **Depends on:** `zp` (ZP vars), `strings` (`s_workstart`,
 `s_workend`), `symtab` (`sym_define` + sym_name/val/wide ZP),
-`platform.inc` (`FAR_PTR`, `FAR_BANK`, `FAR_LDA`, `FAR_STA`).
-Linker-provided `__CODE_RUN__` (= BUF_END) and `__BUF_FLOOR__` on c64;
-platform constants on m65.
+`platform.inc` (`FAR_BANK`, `FAR_LDA`, `FAR_STA`, `BUF_END`,
+`BUF_FLOOR`, `WORKSTART`; m65 `PROG_HI`): linker-provided
+`__CODE_RUN__` (= BUF_END) and `__BUF_FLOOR__` on c64, platform
+constants on m65.
 
 ## Test contract
 
@@ -363,7 +376,7 @@ Full Tier U coverage via `tests/unit/test_gap_buffer.py` (64 tests):
 | Test class | Coverage |
 |---|---|
 | `TestGapBufferInsert` (5) | `ed_insert_string`, `gb_insert`, `ed_total_lines` bump on CR, `ed_dirty` flag. |
-| `TestEdReadLine` (8) | `ed_read_rewind`, `ed_read_byte`, `ed_read_line`, the dropped-characters flag (38/39/40/60 characters, CR- and EOF-ended) + 4 position-pinning cases (exact delta for CR-terminated, empty-line, no-CR-last-line, post-EOF idempotency). |
+| `TestEdReadLine` (15) | `ed_read_rewind`, `ed_read_byte`, `ed_read_line` (3 cases), the dropped-characters flag (38/39/40/60 characters, CR- and EOF-ended: 8) + 4 position-pinning cases (exact delta for CR-terminated, empty-line, no-CR-last-line, post-EOF idempotency). |
 | `TestGbBackspace` (5) | `gb_backspace` content shortening, gap_lo decrement (ancillary state), CR-deletion decrements `ed_total_lines`, no-op at buf_base. |
 | `TestGbCursorMove` (6) | `gb_cursor_left` / `gb_cursor_right` content preservation, round-trip, gap_lo/gap_hi co-movement, no-op at buffer ends. |
 | `TestGbHome` (3) | `gb_home` single-line → buf_base, multi-line → just past CR, already-at-start no-op. |
@@ -389,10 +402,10 @@ and `__BUF_FLOOR__=$1500` via `ld65 -D` flags.
 **Why `ed_total_lines` / `src_top` / `src_bot` are here and not in
 `editor.s`.**  All three are gap-buffer state: `ed_total_lines` is
 bumped on CR insert/delete (inside gb_insert/gb_backspace); `src_top`
-is set at buffer init; `src_bot` moves with `gb_ensure_room`'s
-allocation.  Their semantics index into the data structure this
-module owns, so they belong here — even though they're READ by L4
-code (rendering + the REPL `i` command).  Same reasoning as
+is set at buffer init; `src_bot` is `clip_base`, moving with
+`gb_ensure_room`'s growth and the clipboard.  Their semantics index
+into the data structure this module owns, so they belong here — even
+though they're READ by L4 code (rendering + the REPL `i` command).  Same reasoning as
 `dbg_bp_hit` in breakpoints.s.
 
 **Why the sequential reader is here and not in editor.s.**  It's

@@ -441,8 +441,10 @@ memory_design.md, `cse_refresh`'s triggers; the README's keys):
 
 **Status (2026-11-25):** A1, A2, B1–B9, C, D, E, F, G done; open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
-v1.1 keys and commands (B9 seen on the device), the merge of `dev`
-into `main` and the v1.1 tag (§ Next, *v1.1 release*).
+v1.1 keys and commands (B9 seen on the device), the CDD Maintenance
+round the milestone calls for, the merge of `dev` into `main` and the
+v1.1 tag (§ Next, *v1.1 release*).  One bug found in the v1.1 doc
+review is open (§ Bugs › Both platforms, the quoted `;`).
 
 The gates still apply to every later phase and landing: each is its
 own CDD cycle with its doc delta, tests and budget commit; its C64
@@ -454,15 +456,12 @@ would cost workspace beyond its estimate comes back for a decision.
 The queue, in order.
 
 - [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
-  and commands (§ v1.1 — plan › Status): the merge of `dev` into
-  `main`, the tag `v1.1`, `make bundle`.
-
-- [x] **M65 slice 3 — banks** (F0–F5 done 2026-11-20).  Flat
-  addresses, the program's map, far starts and 32-bit values: the plan,
-  its rulings and the milestones are under
-  [§ M65 › Slice 3 — banks](#slice-3--banks); its code review (F5a +
-  F5b) is folded into F5b's entry, and its CDD report is in the
-  [CDD Log](cdd_log.md) (2026-11-21).
+  and commands (§ v1.1 — plan › Status) — on a real MEGA65 it can
+  answer O1 and O3 too (§ M65 › The first release) — and a CDD
+  Maintenance round before the milestone commit ([README.md § CDD
+  Maintenance](README.md#cdd-maintenance), *Trigger*; the last full
+  round ran 2026-11-21, before v1.1): the merge of `dev` into `main`,
+  the tag `v1.1`, `make bundle`.
 
 - [ ] **README theme gallery: equal tiles.**  The eighteen screenshots
   (`img/theme-*.png`) are all 384 × 272, yet the gallery table in the
@@ -478,19 +477,6 @@ The queue, in order.
   above the table); the hex-code note moved out of the table, below
   it.
 
-- [ ] **Full CDD Maintenance and Quality Sweep.**  The first
-  whole-repository pass since R7: the last full round ran
-  2026-11-17/18, at slice 2's start, before P0–P5 brought the m65
-  build, most of platform_layer.md, the m65 sections of the module
-  docs and the Tier X tests.  CDD Maintenance items 1–10 over the
-  whole repository ([README.md § CDD
-  Maintenance](README.md#cdd-maintenance)), then a Quality Sweep with
-  every lens ([§ CDD Quality Sweep](README.md#cdd-quality-sweep)).
-  Output mode fix-the-docs: doc defects fixed inline, code and test
-  findings filed under § Bugs, doc-only changes leaving every release
-  PRG byte-identical; each finding verified against the live code; the
-  round recorded in the [CDD Log](cdd_log.md).
-
 - [ ] **Full code review.**  Every module in `src/` on both platforms,
   the generators in `dev/`, and the harnesses (`tests/c64emu.py`,
   `tests/m65emu/`, `tests/xmega65.py`, conftest's bundles) — the P3,
@@ -502,11 +488,21 @@ The queue, in order.
   separate commits by class, behaviour-neutral ones byte-identical on
   the C64 builds or with the budget lowered in the same commit.
 
+  Seen by the TODO pass of 2026-11-25, for the review to confirm:
+  `floppy_status` (disk.s) is exported and tested (test_disk.py) but
+  called by no module — `$` prints the status itself and `l` / `s`
+  through `disk_done`; zp.s's header still ends the C64 layout at
+  `$7E` and names `$7F` its first free byte (`ed_undo` took it), and
+  two of its comments give the m65 base page 20 free bytes (zp.md
+  says 12); main.s's header names ESC as a `cse_refresh` trigger
+  (Phase G: SHIFT+CLR only).
+
 ## Bugs
 
 Open bugs, by where they bite; each is its own CDD cycle.  Fixed bugs
-are under [§ Records](#records).  The entries filed 2026-11-21 come
-from the full CDD Quality Sweep ([CDD Log](cdd_log.md)); each was
+are under [§ Records](#records).  The last full CDD Quality Sweep
+(2026-11-21, [CDD Log](cdd_log.md)) filed 21 code and test findings,
+all fixed since (§ Records › Fixed bugs).  Each entry here was
 reproduced live (C64Emu / M65Emu) or confirmed in the source, as
 marked.
 
@@ -559,8 +555,10 @@ Real in the code but unreachable today, or theoretical.
 
   Not exploitable in practice: the window is microseconds in
   idle code paths and the user can recover by typing the
-  command again.  But it's the only remaining path where
-  the rc4 bug class can manifest, so worth closing.
+  command again; since v1.1 B1 only RUN/STOP+RESTORE reaches
+  `cse_refresh` from a kernel-mode NMI (RESTORE alone returns).
+  But it's the only remaining path where the rc4 bug class can
+  manifest, so worth closing.
 
   Two ways to close it:
   - **Cheap:** `lda #0; sta run_user_pending` in
@@ -573,10 +571,10 @@ Real in the code but unreachable today, or theoretical.
     `tests/integration/test_kernel_transition.py::TestNmiKernelMode::test_refresh_preserves_run_user_pending`
     — that test pins the current preserve-the-flag contract;
     landing this fix means flipping the test's assertion.
-  - **Comprehensive:** Land the `run_user_pending` split (§ Planned › Architecture);
-    `cse_refresh` clears `run_pending_mode` but not
-    `run_returned`.  Race window closes cleanly without
-    affecting the redisplay behaviour.
+  - **Comprehensive:** Land the `run_user_pending` split
+    (§ Planned › Architecture); `cse_refresh` clears
+    `run_pending_mode` but not `run_returned`.  Race window closes
+    cleanly without affecting the redisplay behaviour.
 
   Recommendation: bundle with the dual-purpose split (the
   comprehensive option) rather than landing the cheap fix
@@ -590,14 +588,9 @@ milestone records are under [§ Records](#records).
 
 ### The first release
 
-- [x] ~~**The release bundle and the CI**~~ (v0.2) — `make bundle`
-  gathers both platforms' PRGs as `cse-<platform>[-<cpu>[-exo]].prg`
-  and the disk images `cse-c64.d64` / `cse-m65.d81`, each holding its
-  platform's default build as `cse`; `.github/workflows/ci.yml` runs
-  Tier U + I on Linux without CBM ROMs (`CSE_ROMLESS`), builds the
-  bundle as an artifact and drafts a tag's release
-  ([build_system.md § The release
-  bundle](build_system.md#the-release-bundle)).
+The release bundle and the CI are done (v0.2; § Records › Done from
+Planned and Ideas › Done — Architecture).
+
 - [ ] **Walk the m65 build on a real MEGA65.**  The open questions O1
   (the `REL16` offset base) and O3 (the Q-mode edge rows), which
   xmega65 answered provisionally ([§ Open questions
@@ -642,18 +635,23 @@ milestone records are under [§ Records](#records).
   to the state tiers of [userland_contract.md](userland_contract.md)
   and, if anything is captured, to [debugger.md](modules/debugger.md).
 
-- [ ] **P-Q5.** Whether the source region's base is only a build constant
-  or also a run-time setting (the far pointers allow both).
+- [ ] **P-Q5.** Whether the source region's base (`2.4000–2.BFFF`,
+  32 K, settled as P-Q1; slice 2's open design items under § Records)
+  is only a build constant or also a run-time setting (the far
+  pointers allow both).
 
 ### Keys
 
-- [ ] **F9–F14 and the ALT / MEGA combinations** do nothing in
-  CSE (D-P2-7); HELP opens the help popup (§ Help › The m65 help
-  popup).  F9–F14 reach `GETIN` as the codes of CTRL + P, V, Y,
-  U, W and Z, so CSE cannot tell them from those ([platform_layer.md §
+- [ ] **F9–F14 and the ALT combinations** do nothing in CSE
+  (D-P2-7).  The MEGA letters are the C= letters (the editor's
+  clipboard, find, go-to, page and undo keys; quote mode types their
+  graphics), F1–F3 are v1.1 Phase D's, HELP opens the help popup
+  (§ Records › Done from Planned and Ideas › Done — Features).
+  F9–F14 reach `GETIN` as the codes of CTRL + P, V, Y, U, W and Z, so
+  CSE cannot tell them from those ([platform_layer.md §
   Terminal](platform_layer.md#terminal)); the ALT combinations have no
-  PETSCII.  Decide what they do; F1–F3 are v1.1 Phase D's, F4–F8 an
-  Idea (§ Ideas › Keyboard & input).
+  PETSCII.  Decide what they do; F4–F8 are an Idea (§ Ideas ›
+  Keyboard & input).
 
 ### The m65 cartridge (later release)
 
@@ -696,9 +694,10 @@ today ([memory_design.md § Target Compatibility](memory_design.md#target-compat
 - [ ] **OR1. The C64 builds on the Open ROMs' C64 build.**  Which of
   the KERNAL internals and cells the C64 builds use
   ([platform_layer.md § Constants](platform_layer.md#constants), the
-  c64 column) the Open ROMs provide with the same meaning; the gaps become a ROM variant of
-  the c64 column in [platform_layer.md](platform_layer.md) (a define
-  beside `PLATFORM_C64`, not a fork).  Tier I: C64Emu on
+  c64 column) the Open ROMs provide with the same meaning; the gaps
+  become a ROM variant of the c64 column in
+  [platform_layer.md](platform_layer.md) (a define beside
+  `PLATFORM_C64`, not a fork).  Tier I: C64Emu on
   `kernal_mega.bin` runs the platform-neutral suites.
 
   Known from the Ideas item this one absorbed (2026-11-20):
@@ -707,7 +706,7 @@ today ([memory_design.md § Target Compatibility](memory_design.md#target-compat
   #117; open as of 2026-11-20), so the floppy status is empty
   (shows `; `), and since 2026-11-20 `$` lists nothing — the C64
   listing streams through the channel to stop overwriting the
-  workspace and the source (TODO § Fixed bugs).  The LOAD-based
+  workspace and the source (§ Records › Fixed bugs).  The LOAD-based
   listing that worked there is commit 10079b0's, for a ROM
   variant.  Native mode is roadmap R7.
 - [ ] **OR2. The m65 build on the Open ROMs' MEGA65 build.**  Its
@@ -738,7 +737,11 @@ shape; *project-specific* items belong to CSE alone.
   phrasing; every hit is updated or justified in the commit.  From the
   2026-11-21 sweep's CDD Log entry (the bug round left C64 ZP ranges,
   the KDATA paragraph and the `.` pre-evaluation stale in sibling
-  docs).
+  docs).  The nearest landed rule, CDD Maintenance item 10
+  (milestone-close tense), greps a ruling's old wording at a
+  milestone's close, not a fix's old value; v1.1 showed the same gap
+  (after Phase F zp.s's header still gives `$7F` as the first free
+  byte).
 - [ ] **Project-specific — the BSS audit reads the m65 map too.**
   `dev/audit_doc_module_bss.py` checks each module doc's BSS total
   against the c64 map only; an m65 cell without a row passes.  Read
@@ -751,13 +754,12 @@ Defined scope, needs work.
 
 ### REPL
 
-- [ ] `/` command: search for byte pattern in memory.
-- [ ] `f` command: fill memory range with byte.
-- [ ] `>` command: transfer/copy memory block.
 - [ ] `=` command: define/query symbols from REPL.
 
-- [ ] `?` command: for values < 256, show PETSCII and screen code
-  character interpretation alongside the hex/decimal/binary output.
+- [ ] `?` command: for values < 256, show the screen-code character
+  interpretation alongside the hex/decimal/binary output.  The PETSCII
+  half is done (v1.1 B7, a50acfa: the value's bytes as characters, as
+  `m`'s column shows them).
 
 - [ ] `m` address argument: accept an expression (`m screen+40`).
   On m65 done by slice 3's F5c (repl.md § Banks, 2026-11-20); the
@@ -780,9 +782,12 @@ Defined scope, needs work.
 - [ ] Disk command channel: unified under `$` (`$ s:file`, `$9`, etc.).
   (The scratch half is the `S` item above's question.)
 
-- [ ] Floppy status consistency: `$` prints status inline (always
-  shows), `l`/`s` use `floppy_status` via `disk_done`.  Verify
-  both paths produce identical output on stock KERNAL.
+- [ ] Floppy status consistency: `$` reads the status after the
+  listing and prints its `; ` row by hand (`io_putc`, `puts fl_buf`;
+  always shown), `l`/`s` print the status their transfer read through
+  `disk_done` (`log_info`).  Verify both paths produce identical
+  output on stock KERNAL.  (`floppy_status`, disk.s's own read-and-
+  print, is used by neither.)
 
 - [ ] SHIFT+RETURN in REPL: clear the repeat buffer (so the next
   RETURN starts empty instead of re-executing the last command) and
@@ -792,7 +797,9 @@ Defined scope, needs work.
 - [ ] `e` command: open editor at decimal line number (`e 42`).
   Centers the target line on screen as much as possible.  Ties
   into assembler error line numbers — assemble, see error at
-  line 42, type `e 42` to jump straight there.
+  line 42, type `e 42` to jump straight there.  Inside the editor
+  C=+G goes to a line since v1.1 Phase C (editor.md § Find and
+  go-to); its line walk would serve `e`.
 
 - [ ] `l`/`s` log line: always show the effective CBM DOS type
   (SEQ vs PRG) in the `; load/save "name"...` output.  Under the
@@ -823,7 +830,8 @@ Defined scope, needs work.
   a flag (`step_fast_chain` or similar) that save_userland_state
   tests to skip the ZP swap when set, armed by cmd_step's seed +
   the handler's chain path.  Expected saving: ~2 * 128 = 256
-  cycles per step iteration.
+  cycles per step iteration.  C64 only: the m65 swaps 2 bytes
+  (`ZP_SAVE_LEN`; CSE has its own base page).
 
 - [ ] Show wall-clock execution time on the `j`/`g` clean-exit
   panel.  Sample KERNAL jiffy clock ($A0/$A1/$A2, the TOD-style
@@ -842,10 +850,9 @@ Defined scope, needs work.
     - Jiffy clock wraps after ~4.7 days (24-bit counter at
       60 Hz) — fine for typical debug sessions; longer runs
       get `>4d` clamp.
-    - PAL/NTSC detection: the assembled binary already knows
-      via build flag (CMOS / 6502 / 6510 builds may differ);
-      otherwise sample $02A6 at startup (KERNAL sets 0=NTSC,
-      1=PAL).
+    - PAL/NTSC detection: no build flag knows it; sample $02A6
+      at startup (KERNAL sets 0=NTSC, 1=PAL) — one job with the
+      Idea *Detect PAL/NTSC at startup* (§ Ideas › Features).
     - Jiffy clock pauses while the kernel runs (IRQ disabled
       during handler), so the delta excludes our overhead —
       only user code time is reported.  Good.
@@ -853,99 +860,19 @@ Defined scope, needs work.
       (single steps are sub-microsecond), but a `t100`-class
       batch could surface aggregate time.
 
-### Clipboard and line moves
-
-- [x] **Copy, cut, paste and line swaps in the editor** — done
-  2026-11-21 (operator: "the last feature the m65 port really needs";
-  both platforms): editor.md § Clipboard and line moves, gap_buffer.md
-  § The clipboard in the gap.  Decisions (approved):
-  - **P-C-1 Keys.**  C= (MEGA) + B mark, + X cut, + C copy, + V paste,
-    + K / + J swap with the line above / below: plain `GETIN` codes
-    `$BF $BD $BC $BE $A1 $B5`, the same on both platforms — no
-    modifier read (operator: no low-level keyboard code).  CTRL+X / C
-    / V reach both too (`$18 $03 $16`), but CTRL+C is RUN/STOP's `$03`;
-    C=+CRSR is SHIFT+CRSR and CTRL+CRSR no key; K / J are vi's.
-  - **P-C-2 Selection.**  Whole lines, the mark's to the cursor's.  As
-    built: the cursor keys and HOME keep the mark, cut and copy use and
-    clear it, every other key clears it.  The selected lines are shown
-    inverted (operator, 2026-11-21: "block selection needs a visual
-    invert of the selected area, not just a marker in the bar"); the
-    first build's status-bar `m` is gone.
-  - **P-C-3 The clipboard lives below the text** — `[clip_base,
-    buf_base)`, the bottom of the gap buffer's region, carried down by
-    its growth; cursor moves and inserts never see it.  As first built
-    it floated inside the gap (`clip_lo` / `clip_len`, moved out of a
-    write's way by rotations, cut free by moving `gap_hi`); the size
-    pass moved it (operator, 2026-11-21: the floating clipboard taxed
-    every cursor move and insert, ~430 B of the gap buffer's ~1 000).
-    On the c64 the workspace's bound is `clip_base` (`workend`, the
-    emit gate, `b`, `free:`).
-  - **P-C-4 The document wins** (operator): an insert that finds no
-    room drops the clipboard and grows into its bytes; a paste, whose
-    source it is, is refused instead.
-  - **P-C-5** Paste above the cursor's line (it stays on its line);
-    cut is copy + delete (`gb_clip_copy`, `gb_delete`), cutting the last
-    line adding the clipboard's CR; swaps exchange line contents in
-    place by three reversals (`gb_rev`) — no free byte needed.
-  - **P-C-6** Editor only; the m65 help popup lists the keys.
-  - **P-C-7 The view** after a cut, paste or swap moves as little as it
-    can, as the cursor keys move it (operator, a hardware test: a paste
-    or a swap down on the bottom row made the cursor's line the top one).
-  Escape Analysis (the hardware test of the build before the size
-  pass): a swap after a copy and paste reversed a line — the swap's
-  cursor moves counted in `ed_tmp`, which `gb_cursor_left` used as
-  scratch while a clipboard sat in the gap; gone with the clipboard
-  below the text, and caught now by the swaps-with-a-clipboard cases
-  and the sequences.  The view's jump was the documented rule
-  (`_view_fix`: off-view → top line); the doc now states the least
-  move.  Both escaped because every clipboard case began from a load
-  on a short text: testing.md Principle 22.
-  Sizes (release PRGs): c64-6510 21 164 → 22 479 B, c64-6502 20 816 →
-  22 131 B (+1 315; the first build took +2 225, the size pass — the
-  clipboard below the text, shared helpers, one key table, the
-  selection's bounds computed once — took 926 B off, the view's least
-  move added 16); m65 29 250 → 30 704 B.  On the way (operator):
-  the m65 code and data windows became one linker area and the help
-  text moved to the reserve 3.C000 (`58b4a1c`), so no code is placed
-  per window; KCODE stays the cold-code marker.
-  Tests: test_gap_buffer.py `TestClipboard`, `TestGbRev`;
-  editor_clip.py's matrix (the view on forty lines, swaps with a
-  clipboard present) on the c64 (test_editor.py, with the full-buffer
-  cases) and m65 (test_m65_source_editor.py); editor_seq.py's seeded
-  key sequences against a line model on both.
-
 ### Help
 
-- [x] **The m65 help popup** — done 2026-11-21 (operator's request):
-  HELP opens a bordered window over the REPL or the editor with the
-  cheat sheet of the REPL commands, the keys, the directives and the
-  expressions ([help.md](modules/help.md)).  Decisions (approved):
-  - **P-H-1** One 40-column window, the screen's full height, centred
-    in the 80-column modes; 37 columns of text.
-  - **P-H-2** CRSR ↑/↓ scroll a line (a blip at the ends), HOME to the
-    top, HELP / ESC / RUN/STOP close, other keys ignored; it opens at
-    the top.
-  - **P-H-3** The screen under it saved whole into the directory
-    buffer `2.D000` (`REPL_SCREEN` is the editor's); the colour RAM
-    untouched.
-  - **P-H-4** `src/help.txt` → `src/help_text.s` by `dev/help_text.py`
-    under `make tables`; code in KCODE, text in KDATA.
-  - **P-H-5** test_help_text.py holds the text to repl.md's commands
-    and assembler_syntax.md's directives.
-  - **P-H-6** m65 only.
-  Found on the way: the ROM's font at `3.D000` (M65Emu's only font)
-  is not the one the VIC-IV shows — its lower/upper half has `` ` ``
-  and `}` at `$40` / `$5D`; the character ROM at `$FF7E000` has the
-  line graphics there, so the border's glyphs are checked at Tier X.
-  m65 PRG 27 092 → 29 232 B; the c64 builds unchanged.
-- [ ] In-app help system (c64).  Help text lives in KDATA (under
-  KERNAL ROM, $F100 area — on c64 bounded at `$F4F1`, ~330 B free on
-  c64-6510 as of 2026-11-20; on m65 the data window), not RODATA — must not bloat the
-  relocatable runtime.  Minimal CODE overhead: a small dispatcher
-  that pages through KDATA strings.  Candidates: one-screen
-  REPL command cheat sheet, editor key summary, assembler
-  syntax quick ref.  Paging output (see below) would pair
-  naturally.
+- [ ] In-app help system (c64).  The m65 has one (HELP, done
+  2026-11-21: [help.md](modules/help.md); § Records › Done from
+  Planned and Ideas › Done — Features): `src/help.txt` generated
+  into `src/help_text.s` by `dev/help_text.py`, its viewer in KCODE.
+  On the C64 the text would live under the KERNAL (KDATA / KCODE in
+  KHIGH, `$EF93–$FFF9`), not in the relocatable runtime; but the m65
+  text alone is 2 086 B (its `HELP` segment) and KCODE's room there
+  has 402 B free on the 6510, 683 B on the 6502 (after v1.1 Phase
+  F), so it needs a
+  shorter text, a text loaded from disk or more room (v1.1 A3).
+  Paging output (§ Output) would pair naturally.
 
 ### Output
 
@@ -965,40 +892,24 @@ Defined scope, needs work.
 ### Editor
 
 - [ ] Gap buffer shrink.  `buf_base` moves down as the buffer grows
-  (`gb_ensure_room`) and back to `BUF_END` only on `n` or a load
-  (`gb_init`); deleting lines leaves it low, and `workend` with it,
-  until then.  Shrinking on delete costs a copy of the text below the
-  gap; decide whether `workend` is worth it.
-
-- [ ] Page up/down with shift+cursor or F-keys.
-- [ ] Search (ctrl+f equivalent via F-key).
-- [ ] Goto line number (see `e` command)
-
-- [x] ~~`$09` in source text~~ (done 2026-11-24, v1.1 TAB: `$09` is a
-  tab to the editor, the assembler and the REPL, `io_is_blank` /
-  `io_is_tab`).  The assembler's whitespace was `$20` and
-  `$A0` only (`asm_skip_ws`), and the editor renders only `$A0` as a
-  tab, so a SEQ file written elsewhere with ASCII tabs does not read
-  as indented source.  Treat `$09` as `$A0` — at load time, or in the
-  assembler and the editor.  (The keyboard half — the MEGA65's TAB key
-  — was fixed 2026-11-20, 607a880: `io_getc` returns it as `$A0`.)
+  (`gb_ensure_room`) and back to `BUF_END` only on `k` or a load
+  (`ed_init` → `gb_init`); deleting lines leaves it low, and the
+  clipboard's `clip_base` and `workend` with it, until then.
+  Shrinking on delete costs a copy of the text below the gap; decide
+  whether `workend` is worth it.
 
 ### Tests and harness
 
-- [ ] Editor scroll and render tests on the C64: no test drives
-  `ed_scroll_down` / `ed_render_line` through screen RAM.  The old
-  blocker is gone — `enter_editor` runs on C64Emu (test_editor.py's
-  smart-indent tests) — so the path through `ed_handle_key` with the
-  cursor keys is open.  (test_m65_source_editor.py covers scrolling on
-  m65.)
-
 - [ ] README cross-reference tests: parse command tables in
-  `README.md`, verify each command key has a handler symbol in the
-  `.lbl` file.  See CDD Maintenance item 8; one net with *Doc-audit
-  Step 5 — examples-as-tests* below, to be done together.
+  `README.md`, verify each command key is dispatched.  The handlers
+  are `exec_line`'s cheap locals (`@h_*`), absent from the `.lbl`;
+  the key list to check against is its dispatch table, `@cmd_chars`
+  (repl.s).  test_help_text.py already holds the m65 help text to
+  repl.md's command tables.  See CDD Maintenance item 8; one net with
+  *Doc-audit Step 5 — examples-as-tests* below, to be done together.
 
-- [ ] **Doc-audit Step 5 — examples-as-tests.**  The seven
-  audit scripts under `dev/` (driven by `dev/audit_doc.py`)
+- [ ] **Doc-audit Step 5 — examples-as-tests.**  The nine
+  audits `dev/audit_doc.py` drives
   catch structural drift mechanically — broken cross-refs,
   numerical claims, BSS counts, owned-files coverage,
   depends-on accuracy.  What they don't catch is *executable*
@@ -1033,10 +944,11 @@ Defined scope, needs work.
   `asm_assemble` test stubs).  Build-block extraction is the
   novel part.
 
-  Why not v0.1: the structural audits already cover ~95% of
-  documented drift.  Code-block drift is rare and self-flagging
-  (a maintainer trying the example sees it fail).  Defer to
-  v0.2 architecture sweep.
+  Why it waited (v0.1 to v1.1): the structural audits already cover
+  ~95% of documented drift.  Code-block drift is rare and
+  self-flagging (a maintainer trying the example sees it fail); the
+  v1.1 Phase E delta's `h 0800 7fff` examples (decimal, not hex, as
+  expressions) were such a case.
 
 - [ ] **VIC raster counter auto-increment** — `$D012` derived from
   cycle counter (~63 cycles/line).  Unlocks raster-synced user
@@ -1048,48 +960,64 @@ Defined scope, needs work.
 
 ### Size optimization
 
-- [ ] **Phase C — promote hot state out of BSS into ZP, and out of
-  the hardware stack into ZP scratch.**  Three sub-items:
+- [ ] **Promote hot state out of BSS into ZP, and out of the hardware
+  stack into ZP scratch** (the post-Phase-18 size sweep's Phase C,
+  not v1.1's).  Blocked on the C64 by room: CSE's zero page is full
+  since v1.1 Phase F (`ed_undo` at `$7F`), five held one-byte holes
+  aside ([zp.md](modules/zp.md); § Architecture, *ZP compaction*).
+  Three sub-items:
   1. [screen.s scroll_up] Replace the `pha/pla` pairs for `n` /
-     `src_row` / `dst_row` with ZP temps.  ZP is scarce now: 11 free
-     bytes on the C64 ([zp.md](modules/zp.md)).  Saves ~6 stack bytes per scroll + cycles
-     per row.
+     `src_row` / `dst_row` with ZP temps.  Saves ~6 stack bytes per
+     scroll + cycles per row.
   2. [asm_src.s .const handling] Similar `pha/pla` dance around
      name-folding.  Move to ZP scratch.  ~4 stack bytes, ~15 B code.
   3. Promote hot BSS flags to ZP: `stop_cooldown` and
-     `run_user_pending` (`dbg_reason` is in ZP already) — each read at multiple hot sites.  Each
-     ZP promotion saves ~1 B code per access and a cycle per read.
-     `in_userland` is debatable (only read in interrupt dispatch).
+     `run_user_pending` (`dbg_reason` is in ZP already) — each read
+     at multiple hot sites.  Each ZP promotion saves ~1 B code per
+     access and a cycle per read.  `in_userland` is in ZP already
+     (Phase 21's Move 4).
   Total estimate: ~20 B code, ~6 B kernel stack headroom, plus
   hot-path cycle wins in main_loop's `@wait` and scroll_up's row
   loop.
 
-- [ ] [main.s setup_interrupts] Four vector-write pairs could use a
+- [ ] [main.s setup_interrupts] Four vector-write pairs (c64: IBRK,
+  INMI, the NMI and IRQ RAM vectors; three handlers) could use a
   small helper or indexed loop.  ~10 B.
 
 - [ ] [debugger.s _rtu_body sentinel push] Branch pattern could be
   slightly tighter.  ~2 B.
 
-- [ ] **CSE exit cleanup via KERNAL TIMB ($FE66).**  Instead of `cse_exit_to_basic`
-  hand-rolling the ZP restore + MEM_CONFIG reset + `jsr KERNAL_CINT +
-  jmp ($A002)` sequence, do only what's ours to undo (e.g. restore the
-  editor-specific ZP state we disturbed), then `jmp $FE66` (KERNAL's
-  TIMB — "warm-restart" entry used by BASIC's STOP+RESTORE path).
-  $FE66 reinitialises I/O, resets vectors, redraws screen, and drops
-  into BASIC READY.  Eliminates our manual teardown (~30 B code plus
-  the COLD_ZP KBSS area we reserve just for the restore).  Verify that
+- [ ] **CSE exit cleanup via KERNAL TIMB ($FE66)** (c64; the m65's
+  `Q` is a Hypervisor reset).  Instead of `cse_exit_to_basic`
+  hand-rolling `RESTOR`, the `$01–$7F` restore from `COLD_ZP`, `CINT`
+  and `jmp (BASIC_WARM)`, do only what's ours to undo (e.g. restore
+  the editor-specific ZP state we disturbed), then `jmp $FE66`
+  (KERNAL's TIMB — "warm-restart" entry used by BASIC's
+  STOP+RESTORE path).  $FE66 reinitialises I/O, resets vectors,
+  redraws screen, and drops into BASIC READY.  Eliminates our manual
+  teardown (~30 B code plus the COLD_ZP KBSS area we reserve just for
+  the restore).  Verify that
   the KERNAL routine's prerequisites (banking, stack shape) are met
   from our exit context.
-
-- [ ] Table-drive `cmd_info`: replace procedural line-by-line
-  memory map display with a data table + loop (~50-80 B saving).
 
 - [ ] PRG/SEQ save dedup: `cmd_write` and `cmd_load` have shared
   patterns in filename parsing and stats display (~30-50 B).
 
 - [ ] `exec_line` handler code sharing: inline `@h_*` handlers
   share common tail code (log_close, nl_clear, error paths).
-  Factor into shared exit points.
+  Factor into shared exit points.  `exec_line` is v1.1 A3's largest
+  routine (1 092 B).
+
+- [ ] **Gate shape consolidation** (from Phase 20's follow-ups, moved
+  from § Records 2026-11-25).  Two gates are the same code: `j` / `g`
+  (`cmd_jmp`) and `a` (`exec_line`) — a session check (`dbg_reason`
+  ≥ `DBG_BRK`), `warn_if_debug`, `query_user` with the command's
+  string, then `warm_cont` = 1 and `jmp cse_end_debug`, or the cancel
+  (`j` also `cur_unstash`).  A shared helper taking the string saves
+  ~10 B.  `l`, `k` and `Q` gate on unsaved edits and `R` asks
+  without a warning; their continuations differ, and the old estimate
+  for the three-gate form (~20–30 B, `cmd_asm` / `cmd_load` /
+  `cmd_reset`) predates the current shapes.
 
 - [ ] Disassembler `format_operand`: investigate table-driven
   formatting (packed format byte per mode, like Woz's Apple II
@@ -1099,24 +1027,32 @@ Defined scope, needs work.
 
 ### Architecture
 
-- [ ] **ZP compaction (c64).**  *(From slice 1's A3b, 2026-11-20.)*  CSE's
-  C64 zero page has five one-byte holes left by retired cells —
-  `$0F` (`asm_slot`), `$13`, `$2C` (`_asm_ok_tmp`), `$36`, `$43`
-  (`_dasm_opc`) — held so later addresses stay put, and `$7A–$7F`
-  free above `disk_local_ptr` (`$7A–$7B` since 2026-11-20): 9 bytes,
-  four of them contiguous.  Compacting
-  moves every later cell down and gives CSE one free block at the top
-  for its next ZP needs.  It changes **nothing for user code**: the
-  kernel swaps the whole of `$00–$7F` around every user run
-  (`ZP_SAVE_LEN` = 128, fixed by the userland contract, not by CSE's
-  footprint), so neither the swap buffers nor its cost shrink.  Cost:
-  every moved address in [zp.md](modules/zp.md) and the module docs,
-  both C64 PRGs' recorded hashes (a deliberate change), and the m65
-  base-page layout checked for any shared offset.  Low priority;
-  until it runs, a new ZP cell takes a hole.
+- [ ] **ZP compaction (c64).**  *(From slice 1's A3b, 2026-11-20.)*
+  CSE's C64 zero page is full since v1.1 Phase F (`$02–$7F`,
+  `ed_undo` the last byte; the top went to `disk_local_ptr` `$7A–$7B`,
+  `ed_prompt` `$7C`, `fk_chain` / `ed_quote` `$7D–$7E`) except five
+  one-byte holes left by retired cells — `$0F` (`asm_slot`), `$13`,
+  `$2C` (`_asm_ok_tmp`), `$36`, `$43` (`_dasm_opc`) — held so later
+  addresses stay put.  Compacting moves every later cell down and
+  gives CSE one 5-byte block at the top for its next ZP needs.  It
+  changes **nothing for user code**: the kernel swaps the whole of
+  `$00–$7F` around every user run (`ZP_SAVE_LEN` = 128, fixed by the
+  userland contract, not by CSE's footprint), so neither the swap
+  buffers nor its cost shrink.  Cost: every moved address in
+  [zp.md](modules/zp.md) and the module docs, both C64 PRGs' recorded
+  hashes (a deliberate change), and the m65 base-page layout checked
+  for any shared offset.  Until it runs, a new one-byte cell takes a
+  hole; a pointer (two adjacent bytes) has no room without it, and a
+  sixth byte none either way.  The other lever is
+  `cur_project_name`'s 17 bytes at `$5E–$6E` (Phase 21.1's revisit
+  item, moved here from § Records 2026-11-25): in disk.s BSS it
+  costs ~8 B of code and frees 17 ZP bytes; about 40% of its
+  accesses (`copy_stem_to_project`'s `(rp_ptr2),y` loops) gain
+  nothing from ZP.
 
 - [ ] **ZP swap: extend isolation to KERNAL screen-edit zone
-  (`$C0-$FF`).**  Today `save_userland_zp` / `save_kernel_zp`
+  (`$C0-$FF`; c64 — on m65 the KERNAL's zero page is base page 0,
+  CSE's its own).**  Today `save_userland_zp` / `save_kernel_zp`
   swap only `$00-$7F` between userland and CSE-kernel views
   (`ZP_SAVE_LO=$00`, `ZP_SAVE_LEN=128`, see [doc/modules/mem.md](
   modules/mem.md)).  The KERNAL screen-edit zone (`$C6/$C8/$CC/
@@ -1125,16 +1061,16 @@ Defined scope, needs work.
   CSE-kernel CHROUT and vice-versa.
 
   *C-split* design (analysed 2026-04-30 alongside the
-  RESTORE-during-CHROUT bug fix, § Records › Fixed bugs): keep the existing
-  `$00-$7F` zone, add a second `$C0-$FF` zone (64 B, two buffers
-  → +128 B BSS).  Skip `$80-$BF` to avoid disturbing the KERNAL
-  jiffy clock at `$A0-$A2` (continuously running across modes
+  RESTORE-during-CHROUT bug fix, § Records › Fixed bugs): keep the
+  existing `$00-$7F` zone, add a second `$C0-$FF` zone (64 B, two
+  buffers → +128 B BSS).  Skip `$80-$BF` to avoid disturbing the
+  KERNAL jiffy clock at `$A0-$A2` (continuously running across modes
   today; userland may rely on this) and tape/file scratch state.
   Cost: +128 B BSS, +~25 B code (second loop body), +~1 K cycles
   (≈1 ms) per userland↔kernel transition.
 
   Side benefit: provides a free generalisation of the rc1-fix
-  Approach B above.  Today `screen.s::_kernal_screen_reset`
+  Approach B (the same record).  Today `screen.s::kernal_screen_reset`
   resets a *fixed enumeration* of bytes (`$D5/$D9-$F1/$D8/$D4/
   $CE/$C6`); with C-split + a one-shot pristine snapshot
   captured at init, the kernel-mode NMI path could `restore
@@ -1144,8 +1080,9 @@ Defined scope, needs work.
   Approach B's documented weakness.
 
   Pairs naturally with a future architectural sweep that
-  audits userland↔kernel state isolation; not blocking on the
-  RESTORE bug fix (B already covers it for v0.1).
+  audits userland↔kernel state isolation (§ M65 › Analysis and
+  design, *The hardware state across a break*); not blocking on the
+  RESTORE bug fix (B already covers it since v0.1).
   See § Records › Fixed bugs, *RESTORE-during-CHROUT*, for the full
   three-way A/B/C analysis that produced this entry.
 
@@ -1179,15 +1116,17 @@ Defined scope, needs work.
   it.  Cost: +1 B BSS, ~+10 B code (extra clearing logic),
   removes the dual-purpose ambiguity entirely.
 
-  Not blocking: rc4's fix closes the only known manifestation.
-  File for the v0.2 architecture sweep.  See [§ Records](#records) ›
-  Fixed bugs, "BUG a+g+NMI+g phantom brk", for the rc4 audit chain.
+  Not blocking: rc4's fix closes the only known manifestation; the
+  remaining path is § Bugs › Latent, the `cse_refresh` micro-race.
+  See [§ Records](#records) › Fixed bugs, "BUG a+g+NMI+g phantom
+  brk", for the rc4 audit chain.
 
 - [ ] BSS optimization: collapse `disk_seq_bytes`/`disk_seq_lines`
   with `ed_save_bytes`/`ed_save_lines` (saves 4 B).
 
-- [ ] BSS optimization: overlap `rp_next_lo`/`rp_next_hi` with
-  `rp_hexbuf` + `@new_col` (saves 3-4 B).
+- [ ] BSS optimization: overlap `rp_next_hi` (repl.s, 2 B) with
+  `rp_hexbuf` and editor.s's `@new_col` (saves 2–3 B; `rp_next_lo`
+  is in ZP since Phase 21.1).
 
 ## Roadmap
 
@@ -1260,11 +1199,11 @@ Exploratory, not yet scoped.
 - [ ] KERNAL keyboard CTRL combos: explore what key combinations
   the default KERNAL keyboard I/O delivers.  CTRL+key produces
   PETSCII control codes ($01–$1F) — identify which are usable
-  without conflicting with KERNAL screen editor behaviour.
-
-- [ ] C=+CLR/HOME in REPL: clear from the cursor to the end of the
-  screen.  (SHIFT+CLR/HOME already redraws the REPL: main.md §
-  `main_loop` keys.)
+  without conflicting with KERNAL screen editor behaviour.  Known so
+  far: CTRL+C is RUN/STOP's `$03`; CTRL+X and CTRL+V reach both
+  platforms (`$18`, `$16`; the clipboard's P-C-1); CTRL+[ is ESC,
+  `$1B`, typed on the C64 since v1.1 Phase G; on m65 F9–F14 arrive
+  as CTRL+P, V, Y, U, W and Z (§ M65 › Keys).
 
 - [ ] F-key bindings for F4–F8 in both REPL and editor (F1–F3 are
   v1.1 Phase D's: assemble and run, assemble-save-run, quote mode
@@ -1290,7 +1229,8 @@ Exploratory, not yet scoped.
 - [ ] `.` command: show help when mnemonic given without operand.
 - [ ] Color command `C`: show color preview swatches.
 - [ ] Disk I/O: timeout handling for unresponsive drives.
-- [ ] REU support for large source files.
+- [ ] REU support for large source files (C64Emu has no REU: § Planned
+  › Tests and harness).
 - [ ] Macro support: .macro/.endmacro.
 - [ ] Conditional assembly: .if/.else/.endif.
 - [ ] Include files: .inc.
@@ -1312,15 +1252,20 @@ Exploratory, not yet scoped.
 
 - [ ] Assembler error display: show source line number + context.
   *(Demoted from Planned 2026-04-28: nice-to-have, not release-
-  relevant — current `;? <line> : <message>` carries the line
-  number; the source-context preview is a polish item.)*
+  relevant — the current `;?LINE: message` row (`;?12: undef`,
+  asm_src.md) carries the line number; the source-context preview
+  is a polish item.)*
 
-- [ ] Detect PAL/NTSC at startup.
+- [ ] Detect PAL/NTSC at startup (the KERNAL's `$02A6` on the C64;
+  the wall-clock item, § Planned › Debugger, needs it).
 
-- [ ] CDD back-reference tracking: link source files to their
-  documentation via a machine-readable index.  CDD Maintenance
-  verifies code changes trigger doc updates for all covering
-  documents.
+- [ ] CDD back-reference tracking: CDD Maintenance verifies code
+  changes trigger doc updates for all covering documents.  The index
+  exists: every file's owner is declared in an Owned files table and
+  back-linked from the file (`Owner:`), checked by
+  `dev/audit_doc_owned_files.py` ([README.md §
+  Ownership](README.md#ownership)).  Open: a check that a change to
+  an owned file touches its owning document (a commit-range audit).
 
 ## Records
 
@@ -1526,7 +1471,7 @@ disassembler (A4) followed: see A4 below.
 - [x] B4b. Pass-stable branch width.  The pass stamp itself landed on
   every build with the later-defined ZP constant fix (f13e739:
   `sym_stamp` / `sym_fwd`, `expr_fwd`, asm_src's per-pass stamp —
-  [symtab.md § Pass stamp](modules/symtab.md#pass-stamp-mega_support));
+  [symtab.md § Pass stamp](modules/symtab.md#pass-stamp));
   zone B's `REL` / `REL16` choice reads `expr_fwd` (B4, P4 step (5)).
 - [x] B5. `.cpu` / `u` on m65 ([assembler_syntax.md](assembler_syntax.md),
   [repl.md](modules/repl.md)).
@@ -3664,9 +3609,11 @@ central documents' delta are written (this section;
 [repl.md § Banks](modules/repl.md#banks-m65),
 [zp.md § The m65 base page](modules/zp.md#the-m65-base-page),
 [glossary.md](glossary.md)); F0–F5 have landed (2026-11-20) and the
-documents state them as built.  Every passage written ahead of the
-code began **Delta (slice 3, F<n>)**; each milestone's Step 5 removed
-its markers.
+documents state them as built.  The code review (F5a + F5b) is folded
+into F5b's entry; the slice's CDD report is in the
+[CDD Log](cdd_log.md) (2026-11-21).  Every passage written ahead of
+the code began **Delta (slice 3, F<n>)**; each milestone's Step 5
+removed its markers.
 
 **Why.**  The m65 REPL reaches bank 0 only, and only through the
 standard user map: an address is a 16-bit address translated by a
@@ -6368,7 +6315,11 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
 
   Revisit items:
 
-  - [ ] **If ZP space gets tight, reconsider `cur_project_name` placement.**
+  - [x] ~~**If ZP space gets tight, reconsider `cur_project_name`
+    placement.**~~
+    **Moved 2026-11-25** to § Planned › Architecture, *ZP compaction
+    (c64)*: the C64 zero page is full since v1.1 Phase F, so the
+    condition below has come; the `$78–$7F` margin it names is gone.
     The 17-byte buffer in ZP at $5E-$6E claims space that could
     host hotter single-byte flags or 2-byte pointers.  ~40% of
     the buffer's accesses (the `(rp_ptr2),y` loops in
@@ -6381,7 +6332,9 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Deferred Phase-21 test additions (written up in the TDD Analysis,
   scheduled for a separate commit after the phase lands):
 
-  - [ ] `dev/check_deps.py` — mechanical scanner that parses every
+  - [x] ~~`dev/check_deps.py`~~ — **done** (bd7c676; audit 5 of
+    `dev/audit_doc.py`, tests/unit/test_check_deps.py): mechanical
+    scanner that parses every
     `.import` / `.importzp` in `src/*.s`, resolves each against
     per-module `.export`s, and asserts every edge is strictly
     downward per the [layer table](architecture.md#modules).
@@ -6410,7 +6363,9 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
 
   Follow-ups (size + coverage) — each is isolated and post-v0.1:
 
-  - [ ] **Gate shape consolidation.**  `cmd_asm`/`cmd_load`/`cmd_reset`
+  - [x] ~~**Gate shape consolidation.**~~  **Moved 2026-11-25** to
+    § Planned › Size optimization, restated for today's gates.
+    `cmd_asm`/`cmd_load`/`cmd_reset`
     share a near-identical skeleton (warn → prompt → on-yes:
     either `end_debug_body + refresh/jmp` or `warm_cont := 1 + jmp
     cse_end_debug`).  A shared `_gate_debug(prompt_str, yes_vec)`
@@ -6419,7 +6374,11 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
     dispatch byte rather than multiple branches; estimate ~20-30 B
     savings if the shape works out.
 
-  - [ ] **`end_debug_body` zero-loop.**  Currently 8 × 3 B of
+  - [x] ~~**`end_debug_body` zero-loop.**~~  **Closed 2026-11-25:**
+    obsolete — `end_debug_body` is now `unpatch_all`, six zero stores
+    (`dbg_reason` and `in_userland` in ZP), `reg_sp`, `dbg_bp_hit` and
+    a tail call to `step_cleanup` (~20 B of stores); a loop over a
+    contiguous block would save a few bytes at most.  Was: 8 × 3 B of
     `sta abs` (zero stores) + 3 × 3 B of `sta abs` (`$FF` stores)
     = ~33 B of straight-line stores.  Could drop to ~10 B if the
     11 fields lived contiguously in BSS.  Requires coordinating
@@ -6427,11 +6386,13 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
     refactor for a ~20 B saving.  Defer until the next BSS
     reshuffle pass.
 
-  - [ ] **Warmstart fall-through from `cse_refresh` into
-    `main_loop_top`.**  Placing the three warmstart entry points
-    immediately before `main_loop_top` in the file would let
-    `cse_refresh` drop its `jmp main_loop_top` (-3 B).  Reorder
-    and verify branch ranges don't regress anywhere.
+  - [x] ~~**Warmstart fall-through from `cse_refresh` into
+    `main_loop_top`.**~~  **Done** (1192d8f, Phase 24 follow-up:
+    `cse_refresh` falls through, main.s § Layer 3).  Placing the
+    three warmstart entry points immediately before `main_loop_top`
+    in the file would let `cse_refresh` drop its
+    `jmp main_loop_top` (-3 B).  Reorder and verify branch ranges
+    don't regress anywhere.
 
   - [x] ~~**Shared `@*_cancel` exit in `exec_line` dispatch.**~~
     Closed 2026-04-27 with partial gain.  Investigation showed
@@ -6448,7 +6409,10 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
     that exceeds its byte value.  Net result: -3 B landed on
     cmd_load only.
 
-  - [ ] **End-to-end gate tests (keypress injection).**  Current
+  - [x] ~~**End-to-end gate tests (keypress injection).**~~  **Done**
+    (1e19f5d: `TestQueryUserOutcomes`, test_kernel_transition.py —
+    `k`, `Q`, `R`, `j`, `a`, `l` typed through `y`, `n` and another
+    key).  Current
     `TestGating` covers only the `warn_if_*` helpers directly.
     The full `R`/`a`/`l` flows (warn → prompt → y/n → outcome)
     would benefit from integration tests that inject keys via
@@ -6717,6 +6681,15 @@ discussion).  Each block is independent; do in any order.
   entry under § Architecture (line ~1285, "Missing module doc:
   `src/loader.s`") is now obsolete and removed.
 
+- [x] ~~**Full CDD Maintenance and Quality Sweep.**~~  (From § Next.)
+  The first whole-repository pass since R7, after slice 3 and the
+  pre-release bug round: Maintenance items 1–10, then a Quality Sweep
+  on six axes, output mode fix-the-docs.  **Closed 2026-11-25:** done
+  2026-11-21 (10d942b; [CDD Log](cdd_log.md), *Full CDD Maintenance
+  and Quality Sweep (2026-11-21)*) — ~100 doc fixes, 21 code and test
+  findings filed and fixed since; the entry stayed open in § Next
+  until this pass (the closure rule's cautionary case again).
+
 #### Done — REPL
 
 - [x] ~~`.` without args: behave like `d` (disassemble one instruction).~~
@@ -6753,6 +6726,12 @@ discussion).  Each block is independent; do in any order.
   args.  Verbatim names (`,s`/`,p` suffix at tail) bypass
   derivation.  See `doc/modules/repl.md` § Project-name and
   filename semantics.)
+
+- [x] ~~`/` command: search for byte pattern in memory.~~
+  ~~`f` command: fill memory range with byte.~~  ~~`>` command:
+  transfer/copy memory block.~~  **Closed 2026-11-25:** done as v1.1
+  Phase E (38bdb29) — `h` hunt, `f` fill (a pattern, not only a
+  byte) and `T` transfer (repl.md § `h`, `f`, `T`).
 
 #### Done — Debugger
 
@@ -6845,6 +6824,93 @@ discussion).  Each block is independent; do in any order.
     contract and the load-path mechanism.
   - **Cost:** +25 B per production variant (5 × `jcc @reject`).
   - **Test suite:** 3109 passed / 18 skipped.
+
+- [x] ~~Page up/down with shift+cursor or F-keys.~~  ~~Search (ctrl+f
+  equivalent via F-key).~~  ~~Goto line number (see `e` command).~~
+  **Closed 2026-11-25:** done as v1.1 Phase C (688ffa1) on other keys:
+  C=+U / C=+D page, C=+F find, C=+G go to line, C=+T / C=+E top and
+  end (editor.md § Find and go-to, § Page, top and end).  `e N` from
+  the REPL stays open (§ Planned › REPL).
+
+- [x] **Copy, cut, paste and line swaps in the editor** — done
+  2026-11-21 (operator: "the last feature the m65 port really needs";
+  both platforms): editor.md § Clipboard and line moves, gap_buffer.md
+  § The clipboard in the gap.  Decisions (approved):
+  - **P-C-1 Keys.**  C= (MEGA) + B mark, + X cut, + C copy, + V paste,
+    + K / + J swap with the line above / below: plain `GETIN` codes
+    `$BF $BD $BC $BE $A1 $B5`, the same on both platforms — no
+    modifier read (operator: no low-level keyboard code).  CTRL+X / C
+    / V reach both too (`$18 $03 $16`), but CTRL+C is RUN/STOP's `$03`;
+    C=+CRSR is SHIFT+CRSR and CTRL+CRSR no key; K / J are vi's.
+  - **P-C-2 Selection.**  Whole lines, the mark's to the cursor's.  As
+    built: the cursor keys and HOME keep the mark, cut and copy use and
+    clear it, every other key clears it.  The selected lines are shown
+    inverted (operator, 2026-11-21: "block selection needs a visual
+    invert of the selected area, not just a marker in the bar"); the
+    first build's status-bar `m` is gone.
+  - **P-C-3 The clipboard lives below the text** — `[clip_base,
+    buf_base)`, the bottom of the gap buffer's region, carried down by
+    its growth; cursor moves and inserts never see it.  As first built
+    it floated inside the gap (`clip_lo` / `clip_len`, moved out of a
+    write's way by rotations, cut free by moving `gap_hi`); the size
+    pass moved it (operator, 2026-11-21: the floating clipboard taxed
+    every cursor move and insert, ~430 B of the gap buffer's ~1 000).
+    On the c64 the workspace's bound is `clip_base` (`workend`, the
+    emit gate, `b`, `free:`).
+  - **P-C-4 The document wins** (operator): an insert that finds no
+    room drops the clipboard and grows into its bytes; a paste, whose
+    source it is, is refused instead.
+  - **P-C-5** Paste above the cursor's line (it stays on its line);
+    cut is copy + delete (`gb_clip_copy`, `gb_delete`), cutting the last
+    line adding the clipboard's CR; swaps exchange line contents in
+    place by three reversals (`gb_rev`) — no free byte needed.
+  - **P-C-6** Editor only; the m65 help popup lists the keys.
+  - **P-C-7 The view** after a cut, paste or swap moves as little as it
+    can, as the cursor keys move it (operator, a hardware test: a paste
+    or a swap down on the bottom row made the cursor's line the top one).
+  Escape Analysis (the hardware test of the build before the size
+  pass): a swap after a copy and paste reversed a line — the swap's
+  cursor moves counted in `ed_tmp`, which `gb_cursor_left` used as
+  scratch while a clipboard sat in the gap; gone with the clipboard
+  below the text, and caught now by the swaps-with-a-clipboard cases
+  and the sequences.  The view's jump was the documented rule
+  (`_view_fix`: off-view → top line); the doc now states the least
+  move.  Both escaped because every clipboard case began from a load
+  on a short text: testing.md Principle 22.
+  Sizes (release PRGs): c64-6510 21 164 → 22 479 B, c64-6502 20 816 →
+  22 131 B (+1 315; the first build took +2 225, the size pass — the
+  clipboard below the text, shared helpers, one key table, the
+  selection's bounds computed once — took 926 B off, the view's least
+  move added 16); m65 29 250 → 30 704 B.  On the way (operator):
+  the m65 code and data windows became one linker area and the help
+  text moved to the reserve 3.C000 (`58b4a1c`), so no code is placed
+  per window; KCODE stays the cold-code marker.
+  Tests: test_gap_buffer.py `TestClipboard`, `TestGbRev`;
+  editor_clip.py's matrix (the view on forty lines, swaps with a
+  clipboard present) on the c64 (test_editor.py, with the full-buffer
+  cases) and m65 (test_m65_source_editor.py); editor_seq.py's seeded
+  key sequences against a line model on both.
+  (Moved from § Planned › Clipboard and line moves, 2026-11-25.)
+
+- [x] ~~`$09` in source text~~ (done 2026-11-24, v1.1 TAB: `$09` is a
+  tab to the editor, the assembler and the REPL, `io_is_blank` /
+  `io_is_tab`).  The assembler's whitespace was `$20` and
+  `$A0` only (`asm_skip_ws`), and the editor renders only `$A0` as a
+  tab, so a SEQ file written elsewhere with ASCII tabs does not read
+  as indented source.  Treat `$09` as `$A0` — at load time, or in the
+  assembler and the editor.  (The keyboard half — the MEGA65's TAB key
+  — was fixed 2026-11-20, 607a880: `io_getc` returns it as `$A0`.)
+  (Moved from § Planned › Editor, 2026-11-25.)
+
+- [x] ~~Editor scroll and render tests on the C64: no test drives
+  `ed_scroll_down` / `ed_render_line` through screen RAM.~~  (From
+  § Planned › Tests and harness.)  **Closed 2026-11-25:** done by the
+  clipboard's matrix (a6b2de2, 2026-11-21): editor_clip.py runs on
+  the c64 through `ed_handle_key` (test_editor.py's `C64Ed`, the
+  screen at `$0400`), its view cases on forty lines scroll down and
+  up (cursor keys, swaps, pastes, page up / down) and check the
+  rows; editor_seq.py's random sequences check the view after every
+  key.
 
 #### Done — Architecture
 
@@ -7044,6 +7110,16 @@ discussion).  Each block is independent; do in any order.
   D64 label format became `cse $(VERSION),01`.  PRG filenames
   stay stable.  See [build_system.md § Version propagation](build_system.md#version-propagation).)
 
+- [x] ~~**The release bundle and the CI**~~ (v0.2; moved from § M65 ›
+  The first release, 2026-11-25) — `make bundle`
+  gathers both platforms' PRGs as `cse-<platform>[-<cpu>[-exo]].prg`
+  and the disk images `cse-c64.d64` / `cse-m65.d81`, each holding its
+  platform's default build as `cse`; `.github/workflows/ci.yml` runs
+  Tier U + I on Linux without CBM ROMs (`CSE_ROMLESS`), builds the
+  bundle as an artifact and drafts a tag's release
+  ([build_system.md § The release
+  bundle](build_system.md#the-release-bundle)).
+
 #### Done — Keyboard & input
 
 - [x] Revise RUN/STOP+RESTORE and NMI handling.  (Phase 14, done)
@@ -7052,6 +7128,14 @@ discussion).  Each block is independent; do in any order.
   Internal BRK → `cse_warm_start` (idempotent hard recovery).
   Warm-start re-entry guard prevents infinite BRK loops.
   NMI trampoline no longer corrupts $01.
+
+- [x] ~~C=+CLR/HOME in REPL: clear from the cursor to the end of the
+  screen.~~  **Closed 2026-11-25:** obsolete — C= with HOME gives
+  SHIFT's code, `$93` (v1.1 Phase C's finding), which is SHIFT+CLR's
+  redraw (main.md § REPL mode keys); without reading the keyboard
+  matrix (P-C-1: no low-level keyboard code) CSE cannot tell them
+  apart.
+  (Moved from § Ideas › Keyboard & input.)
 
 #### Done — Features
 
@@ -7090,6 +7174,30 @@ discussion).  Each block is independent; do in any order.
   the NMI.  See [main.md § cse_nmi_handler](modules/main.md)
   and [memory_design.md § Warmstart entry points](memory_design.md#warmstart-entry-points).)
 
+- [x] **The m65 help popup** — done 2026-11-21 (operator's request):
+  HELP opens a bordered window over the REPL or the editor with the
+  cheat sheet of the REPL commands, the keys, the directives and the
+  expressions ([help.md](modules/help.md)).  Decisions (approved):
+  - **P-H-1** One 40-column window, the screen's full height, centred
+    in the 80-column modes; 37 columns of text.
+  - **P-H-2** CRSR ↑/↓ scroll a line (a blip at the ends), HOME to the
+    top, HELP / ESC / RUN/STOP close, other keys ignored; it opens at
+    the top.
+  - **P-H-3** The screen under it saved whole into the directory
+    buffer `2.D000` (`REPL_SCREEN` is the editor's); the colour RAM
+    untouched.
+  - **P-H-4** `src/help.txt` → `src/help_text.s` by `dev/help_text.py`
+    under `make tables`; code in KCODE, text in KDATA.
+  - **P-H-5** test_help_text.py holds the text to repl.md's commands
+    and assembler_syntax.md's directives.
+  - **P-H-6** m65 only.
+  Found on the way: the ROM's font at `3.D000` (M65Emu's only font)
+  is not the one the VIC-IV shows — its lower/upper half has `` ` ``
+  and `}` at `$40` / `$5D`; the character ROM at `$FF7E000` has the
+  line graphics there, so the border's glyphs are checked at Tier X.
+  m65 PRG 27 092 → 29 232 B; the c64 builds unchanged.
+  (Moved from § Planned › Help, 2026-11-25.)
+
 #### Done — Size optimization
 
 **Post-Phase-18 optimization sweep.**  Exhaustive three-agent review
@@ -7122,6 +7230,14 @@ Net so far: ~−80 B across all builds.
   for RODATA (256 B).  Changes the architecture fundamentally.
   **Closed 2026-11-20:** done — slice 1's A4 replaced the bit-slice
   decoder with the generated opcode-map decoder (dasm.md).
+
+- [x] ~~Table-drive `cmd_info`: replace procedural line-by-line
+  memory map display with a data table + loop (~50-80 B saving).~~
+  (From § Planned › Size optimization.)  **Closed 2026-11-25:** done
+  — `i` emits its rows from the `info_tbl_*` tables through
+  `info_emit_rows` (since 317e85e), and v1.1 A3's first landing
+  (38515f9) moved the body and the tables into KCODE behind a 9-byte
+  resident `cmd_info`.
 
 *Evaluated and declined:*
 

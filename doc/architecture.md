@@ -34,7 +34,7 @@ Contract user code may rely on / must preserve:
 ├─────────────────────────────────────────────────────────────────────┤
 │ L5  main, repl                                                      │  dispatchers
 ├─────────────────────────────────────────────────────────────────────┤
-│ L4  asm_src, editor, disk, debugger                                 │  application subsystems
+│ L4  asm_src, editor, disk, debugger, help (m65)                     │  application subsystems
 ├─────────────────────────────────────────────────────────────────────┤
 │ L3  asm_line, addr_mode, opcode_lookup, expr, dasm, breakpoints,    │  core engines
 │     gap_buffer                                                      │
@@ -43,7 +43,7 @@ Contract user code may rely on / must preserve:
 ├─────────────────────────────────────────────────────────────────────┤
 │ L1  mem, cse_io, mn_classify (mn6 / mn7)                            │  primitive services
 ├─────────────────────────────────────────────────────────────────────┤
-│ L0  zp, strings, *_tables, oplen_tbl, dasm_mne_idx                  │  pure data
+│ L0  zp, strings, *_tables, oplen_tbl, dasm_mne_idx, help_text       │  pure data
 └─────────────────────────────────────────────────────────────────────┘
        │
        │  return_to_userland (RTI to synthesized frame; j/g/t/o/c)
@@ -54,15 +54,15 @@ Contract user code may rely on / must preserve:
 └──────────────────────────────────────────┘
 ```
 
-**Strict DAG invariant.**  Every `.import` / `.importzp` resolves to
-a module in a *strictly lower* layer.  No back-edges, no mutual
-recursion, no siblings-reach-sideways.  The graph is mechanically
-verifiable by scanning the source tree (see
-[Dependency Rules](#dependency-rules) below).
+**Downward invariant.**  Every `.import` / `.importzp` resolves to
+a module in the same or a *strictly lower* layer: no upward edges;
+the same-layer edges are the acyclic ones listed in
+[Dependency Rules](#dependency-rules), rule 2, whose one cycle is
+`main ↔ repl`.  The graph is mechanically verifiable by scanning the
+source tree (rule 1).
 
-Higher layers depend on lower layers.  No upward or circular
-dependencies.  Each layer can be understood without reading the
-layers above it.
+Higher layers depend on lower layers.  Each layer can be understood
+without reading the layers above it.
 
 **User code** is not a CSE module — it is assembled output living
 in workspace memory (`workstart`–`workend`).  The kernel enters it
@@ -86,7 +86,7 @@ kernel re-entry
 | asm_src.s | 4 | Two-pass source assembler | [asm_src.md](modules/asm_src.md) |
 | editor.s | 4 | Keystroke dispatch, screen rendering, disk I/O, enter/leave_editor | [editor.md](modules/editor.md) |
 | disk.s | 4 | CBM file I/O via kernal (PRG and SEQ, callback-based) | [disk.md](modules/disk.md) |
-| debugger.s | 4 | Step state machine, kernel↔userland gates (save/restore_userland_state, return_to_userland), brk_stub, dbg_init | [debugger.md](modules/debugger.md) |
+| debugger.s | 4 | Step state machine, kernel↔userland gates (save/restore_userland_state, return_to_userland), brk_stub (c64; m65: mem.s), dbg_init | [debugger.md](modules/debugger.md) |
 | asm_line.s | 3 | Single-line instruction assembler (PETSCII input) | [asm_line.md](modules/asm_line.md) |
 | breakpoints.s | 3 | Breakpoint-table CRUD + patch/unpatch (bundle-testable) | [breakpoints.md](modules/breakpoints.md) |
 | gap_buffer.s | 3 | Gap-buffer primitives + sequential reader (bundle-testable) | [gap_buffer.md](modules/gap_buffer.md) |
@@ -99,7 +99,7 @@ kernel re-entry
 | symtab.s | 2 | Hash-table symbol storage with name heap (banking via mem.s) | [symtab.md](modules/symtab.md) |
 | log.s | 2 | Standardised logging API (log_open / log_close / log_err / log_warn / log_info) | [log.md](modules/log.md) |
 | asm_err.s | 2 | Assembler error state + longjmp unwind (asm_error, asm_syntax_error, asm_expr_error, asm_cpu_error, asm_pass) | [asm_err.md](modules/asm_err.md) |
-| mem.s | 1 | Memory manager: banking, ZP save/restore, segment queries | [mem.md](modules/mem.md) |
+| mem.s | 1 | Memory manager: banking, ZP save/restore, segment queries, the m65 resident stub | [mem.md](modules/mem.md) |
 | cse_io.s | 1 | Raw screen I/O, keyboard, PETSCII→screencode | [cse_io.md](modules/cse_io.md) |
 | mn_classify.s | 1 | Build-time dispatcher: selects mn6 or mn7 | [mn_classify.md](modules/mn_classify.md) |
 | mn7.s / mn6.s | 1 | Perfect hash mnemonic classifier (mn7: 102 on c64-6510, 68 in the CMOS mode, 98 on m65; mn6: 56) | [mn_classify.md](modules/mn_classify.md) |
@@ -126,20 +126,20 @@ sibling permitted by [rule 2](#dependency-rules).
 
 | Module | → depends on |
 |---|---|
-| loader | main (+ linker symbols) |
-| main | repl, editor, help (m65), debugger, asm_line, breakpoints, gap_buffer, screen, symtab, log, mem, cse_io, strings, zp |
+| loader | main, mem (m65), zp (m65) (+ linker symbols) |
+| main | repl, editor, help (m65), debugger, asm_line, breakpoints, gap_buffer, expr (m65), screen, symtab, log, mem, cse_io, strings, zp |
 | repl | main, asm_src, editor, disk, debugger, asm_line, breakpoints, gap_buffer, dasm, expr, symtab, screen, log, asm_err, mem, cse_io, strings, zp (+ linker symbols) |
 | asm_src | asm_line, gap_buffer, expr, symtab, screen, log, asm_err, mem, cse_io, strings, zp |
-| editor | disk, gap_buffer, mem, cse_io, zp (+ linker symbols) |
+| editor | disk, gap_buffer, screen (m65), mem, cse_io, zp (+ linker symbols) |
 | help (m65) | help_text, screen, cse_io, zp |
 | disk | screen, log, cse_io, strings, zp |
 | debugger | asm_line, breakpoints, oplen_tbl (C64), dasm (m65), mem, zp |
-| asm_line | addr_mode, opcode_lookup, expr, mn_classify, mn_asm_tables, mn_modes, asm_err, mem, zp |
+| asm_line | addr_mode, opcode_lookup, expr, mn_classify, mn_asm_tables, mn_modes, asm_err, mem, cse_io, zp |
 | breakpoints | zp |
 | gap_buffer | symtab, strings, zp (+ linker symbols) |
-| addr_mode | expr, symtab, log, asm_err, strings, zp |
+| addr_mode | expr, symtab, log, asm_err, cse_io, strings, zp |
 | opcode_lookup | mn_asm_tables, mn_modes, zp |
-| expr | symtab, mem, strings, zp |
+| expr | symtab, mem, cse_io, strings, zp |
 | dasm | dasm_tables, mem, zp (`.include`s dasm_mne_idx.s, cpu_set.inc) |
 | screen | cse_io, zp |
 | symtab | mem, zp |
@@ -184,8 +184,9 @@ of the `dbg_reason` values.
    only zp; mem imports only zp; strings has zero imports.
 4. **Screen output flows one way:** module → log or screen → cse_io.
 5. **disk.s uses callbacks** for SEQ I/O to avoid depending on editor.
-6. **Expression parser depends only on symtab** (plus mem for banking
-   and strings for its error texts) — no I/O.
+6. **Expression parser depends only on symtab** (plus mem for banking,
+   strings for its error texts and cse_io's `io_is_blank` character
+   test) — no I/O.
 7. **Shared cross-module flags live in zp.s** (`in_userland`, `state`,
    `warm_cont`, `kernal_out`, `ed_dirty`, `dbg_reason`, `cur_device`;
    writers and readers in [zp.md](modules/zp.md)).  Modules that
@@ -205,7 +206,7 @@ All modules are pure 6502 assembly.  No C compiler is used.
 
 - **All calls** use register/ZP convention: last (or only)
   argument in A/X, preceding arguments in named ZP variables.
-  No software parameter stack.  See memory_design.md § Calling
-  Convention.
+  No software parameter stack.  See
+  [memory_design.md § Calling Convention](memory_design.md#calling-convention).
 - **Callbacks** (disk.s SEQ I/O) pass function addresses in
   A/X; the callee invokes via `jmp (callback)`.

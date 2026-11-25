@@ -29,18 +29,19 @@ bank calls are no-ops.  On
 `MEGA_SUPPORT` also `_dasm_in[0]` = the base opcode and `_dasm_pfx` =
 the prefixes peeled (0 = none; § Prefix peel), which the debugger's
 step reads.
-**Clobbers:** A, X, Y, all `_dasm_*` ZP vars, `_dasm_in`
+**Clobbers:** A, X, Y, all `_dasm_*` ZP vars, `_dasm_in`,
+`dasm_buf` (and `_dasm_pfx` on `MEGA_SUPPORT`)
 
 ### dasm_buf
 Exported BSS (24 B): the output text of the last `dasm_insn`.
 
 ### dasm_insn_pre
-As `dasm_insn`, but the caller has already filled `_dasm_in` (3 B; 5 on m65)
-with the instruction bytes and `_dasm_ptr` with their real address
-(used for branch targets).  The REPL's `d` and `.` (`emit_dot`, and
-`cmd_dot`'s width check on m65) use it for their user-ZP staged
-view, whose bytes are not at the address shown.  It
-is a label inside `dasm_insn`, so the decoder's layout is unchanged.
+As `dasm_insn`, but the caller has already filled `_dasm_in` (`INSN_MAX`
+bytes: 3; 5 on m65) with the instruction bytes and `_dasm_ptr` with
+their real address (used for branch targets).  The REPL's `d` and `.`
+(`emit_dot`, and `cmd_dot`'s width check on m65) use it for their
+user-ZP staged view, whose bytes are not at the address shown.  It is a
+label inside `dasm_insn`, so the decoder's layout is unchanged.
 
 **m65:** the REPL's flat `d` and `.` use the
 same entry: they stage the bytes from the flat address and hand
@@ -62,16 +63,21 @@ mapped out by accident.
 
 ### Memory
 
-**ZP (7 bytes; 9 on m65):** `_dasm_ptr` (2; on m65 a 4-byte far pointer), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1), `_dasm_mode` (1).
+**ZP (7 bytes; 9 on m65):** `_dasm_ptr` (2; on m65 a 4-byte far
+pointer), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1),
+`_dasm_mode` (1).
+
+**RODATA (8 bytes, where `DASM_SUBSET_CPU`):** `_bit_tab` — the bit
+mask of an opcode within its `dasm_view_bm` byte.
 
 **BSS:** `dasm_buf` (24) — output buffer for the disassembled
-instruction text (PETSCII + NUL); `_dasm_in` (`INSN_MAX`: 3 on C64 builds, 5 on
-the m65 build) — input snapshot of the maximum-length instruction read
-from the user's address before banking out (see Caveats); after the
-peel `_dasm_in[0]` is the base opcode;
-`_dasm_pfx` (1, `MEGA_SUPPORT` only) — the peeled prefixes: bit 0 Q,
-bit 1 far, bit 2 a Q-map-2 form (its `ZPIZ` printed `($nn)`); the
-length adds 2 for Q, 1 for far.
+instruction text (PETSCII + NUL); `_dasm_in` (exported, `INSN_MAX`: 3 on
+C64 builds, 5 on the m65 build) — input snapshot of the maximum-length
+instruction read from the user's address before banking out (see
+Caveats); after the peel `_dasm_in[0]` is the base opcode; `_dasm_pfx`
+(1, `MEGA_SUPPORT` only) — the peeled prefixes: bit 0 Q, bit 1 far, bit
+2 a Q-map-2 form (its `ZPIZ` printed `($nn)`); the length adds 2 for Q,
+1 for far.
 
 **No mutable bytes in CODE:** every scratch value lives in ZP or BSS
 (the branch-target adjustment is folded into the arithmetic of
@@ -81,11 +87,12 @@ length adds 2 for Q, 1 for far.
 
 **Depends on:** dasm_tables (GENERATED — `dasm_mne_str`,
 `dasm_mode_len`, `dasm_mode_fmt`, `dasm_cpu_map_lo/hi`;
-`dasm_view_bm` where `DASM_SUBSET_CPU`; `dasm_q_map` on m65), dasm_mne_idx, mem;
-`.include`s `cpu_set.inc` (`MODE_*`, `ASM_CPU_*`, `INSN_MAX` —
-[opcode_lookup.md § Owned files](opcode_lookup.md#owned-files))
+`dasm_view_bm` where `DASM_SUBSET_CPU`; `dasm_q_map` on m65), mem
 (`kernal_bank_out` / `kernal_bank_in`), zp (`asm_cpu`, `_dasm_*`).
-`dasm_mne_idx.s` is `.include`d (generated constants), not linked.
+It `.include`s the generated `dasm_mne_idx.s` (constants, not
+linked), `cpu_set.inc` (`MODE_*`, `ASM_CPU_*`, `INSN_MAX` —
+[opcode_lookup.md § Owned files](opcode_lookup.md#owned-files)) and
+`platform.inc` (`FAR_USER`, `FAR_LDA`).
 
 ## Design
 

@@ -7,8 +7,8 @@
 | File | Role |
 |------|------|
 | [`src/log.s`](../../src/log.s) | implementation |
-| [`src/log.inc`](../../src/log.inc) | shared level constants (`LOG_ERR`, `LOG_WARN`, `LOG_INFO`) |
-| [`src/macros.inc`](../../src/macros.inc) | shared `puts` macro that calls `puts_imm` (in this module) |
+| [`src/log.inc`](../../src/log.inc) | implementation — the shared level constants (`LOG_ERR`, `LOG_WARN`, `LOG_INFO`) |
+| [`src/macros.inc`](../../src/macros.inc) | implementation — the shared `puts` macro that calls `puts_imm` (in this module) |
 | [`tests/unit/test_log.py`](../../tests/unit/test_log.py) | test contract |
 
 ## Interface
@@ -73,13 +73,15 @@ table), and:
 - `free_line`: `rp_ptr2` = tag string, `_info_mode` (0 = highlight
   the range, 1 = not; copied inverted into `rp_save2`).
 **Out:** `"; TAG  AAAA-BBBB NNNNNb"` (`free_line`: `… NNNNNb free`)
-line at a fresh row, padded with spaces to column 40, then newline.
+line at a fresh row, padded with spaces to the width (`WIDTH`), then
+newline.
 `NNNNN` is the inclusive size, right-aligned in five columns; on m65
 a whole bank (`0000`–`FFFF`, a size that wraps 16 bits) is `65536`.
 **Clobbers:** A, X, Y, `rp_ptr`, `rp_save`, `rp_next_lo`,
 `_io_tmp`, `_io_scr`, newline's clobbers; `prg_line` also `rp_ptr2`,
 `rp_save2` and `rp_cnt` (decremented); `free_line` also `rp_save2`
-and `rp_tmp` (`puts`).  `rp_addr` is not modified.
+and `rp_tmp` (`puts`; on m65 a whole-bank size prints through `puts`
+too, on every entry).  `rp_addr` is not modified.
 
 | Function | `rp_cnt` meaning | Suffix | Caller |
 |---|---|---|---|
@@ -92,23 +94,25 @@ and `rp_tmp` (`puts`).  `rp_addr` is not modified.
 `rp_ptr` (desc string, for `info_line`), `rp_save2` (highlight flag,
 for `info_line_tail`)
 **Out:** `"; TAG  AAAA-BBBB <desc>"` at a fresh row, optionally
-highlighted (reverse) on the `AAAA-BBBB` columns, padded to 40 cols +
-newline.  `info_line_head` prints the prefix up to and including the
-space after `BBBB` and leaves the row's screen address in
-`rp_next_lo`; `info_line_tail` pads to the width (`WIDTH`), highlights
-and newlines, through `rp_ptr` with the screen's bank
+highlighted (reverse) on the `AAAA-BBBB` columns (7–15), padded to the
+width (`WIDTH`) + newline.  `info_line_head` prints the prefix up to
+and including the space after `BBBB` and leaves the row's screen
+address in `rp_next_lo`; `info_line_tail` pads to the width,
+highlights and newlines, through `rp_ptr` with the screen's bank
 (`FAR_BANK_SCREEN`).
-
-**On m65** every range is written with its bank, `b.AAAA-BBBB`
-([glossary.md](../glossary.md)): `info_line_head` prints the digit in
-`info_bank` (log.s's BSS) and `.` before `AAAA`, and the highlight
-covers columns 7–17.  `info_bank` is 0 — the program region's bank,
-so the assembler's segment and PRG rows read `0.aaaa-bbbb` — except
-while `cmd_info` writes its rows.
 **Clobbers:** A, X, Y, `rp_save`, `rp_next_lo`, `rp_ptr`, `_io_tmp`,
 `_io_scr`, newline's clobbers
 
 Used by `cmd_info` for multi-line memory-map displays.
+
+**On m65** every range is written with its bank, `b.AAAA-BBBB`
+([glossary.md](../glossary.md)): `info_line_head` prints the digit in
+`info_bank` and `.` before `AAAA`, and the highlight covers columns
+7–17.  `info_bank` is 0 — the program region's bank, so the
+assembler's segment and PRG rows read `0.aaaa-bbbb` — except while
+`cmd_info` writes its rows.
+
+**State:** m65 only: `info_bank` (BSS, 1 byte, exported).
 
 **Depends on:** cse_io (`io_putc`, `io_puts`, `io_putdec_pd`,
 `io_puthex4`, `io_repc`, `io_clear_eol`, `scr_lo`, `scr_hi`), screen
@@ -127,7 +131,7 @@ Three log levels distinguished by the first column of the line:
 | `LOG_INFO` | ` ` (space) | `; ` | info |
 
 Contract: **enter anywhere, exit at col 0.** `log_open` (and
-`info_line_head`) auto-advance to a fresh row when `CUR_COL != 0`,
+`info_line_head`) auto-advance to a fresh row when `IO_CX != 0`,
 so callers never need a defensive `jsr newline` before opening a
 log line.  `log_close` then does `io_clear_eol + newline`, so
 output flows line-by-line without explicit newlines at call
@@ -139,24 +143,27 @@ individual function:
 
 | Entry point | Enter-anywhere | Exit-at-col-0 | How |
 |---|---|---|---|
-| `log_open` | yes | no (leaves cursor after `;X`) | auto-advance if CUR_COL != 0 |
+| `log_open` | yes | no (leaves cursor after `;X`) | auto-advance if `IO_CX` != 0 |
 | `log_close` | n/a (called mid-line) | yes | `io_clear_eol + newline` |
 | `log_line` / `log_err` / `log_warn` / `log_info` | yes | yes | log_open + content + log_close |
-| `info_line_head` | yes | no (leaves cursor mid-line) | auto-advance if CUR_COL != 0 |
-| `info_line_tail` | n/a | yes | pad-to-40 + `newline` |
+| `info_line_head` | yes | no (leaves cursor mid-line) | auto-advance if `IO_CX` != 0 |
+| `info_line_tail` | n/a | yes | pad to `WIDTH` + `newline` |
 | `info_line` / `seg_line` / `prg_line` / `free_line` | yes | yes | info_line_head + content + info_line_tail |
 | `puts_imm` | n/a (inline text) | n/a (inline text) | outside the contract |
 
 The ten line-starting entry points are pinned by
 `tests/unit/test_log.py::TestEnterAnywhereContract` — a parametrised
 sweep over nine of them — and `TestInfoLine` for `info_line`, per
-Principle 8 (contractual coverage is exhaustive, not illustrative).  The
+[testing.md § Principles](../testing.md#principles) 8 (contractual
+coverage is exhaustive, not illustrative).  The
 line-enders' exit-at-col-0 guarantees are pinned by
 `test_log_close_advances_cursor` and
 `test_info_line_tail_pads_to_40_and_newlines`.
 
-Address context goes in the `AAAA:` prefix (caller's job).  Line
-references go at the tail of the content (`LNNN`).
+What follows the level char is the caller's: the assembler's
+`;?N: msg` puts the source line number first
+([asm_src.md § Error and warning lines](asm_src.md#error-and-warning-lines)
+owns those formats).
 
 ### Range-line format
 
@@ -179,9 +186,10 @@ matches their "end address" convention.
 
 ## Caveats
 
-- `log_line` and `puts_imm` clobber `rp_tmp` / `rp_tmp+1` (they park
-  a pointer there).  Callers holding a pointer in `rp_tmp` across a
-  `log_line` call must save it to the 6502 stack first.
+- `log_line` (and so `log_err` / `log_warn` / `log_info`) and
+  `puts_imm` clobber `rp_tmp` / `rp_tmp+1` (they park a pointer
+  there).  Callers holding a pointer in `rp_tmp` across one of them
+  must save it to the 6502 stack first.
 - `log_close` ends with `newline` which scrolls if the cursor is on
   the last row.  Callers that want the cursor left exactly where
   `log_open`'s content ended must inline a `log_open` + content

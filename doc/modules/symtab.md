@@ -29,11 +29,12 @@ byte gets bit 7 = width and bit 6 = `sym_stamp`
 **In:** `sym_name` (ZP, pointer to NUL-terminated name in main RAM),
 `sym_stamp` (BSS)
 **Out:** C=0 found, C=1 not found.  When found: `sym_val` (ZP,
-16-bit; m65 32-bit), `sym_wide` (ZP, 0=ZP 1=ABS), `sym_fwd` (BSS): nonzero iff the
-entry's stamp differs from `sym_stamp` — the symbol was defined in an
-earlier pass only, so this read is a forward reference in the current
-pass.  When not found, `sym_val`, `sym_wide` and `sym_fwd` are
-unchanged.  `$01` is the caller's on return.
+16-bit; m65 32-bit), `sym_wide` (ZP, 0=ZP 1=ABS), `sym_fwd` (BSS):
+nonzero iff the entry's stamp differs from `sym_stamp` — the symbol
+was defined in an earlier pass only, so this read is a forward
+reference in the current pass.  When not found, `sym_val`,
+`sym_wide` and `sym_fwd` are unchanged.  `$01` is the caller's on
+return.
 **Clobbers:** A, X, Y, `_st_hash`, `_st_idx`, `_st_ptr`, `_st_nptr`
 
 ### sym_clear
@@ -50,10 +51,14 @@ by asm_src (`asm_assemble`).  `sym_fwd` (1) — output of `sym_lookup`.
 
 ### Memory
 
-**ZP (10 bytes):** `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2), `_st_nptr` (2), `_st_heap` (2), `_st_heap_base` (2).
+**ZP (10 bytes):** `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2),
+`_st_nptr` (2), `_st_heap` (2), `_st_heap_base` (2).
 
-Probe state for linear probing.  `_st_heap`/`_st_heap_base` track
-the name heap (fixed at $E600 under KERNAL; m65 $A700).
+`_st_hash`, `_st_idx` and `_st_ptr` are the probe state, `_st_nptr`
+the name pointer of the compare and the heap copy.  `_st_heap` is the
+name heap's write pointer (based at `SYM_HEAP`: $E600 under the
+KERNAL; m65 $A700); `_st_heap_base` is set to the same base by
+`sym_clear` and read nowhere.
 
 **BSS (2 bytes, exported):** `sym_stamp`, `sym_fwd` (above).
 
@@ -65,17 +70,6 @@ in the data window.  The layout of the whole banked area is owned by
 
 **Depends on:** mem (`kernal_bank_out`), zp (`sym_name`, `sym_val`,
 `sym_wide`, `_st_*`).
-
-### Callers of `sym_define`
-
-`sym_define` is the generic "register a name → value" entry point.
-Direct callers:
-
-| Caller | Name | Purpose |
-|---|---|---|
-| `gap_buffer.s::define_ws_syms` | `workstart` | fixed $0800 (m65 $2000); called at cold init (main.s) and by `asm_assemble` before each pass |
-| `gap_buffer.s::update_workend` | `workend` | `clip_base - 1` (m65 `PROG_HI`, $BFFF); falls in from `define_ws_syms`, and called after every buffer-base change |
-| `asm_src.s::define_label` and the `.const` handler (`d_const`) | user symbols | per `main:` / `.loop:` / `.const` in source, on both passes (pass 1 re-stamps) |
 
 ## Design
 
@@ -118,8 +112,6 @@ walks the linear probe chain and returns C=1 (full) if `_st_idx`
 returns to its starting hash without finding either an empty slot
 or a name match.  No separate count is maintained.
 
-<a id="pass-stamp-mega_support"></a>
-
 ### Pass stamp
 
 An operand's size must be decided identically in both passes:
@@ -139,6 +131,11 @@ symbol is simply not found.  Outside an assembly every entry carries
 
 ### KERNAL banking
 
+This section is the C64's.  On the m65 nothing of CSE's is under the
+KERNAL: the table and the heap are in the data window, mapped at all
+times, `BANK_PUSH` / `BANK_POP` assemble to nothing and
+`kernal_bank_out` is a plain `rts`.
+
 `sym_table` lives at $E000–$E5FF in RAM underneath the kernal ROM.
 The name heap follows at $E600–$EEFF (2304 bytes).  This saves
 ~3.8 KB of main RAM (1536 B table + 2304 B heap).  Interrupts stay
@@ -156,15 +153,16 @@ scan, name compare) and therefore must bank out before access.
 
 The banking guard used by `sym_define` and `sym_lookup` **nests**: it
 saves `$01` on entry, banks out through `kernal_bank_out`, and on
-every exit restores the saved `$01` — it never banks *in* on its own:
+every exit restores the saved `$01` — it never banks *in* on its own
+(`BANK_PUSH` / `BANK_POP`, platform.inc):
 
 ```
-lda $01
+lda $01             ; BANK_PUSH
 pha                 ; caller's banking
 jsr kernal_bank_out ; KERNAL RAM visible (no-op inside a batch)
   ... table access ...
-pla
-sta $01             ; back to exactly the caller's state
+pla                 ; BANK_POP
+sta $01             ; back to exactly the caller's state (C kept)
 ```
 
 So a caller that has itself banked out without the `kernal_out` batch
@@ -232,14 +230,16 @@ This means `screen` typed with SHIFT ($D3 $C3 …) and without
 
 ### Name heap
 
-Names are copied to a persistent heap on every `sym_define` call.
-`name_ptr` always points into the heap, never into source buffers.
+`sym_define` copies a name to the heap when it creates a new entry;
+an update of an existing name copies nothing.  `name_ptr` always
+points into the heap, never into source buffers.
 
-The heap starts at fixed address $E600.  `sym_clear` resets the
-heap pointer to the base.
+The heap starts at the fixed address `SYM_HEAP` ($E600; m65 $A700).
+`sym_clear` resets the heap pointer to the base.
 
-The heap persists between assemblies — the REPL's `?` command can
-resolve labels without re-assembling.
+The table and the heap persist after an assembly until the next one
+(`asm_assemble` begins with `sym_clear`), so the REPL resolves the
+labels in an expression or as an address without re-assembling.
 
 ### Local labels
 
@@ -260,12 +260,23 @@ Otherwise → next slot.  If probe wraps to start → C=1 (full).
 `sym_lookup`: same probe sequence.  Empty slot → C=1 (not found).
 Wraparound to start index → C=1 (not found, table full).
 
+### Callers of `sym_define`
+
+`sym_define` is the generic "register a name → value" entry point.
+Direct callers:
+
+| Caller | Name | Purpose |
+|---|---|---|
+| `gap_buffer.s::define_ws_syms` | `workstart` | fixed $0800 (m65 $2000); called at cold init (main.s) and by `asm_assemble` before each pass |
+| `gap_buffer.s::update_workend` | `workend` | `clip_base - 1` (m65 `PROG_HI`, $BFFF); falls in from `define_ws_syms`, and called after every buffer-base change |
+| `asm_src.s::define_label` and the `.const` handler (`d_const`) | user symbols | per `main:` / `.loop:` / `.const` in source, on both passes (pass 1 re-stamps) |
+
 ## Caveats
 
 - 256 slots, all usable.  No dynamic resizing.  When full (or heap
   overflow), `sym_define` returns C=1 (asm_src reports `;?N: sym full`).
 - `sym_clear` zeros 1536 bytes (6 pages; m65 2048 bytes, 8 pages, of
-  8-byte entries) — about 8 ms at 1 MHz.
+  8-byte entries) — about 9 ms at 1 MHz.
   No banking is required (pure writer), so interrupts stay enabled
   during the loop.
 - `names_equal` uses a stack peek trick (`tsx; cmp $0101,x`) to

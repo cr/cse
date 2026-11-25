@@ -8,28 +8,17 @@
 |------|------|
 | [`src/screen.s`](../../src/screen.s) | implementation |
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | tier-I tests on the m65 PRG (P2 T5): `screen_mode_set`, `vic_reset` against the recorded register sets, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene |
+| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene, the default theme |
 
 ## Interface
 
 **On m65** each entry below has the body of
 [platform_layer.md § Display](../platform_layer.md#display)'s m65
-column: `vic_reset` writes the current mode's recorded VIC-IV
-register set and keeps the screen's content; `restore_colors` fills
-the mode's colour RAM by one DMA job; `reset_screen` clears width ×
-height bytes in the screen's bank by one DMA job; `scroll_up` moves
-the rows by one DMA copy; `kernal_screen_reset` is `ESC O`, `HOME
-HOME`, `io_kbd_flush`.  `screen_mode_set` (m65 only): `ESC 4` / `5` / `8`
-through `BSOUT`, then `io_geometry`, `vic_reset` and `reset_screen`;
-the editor refuses it while it runs.  `screen_save` / `screen_restore` (m65
-only, the editor's): the screen's `scr_size` bytes to / from
-`REPL_SCREEN` (`3.B000`) by one DMA copy ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
-Every size is the run-time geometry (`WIDTH`, `HEIGHT`, `scr_size`).
-
-`screen_stash` / `screen_unstash` (m65 only, the help
-popup's): the same copy to / from the directory buffer `DIR_BUF`
-(`2.D000`) instead of `REPL_SCREEN`, which holds the REPL's screen
-while the editor runs ([help.md § Saving the screen](help.md#saving-the-screen)).
+column, summarised in the entry, and every size is the run-time
+geometry (`WIDTH`, `HEIGHT`, `LAST_ROW`, `scr_size`): the c64 figures
+below (40 × 25, `$0400`, row 24) are that platform's constants.  The
+m65 screen is in the mode's bank (`scr_bank`), reached through far
+pointers or by DMA.
 
 ### theme_init
 **In:** none
@@ -46,21 +35,27 @@ back to the build default.
 **In:** none (reads `theme_border`, `theme_bg`, `theme_fg`)
 **Out:** VIC border ($D020) and background ($D021) set; the KERNAL
 text colour `$0286` (the colour CHROUT writes) = `theme_fg`; all 1024
-bytes of colour RAM from $D800 filled with `theme_fg`.
-**Clobbers:** A, X (m65: A, X, Y)
+bytes of colour RAM from $D800 filled with `theme_fg`.  m65: border
+and background the same; the text colour as the colour code for
+`theme_fg` through `BSOUT`; the mode's `scr_size` bytes of colour RAM
+filled with `theme_fg` by one DMA job.
+**Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
+clobbers)
 
 Writing `$0286` keeps user code that prints with `jsr $FFD2` in the
 theme colour instead of whatever colour BASIC left behind.
 
 ### reset_screen
 **In:** none
-**Out:** `restore_colors`, screen RAM ($0400, 1024 bytes) filled with
-spaces, cursor at row 0 col 0, `io_sync` done.
-**Clobbers:** A, X, Y
+**Out:** `restore_colors` done, screen RAM ($0400, 1024 bytes; m65:
+the mode's `scr_size` bytes, one DMA fill) filled with spaces, cursor
+at row 0 col 0, `io_sync` done.
+**Clobbers:** A, X, Y (m65: also the DMA job, and what `CHROUT` and
+`PLOT` clobber)
 
 Callers: `main.s` cold init and `refresh_body` (the `cse_refresh`
-warmstart), the REPL's `x` command, and `scroll_up` for a scroll of
-25 rows or more.
+warmstart), the REPL's `x` command, `screen_mode_set` (m65), and
+`scroll_up` for a scroll of the screen's height or more.
 
 `reset_screen` does NOT touch KERNAL screen-edit ZP
 (`$C6/$D4/$D5/$D8/$CE/$D9-$F1`).  The line-link table and `$D5`
@@ -73,10 +68,16 @@ only when control returns from user code.
 ### kernal_screen_reset
 
 **In:** none
-**Out:** KERNAL screen-edit ZP reset to pristine post-init state, the
-keyboard buffer empty (`$C6` = 0; m65: `ESC O`, `HOME HOME`,
-`io_kbd_flush` — the typed keys dropped on both platforms)
-**Clobbers:** A, X (m65: A, X, Y)
+**Out:** c64: KERNAL screen-edit ZP reset to its post-init state (the
+table below), the keyboard buffer empty (`$C6` = 0).  m65: `ESC O`
+(quote and insert mode off) and `HOME HOME` (out of a program's
+window) through `BSOUT`, then `io_kbd_flush`.  The typed keys are
+dropped on both platforms.
+**Clobbers:** A, X (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers)
+
+The rest of this entry is the c64 body; the m65 body's rationale (no
+line-link table to repair) is
+[platform_layer.md § Display](../platform_layer.md#display)'s.
 
 Defends against userland-NMI-during-CHROUT corruption.  CSE's
 *own* screen output (`io_putc`) writes screen RAM directly and
@@ -115,11 +116,13 @@ content and must survive, and a kernel-mode NMI cannot interrupt a
 CHROUT.
 
 Mechanism witness:
-[tests/integration/test_screen.py::TestPlotAgainstCorruptLdtb1](../../tests/integration/test_screen.py).
-The middle test reproduces the drift in py65 against the real C64
-KERNAL ROM (corrupt LDTB1 → PLOT(10,5) lands on row 9 col 45
-instead of row 10 col 5); the third test confirms
-`kernal_screen_reset` restores clean PLOT behaviour.
+[tests/integration/test_screen.py::TestPlotAgainstCorruptLdtb1](../../tests/integration/test_screen.py),
+in py65 against the real C64 KERNAL ROM.  After a clean-LDTB1
+reference, two tests reproduce the drift: a logical-line corruption
+(PLOT(10,5) lands on row 9 col 45 instead of row 10 col 5) and a
+page corruption (a flat `$80` fill: every row's page reads `$04`);
+the last two confirm that `kernal_screen_reset` restores clean PLOT
+behaviour and writes the per-row pages.
 
 ### vic_reset
 **In:** none
@@ -129,37 +132,79 @@ $D016=$C8 (40 cols, no MCM, no scroll),
 $D018=$16 (screen=$0400, charset=$1800 = char ROM $D800 =
 lowercase/uppercase font),
 $D015=0 (sprites off), $D01A=0 (no VIC IRQs),
-$D019=$0F (ack pending IRQ latches).
+$D019=$0F (ack pending IRQ latches).  m65: the current mode's
+recorded VIC-IV register set (a RODATA table per mode, the hot
+registers first), sprites off, then `$0E` (the lower/upper-case set)
+through `BSOUT`; the screen's content is kept and `$D01A` is left to
+the KERNAL.
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —
-it tail-calls `CHROUT` with `$0E`, the lower/upper-case set)
+it tail-calls `CHROUT`)
 
 Called on every userland → kernel transition (via
-`hygiene_after_userland` in repl.s) so user code that flipped VIC
+`hygiene_after_userland` in repl.s), so user code that flipped VIC
 into bitmap/multicolor/extended-color mode, blanked the display,
 moved the screen/charset pointer, enabled sprites, or armed a
-raster IRQ doesn't leave the REPL unreadable.  Colour RAM and
+raster IRQ doesn't leave the REPL unreadable; and by
+`screen_mode_set` (m65).  Colour RAM and
 CHROUT colour are (re)applied by `restore_colors`; this routine
 only handles the mode registers.
 
 ### scroll_up
 **In:** A = number of rows to scroll
 **Out:** screen RAM scrolled up by A rows, the bottom A rows cleared
-with spaces, `CUR_ROW` reduced by A (clamped to 0), `io_sync` done.
-If A ≥ 25: `reset_screen` instead (cursor to 0,0).
-**Clobbers:** A, X, Y, `scr_src`, `_io_scr`
+with spaces, `IO_CY` reduced by A (clamped to 0), `io_sync` done.
+If A ≥ the height (`HEIGHT`, c64 25): `reset_screen` instead (cursor
+to 0,0).  m65: one DMA copy of the rows and one DMA fill.
+**Clobbers:** A, X, Y, `scr_src`, `_io_scr` (m65: A, X, Y, the DMA
+job; no ZP)
 
 ### newline
-**In:** none (uses CUR_ROW, CUR_COL)
-**Out:** CUR_COL = 0, CUR_ROW incremented.  If at bottom row (24),
-scrolls up 1 instead of incrementing.  Calls `io_sync`.
-**Clobbers:** A, X, Y, `scr_src`, `_io_scr`
+**In:** none (uses `IO_CY`)
+**Out:** `IO_CX` = 0, `IO_CY` incremented.  At the last row
+(`LAST_ROW`, c64 24) it scrolls up 1 and stays on that row instead.
+Calls `io_sync`.
+**Clobbers:** what `scroll_up` clobbers
 
 ### cursor_show / cursor_hide
-**In:** none (uses CUR_ROW, CUR_COL)
+**In:** none (uses `IO_CY`, `IO_CX`)
 **Out:** screen byte at cursor XOR'd with $80 (toggles reverse)
-**Clobbers:** A, X, Y, `_io_scr`
+**Clobbers:** A, X, Y, `_io_scr` (m65: also Z)
 
 `cursor_hide` is aliased to `cursor_show` — same toggle operation.
+Callers: `main_loop` (around each key read) and the REPL's
+`confirm_yn`.
+
+### screen_mode_set (m65)
+**In:** A = `'4'` (40 × 25), `'5'` (80 × 50) or `'8'` (80 × 25)
+**Out:** `ESC` and A through `BSOUT` (the KERNAL switches the mode),
+then `io_geometry` (the geometry cells and row tables), `vic_reset`,
+and `reset_screen` (the colours, the clear, the cursor home).
+**Clobbers:** A, X, Y, Z, `_io_tmp`, `sj_tmp`, the DMA job, and what
+`CHROUT` clobbers
+
+Its one caller is `main_loop`, on `ESC 4` / `5` / `8`, followed by
+`cse_refresh`.  `ESC` is armed in the REPL only, so a mode change
+never happens while the editor runs (its saved screen is the mode's).
+
+### screen_save / screen_restore (m65)
+**In:** none
+**Out:** the screen's `scr_size` bytes copied to (`screen_save`) or
+from (`screen_restore`) `REPL_SCREEN` (`3.B000`) by one DMA copy
+([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
+**Clobbers:** A, X, Y, the DMA job
+
+The editor's: it saves the REPL screen on entry and restores it on
+exit.  The c64 editor copies with its own `copy_1000`
+([editor.md](editor.md)).
+
+### screen_stash / screen_unstash (m65)
+**In:** none
+**Out:** the same copy as `screen_save` / `screen_restore`, to / from
+the directory buffer `DIR_BUF` (`2.D000`) instead.
+**Clobbers:** A, X, Y, the DMA job
+
+The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
+`REPL_SCREEN` already holds the REPL's screen while the editor runs.
 
 ### Memory
 
@@ -170,11 +215,22 @@ destination row pointer is cse_io's transient `_io_scr`.
 **BSS (3 bytes):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
-colour display.  BSS, not RODATA, so this works on the planned CRT
-target where RODATA lives in ROM.
+colour display.  BSS, not RODATA, so it stays writable on a CRT build
+(TODO.md § R5), where RODATA lives in ROM.  m65: 20 bytes — also the
+display's DMA job `scr_job` (16: `sj_opt` 4, `sj_cmd` 1, `sj_count`
+2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
+time) and `sj_tmp` (1, `vic_reset`'s table offset and the loops'
+index).
 
-**Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup),
-zp (_io_scr, scr_src).
+**RODATA (m65 only, 100 bytes):** `pet_colour` (16, a colour index's
+`BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
+× 20: `vic_reset`'s recorded register sets, held to
+`tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`),
+`ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
+
+**Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65
+also io_geometry, io_kbd_flush), zp (_io_scr, scr_src), KERNAL (m65:
+`CHROUT` directly).
 
 ## Theme System
 
@@ -183,16 +239,17 @@ Three BSS bytes control the color scheme: `theme_border`,
 
 **Build-time selection:** `make THEME=NAME` or `make THEME=BGF`
 (three hex nybbles: border, background, foreground).  The default is
-CLOUDY on every platform: white on grey, readable on a C64 monitor
-and on the MEGA65's (GREENLAND's green on green was not, on
-xmega65).  The Makefile
-maps names through `_THEME_MAP` and passes
+CLOUDY (`fc1`, white on grey; the Makefile's `THEME ?= CLOUDY`) on
+every platform, readable on a C64 monitor and on the MEGA65's.  The
+Makefile maps names through `_THEME_MAP` and passes
 `-DTHEME_BOR=N -DTHEME_BG=N -DTHEME_FG=N`
-([build_system.md](../build_system.md)).
+([build_system.md](../build_system.md)).  screen.s's own fallback
+(RADIOACTIVITY, `cb5`) applies only when it is assembled without the
+`-DTHEME_*` flags.
 
 **Runtime:** the REPL's `C` command updates the same three bytes
 (1, 2 or 3 hex digits for fg / bg+fg / border+bg+fg) and calls
-`restore_colors` ([repl.md](repl.md)).
+`restore_colors` ([repl.md § `C`](repl.md#c--color-uppercase)).
 
 | Name          | Code | Border | Bg     | Fg     |
 |---------------|------|--------|--------|--------|
@@ -208,16 +265,12 @@ maps names through `_THEME_MAP` and passes
 | LEEBRUCE      | 007  | black  | black  | yellow |
 | MATRIX        | 005  | black  | black  | green  |
 | MILKYWAY      | 001  | black  | black  | white  |
-| HERCULES      | 009  | black  | black  | brown |
+| HERCULES      | 009  | black  | black  | brown  |
 | ORANGE        | 880  | orange | orange | black  |
 | MUDDY         | 990  | brown  | brown  | black  |
 | C64           | e6e  | lt blue| blue   | lt blue|
 | C128          | dbd  | lt grn | dk grey| lt grn |
 | MEGA          | 661  | blue   | blue   | white  |
-
-Default: CLOUDY (fc1) — the Makefile's `THEME ?= CLOUDY`.
-screen.s's own fallback (cb5) applies only when it is assembled
-without the `-DTHEME_*` flags.
 
 **Dependants:** `Makefile` (`_THEME_MAP`)
 
@@ -225,20 +278,22 @@ without the `-DTHEME_*` flags.
 
 Pure 6502 assembly.
 
-**Color RAM is static.**  `restore_colors` fills it once; `scroll_up`
+**Color RAM is static.**  `restore_colors` fills it; `scroll_up`
 only scrolls screen RAM.  This avoids a second memmove and is correct
 because CSE uses a single text color (`theme_fg`).
 
-`scroll_up` uses SEI/CLI around the screen RAM copy to prevent the
-VIC from reading partially scrolled data (cosmetic: avoids 1-frame
-tear).
+On c64 `scroll_up` uses SEI/CLI around the screen RAM copy to prevent
+the VIC from reading partially scrolled data (cosmetic: avoids 1-frame
+tear); on m65 each DMA job runs to its end before the next
+instruction.
 
 Cursor show/hide toggle the high bit of the screen byte at the cursor
-position.  No KERNAL cursor — CSE manages its own with `$CC` = 1.
+position.  No KERNAL cursor — CSE draws its own (c64: with `$CC` = 1;
+m65: the KERNAL keeps its blink off for code started by `SYS`).
 
 ## Caveats
 
-- Requires `$CC` = 1 (KERNAL cursor disabled).  Set by `io_init`
+- c64: requires `$CC` = 1 (KERNAL cursor disabled).  Set by `io_init`
   (cold init, `cse_recover`) and by `hygiene_after_userland`.
 - `scroll_up`'s row pointers live in CSE's own ZP: the source in
   `scr_src` (zp.s), the destination in cse_io's transient `_io_scr`
@@ -248,8 +303,6 @@ position.  No KERNAL cursor — CSE manages its own with `$CC` = 1.
 - On c64 `scroll_up` ends with an unconditional CLI: called with
   I = 1, it returns with interrupts enabled.  The m65 body (two DMA
   jobs) does not touch I.
-- `scroll_up` saves/restores row indices via the 6502 stack
+- c64: `scroll_up` saves/restores row indices via the 6502 stack
   (`pha`/`pla`).  Stack depth during scroll: 3 bytes (n, src_row,
-  dst_row) plus the JSR return address.
-- `newline` at row 24 scrolls then stays at row 24.  Below row 24
-  it increments.  Both paths reset CUR_COL to 0.
+  dst_row) plus the JSR return address; on m65 1 byte (n).

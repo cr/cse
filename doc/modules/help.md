@@ -7,9 +7,9 @@
 | File | Role |
 |------|------|
 | [`src/help.s`](../../src/help.s) | implementation (m65 only) |
-| [`src/help.txt`](../../src/help.txt) | the cheat sheet's text, as the user reads it — the one place it is written; back-link-exempt (every line is shown in the window: no comment syntax) |
+| [`src/help.txt`](../../src/help.txt) | implementation — the cheat sheet's text, as the user reads it — the one place it is written; back-link-exempt (every line is shown in the window: no comment syntax) |
 | [`src/help_text.s`](../../src/help_text.s) | generated — the text as screen codes (`make tables`, `dev/help_text.py`); back-link-exempt (generated) |
-| [`dev/help_text.py`](../../dev/help_text.py) | the generator: `src/help.txt` → `src/help_text.s`, refusing a line too long or a character the charset lacks |
+| [`dev/help_text.py`](../../dev/help_text.py) | implementation — the generator: `src/help.txt` → `src/help_text.s`, refusing a line too long or a character the charset lacks |
 | [`tests/unit/test_help_text.py`](../../tests/unit/test_help_text.py) | test contract — Tier U: the text's lines, its characters, its coverage of the commands and directives; the encoding; the generated file current |
 | [`tests/integration/test_m65_help.py`](../../tests/integration/test_m65_help.py) | test contract — Tier I on the m65 PRG (`M65Session`): the window's rows in the three modes, the keys, the screen given back in the REPL and in the editor, RESTORE |
 | [`tests/emulator/test_m65_help.py`](../../tests/emulator/test_m65_help.py) | test contract — Tier X in xmega65: the window as M65Emu draws it, the screen given back, the border codes' glyphs in the character ROM |
@@ -36,8 +36,8 @@ hidden by `main_loop`)
 **Out:** the screen and CSE's state as before the call; C = 1 when
 RUN/STOP closed the window — `main_loop` then sets `stop_cooldown`, so
 the key still held does not toggle the editor
-**Clobbers:** A, X, Y, `rp_ptr` (its bank too), `_io_scr`, the DMA job's cells
-(`sj_*`), the directory buffer `2.D000–2.FFFF`
+**Clobbers:** A, X, Y, Z, `rp_ptr` (its bank too), `_io_scr`, the DMA
+job's cells (`sj_*`), the directory buffer `2.D000–2.FFFF`
 
 A modal loop: save the screen, draw the window, then read keys
 (`io_getc`) until a closing key, redrawing the text on a scroll, then
@@ -57,8 +57,9 @@ again; the key that closed the window is consumed (an ESC does not arm
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
 to and from the directory buffer by one DMA copy), cse_io (`io_getc`,
-`io_blip`, the key poll through `IO_KBHIT`, the geometry and the row tables `scr_lo` /
-`scr_hi`, `scr_bank`), help_text, zp.
+`io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
+and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
+(`help_text`, `HELP_LINES`), zp (`scr_width`, `_io_scr`, `rp_ptr`).
 
 ## Design
 
@@ -106,7 +107,7 @@ every mode (80 × 50 shows 48).
 The screen under the window is saved whole — the mode's `scr_size`
 bytes, at most 80 × 50 = 4000 — into the **directory buffer**
 `2.D000–2.FFFF`, CSE's 12 K reserve, which `$` fills only while it
-lists ([disk.md § On m65](disk.md)), and copied back on close, each by
+lists ([disk.md § On m65](disk.md#on-m65)), and copied back on close, each by
 one DMA copy (screen.s's `screen_stash` / `screen_unstash`).
 `REPL_SCREEN` (`3.B000`) is not used: it holds the REPL's screen
 while the editor runs.  RUN/STOP+RESTORE while the
@@ -122,8 +123,9 @@ sections — the REPL commands (every command of
 the keys (RUN/STOP, ESC 4 / 5 / 8, SHIFT+CLR, HELP, the editor's
 MEGA keys, F1–F3), the directives (every one of
 [assembler_syntax.md § Summary](../assembler_syntax.md#summary), with
-its arguments), the expression syntax (number formats, operators,
-`*`), separated by blank lines — 70 lines.  The commands' and the
+its arguments), the expression syntax (number formats, flat
+addresses, operators, `*`, labels), separated by blank lines — 70
+lines.  The commands' and the
 directives' lines start with the command or the directive in an
 18-column command column, the description after it.
 
@@ -151,7 +153,7 @@ open on m65), its labels (`KDATA`) and its BSS are there
 ## Caveats
 
 - The window is drawn over the screen RAM directly, never through
-  `io_putc` / the KERNAL: CSE's cursor (`IO_CX`, `CUR_ROW`) and the
+  `io_putc` / the KERNAL: CSE's cursor (`IO_CX`, `IO_CY`) and the
   KERNAL's screen-editor cells are untouched.
 - A command or a directive added to repl.md or assembler_syntax.md
   must get its line in `src/help.txt`: `test_help_text.py` fails

@@ -37,9 +37,9 @@ and returns to BASIC with nothing changed.  Otherwise does not
 return: the machine is installed — memory_design.md § Memory Map —
 m65, *The installed machine* — and control is in `_main`, reached
 through the resident stub's cold entry.
-**Clobbers:** A, X, Y, Z, B; SP (reset to `STACK_TOP`); the DMA registers;
-the LOADER segment's memory, which `_main` clears with the rest of
-the program region.
+**Clobbers:** A, X, Y, Z, B; the I flag (set); SP (reset to
+`STACK_TOP`); the DMA registers; the LOADER segment's memory, which
+`_main` clears with the rest of the program region.
 
 **State:** none — the loader runs once and is overwritten.
 **Depends on:** main (`_main`) — the loader's final `jmp` target after
@@ -135,10 +135,10 @@ image in bank 0):
 4. `hyppo_rom_writeenable`: banks 2–3 writable.
 5. One DMA job list, three chained F018B jobs: CODE + RODATA + KDATA +
    KCODE → `3.2000` as one block (they follow each other in the image
-   and in CSE's window, so one copy of `__CODE_SIZE__ + __RODATA_SIZE__
-   + __KDATA_SIZE__ + __KCODE_SIZE__` bytes places them); the help text (`HELP`) → the
-   reserve `3.C000`; BSS → zero.  The job list is data in the LOADER
-   segment.
+   and in CSE's window, so one copy of `__CODE_SIZE__ +
+   __RODATA_SIZE__ + __KDATA_SIZE__ + __KCODE_SIZE__` bytes places
+   them); the help text (`HELP`) → the reserve `3.C000`; BSS → zero.
+   The job list is data in the LOADER segment.
 6. `ldx #4` · `jmp stub_cold` (X selects the stub's cold target),
    which `MAP`s the CSE map, sets `B = CSE_BP` and jumps to `_main`
    (its `EOM` leaves the I flag as `sei` left it; `main_loop_top`'s
@@ -146,8 +146,9 @@ image in bank 0):
    itself: it runs in the `$2000–$7FFF` window the CSE map replaces.
 
 The m65 body does the C64 body's work (relocate, clear BSS, place
-KDATA and KCODE — and the help text, which the C64 has not) with the platform's means; the two share the entry, the
-contract shape and this document.
+KDATA and KCODE — and the help text, which the C64 has not) with the
+platform's means; the two share the entry, the contract shape and
+this document.
 
 ## Caveats
 

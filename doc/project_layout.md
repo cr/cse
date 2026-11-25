@@ -42,6 +42,8 @@ cse/
 │   ├── cse_io.s            Raw screen I/O (putc, puts, hex/dec)
 │   ├── disk.s              CBM file I/O (load, save, directory)
 │   ├── mem.s               Memory manager (banking, ZP save/restore, segment queries)
+│   ├── help.s              The HELP popup (m65)
+│   ├── help.txt            The popup's cheat sheet (source of help_text.s)
 │   ├── strings.s           Shared strings (RODATA)
 │   ├── zp.s                Central zero-page layout (all modules)
 │   ├── platform.inc        The platform layer: c64 / m65 constants and macros (KCALL…)
@@ -54,42 +56,49 @@ cse/
 │   ├── oplen_tbl.s         │
 │   ├── cpu_set.inc         │
 │   ├── dasm_tables.s       │
-│   ├── dasm_mne_idx.s      ┘
+│   ├── dasm_mne_idx.s      │
+│   ├── help_text.s         ┘
 │   ├── c64_trial.cfg       ld65 trial linker config (size measurement)
 │   ├── c64_cse.cfg.in      ld65 production linker config template
 │   └── m65_cse.cfg         ld65 linker config of the m65 build (fixed layout)
 │
-├── dev/                    Development tools (owner: build_system.md)
+├── dev/                    Development tools (most owned by build_system.md)
 │   ├── instruction_set.py  Authoritative opcode database (shared with bbbc64)
 │   ├── hashes.py           Hash function definitions (shared with bbbc64)
 │   ├── mnemonic_tables.py  Generator → src/mn*_tables.s, mn_modes.s, mn_asm_tables.s, oplen_tbl.s, cpu_set.inc
 │   ├── dasm_tables.py      Generator → src/dasm_tables.s, dasm_mne_idx.s
+│   ├── help_text.py        Generator → src/help_text.s (from src/help.txt)
 │   ├── compute_layout.py   Two-pass link: trial map → production config
 │   ├── size_report.py      make size
 │   ├── od65_syms.py        Symbol extraction from .o files
+│   ├── check_deps.py       Layer checker (architecture.md § Dependency Rules)
 │   ├── find_m65_rom.py     make m65-rom
 │   ├── scs_*.py, strings.txt   Screen-code sequence analysis and packing
 │   ├── gen_asm_tests.py    Assembler-test fixture generator
-│   ├── capture_*.py        Golden-file and M65Emu-state recorders
+│   ├── capture_*.py        Golden-file and xmega65 recorders
 │   ├── audit_*.py          Doc audits (CDD Maintenance)
 │   ├── probe_*.py          Investigation probes against the real KERNAL (run by hand)
 │   ├── *_test_stub.s       Test-bundle stubs (linker scaffolding, recorded mocks)
+│   ├── m65_macros_test.s   platform.inc's m65 macro bodies as a test binary
 │   ├── test.cfg, *_test.cfg    Test-bundle linker configs
 │   ├── src.d64, test.d64   Disk images (sample programs; integration tests)
 │   └── search/             Hash-search scripts and their output (historical)
 │
 ├── tests/                  pytest test suite (see doc/testing.md)
-│   ├── conftest.py         Bundle, bundle and PRG fixtures, SymbolTable
+│   ├── conftest.py         Bundle (cached test binaries), bundle and PRG fixtures,
+│   │                       SymbolTable
 │   ├── emu_base.py         EmuBase: what C64Emu and M65Emu share
 │   ├── c64emu.py           C64Emu (py65 + the C64 KERNAL ROM)
 │   ├── iec_drive.py        the virtual IEC drive (Drive1541, IECBus), both harnesses
 │   ├── m65emu/             M65Emu: MPU45GS02, M65Memory, devices, harness
 │   ├── xmega65.py          xmega65 driver (recorders; Tier X)
 │   ├── asm_dasm_runner.py  Exhaustive asm_line / dasm_insn sweeps
-│   ├── fixtures/           Golden files (golden/*.json), MEGA65 compendium tables (CSV)
+│   ├── fixtures/           Golden files (golden/*.json), MEGA65 compendium tables
+│   │                       (CSV), the MEGA65 key codes (m65_keys.json)
 │   ├── unit/test_*.py      Tier U — module bundles (bare py65 MPU), MPU45GS02 and
 │   │                       M65Memory, generator, audit and build-gate tests
 │   ├── integration/test_*.py   Tier I — C64Emu / M65Emu + full PRG
+│   ├── integration/editor_*.py Editor test helpers shared by the c64 and m65 tests
 │   └── emulator/test_*.py      Tier X — xmega65 (run by path)
 │
 ├── rom/                    ROM images (rom/README.md: source, licence)

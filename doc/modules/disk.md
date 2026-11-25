@@ -82,13 +82,11 @@ BASIC-style lines are read byte by byte (CHRIN, READST after each)
 and printed as they arrive; a key between entries is read with the
 channel cleared (CLRCHN), then CHKIN resumes the listing.  No buffer:
 the workspace from `$0801` and the source text above it stay
-untouched, whatever the directory's size.  (Until 2026-11-20 it
-used KERNAL LOAD into the workspace at `$0801`, which could reach
-the source text — TODO § Fixed bugs.)  The channel path is what the
-Open ROMs' C64 build breaks (MEGA65/open-roms#116, #117, open as of
-2026-11-20): there `$` lists nothing (TODO § OR1).  On m65 it LOADs
-into `DIR_BUF`, CSE's reserve (§ On m65), and reads the same lines
-from there.  The caller reads the drive status afterwards (the
+untouched, whatever the directory's size.  The channel path is what
+the Open ROMs' C64 build breaks (MEGA65/open-roms#116, #117): there
+`$` lists nothing (TODO § OR1).  On m65 it LOADs into `DIR_BUF`,
+CSE's reserve ([§ On m65](#on-m65)), and reads the same lines from
+there.  The caller reads the drive status afterwards (the
 REPL's `$` prints `floppy_read_status`'s line).
 
 ### disk_load_prg
@@ -98,7 +96,7 @@ filename
 the data), A = X = 0 on error; `_io_tmp` = start address (where the
 file landed).  LFN 1 is closed on both paths.  `fl_buf` = the drive's
 status.
-**Clobbers:** A, X, Y, `ptr`
+**Clobbers:** A, X, Y, `ptr`, `fl_buf`
 
 The load itself is KERNAL `LOAD` with SA=0, to a known address:
 - addr ≠ 0 → that address.
@@ -116,7 +114,7 @@ OPEN failed or the drive refused the file (its status code is not
 Writes the 2-byte load-address header (the start address,
 little-endian), then `size` bytes from the start address.
 **Clobbers:** A, X, Y, `_io_tmp` (left past the last byte written),
-`ptr`, `open_buf`
+`ptr`, `open_buf`, `fl_buf`
 
 Uses OPEN + CHKOUT + CHROUT + CLOSE on LFN 2 / SA 2 (same flow as
 `disk_save_seq`) with the name built by `build_open_str` for type
@@ -129,8 +127,8 @@ SAVE call.
 READST reported an error (bits 0, 1 or 7) at the end, or the file
 was empty.  After a successful OPEN, `disk_seq_bytes` = bytes read
 and `disk_seq_lines` = CRs + 1.  `fl_buf` = the drive's status.
-**Clobbers:** A, X, Y, `ptr`, `open_buf`, `eof_flag`, `callback`, and
-what the callback clobbers
+**Clobbers:** A, X, Y, `ptr`, `open_buf`, `eof_flag`, `callback`,
+`fl_buf`, and what the callback clobbers
 
 The callback is called once per byte with the byte in A, before the
 counters are updated; it may clobber A, X, Y and the KERNAL status
@@ -144,8 +142,8 @@ the callback before the error is detected.
 OPEN failed or the drive refused the file (status code not `0x`).
 After a successful OPEN, `disk_seq_bytes` / `disk_seq_lines` = bytes
 and CRs + 1 written.  `fl_buf` = the drive's status.
-**Clobbers:** A, X, Y, `ptr`, `open_buf`, `callback`, and what the
-callback clobbers
+**Clobbers:** A, X, Y, `ptr`, `open_buf`, `callback`, `fl_buf`, and
+what the callback clobbers
 
 The callback returns a byte in A with X = 0, or X = $FF for the end
 (the editor's returns A = X = $FF).  The file is opened with `@:`
@@ -154,43 +152,47 @@ and `,s,w`.
 ### On m65
 
 The same entries with the same contracts, on the MEGA65 KERNAL's
-jump table ([platform_layer.md](../platform_layer.md) § Constants,
-§ Disk bank).  What differs:
+jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
+[§ Disk bank](../platform_layer.md#disk-bank)).  What differs:
 
 - **The units.**  Units 8 and 9 are usually CBDOS's (the internal
   drive or a mounted D81 image; the book, 6-3), every other unit the
   IEC bus's.  disk.s does not tell them apart: the KERNAL routes each
   call.  Tested: CBDOS units in xmega65 (Tier X, a D81 on unit 8),
   IEC units in M65Emu (Tier I, a virtual drive on unit 10 —
-  [testing.md](../testing.md) § The m65 PRG on M65Emu).
+  [testing.md § The m65 PRG on M65Emu](../testing.md#the-m65-prg-on-m65emu)).
 - **`ST`.**  No KERNAL cell is read or written
-  ([platform_layer.md](../platform_layer.md) § Constants, *KERNAL
-  cells*): the status comes from `READSS` (`$FFB7`, as `READST`).
+  ([platform_layer.md § Constants](../platform_layer.md#constants),
+  *KERNAL cells*): the status comes from `READSS` (`$FFB7`, as
+  `READST`).
   `floppy_read_status`'s device probe is `LISTEN` · `UNLSN` ·
   `READSS`, bit 7 = device not present; the C64 body clears `ST`
   first, which the m65 body cannot and need not do — `LISTEN` starts
   a new operation, and `READSS` reports it.
 - **The filename pointer** `ptr` is `disk_local_ptr`, a 2-byte cell
-  of CSE's base page (not `$FD`): it only ever reads filenames in
-  CSE's own view, `(ptr),y`, so it needs no bank.
-- **The directory buffer** is CSE's only while `$` lists; the help
-  popup also saves the screen there ([help.md](help.md)).  `list_directory` loads `$` into
-  `DIR_BUF`, `2.D000–2.FFFF` (the directory buffer, 12 K of the source
-  bank — [memory_design.md](../memory_design.md) § Memory Map — m65),
-  not into the user's program region: a full D81 directory (296 entries)
-  is under 10 K.  `PLAT_SETBNK DIR_BANK` gives `LOAD` that bank; the
-  walk reads it through `disk_ptr` with `FAR_BANK disk_ptr, DIR_BANK`.
-  So `$` leaves the user's memory alone, as the c64's streamed
-  listing does.  It overwrites the ROM's font C copy
-  at `2.D000`, which the display does not use: the screen keeps the
-  VIC-IV's internal character set (CHARPTR `$001800`).
+  of CSE's base page (not the user's `$FB`–`$FE`): it only ever reads
+  filenames in CSE's own view, `(ptr),y`, so it needs no bank.
+- **The directory buffer** `DIR_BUF`, `2.D000–2.FFFF` (12 K of the
+  source bank —
+  [memory_design.md § Memory Map — m65](../memory_design.md#memory-map--m65-mega65-mode)),
+  is CSE's only while `$` lists; the help popup also saves the screen
+  there ([help.md § Saving the screen](help.md#saving-the-screen)).
+  `list_directory` loads `$` into it, not into the user's program
+  region: a full D81 directory (296 entries) is under 10 K.
+  `PLAT_SETBNK DIR_BANK` gives `LOAD` that bank; the walk reads it
+  through `disk_ptr` with `FAR_BANK disk_ptr, DIR_BANK`.  So `$`
+  leaves the user's memory alone, as the c64's streamed listing does.
+  It overwrites the ROM's font C copy at `2.D000`, which the display
+  does not use: the screen keeps the VIC-IV's internal character set
+  (CHARPTR `$001800`).
 - **The pointer banks.**  `disk_save_prg` reads the program through
   `_io_tmp` as a user address (`FAR_USER _io_tmp`);
   `list_directory`'s reverse-video cell (`@putc_inv`) is a screen
   pointer (`FAR_BANK_SCREEN _io_tmp`).
 - **The load target** of a PRG `l` is the user's bank 0
-  (`PLAT_SETBNK`'s default `BANK_USER`), a SEQ `l` goes through
-  `CHRIN` into the source region (gap_buffer.s), unchanged.
+  (`PLAT_SETBNK`'s default `BANK_USER`); a SEQ `l` goes through
+  `CHRIN` and the insert callback into the source region, as on
+  c64.
 
 ### Memory
 
@@ -203,26 +205,26 @@ address, `list_directory`'s reverse-video pointer), `cur_device`
 written by every entry that takes a filename.  On c64 it is `$7A`,
 inside the `$00`–`$7F` the kernel swaps around a run, so the user's
 free `$FB`–`$FE` stay untouched
-([userland_contract.md § 3](../userland_contract.md#3-memory-regions));
-it was `$FD`/`$FE` until 2026-11-20.  On m65 it is in CSE's own base
-page (§ On m65).
+([userland_contract.md § 3](../userland_contract.md#3-memory-regions)).
+On m65 it is in CSE's own base page ([§ On m65](#on-m65)).
 
-**BSS (83 bytes; m65 84):**
+**BSS (83 bytes):** (m65 84)
 
 | Variable | Size | Purpose |
 |----------|------|---------|
-| `disk_seq_bytes` | 2 | Bytes transferred (last SEQ op) |
-| `disk_seq_lines` | 2 | Lines transferred (last SEQ op) |
+| `callback` | 2 | SEQ I/O function pointer (first, 2-aligned — § Caveats) |
+| `disk_seq_bytes` | 2 | Bytes transferred (last SEQ op; exported) |
+| `disk_seq_lines` | 2 | Lines transferred (last SEQ op; exported) |
 | `fl_buf` | 32 | Drive status line (left by every transfer) / directory line buffer (exported) |
 | `open_buf` | 28 | Filename build buffer for CBM open |
-| `callback` | 2 | SEQ I/O function pointer |
 | `eof_flag` | 1 | READST value after the last CHRIN of a SEQ read |
-| proc-local `@` scratch | 16 (m65 17) | `str_setup`, `build_open_str`, `list_directory`, `disk_save_prg` locals — in BSS, so disk.s's CODE stays read-only |
+| proc-local `@` scratch | 16 (m65 17) | `write_name_at` 1, `build_open_str` 3, `list_directory` 10 (m65 11: the loaded data's end instead of the EOF byte), `disk_save_prg` 2 — in BSS, so disk.s's CODE stays read-only |
 
 **Depends on:** log (puts_imm, log_info), screen (newline), cse_io
 (io_putc, io_putdec, io_getc, io_kbhit, io_clear_eol, scr_lo,
 scr_hi), strings (str_dname, str_dir_brk, str_blk_free, str_blk_pre,
-str_blk_suf), zp (disk_ptr, _io_tmp, cur_device).
+str_blk_suf), zp (disk_ptr, _io_tmp, cur_device),
+KERNAL (the file I/O calls, § Design).
 
 ## Design
 
@@ -231,7 +233,7 @@ CHKIN, CHKOUT, CHRIN, CHROUT, LOAD, READST, CLRCHN.  SAVE is never
 called (PRG save writes through CHROUT).
 
 **Device number** comes from `cur_device`, a cross-module byte in
-zp.s (default 8, set by the REPL's `$` command).
+zp.s (default 8, set by the REPL's `$` command with a unit number).
 
 **CBM DOS open strings** are built by `build_open_str`, which takes
 mode (`r`/`w` in A) and file type (`s` for SEQ, `p` for PRG in X).
@@ -281,7 +283,7 @@ prints `fl_buf` after `l` / `s` without reading again; `$` prints
   happens: the bytes are sent first.
 - An empty SEQ file (0 bytes read) is treated as an error by
   `disk_load_seq` (returns 1).
-- `build_open_str` uses `open_buf` (28B BSS) as scratch.
+- `build_open_str` uses `open_buf` (28 B BSS) as scratch.
 - `callback` is the first BSS byte pair, on an even address
   (`.align 2`, the BSS segment 2-aligned in every production linker
   config): the SEQ paths call it through `jmp (callback)`, and the

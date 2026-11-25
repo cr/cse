@@ -3,9 +3,9 @@
 **Owner:** [doc/build_system.md](../doc/build_system.md)
 
 This directory holds the C64 ROM images used by CSE's test
-harness and by the ROMSET-investigation Makefile target, and the
-MEGA65 ROM images of the m65 port.  Proprietary ROMs are copied
-in locally and gitignored; open ROMs are committed:
+harness and by `make run`'s `ROMSET` option, and the MEGA65 ROM
+images of the m65 port.  Proprietary ROMs are copied in locally and
+gitignored; open ROMs are committed.
 
 ## CBM ROMs — **gitignored, not in the repo**
 
@@ -99,14 +99,14 @@ So the m65 PRG cannot run on it as the m65 build is designed.  It can
 serve the C64 target under its legacy mode on a MEGA65, the role the
 C64 build above has under `ROMSET=mega`.  Running CSE on the Open
 ROMs on both platforms is a stretch goal
-([TODO § M65 slice 2](../doc/TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).
+([TODO § Stretch goal — CSE on the Open ROMs](../doc/TODO.md#stretch-goal--cse-on-the-open-roms)).
 
 ## Local-only artefacts — **gitignored**
 
 | File pattern | Purpose |
 |--------------|---------|
 | `*_patched.bin`, `*_upatched.bin` | Local instrumentation — patched/unpatched copies used during ROM-side debugging. |
-| `.pytest_cache/` | pytest's per-directory cache. |
+| `.pytest_cache/` | pytest's per-directory cache (ignored by the `.gitignore` pytest writes into it). |
 
-These are produced by local workflows and are excluded from
-the repo via `.gitignore`.
+These are produced by local workflows and are kept out of the
+repo by a `.gitignore`.

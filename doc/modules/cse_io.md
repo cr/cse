@@ -13,28 +13,33 @@
 ## Interface
 
 cse_io.s provides screen output, keyboard input, and cursor management
-for CSE.  All output goes to screen RAM at $0400; colour RAM is never
-written here.  Cursor position uses KERNAL locations $D3 (column)
-and $D6 (row).  Single arguments in A or A/X.
+for CSE.  On the c64 all output goes to screen RAM at $0400; colour
+RAM is never written here.  Cursor position uses KERNAL locations $D3
+(column) and $D6 (row).  Single arguments in A or A/X.  The routine
+specs below state the c64's numbers (40 columns, 25 rows).
 
 **On m65** ([platform_layer.md § Terminal](../platform_layer.md#terminal),
-§ Display): output goes to the screen of the current mode — `0.0800`,
+[§ Display](../platform_layer.md#display)): output goes to the screen of the current mode — `0.0800`,
 or `4.0800` in 80 × 50 — through the far pointer `_io_scr` with the
 screen's bank; the cursor is CSE's own `IO_CX` / `IO_CY` in its base
 page (no KERNAL cell), told to the KERNAL by `io_sync` (`PLOT`).
 `io_init` also runs `io_geometry`.  Every width and height is the
-run-time geometry (`WIDTH`, `LAST_COL`, `HEIGHT`, `LAST_ROW`): `io_putc`
-clamps at the current last column, `io_clear_eol` clears to it.
+run-time geometry (`WIDTH`, `LAST_COL`, `HEIGHT`, `LAST_ROW`):
+`io_putc` clamps at the current last column, `io_clear_eol` clears to
+it.  Every routine that reads or writes through a far pointer
+(`FAR_STA` / `FAR_LDA`: the output routines, `io_puts`) also clobbers
+Z.
 
 ### io_geometry (m65)
 **In:** none.  **Out:** `HOME HOME` sent (the full screen is the
 editor's window); `scr_width`, `scr_height`, `scr_last_col`,
-`scr_last_row`, `scr_ed_rows`, `scr_ed_last` (height − 4), `scr_size` (width × height), `scr_bank`
-and the tables `scr_lo` / `scr_hi` (one entry per row, stride the
-width) set from `SCRORG` and `$D062` (X / Y are the right column
-and bottom row).  `scr_width` and `scr_last_col` are base-page cells
-(zp.s), the rest BSS here.  **Clobbers:** A, X, Y, Z, `_io_tmp`.  Called by `io_init` and
-`screen_mode_set`.  On c64 there is no routine: the geometry is
+`scr_last_row`, `scr_ed_rows` (height − 3), `scr_ed_last`
+(height − 4), `scr_size` (width × height), `scr_bank` and the tables
+`scr_lo` / `scr_hi` (one entry per row, stride the width) set from
+`SCRORG` (X / Y are the right column and bottom row) and `$D062` (the
+bank).  `scr_width` and `scr_last_col` are base-page cells (zp.s),
+the rest BSS here.  **Clobbers:** A, X, Y, Z, `_io_tmp`.  Called by
+`io_init` and `screen_mode_set`.  On c64 there is no routine: the geometry is
 constants and the tables are RODATA.
 
 ### io_kbhit / io_getc on m65
@@ -42,9 +47,21 @@ constants and the tables are RODATA.
 base page), or, if it is empty, `KCALL GETIN` into it — so a peek
 sees all three of `GETIN`'s sources.  `io_getc` takes the
 lookahead first, then `GETIN`.  `IO_KBD_FLUSH` empties the lookahead
-and drains `GETIN` to 0.  `io_kbhit` returns Z from A, as
-`IO_KBHIT`'s c64 body `lda $C6` does — main_loop's `beq @wait` tests
-it; X is what `GETIN` leaves (the c64 body loads X = 0).
+and drains `GETIN` to 0 (on m65 a `jsr io_kbd_flush`).  `io_kbhit`
+returns Z from A, as `IO_KBHIT`'s c64 body `lda $C6` does —
+main_loop's `beq @wait` tests it; X is what `GETIN` leaves (the c64
+body loads X = 0).
+
+### io_kbd_flush (m65)
+**Out:** the lookahead `io_key` empty, `GETIN` drained to 0; A = 0.
+**Clobbers:** what `GETIN` clobbers.  The m65 body of the
+`IO_KBD_FLUSH` macro (used by screen.s).
+
+### io_cse_keys (m65)
+Reads `SYSFLAGS`, sets CSE's bits `SYSFLAGS_CSE` (bit 5 function keys
+raw, bit 7 MEGA+SHIFT locked), keeps the others, writes it back.
+**Clobbers:** A.  Called by main.s and the m65 `PLAT_HYGIENE` macro
+([platform_layer.md](../platform_layer.md)).
 
 ### ZP Variables
 
@@ -60,6 +77,11 @@ Allocated in zp.s ([zp.md](zp.md)).
 | Name | Size | Purpose | Consumers |
 |------|------|---------|-----------|
 | `dec_buf` | 6 | `io_utoa` output: 5 PETSCII digits + NUL at [5] | **Exported** — `io_putdec` / `io_putdec_pd` print from it; asm_src.s reads it directly after `io_utoa` (the `.bas` SYS line). |
+| `scr_height`, `scr_last_row`, `scr_ed_rows`, `scr_ed_last`, `scr_bank` | 1 each | m65 only: the geometry ([§ io_geometry](#io_geometry-m65)) | **Exported** — screen.s, help.s, repl.s, the platform.inc macros. |
+| `scr_size` | 2 | m65 only: width × height | **Exported** — as above. |
+| `scr_lo`, `scr_hi` | 50 each | m65 only: the row tables, filled by `io_geometry` (RODATA on c64, below) | **Exported** — as on c64. |
+
+Total 6 bytes; on m65 113.
 
 ### KERNAL Locations Used
 
@@ -76,7 +98,7 @@ Allocated in zp.s ([zp.md](zp.md)).
 
 | Name | Size | Contents | Consumers |
 |------|------|---------|-----------|
-| `scr_lo[25]` | 25 | Low bytes of $0400 + row×40 for rows 0–24 | **Exported** — imported by screen.s, editor.s, log.s, disk.s, main.s and repl.s. |
+| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, log.s, disk.s, main.s, repl.s and (m65) help.s. |
 | `scr_hi[25]` | 25 | High bytes of same | **Exported** — same importers as `scr_lo`. |
 | `hex_tab[16]` | 16 | Screen codes for hex digits: $30–$39, $01–$06 | Internal — used by io_puthex2.  Not exported. |
 | `dec_pow_lo[5]` | 5 | Powers of 10: <1, <10, <100, <1000, <10000 | **Exported**, no importer; only `io_utoa` uses them. |
@@ -326,8 +348,10 @@ Cursor position is read/written directly via KERNAL ZP:
 
 Call `io_sync` after changing CUR_ROW to update line pointers.
 
-**Depends on:** KERNAL (GETIN $FFE4, PLOT $FFF0), zp (`_io_tmp`,
-`_io_scr`)
+**Depends on:** KERNAL (GETIN $FFE4, PLOT $FFF0; on m65 also CHROUT,
+SCRORG, SYSFLAGS), zp (`_io_tmp`, `_io_scr`; on m65 also the cursor
+and geometry cells `io_cx`, `io_cy` (`IO_CX` / `IO_CY`), `scr_width`,
+`scr_last_col`, `io_key`)
 
 ## Design
 
@@ -447,10 +471,13 @@ two sources:
 
 Code that needs case-insensitive comparison or display folds it:
 
-- `fold_char` in `symtab.s` — folds $C0–$DF → $40–$5F
-- Label scanner in `expr.s` — folds $C0–$DF in-place
-- `fold_block` / `fold_char_a` in `asm_src.s` — folds $C0–$DF for mnemonics
-- `_hex_val` in `repl.s` — accepts $C0–$DF for hex A–F
+- `fold_char` in `symtab.s` — folds the letters $C1–$DA → $41–$5A
+- Label scanner in `expr.s` — folds $C1–$DA in place
+- `fold_block` / `fold_char_a` in `asm_src.s` — fold $C1–$DA in label
+  and `.const` names
+- `_asm_rd_upper` in `asm_line.s` — folds the mnemonic key with
+  `AND #$5F`
+- `_hex_val` in `repl.s` — accepts $C1–$C6 for hex A–F
 - `editor.s` renderer — `pet_to_scr`, as `io_putc`
 
 ### IRQ Safety

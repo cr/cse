@@ -14,7 +14,8 @@
 ## Interface
 
 mem.s hosts the banking seam, the cold-code bracket (c64), the
-user-ZP swap of the base-page seam and, on m65, the resident stub
+user-ZP swap of the base-page seam and, on m65, the resident stub and
+the far-memory seam's `FAR_USER` body
 ([platform_layer.md](../platform_layer.md)).  The entries below
 state the c64 body; each **On m65** paragraph states the m65 body of
 the same entry.
@@ -93,8 +94,8 @@ save/restore).
 program region ends below the interface ROM
 ([memory_design.md § Memory Map — m65](../memory_design.md#memory-map--m65-mega65-mode)).
 
-Callers: `main.s` cold init (end of the workspace fill), `repl.s`
-(`i` map).
+Callers: `main.s` cold init (c64: the end of the workspace fill),
+`repl.s` (`i` map).
 
 ### cse_end
 **In:** none
@@ -170,10 +171,10 @@ as the colour RAM the CPU reached at `$D800+`.
 **In:** X = a far pointer's base-page offset.
 **Out:** C=1 when it addresses `2.0000–3.FFFF` — the ROM banks CSE
 keeps writable (the KERNAL, CSE, the source text) — in megabyte 0;
-else C=0.  The REPL's write guard (`cur_write_ok`, [repl.md §
-Banks](repl.md#banks-m65)) and the far-pointer seam
-([platform_layer.md](../platform_layer.md)) ask it.
-**Clobbers:** nothing (A, X, Y preserved).
+else C=0.  Its caller is the REPL's write guard (`cur_write_ok`,
+[repl.md § Banks](repl.md#banks-m65)); the rule is
+[platform_layer.md § Far memory](../platform_layer.md#far-memory)'s.
+**Clobbers:** N, Z (A, X, Y preserved).
 
 ### The resident stub (m65 only)
 
@@ -239,7 +240,7 @@ captured CPU port (§ Design, *ZP swap on m65*).
 The `kernal_out` batch-banking flag is not owned here; it is one of the
 cross-module flags in `zp.s` ([zp.md](zp.md)).
 
-**Exported constants** (defined in mem.s):
+**Constants** (platform.inc, per platform):
 
 | Symbol | Value | Purpose |
 |--------|-------|---------|
@@ -250,10 +251,12 @@ cross-module flags in `zp.s` ([zp.md](zp.md)).
 `repl.s::zp_stage_prep` and `repl.s::zp_poke` (the `m` / `.` user-ZP
 view) take their range check and buffer index from these constants.
 
-**Depends on:** zp (`kernal_out`); linker symbols `__ZP_LAST__`,
-`__CODE_RUN__`; on m65 `src/m45_ops.inc` (`MAP`, `EOM`, `LDZ`,
-`TAB`, `PLZ`, `PLY`, `PLX`) and `platform.inc` (`CSE_BP`, the two
-maps' operands).
+**Depends on:** zp (`kernal_out`; on m65 also `in_userland`, the bank
+state `um_map`, `userland_zp_buf`, `um_d030` and the stub's targets);
+linker symbols `__ZP_LAST__`, `__CODE_RUN__`; `platform.inc` (the
+constants above; on m65 `CSE_BP`, the two maps' operands, `KCALL_B0`
+and `HIMEM`); on m65 `src/m45_ops.inc` (`MAP`, `EOM`, `LDZ`, `TAB`,
+`PLZ`, `PLY`, `PLX`, `JMP (abs,X)`).
 
 ## Design
 
@@ -368,14 +371,14 @@ it — memory_design.md and zp.md change with it — not a second page.
 `MAP` takes its operands in A, X, Y and Z, and the register snapshot
 is in the data window, which the user map does not show — so
 `PLAT_TO_USER` pushes the user's registers and the second `MAP`'s
-operands, and `stub_user` pulls them after the switch.  `brk_stub` is here, not in debugger.s as on c64,
-because a program's final `RTS` runs in the user map, which shows
-bank 0 but not CSE's code — as the KERNAL keeps its own `SYS` return
-path in page 3.  The targets are data written from above (main.s, the
-loader), so the stub holds no address of CSE's code and imports
-nothing from a higher layer.  It replaces the C64's
-`cse_brk_handler_early`, `bank_out_stub` and RAM shadows: on m65 the
-KERNAL is mapped in every map.
+operands, and `stub_user` pulls them after the switch.  `brk_stub` is
+here, not in debugger.s as on c64, because a program's final `RTS`
+runs in the user map, which shows bank 0 but not CSE's code — as the
+KERNAL keeps its own `SYS` return path in page 3.  The targets are
+data written from above (main.s, the loader), so the stub holds no
+address of CSE's code and imports nothing from a higher layer.  It
+replaces the C64's `cse_brk_handler_early`, `bank_out_stub` and RAM
+shadows: on m65 the KERNAL is mapped in every map.
 
 ## Caveats
 

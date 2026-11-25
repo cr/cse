@@ -7,17 +7,18 @@
 | File | Role |
 |------|------|
 | [`src/opcode_lookup.s`](../../src/opcode_lookup.s) | implementation |
-| [`src/mn_asm_tables.s`](../../src/mn_asm_tables.s) | generated — one block per CPU set: `asm_row` (1 B per profile) + `asm_delta` (one row per delta row) + `asm_oplen` (operand bytes per mode; read by asm_line) + `ASM_ZONE_G` (and `ASM_ZONE_D` where the set has the digit zones; on m65 also `ASM_ZONE_Q`, `ASM_ZONE_H`, zone B being `pidx` 1–3), produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
+| [`src/mn_asm_tables.s`](../../src/mn_asm_tables.s) | generated — one block per CPU set: `asm_row` (1 B per profile) + `asm_delta` (the delta rows) + `asm_oplen` (operand bytes per mode; read by asm_line) + `ASM_ZONE_G` (and `ASM_ZONE_D` where the set has the digit zones; on m65 also `ASM_ZONE_Q`, `ASM_ZONE_H`, zone B being `pidx` 1–3), produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
 | [`src/mn_modes.s`](../../src/mn_modes.s) | generated — one block per CPU set: the profile validity masks, one plane per 8 modes (`mn_modes_lo`, `mn_modes_hi`; on `MEGA_SUPPORT`, with 20 modes, a third plane `mn_modes_x`), 1 B per profile per plane, produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
-| [`src/cpu_set.inc`](../../src/cpu_set.inc) | generated, `.include`d by asm_line.s, addr_mode.s, dasm.s, repl.s and debugger.s — the mode constants `MODE_*` (§ Mode constants), the `asm_cpu` values `ASM_CPU_*`, and per CPU set `INSN_MAX` (the longest instruction, prefixes included: 3, m65 5), `SET_EXT` (the set has a CPU past the NMOS: extension profiles, `cat` 11 keys — the CMOS mode, m65), `HAS_ZONE_C` / `HAS_ZONE_D` (the fixed zones the set numbers; D implies E).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
-| [`src/oplen_tbl.s`](../../src/oplen_tbl.s) | generated — packed opcode → single-byte-instruction length (64 B, 2 bits/opcode; prefixes not counted).  One content for both C64 CPU sets: the 6510's lengths (every 6502 row is a 6510 row; a crash opcode (JAM) is 1 byte); empty on m65 (`CPU_45GS02`), where the step takes the disassembler's 45GS02 length, prefixes included ([debugger.md § Next-PC](debugger.md#next-pc)).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py).  Consumer: `debugger.s` (`step_next_pc`, C64); back-link-exempt (generated) |
+| [`src/cpu_set.inc`](../../src/cpu_set.inc) | generated, `.include`d by asm_line.s, addr_mode.s, dasm.s, repl.s and debugger.s — the mode constants `MODE_*` ([§ Mode constants](#mode-constants)), the `asm_cpu` values `ASM_CPU_*`, and per CPU set `INSN_MAX` (the longest instruction, prefixes included: 3, m65 5), `SET_EXT` (the set has a CPU past the NMOS: extension profiles, `cat` 11 keys — the CMOS mode, m65), `HAS_ZONE_C` / `HAS_ZONE_D` (the fixed zones the set numbers; D implies E).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
+| [`src/oplen_tbl.s`](../../src/oplen_tbl.s) | generated — packed opcode → instruction length (RODATA, 64 B, 2 bits per opcode).  One content for both C64 CPU sets: the 6510's lengths (every 6502 row is a 6510 row; a crash opcode (JAM) is 1 byte); empty on m65 (`CPU_45GS02`), where the step takes the disassembler's 45GS02 length, prefixes included ([debugger.md § Next-PC](debugger.md#next-pc)).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py).  Consumer: `debugger.s` (`step_next_pc`, C64); back-link-exempt (generated) |
 | [`tests/unit/test_opcode_lookup.py`](../../tests/unit/test_opcode_lookup.py) | test contract (every profile × mode of every CPU set; end to end by test_asm_line.py::test_assemble) |
 
 ## Interface
 
 ### asm_opcode_lookup
 **In:** `asm_pidx`, `asm_base`, `asm_mode` (all ZP; `asm_mode` 0–15
-on the C64 builds); KERNAL banked out (the tables are KDATA).
+on the C64 builds, 0–19 on m65); KERNAL banked out (the tables are
+KDATA).
 **Out:** C=0 and A = opcode byte
 (`asm_base ^ asm_delta[asm_row[asm_pidx] + asm_mode]`) if the profile
 accepts the mode; C=1 (A undefined) if not.
@@ -31,11 +32,12 @@ accepts the mode; C=1 (A undefined) if not.
 within its mask plane.
 
 **KDATA (generated, per CPU set):** `mn_modes_lo`, `mn_modes_hi`
-(and `mn_modes_x` on `MEGA_SUPPORT`), `asm_row`, `asm_delta`, `asm_oplen` — in RAM under the KERNAL, so
+(and `mn_modes_x` on `MEGA_SUPPORT`), `asm_row`, `asm_delta`,
+`asm_oplen` — in RAM under the KERNAL on the C64 builds, so
 `asm_line`'s bank-out covers the lookup.
 
-**Depends on:** mn_modes (`mn_modes_lo`, `mn_modes_hi`; `mn_modes_x` on m65),
-mn_asm_tables (`asm_row`, `asm_delta`), zp (`asm_pidx`, `asm_base`,
+**Depends on:** mn_modes (`mn_modes_lo`, `mn_modes_hi`; `mn_modes_x` on
+m65), mn_asm_tables (`asm_row`, `asm_delta`), zp (`asm_pidx`, `asm_base`,
 `asm_mode`)
 
 ## Design
@@ -67,17 +69,20 @@ profiles never disagree on a mode both accept, to the exact minimum —
 the chromatic number of the profiles' conflict graph, computed by the
 generator.
 
-**Mode constants** (the catalogue index of `dev/instruction_set.py`
-`ALL_MODES`; append-only): 0 IMP, 1 ACC, 2 IMM, 3 ZP, 4 ZPX, 5 ZPY,
+### Mode constants
+
+The catalogue index of `dev/instruction_set.py` `ALL_MODES`
+(append-only): 0 IMP, 1 ACC, 2 IMM, 3 ZP, 4 ZPX, 5 ZPY,
 6 ABS, 7 ABX, 8 ABY, 9 IND, 10 INX, 11 INY, 12 REL, 13 ZPI, 14 AIX,
 15 ZPREL, 16 IMM16, 17 REL16, 18 ISPY, 19 ZPIZ (16–19 the 4510's,
 used on `MEGA_SUPPORT`).  The generator writes them, with the
 `asm_cpu` values and the per-set switches, into `cpu_set.inc`; no
 module restates one by hand.
 
-**Profile index layout (`pidx`).**  The generator numbers the profiles
-of a CPU set in zones.  A key's zone is how asm_line *parses* it, not
-only what it encodes:
+### Profile index layout
+
+The generator numbers the profiles (`pidx`) of a CPU set in zones.  A
+key's zone is how asm_line *parses* it, not only what it encodes:
 
 | Zone | Holds | Parsed by |
 |---|---|---|
@@ -108,7 +113,7 @@ only what it encodes:
   4510 extension leaves its NMOS profile's fixed zone (`JSR`: `ABS` →
   `ABS`/`IND`/`AIX`), both members lie in zone G.  The Q profile of a
   key is at its *effective* profile + 1
-  ([asm_line.md § Gate](asm_line.md#asm_cpu--category-gate-matrix)).
+  ([asm_line.md § asm_cpu × category gate matrix](asm_line.md#asm_cpu--category-gate-matrix)).
 - **Sharing.**  A multi-mode key shares the `pidx` of any multi-mode
   profile identical to its own (a pair member included), never a
   fixed-zone profile's (the 4510's zero-page-only `DEW`/`INW` encode

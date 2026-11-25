@@ -111,8 +111,8 @@ prefixed (Q and far) instructions as single instructions.
 | Debug | `b` `t` `o` `c` | Breakpoints, trace, trace-over, continue |
 
 The screen is the command buffer.  Every line is executable.  RETURN
-on an empty line repeats the last command at the next address.
-`;` marks inline comments.
+on an empty line repeats the last `.`, `d`, `m`, `t` or `o` at the
+next address.  `;` marks inline comments.
 
 **Editor:**
 
@@ -152,14 +152,14 @@ Which modes a build offers is fixed at build time by its CPU set
 ([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets)).
 A 6502-only build excludes all illegal code, saving space.  No
 target has a 65C02; the assembler and disassembler keep a tested CMOS
-mode for a later port to one ([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets)).
+mode for a later port to one.
 
 **Expression calculator** (`?` command):
 
 Full-precedence evaluator usable from the REPL.  Supports labels and
 constants from the last assembly.  Output shows hex and decimal;
-below 256 also binary and signed, from 256 up in 80 columns 16-bit
-binary; then the value's characters.  32-bit on the MEGA65.
+below 256 also binary and signed, from 256 to `$ffff` in 80 columns
+16-bit binary; then the value's characters.  32-bit on the MEGA65.
 
 ## Design Priorities
 
@@ -290,16 +290,19 @@ The full mapping tables and rules live in
 
 Code and tables specific to a CPU (6502, 6510, 65C02, 4510, 45GS02)
 must be excluded at compile time — not gated at runtime.  Each build
-serves a CPU set ([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets));
+serves a CPU set
+([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets));
 the Makefile defines its top CPU (`CPU_<top>`, `CPU_CEIL`) and its
-feature defines (`CMOS_SUPPORT`, `MEGA_SUPPORT`).  A build must not contain instruction paths, tables or
-decode logic for a CPU outside its set.  This keeps the binary small
-on constrained targets, and keeps the C64 builds untouched by the
-MEGA65's larger CPU.
+feature defines (`CMOS_SUPPORT`, `MEGA_SUPPORT`).  A build must not
+contain instruction paths, tables or decode logic for a CPU outside
+its set.  This keeps the binary small on constrained targets, and
+keeps the C64 builds untouched by the MEGA65's larger CPU.
 
 **Current status:** the generated tables come in one block per CPU set
-(`.ifdef CPU_<top>`); code paths use the feature defines.  Runtime
-`asm_cpu` checks remain only between members of the build's own set.
+(`.ifdef CPU_<top>`); code paths use the feature defines and the
+switches the generator derives from them in `cpu_set.inc` (`SET_EXT`,
+`HAS_ZONE_C`, …).  Runtime `asm_cpu` checks remain only between
+members of the build's own set.
 
 ### 5. Don't get in the KERNAL's way — user code sees a working C64
 
@@ -310,7 +313,8 @@ a modern program uses its host terminal.  A user program's
 must land on the REPL screen at the current cursor position,
 with the current CSE theme colour, and it must work from the
 very first character without the user having to re-initialize
-anything first.
+anything first.  The cells named below are the C64's; the m65 build's
+are in [userland_contract.md § 2, On m65](userland_contract.md#on-m65).
 
 Concretely, CSE must ensure that at every moment user code
 could start running:

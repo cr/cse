@@ -149,8 +149,8 @@ holds the digit suffix from the word scan to zone D / E (`bit << 4 |
 1`, 0 for none — bit 0 is set in every digit-zone opcode, so the
 `ora` keeps it); zone E saves the opcode before the branch-offset
 helper (`_asm_rel8` on the C64 builds, `_asm_reld` on m65; zones B
-and E) reuses `asm_tmp` as scratch.  ZPREL's zero-page byte comes in `asm_tmp2`
-([addr_mode.md](addr_mode.md)).
+and E) reuses `asm_tmp` as scratch.  ZPREL's zero-page byte comes in
+`asm_tmp2` ([addr_mode.md](addr_mode.md)).
 
 **BSS (8 bytes; 13 on m65):**
 
@@ -172,17 +172,18 @@ caller's width request for a branch, `$80`
 `asm_pfx` bit 7 and clears it first thing, so no exit — the error
 unwind included — leaves it set.
 
-**Depends on:** cse_io (`io_is_blank`), expr (`last_err`, `expr_fwd`), addr_mode (`mode_parse`,
-`asm_skip_ws`, `_au_no_acc`; `_au_far` on `MEGA_SUPPORT`),
-opcode_lookup (`asm_opcode_lookup`), mn_asm_tables (`asm_oplen`,
-`ASM_ZONE_G`, `ASM_ZONE_D`; on m65 `ASM_ZONE_Q`, `ASM_ZONE_H`),
-mn_classify (`mn_classify`, `mn_base_op`, `mn_profile`), mn_modes (`mn_modes_lo` — the ACC-bit test that sets
-`_au_no_acc`), asm_err (`asm_error`, `asm_expr_error`,
+**Depends on:** cse_io (`io_is_blank`), expr (`last_err`,
+`expr_fwd`), addr_mode (`mode_parse`, `asm_skip_ws`, `_au_no_acc`;
+`_au_far` on `MEGA_SUPPORT`), opcode_lookup (`asm_opcode_lookup`),
+mn_asm_tables (`asm_oplen`, `ASM_ZONE_G`, `ASM_ZONE_D`; on m65
+`ASM_ZONE_Q`, `ASM_ZONE_H`), mn_classify (`mn_classify`,
+`mn_base_op`, `mn_profile`), mn_modes (`mn_modes_lo` — the ACC-bit
+test that sets `_au_no_acc`), asm_err (`asm_error`, `asm_expr_error`,
 `asm_cpu_error`), mem
 (`kernal_bank_out` / `kernal_bank_in`), zp (`_asm_saved_sp`,
 `asm_pc`, `asm_out`, `asm_len`, `asm_cpu`, `asm_prof`,
-`asm_pidx`, `asm_base`, `asm_mode`, `asm_tmp`, `asm_tmp2`, `asm_ptr`, `asm_opr`,
-`mn_c1`–`mn_c3`); `.include`s `cpu_set.inc` (`MODE_*`, `ASM_CPU_*`,
+`asm_pidx`, `asm_base`, `asm_mode`, `asm_tmp`, `asm_tmp2`, `asm_ptr`,
+`asm_opr`, `mn_c1`–`mn_c3`); `.include`s `cpu_set.inc` (`MODE_*`, `ASM_CPU_*`,
 the set's `SET_EXT`, `HAS_ZONE_C`, `HAS_ZONE_D` —
 [opcode_lookup.md § Owned files](opcode_lookup.md#owned-files)).
 
@@ -215,12 +216,14 @@ mode and on m65.  The gate is the sole defence against the user
 asking for an instruction of a set member the current `asm_cpu` is
 not.
 
-Bundle-test parity: each variant — the CMOS mode's too — has a matching unit-test
-bundle in [conftest.py](../../tests/conftest.py) (`AsmCoreSymbols(config=…)`)
-and a test class in [test_asm_line.py](../../tests/unit/test_asm_line.py)
-(`TestCpuGateCmosBundle`, `TestCpuGate6510Bundle`, `TestAsmLine6502Bundle`);
-the m65 variant's tests are [test_asm_m65.py](../../tests/unit/test_asm_m65.py).
-See [testing.md § Principle 10](../testing.md).
+Bundle-test parity: each variant — the CMOS mode's too — has a matching
+unit-test bundle in [conftest.py](../../tests/conftest.py)
+(`AsmCoreSymbols(config=…)`) and a test class in
+[test_asm_line.py](../../tests/unit/test_asm_line.py)
+(`TestCpuGateCmosBundle`, `TestCpuGate6510Bundle`,
+`TestAsmLine6502Bundle`); the m65 variant's tests are
+[test_asm_m65.py](../../tests/unit/test_asm_m65.py).  See
+[testing.md § Principle 10](../testing.md).
 
 ## asm_cpu × category gate matrix
 
@@ -230,13 +233,13 @@ below.  Reject cells `jmp asm_cpu_error` (so the caller selects the
 `;?cpu` tag rather than the strictly-correct-but-misleading
 `;?syntax`); accept cells fall through with the appropriate profile
 (upgraded to the extension profile — `pidx` + 1 — when `cat=01` and
-`asm_cpu` is not the 6502, in a set with `SET_EXT`).  A category no key of the set
-has cannot occur (—): the C64 sets have no CMOS key, the CMOS mode no
-illegal one.
+`asm_cpu` is not the 6502, in a set with `SET_EXT`).  A category no
+key of the set has cannot occur (—): the C64 sets have no CMOS key,
+the CMOS mode no illegal one.
 
 | | `cat=00` legal NMOS | `cat=01` legal + CMOS-ext | `cat=10` illegal NMOS | `cat=11` pure CMOS |
 |---|---|---|---|---|
-| `asm_cpu=0` (6502), every C64 set | accept | accept (NMOS profile; the CMOS mode) | **REJECT** (c64-6510) | **REJECT** (the CMOS mode) |
+| `asm_cpu=0` (6502), the C64 sets and the CMOS mode | accept | accept (NMOS profile; the CMOS mode) | **REJECT** (c64-6510) | **REJECT** (the CMOS mode) |
 | `asm_cpu=1` (6510), c64-6510 | accept | — | accept | — |
 | `asm_cpu=2` (65C02), the CMOS mode | accept | accept (CMOS profile) | — | accept |
 
@@ -250,7 +253,8 @@ illegal one.
 
 The **effective profile** is `pidx` after the extension upgrade.  The
 `q` suffix is accepted iff `asm_cpu=4`, `cat≠10`, and the effective
-profile lies in zone Q ([opcode_lookup.md § Profile index layout](opcode_lookup.md#design));
+profile lies in zone Q
+([opcode_lookup.md § Profile index layout](opcode_lookup.md#profile-index-layout));
 the Q profile is then effective + 1.  Otherwise `q` is `;?cpu` on
 `asm_cpu` 0/3 for a quad stem, `;?syntax` for any other key.
 
@@ -261,7 +265,7 @@ bundle in `TestCpuGateCmosBundle` and `TestCpuGate6510Bundle`
 ## Design
 
 **Zone dispatch:** The effective profile's zone
-([opcode_lookup.md § Profile index layout](opcode_lookup.md#design))
+([opcode_lookup.md § Profile index layout](opcode_lookup.md#profile-index-layout))
 determines which path assembles the instruction.  A `pidx` below the
 generated `ASM_ZONE_G` is a fixed zone and indexes the jump table
 directly (order A B F C D E, the table holding only the zones the set
@@ -273,10 +277,10 @@ zone B three times); the rest is multi-mode:
 |------|------|---------|
 | A | Implied — the operand must be empty (end of line, `;` or `//` comment), else `;?syntax` | BRK, CLC, DEX, NOP, RTS; on m65 also TAZ, MAP, EOM, … |
 | B | Branch (REL; REL16 on `MEGA_SUPPORT`, where zone B is a range of profiles: `REL`, `REL` + `REL16`, `REL16` only) | BCC, BEQ, BNE, BPL, …; on m65 also BRA, BSR |
-| C | Immediate only | illegal ANC/ALR/…; on m65 RTN |
+| C | Immediate only | illegal ANC/ALR/…; on m65 RTN (the CMOS mode: an unused profile) |
 | D | Bit-op ZP (RMB/SMB): the digit suffix is the bit | RMB0–7, SMB0–7 |
 | E | Bit-op ZP,REL (BBR/BBS): the digit is the bit, then a branch target as zone B (`REL` only) | BBR0–7, BBS0–7 |
-| F | Absolute only | JSR (C64); ASW, ROW (m65) |
+| F | Absolute only | JSR (the C64 sets, the CMOS mode); ASW, ROW (m65) |
 | G | Multi-mode extension pairs | DEC, INC, BIT, JMP, LDA, …; JSR on m65 |
 | Q | Multi-mode quad groups (`MEGA_SUPPORT`) | LDA/LDQ, ADC/ADCQ, ASL/ASLQ, … |
 | H | Multi-mode, the rest | LDX, STX, CPX, CPY, … |
@@ -328,7 +332,7 @@ overflow (`last_err` = 3, `asm_expr_error`: `;?expr ovfl`, in a source
 literal that fits (`#$0012`) is fine.  Not checked for an operand that
 read an undefined symbol (`expr_fwd` bit 7 — pass 0 only sizes it); on
 an IMM16 profile (`MEGA_SUPPORT`) the full word is emitted instead.
-`_asm_imm_chk` runs in zone C and in zones G/H.
+`_asm_imm_chk` runs in zone C and in the multi-mode zones (G, Q, H).
 
 ### IMM16 promotion (`MEGA_SUPPORT`)
 
@@ -351,11 +355,13 @@ a far operand is `;?cpu`.
 
 ### ACC mode handling
 
-Six mnemonics accept the accumulator addressing mode: ASL, LSR, ROL,
-ROR (always); INC, DEC (the CMOS mode and the 4510).  Each maps to an operand profile
-whose mode set includes ACC (`{ACC, ZP, ABS, ZPX, ABX}`; the profile's
-index differs per CPU set — the generator numbers them).  Both
-syntactic forms produce the ACC opcode:
+The keys that accept the accumulator addressing mode: ASL, LSR, ROL,
+ROR (always); INC, DEC (the CMOS mode and the 4510); ASR and NEG (the
+4510); the Q names DEQ and INQ (the 45GS02).  Each maps to an operand
+profile whose mode set includes ACC (`{ACC, ZP, ZPX, ABS, ABX}`;
+ASR's `{ACC, ZP, ZPX}`, NEG's `{ACC}` alone; the profile's index
+differs per CPU set — the generator numbers them).  Both syntactic
+forms produce the ACC opcode:
 
 - **Bare** (`ASL`) — mode_parse returns MODE_IMP for an empty operand;
   asm_line's zone G/H path promotes IMP → ACC when
@@ -396,11 +402,13 @@ mode_parse).
 The contract this surfaces: when the user writes `ASL A` against a
 defined label `A`, accumulator mode wins.  The user must use a
 different name or write the address explicitly to access symbol
-`A` from one of the six ACC-accepting mnemonics.  See
+`A` from an ACC-accepting key.  See
 [addr_mode.md § ACC vs label disambiguation](addr_mode.md#acc-vs-label-disambiguation)
 for the full matrix.
 
-**Error handling:** On any error, asm_line's chain jumps into one
+### Error handling
+
+On any error, asm_line's chain jumps into one
 of four entry points in [`asm_err.s`](asm_err.md): `asm_error` /
 `asm_syntax_error` (code 0), `asm_expr_error` (code 1), or
 `asm_cpu_error` (code 2).  All four restore the 6502 SP from
@@ -411,8 +419,9 @@ see [asm_err.md § Error categories](asm_err.md#error-categories)
 for the full table.
 
 asm_line itself jumps to three of them: `asm_error` for a non-letter
-key, a bad word end, an unknown mnemonic (classifier miss), a
-non-empty implied operand, a wrong mode for a fixed zone, a branch out
+key, a bad word end, a digit or `q` suffix the key does not take (or a
+digit-zone key without its digit), an unknown mnemonic (classifier
+miss), a non-empty implied operand, a wrong mode for a fixed zone, a branch out
 of reach, and a mode `asm_opcode_lookup` rejects; `asm_expr_error` for
 an immediate out of range and an output wrap past `$FFFF`;
 `asm_cpu_error` for the CPU-gate reject paths.  mode_parse reaches
@@ -429,7 +438,7 @@ an immediate out of range and an output wrap past `$FFFF`;
   only into the C64 builds and the CMOS mode, the m65 gate's (4510,
   45GS02) only into the m65 build, so each build compares within its
   own CPU set.
-- `mn7_classify` clobbers Y (sets Y=mn_c2).  `ldy #0` is required
-  before zone dispatch.
+- The classifier (mn7 and mn6) clobbers Y (Y = `mn_c2`).  `ldy #0`
+  is required before zone dispatch.
 - `_asm_emit` clobbers A and Y (on m65 also Z, `FAR_STA`) and
   preserves X and C.

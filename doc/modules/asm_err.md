@@ -27,10 +27,12 @@ Jumped to by `addr_mode.s` (`mode_parse`) on a malformed operand.
 The same entry as `asm_syntax_error` (two labels on one instruction);
 same In / Out / Clobbers.
 
-Jumped to by `asm_line.s` on a non-letter key, a bad word end, an
-unknown mnemonic, a non-empty implied operand, a wrong mode for a
-fixed zone, a branch out of reach, and a mode `asm_opcode_lookup`
-rejects ([asm_line.md](asm_line.md)).
+Jumped to by `asm_line.s` on a non-letter key, a bad word end, a
+digit or `q` suffix the key does not take (or a digit-zone key
+without its digit), an unknown mnemonic, a non-empty implied operand,
+a wrong mode for a fixed zone, a branch out of reach, and a mode
+`asm_opcode_lookup` rejects
+([asm_line.md § Error handling](asm_line.md#error-handling)).
 
 ### asm_expr_error
 **In / Clobbers:** as `asm_syntax_error`.
@@ -48,11 +50,11 @@ The detail is in expr.s's `last_err`.
 **Out:** the same unwind, with `asm_err_code = 2`.
 
 Jumped to by `asm_line.s`'s CPU-mode gate when a mnemonic is rejected
-for the current `asm_cpu` (LAX on 6502, a 65C02-only opcode at 6502 in the CMOS mode,
-…); on m65 also by the `q`-suffix check (a quad stem off the 45GS02)
-and by `_asm_m65_mode` (a far operand `[e]` / `[e],z` off the
-45GS02).  The distinct code lets the dispatcher emit `;?cpu` instead of the
-strictly-correct-but-misleading `;?syntax`.
+for the current `asm_cpu` (LAX on 6502, a 65C02-only opcode at 6502
+in the CMOS mode, …); on m65 also by the `q`-suffix check (a quad stem
+off the 45GS02) and by `_asm_m65_mode` (a far operand `[e]` / `[e],z`
+off the 45GS02).  The distinct code lets the dispatcher emit `;?cpu`
+instead of the strictly-correct-but-misleading `;?syntax`.
 
 ### asm_err_code, asm_pass
 Exported BSS bytes, see [§ Memory](#memory).
@@ -61,26 +63,28 @@ Exported BSS bytes, see [§ Memory](#memory).
 
 The four entry points encode three categories into a single byte
 (`asm_err_code`).  Callers (`asm_src.s::process_line` and
-`repl.s::cmd_dot`, after `dot_assemble`) read the code after `asm_line` returns 0 and
-pick the user-visible error tag.
+`repl.s::cmd_dot`, after `dot_assemble`) read the code after
+`asm_line` returns 0 and pick the user-visible error tag.
 
 | Code | Entry point | Meaning | Tag emitted by caller |
 |---|---|---|---|
 | 0 | `asm_error` / `asm_syntax_error` | generic syntax / invalid mode / unknown mnemonic | `;?syntax` (REPL) or `;?<line>: bad insn` (asm_src) |
 | 1 | `asm_expr_error` | expression-eval error (undef / overflow / paren / divzero) | `;?expr <detail>` (REPL) or `;?<line>: <detail>` (asm_src), via [`expr_error_str`](expr.md#expr_error_str) |
-| 2 | `asm_cpu_error` | CPU-gate rejection (`asm_line.s` § asm_cpu × category gate) | `;?cpu` (REPL) or `;?<line>: cpu` (asm_src) |
+| 2 | `asm_cpu_error` | CPU-gate rejection ([asm_line.md § asm_cpu × category gate matrix](asm_line.md#asm_cpu--category-gate-matrix)) | `;?cpu` (REPL) or `;?<line>: cpu` (asm_src) |
 
 The actual emitted strings live in [`strings.s`](../../src/strings.s):
-`str_syntax`, `str_cpu_err`, `s_bad_insn`.  The expr family lives in the
+`str_syntax`, `str_expr` (the REPL's `expr ` prefix), `str_cpu_err`,
+`s_bad_insn`.  The expr family lives in the
 `err_str_lo`/`err_str_hi` table indexed by expr.s's `last_err`
 (see [expr.md § expr_eval](expr.md#expr_eval) for the per-code strings).
 The source assembler's line format is owned by
 [asm_src.md § Error and warning lines](asm_src.md#error-and-warning-lines).
 
 The four entry points share a single 13-byte tail (`sta asm_err_code`
-through `rts`; 14 on m65, where `ldx _asm_saved_sp` is absolute); the distinguishing `lda #N` is implemented as a
-BIT-abs skip cascade so the three loaders chain into the shared
-store + unwind tail.
+through `rts`; 14 on m65, where `ldx _asm_saved_sp` is absolute); the
+distinguishing `lda #N` is a BIT-abs skip cascade, so the three
+loaders chain into the shared store + unwind tail
+([§ Longjmp-style unwind](#longjmp-style-unwind)).
 
 ### Memory
 
@@ -93,7 +97,7 @@ used by the error exits to unwind nested `jsr` frames in one step
 | Name | Size | Purpose |
 |---|---|---|
 | `asm_err_code` | 1 | Error category (0/1/2 per the table above), set by every error exit; read by callers (asm_src.s, repl.s) for tag dispatch |
-| `asm_pass` | 1 | 0 = pass 0 (sizing), 1 = pass 1 (emit).  Written by `asm_src.s` at the start of each pass (and forced to 1 around `_vocal_fwd_err`) and set to 1 by `repl.s`'s `dot_assemble` (the `.` command: one pass); read by `addr_mode.s` (`_au_read_val` forward references, the shadow warning) and `asm_src.s` (`emit_error`, `_emit_byte`, `.db`/`.const` checks) |
+| `asm_pass` | 1 | 0 = pass 0 (sizing), 1 = pass 1 (emit).  Written by `asm_src.s` at the start of each pass (and forced to 1 by `_vocal_fwd_err` around its `emit_error`) and set to 1 by `repl.s`'s `dot_assemble` (the `.` command: one pass); read by `addr_mode.s` (`_au_read_val` and `_au_fwd_narrow` forward references, the shadow warning) and `asm_src.s` (`emit_error`, `_emit_byte`, the directives' pass-1 checks, the segment log) |
 
 **Depends on:** mem (`kernal_bank_in`), zp (`_asm_saved_sp`)
 

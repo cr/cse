@@ -9,8 +9,9 @@ architecture.  A test lives in exactly one tier; the tier is
 determined by the module's dependency profile, not by the test's
 size or shape.  Tier I runs the C64 builds on `C64Emu` and the m65
 build on `M65Emu` ([§ M65Emu](#m65emu--the-m65-integration-harness)).
-Tier X runs the m65 build in xmega65: boot and disk, and the
-reference `M65Emu` is checked against.
+Tier X runs the m65 build in xmega65: what M65Emu does not model (the
+boot, the Hypervisor, the disk drive), typed sessions whose screens
+must equal M65Emu's, and the recordings M65Emu is checked against.
 
 ### Tier U — Unit (module + "linking down")
 
@@ -30,16 +31,17 @@ tightly-coupled neighbours).
 **m65 bundles.**  `dev/m65_macros_test.s` (with
 `tests/unit/test_platform_m65.py`) runs `platform.inc`'s m65 macro
 bodies.  `tests/unit/test_breakpoints_m65.py` links zp.s + mem.s +
-breakpoints.s the same way.  The `asm_core` and `dasm` bundles have an m65-45gs02 variant
-(`conftest.M65_CONFIGS`), linked by `dev/m65_test.cfg`, loaded by
-`load_into_emu()` with the base page at `0.1F00` and run by
-`asm_dasm_runner`'s M65Emu path with B = `CSE_BP`.  All of them run on M65Emu's CPU, `MPU45GS02`
+breakpoints.s the same way.  The `asm_core` and `dasm` bundles have an
+m65-45gs02 variant (`conftest.M65_CONFIGS`), linked by
+`dev/m65_test.cfg`, loaded by `load_into_emu()` with the base page at
+`0.1F00` and run by `asm_dasm_runner`'s M65Emu path with B =
+`CSE_BP`.  All of them run on M65Emu's CPU, `MPU45GS02`
 ([§ M65Emu](#m65emu--the-m65-integration-harness)), in *clean* mode:
 it admits, within CSE's own code, the 6502's documented opcodes plus
 the opcodes of the raw-byte macros in `src/m45_ops.inc`, and any other
-opcode there stops the test.  That is the run-time half of the clean-6502 rule; the static
-half is an audit test that refuses a 45GS02-only opcode emitted
-outside `m45_ops.inc`.
+opcode there stops the test.  That is the run-time half of the
+clean-6502 rule; the static half is an audit test that refuses a
+45GS02-only opcode emitted outside `m45_ops.inc`.
 
 **Platform-layer gates** ([platform_layer.md § Gates](platform_layer.md#gates))
 are static Tier U tests in `tests/unit/test_platform_audit.py`:
@@ -47,9 +49,8 @@ are static Tier U tests in `tests/unit/test_platform_audit.py`:
 - *The literal audit* — `dev/audit_platform_literals.py` over `src/`:
   no ROM address, KERNAL cell, I/O register, screen or colour base or
   banking value outside `src/platform.inc` and the seams' platform
-  bodies: zero sites (a ratchet against a recorded baseline while the
-  C64 build moved onto the seams, emptied by the last one).  The audit itself is pinned by unit tests on small
-  synthetic sources.
+  bodies: zero sites.  The audit itself is pinned by unit tests on
+  small synthetic sources.
 - *The base-page check* — the same tool: no absolute-mode access to
   a CSE base-page symbol (zp.s's zero-page exports outside its
   `.ifdef PLATFORM_C64` blocks — the m65 base page — and their
@@ -113,8 +114,9 @@ beyond what the harness provides (real KERNAL, real memory map).
 
 What M65Emu does not model, and the reference M65Emu is checked
 against.  A test that needs the MEGA65's boot, its hypervisor or its
-disk drive, or that records the 45GS02's behaviour for M65Emu's golden
-files, runs in xmega65 (Xemu's MEGA65 emulator), driven by
+disk drive, that checks a typed session's screens against M65Emu's, or
+that records the 45GS02's behaviour for M65Emu's golden files, runs in
+xmega65 (Xemu's MEGA65 emulator), driven by
 `tests/xmega65.py` (which also holds what the golden-file recorders
 share — the recording session and the file writer — and what the Tier X
 tests share: `missing()`, `PER_ROM` / `snapshot_dir()`, a module
@@ -133,12 +135,15 @@ fixture per ROM that has an M65Emu snapshot):
   the ROM it booted is checked against the one given.
 - **Input and state:** the `-uartmon` socket (monitor commands:
   `r` registers, `m` memory read, `s` memory write, `g` go, `t1`/`t0`
-  trace mode on/off, `t` one step, `b` breakpoint — a hit is reported
-  unprompted, after one more instruction); keystrokes go into the
-  KERNAL keyboard buffer.  `s` and `m` address linear (28-bit) memory;
-  the CPU's mapped view is the `777xxxx` range.  The socket path is relative to the run
-  directory, because a Unix-domain socket path is limited to 104
-  characters and xmega65 exits when it cannot bind.
+  trace mode on/off, an empty line one step in trace mode, `b`
+  breakpoint — a hit is reported unprompted, after one more
+  instruction).  The monitor cannot type a key: `addkeys()` plants a
+  driver in bank 0 that `ADDKEY`s the keys into the KERNAL keyboard
+  buffer and returns to where the CPU stopped.  `s` and `m` address
+  linear (28-bit) memory; the CPU's mapped view is the `777xxxx`
+  range.  The socket path is relative to the run directory, because a
+  Unix-domain socket path is limited to 104 characters and xmega65
+  exits when it cannot bind.
 - **Output:** `-dumpscreen`, `-dumpmem`, `-screenshot`, written when
   the test ends xmega65 with SIGTERM.
 
@@ -146,12 +151,11 @@ Tests live in `tests/emulator/`, outside pyproject.toml's
 `testpaths`, so a plain `pytest` never starts xmega65; they run by
 path (`pytest tests/emulator`), and are skipped, with the reason, when
 `$(XMEGA65)` (the driver reads the `XMEGA65` environment variable) or
-the SD image is absent.  Boot to the prompt takes
-about 5–8 s, so Tier X holds end-to-end runs on the real machine
-and the recording of M65Emu's golden files, not sweeps; the sweeps
-run on M65Emu.  xmega65 is an emulator: an answer it gives to a
-hardware question (TODO O1, O3) is provisional until the hardware
-confirms it.
+the SD image is absent.  Boot to the prompt takes about 5–8 s, so
+Tier X holds end-to-end runs on the real machine and the recording of
+M65Emu's golden files, not sweeps; the sweeps run on M65Emu.
+xmega65 is an emulator: an answer it gives to a hardware question
+(TODO O1, O3) is provisional until the hardware confirms it.
 
 ### Tier M — Manual (VICE / xmega65 / hardware)
 
@@ -236,9 +240,10 @@ reads from (clean mode's test of the PC; `None` for an I/O register).
 the first 64 KB of the flat space); `M65Memory` is the real layout.
 
 The recordings `M65Memory` is built from are also the oracle of the
-monitor's CPU lens: `test_m65_lens.py` sets each banking state of
-`m65_mem.json` as the program's bank state in CSE's base page, calls
-`far_user` / `far_user_w` on each probed address (one per 4 K page),
+monitor's CPU lens: `tests/integration/test_m65_lens.py` sets each
+banking state of `m65_mem.json` as the program's bank state in CSE's
+base page, calls `far_user` / `far_user_w` on each probed address (one
+per 4 K page),
 and compares the translation with the read and write targets the
 recording holds — 26 of its 29 states: the three VIC-II-personality
 states are skipped, as CSE's runs keep the MEGA65 personality
@@ -297,7 +302,8 @@ protocol of layer 1: `memory[addr16]`, `read_flat()`, `write_flat()`, `flat_of()
 time, each when a test needs it.  A device claims a range of I/O
 registers in `M65Memory` (`M65Memory.attach()`); the CPU's accesses to
 them go to the device, which reaches memory through the flat
-interface and the I/O page through `io_read()`/`io_write()`.  Unclaimed I/O registers read back what was written;
+interface and the I/O page through `io_read()`/`io_write()`.
+Unclaimed I/O registers read back what was written;
 `M65Memory.io_log` counts each access to one (`R $Dxxx` / `W $Dxxx`),
 so a test can assert which there were.  What the KERNAL uses decides
 the order: it scrolls the screen by DMA, `GETIN` reads the hardware
@@ -314,14 +320,14 @@ models none of them either.
   bits 0–7 without starting.  Writing `$D700` starts a list in the
   format of the default revision (`$D703` bit 0: F018A, or F018B with
   its extra sub-command byte; bit 1: megabyte crossing), writing
-  `$D705` an enhanced list (an option list before each job).  Commands: copy, fill, swap, mix; each side steps
-  up, down or holds; chained jobs; a side with address bit 23 set
-  reads or writes the I/O page.  Enhanced options: revision (`$0A`,
-  `$0B`), source and target megabyte (`$80`, `$81`), skip rates
-  (`$82`–`$85`), transparency (`$06`, `$07`, `$86`), the length's
-  third byte (`$90`), the source and target start fractions (`$91`,
-  `$92`), megabyte crossing (`$01`); other options are ignored, as
-  xemu ignores them.  A job runs to its end
+  `$D705` an enhanced list (an option list before each job).
+  Commands: copy, fill, swap, mix; each side steps up, down or holds;
+  chained jobs; a side with address bit 23 set reads or writes the I/O
+  page.  Enhanced options: revision (`$0A`, `$0B`), source and target
+  megabyte (`$80`, `$81`), skip rates (`$82`–`$85`), transparency
+  (`$06`, `$07`, `$86`), the length's third byte (`$90`), the source
+  and target start fractions (`$91`, `$92`), megabyte crossing (`$01`);
+  other options are ignored, as xemu ignores them.  A job runs to its end
   when it is started — the CPU is halted during DMA on the MEGA65 too.
   Line drawing, modulo mode and lists read through the CPU's view
   (`$D706`, `$D707`) are not modelled: they raise `DMANotModelled`.
@@ -603,8 +609,9 @@ own reading of the compendium:
   (the return address, which differs between ROMs within page 3, and
   BASIC's frames above BASIC's saved map), and M65Emu's
   `hyppo_getversion` to give the recorded answer.
-- A Tier X test re-runs the capture when xmega65 is present and
-  fails on any difference from the committed golden file.
+- The captures are re-run by hand, when xmega65 is updated or a case
+  is added ([build_system.md § Golden files](build_system.md#golden-files));
+  no test re-runs one and compares it with the committed golden file.
 
 An M65Emu answer to a hardware question (O1, O3) is xmega65's answer
 at second hand: provisional until the hardware confirms it.
@@ -639,9 +646,8 @@ compendium row, so it raises).
 
 ### The m65 PRG on M65Emu
 
-What the m65 build's Tier I and Tier X tests rest on (P0 of
-[TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).
-The installed machine they check is
+What the m65 build's Tier I and Tier X tests rest on.  The installed
+machine they check is
 [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode).
 
 - **ROMs.**  The m65 Tier I suite runs on each post-boot snapshot:
@@ -684,15 +690,14 @@ The installed machine they check is
   C64's `_relocate_segments()`.  (`load_prg()`, which M65Emu shares
   with C64Emu, copies a segment within bank 0, which is not where the
   m65 PRG's segments run.)  `enter_premise()` puts a ROM's run
-  premise in place for a test that runs the loader itself.  `init_cse()` then runs CSE's cold-init
-  routines on it, once their m65 bodies are stated (P2: the display
-  routines among them).
+  premise in place for a test that runs the loader itself.
+  `init_cse()` then runs CSE's cold-init routines on it.
 - **The Hypervisor services the loader uses**
   ([platform_layer.md § Constants](platform_layer.md#constants)):
   M65Emu models `hyppo_getversion` and `hyppo_rom_writeenable` as
   layer 3's Hypervisor traps ([§ M65Emu](#m65emu--the-m65-integration-harness)),
-  and from P1 the debugger's `hyppo_get_mapping` (its five recorded
-  probes per ROM replayed in `test_m65devices.py`).
+  and the debugger's `hyppo_get_mapping` (its five recorded probes per
+  ROM replayed in `test_m65devices.py`).
   `hyppo_reset`, which ends a session, is Tier X only.
 - **Tier X, boot and quit** (`tests/emulator/test_m65_boot.py`, on
   each ROM through the SD clone).  xmega65 starts the PRG through
@@ -703,16 +708,16 @@ The installed machine they check is
   code image and compares them with the PRG's, and checks banks 2–3
   writable (the monitor's writes respect the ROM protection, so a
   write to the reserve `3.C000` reads back only when the loader lifted
-  it).  `Q` ends in BASIC 65 at READY with banks 2–3 reloaded (P2).
-  The D81's start is **Tier X, the disk** (below).
-- **The debugger on m65** (P1, `tests/integration/test_m65_debugger.py`,
-  on each ROM).  The REPL needs P2's display bodies, so P1's suites
-  drive the transitions at the routine level on the installed PRG
-  (`install_prg()`): a test puts the debug state in place (`brk_pc`,
-  the registers, the breakpoint table, the step state), enters
-  `return_to_userland` or `restore_userland_state` as `main_loop`
-  would, and stops at `hygiene_after_userland` — the first P2 body on
-  the way back — where it checks the snapshot (`reg_a … reg_b`,
+  it).  `Q` ends in BASIC 65 at READY with banks 2–3 reloaded
+  (**Tier X, the REPL**, below).  The D81's start is **Tier X, the
+  disk** (below).
+- **The debugger on m65** (`tests/integration/test_m65_debugger.py`,
+  on each ROM).  The suite drives the transitions at the routine level
+  on the installed PRG (`install_prg()`): a test puts the debug state
+  in place (`brk_pc`, the registers, the breakpoint table, the step
+  state), enters `return_to_userland` or `restore_userland_state` as
+  `main_loop` would, and stops at `hygiene_after_userland` on the way
+  back, where it checks the snapshot (`reg_a … reg_b`,
   `reg_p`, `reg_sp`, `brk_pc`, `dbg_reason`, `dbg_bp_hit`), the map
   and `B`, and that the bytes under the breakpoints are restored.
   While user code runs it checks the user map, the user's `B`, and
@@ -723,9 +728,9 @@ The installed machine they check is
   resume, an NMI in user code (M65Emu raises the NMI line) and in
   kernel code (to `cse_refresh`), a step chain of `t` and `o` over a
   `JSR` and a branch (the handler's chain, with `step_next_pc` and
-  `arm_step_bp` as `cmd_step` calls them), `brk_skip_user`; the
-  registers `Z` and `B` round-tripped through a break; the stack
-  budget with the 8-byte frame.  **Transparency of the bank state:**
+  `arm_step_bp` as `cmd_step` calls them), user pushes kept through a
+  break and a resume; the registers `Z` and `B` captured at a break
+  and set by `r`.  **Transparency of the bank state:**
   a program that maps its own window (a non-zero offset and megabyte
   in either half), banks out the I/O through the CPU port, or changes
   `$D030`, then breaks — at a breakpoint, a step, a user `BRK`, an
@@ -742,54 +747,47 @@ The installed machine they check is
   `peek_user` on base page 0, the CPU port at `$00`/`$01`) as routine
   calls in clean mode.  The command-level suites — `j`, `g`, `c`, `t`,
   `o`, `b`, `r`, `m`, `.` and `d` typed at the prompt, the lifecycle
-  matrix through the REPL — run on the m65 PRG from P2, when the REPL
-  runs there.
-- **M65Emu for P1.**  Two facts the flat accesses rest on, recorded
-  in xmega65 into `m65_mem.json` (`dev/capture_m65_mem.py`) and
-  modelled by `M65Memory`: a flat access to `0.0000`/`0.0001`
+  matrix through the REPL — are the REPL's (below).
+- **M65Emu for the debugger.**  Two facts the flat accesses rest on,
+  recorded in xmega65 into `m65_mem.json` (`dev/capture_m65_mem.py`)
+  and modelled by `M65Memory`: a flat access to `0.0000`/`0.0001`
   reaches the RAM beneath the CPU port, with block 0 mapped or not;
   the flat I/O windows `FFD.0000–FFD.3FFF` show the one register bank,
-  as the CPU view does, whatever `$D02F` selects.  An NMI line
-  on `MPU45GS02`, taken through the KERNAL's NMI entry.  The
-  Hypervisor device's third service, `hyppo_get_mapping`, recorded
-  into `m65_premise.json` (`dev/capture_m65_premise.py`) on both
-  ROMs: the six bytes for the user map, the CSE map and a map with
-  megabyte offsets, the destination as a CPU-view or a flat bank-0
-  page, the registers and the stack after the trap, and the trap
-  from inside an interrupt handler with I set.
+  as the CPU view does, whatever `$D02F` selects.  An NMI line on
+  `MPU45GS02`, taken through the KERNAL's NMI entry.  The Hypervisor
+  device's third service, `hyppo_get_mapping`, recorded into
+  `m65_premise.json` (`dev/capture_m65_premise.py`) on both ROMs: the
+  six bytes for the user map, the CSE map and a map with megabyte
+  offsets, the destination as a CPU-view or a flat bank-0 page, the
+  registers and the stack after the trap, and the trap from inside an
+  interrupt handler with I set.
 - **Tier X, a break in user code** (`tests/emulator/test_m65_break.py`,
   each ROM).  The PRG stops at `_main` as in the boot test; a driver
   planted in bank 0 runs `setup_interrupts` and `dbg_init` and enters
   a program with a `BRK` through `return_to_userland`; the run stops at
   `hygiene_after_userland` with the snapshot, the bank state (the real
   Hypervisor's `hyppo_get_mapping`), the CSE map and `B = CSE_BP` as
-  M65Emu has them.  A
-  second program maps its own window and banks out the I/O before its
-  `BRK`; after the resume it reads its window and the port back as it
-  set them.
-- **The REPL on m65** (P2).  From P2 the m65 PRG runs its whole
-  cold start on M65Emu (`_main` to `main_loop_top`, Principle 16's
-  watchers on `cse_brk_handler` / `cse_recover`), and the suites type
-  their commands: `inject_keys` puts them in the typing queue, where
-  `GETIN` takes them, and the screen is read where the VIC-IV shows it
-  (`screen_row`, `$D058–$D063`).  The rows: the prompt and splash at
-  80 × 25; `?`, `m` (16 bytes a row in 80 columns, 8 in 40; edits of up
-  to 16), `.`, `d`, `r` (one row in 80 columns, two in 40), `i` (the
-  m65 rows); the debugger commands typed at the prompt and the
-  lifecycle matrix through the REPL (from P1, D-P1-5); the editor in
-  each mode (its rows, the status bar anchored right, lines of up to
-  79 columns, `>` in 40 columns, the screen saved and restored); `ESC
-  4` / `5` / `8` round trips with the geometry cells and the screen in
-  bank 4 for 80 × 50; after a run that changed the VIC-IV registers,
-  the recorded register set of the mode back and the screen's content
-  kept; the program's `SYSFLAGS` round trip; `Q` (Tier X).  Tier X
-  (`tests/emulator/test_m65_boot.py`, T11) types in xmega65 one key
-  at a time — a driver in bank 0 `ADDKEY`s it with `B = 0`, every
-  register kept, and returns to where `main_loop` stopped; the run
-  goes on to `main_loop` again — and compares the screen, as text,
-  with M65Session's after the same keys; `Q` and `y` end at BASIC 65's
-  READY with banks 2–3 the ROM's.  Suites: `test_m65_repl.py` (T7–T9),
-  `test_m65_source_editor.py` (T10).  `M65Session` (`test_m65_repl.py`) runs `main_loop` through the
+  M65Emu has them.  A second program maps its own window and banks out
+  the I/O before its `BRK`; after the resume it reads its window and
+  the port back as it set them.
+- **The REPL on m65** (`test_m65_repl.py`, `test_m65_source_editor.py`,
+  each ROM).  The m65 PRG runs its whole cold start on M65Emu (`_main`
+  to `main_loop_top`, Principle 16's watchers on `cse_brk_handler` /
+  `cse_recover`), and the suites type their commands: `inject_keys`
+  puts them in the typing queue, where `GETIN` takes them, and the
+  screen is read where the VIC-IV shows it (`screen_row`,
+  `$D058–$D063`).  The rows: the prompt and splash at 80 × 25; `?`, `m`
+  (16 bytes a row in 80 columns, 8 in 40; edits of up to 16), `.`,
+  `d`, `r` (one row in 80 columns, two in 40), `i` (the m65 rows); the
+  debugger commands typed at the prompt and the lifecycle matrix
+  through the REPL; the break path's stack budget with the 8-byte
+  frame; the editor in each mode (its rows, the status bar anchored
+  right, lines of up to 79 columns, `>` in 40 columns, the screen
+  saved and restored); `ESC 4` / `5` / `8` round trips with the
+  geometry cells and the screen in bank 4 for 80 × 50; after a run that
+  changed the VIC-IV registers, the recorded register set of the mode
+  back and the screen's content kept; the program's `SYSFLAGS` round
+  trip.  `M65Session` (`test_m65_repl.py`) runs `main_loop` through the
   harness's run loop, so the harness's traps (the virtual drive's)
   serve typed commands too; stepping the CPU directly would bypass
   them.
@@ -798,15 +796,17 @@ The installed machine they check is
   and keyboard devices): the jump table, `SCRORG` and `PLOT` per mode
   and window, logical lines, the interrupted `BSOUT`, the modes, the
   keyboard calls — so the REPL suites rest on a harness that answers
-  as xmega65 does.  The recorder also records, for P2, the VIC-IV
-  register set the KERNAL leaves after `ESC 4` / `5` / `8` and the
-  colour-RAM offset per mode, which `vic_reset` writes back.
+  as xmega65 does.  The recorder also records the VIC-IV register set
+  the KERNAL leaves after `ESC 4` / `5` / `8` and the colour-RAM offset
+  per mode, which `vic_reset` writes back.
 - **Tier X, the REPL** (`tests/emulator/test_m65_boot.py`, each ROM):
-  the PRG boots to the prompt; xmega65's screen rows equal M65Emu's
-  after the same typed commands (typed through `ADDKEY` from a driver:
-  the monitor cannot type a key); `Q` ends in BASIC 65 at READY with
-  banks 2–3 reloaded.
-- **The disk on m65** (P3).  The KERNAL routes a unit to CBDOS or
+  the PRG boots to the prompt; xmega65 types one key at a time — a
+  driver in bank 0 `ADDKEY`s it with `B = 0`, every register kept, and
+  returns to where `main_loop` stopped; the run goes on to `main_loop`
+  again — and the screen, as text, equals `M65Session`'s after the same
+  keys; `Q` and `y` end in BASIC 65 at READY with banks 2–3 the ROM's
+  again.
+- **The disk on m65.**  The KERNAL routes a unit to CBDOS or
   to the IEC bus, disk.s does not
   ([disk.md § On m65](modules/disk.md#on-m65)).  M65Emu models no
   floppy controller, so its disk tests use an IEC unit, 10: the
@@ -841,10 +841,10 @@ The installed machine they check is
 - **Tier X, the disk** (`tests/emulator/test_m65_d81.py`, each ROM):
   the debug PRG on a D81 formatted as `make disk PLATFORM=m65` formats
   it (the PRG as `autoboot.c65`), started with `-8` and `-autoload`;
-  on unit 8, through CBDOS, `$`
-  equals `c1541`'s listing (CHARPTR stays the internal set's), a PRG
-  saved and loaded back, a source saved from the editor, both files
-  read back with `c1541` (a SEQ as `name,s`).  CBDOS's status has no
+  on unit 8, through CBDOS, `$` equals `c1541`'s listing (CHARPTR
+  stays the internal set's), a PRG saved and loaded back, a source
+  saved from the editor, both files read back with `c1541` (a SEQ as
+  `name,s`).  CBDOS's status has no
   space after the code: `00,ok,00,00`.  The release D81 and the
   README's two starts (reset boot, `DLOAD "AUTOBOOT.C65"`) are left
   manual.
@@ -858,14 +858,24 @@ The installed machine they check is
   each ROM): a program typed with `.` (`PHW #`, `PLA`, `LDQ` / `STQ`,
   a far `LDA`, a taken 16-bit `BEQ`) and run with `j`; the bytes it
   stores are the instruction set's prediction in xmega65 and M65Emu,
-  the assembled bytes and every screen M65Emu's.  The typed Tier X
-  tests (REPL, step, this one) share `test_m65_boot.typed_run`.
-- **The recordings behind the m65 column.**  The P0 analysis probes
-  (entry state, base page, `Z`, the frame, the maps, the Hypervisor
-  services, the regions CSE takes, all on both ROMs) become committed
-  recorders and golden files under the existing regime
-  ([§ M65Emu](#m65emu--the-m65-integration-harness)) when the tests
-  that rely on them land.
+  the assembled bytes and every screen M65Emu's.
+- **Tier X, the other typed sessions** (each ROM; their contracts are
+  the owning docs'): the program's base-page cells kept through a
+  session (`test_m65_base_page.py`), flat addresses at the prompt
+  (`test_m65_flat.py`), a breakpoint on a physical byte
+  (`test_m65_flat_bp.py`), the monitor reading through the program's
+  map (`tests/emulator/test_m65_lens.py`), a far start with `j 4.2000`
+  (`test_m65_far_start.py`), the HELP popup (`test_m65_help.py`); and,
+  untyped, `JSRFAR` keeping the KERNAL's map record
+  (`test_m65_map_record.py`).  The typed Tier X tests but the HELP
+  and the D81 tests share `test_m65_boot.typed_run`.
+- **The recordings behind the m65 facts.**  An analysis probe (entry
+  state, base page, `Z`, the frame, the maps, the Hypervisor services,
+  the regions CSE takes, on both ROMs) becomes a committed recorder and
+  golden file under the regime of
+  [§ M65Emu](#m65emu--the-m65-integration-harness) when a test relies
+  on it, as the run premise (`m65_premise.json`) and the screen editor
+  (`m65_editor.json`) did.
 
 ## The TDD Method
 
@@ -920,7 +930,7 @@ tests are written, when they are written, and what they test.
    algorithm and assert that the Python and the Python agree —
    that is a tautology dressed as a test.  See the
    [Anti-patterns](#anti-patterns) section below for the
-   cautionary examples currently in the tree.
+   cautionary examples (retired, kept as descriptions).
 
 7. **Pre-cutover stress tests for phase-scale refactors.**  When a
    refactor introduces a new mechanism that *claims to handle* a
@@ -1110,9 +1120,7 @@ tests are written, when they are written, and what they test.
 
    Never use `xfail(strict=False)` or the imperative `pytest.xfail()`
    inside a test body — both silence an unexpected pass, defeating
-   the point.  No test is marked xfail today; `test_asm_src.py`'s
-   `"xfail"` case key (an imperative `pytest.xfail()`) is used by no
-   case and is listed for removal (TODO § Code bugs, dead code).
+   the point.  No test is marked xfail today.
 
 10. **Test bundles must mirror production build configs.**  A module
     built by the Makefile as N distinct binaries (different `-D`
@@ -1183,9 +1191,10 @@ tests are written, when they are written, and what they test.
     before the insert, on the premise that a printable adds exactly
     one column; every cap test used a tab-free line, so 32 spaces
     typed before the seeded tab made a 40-column line.  The
-    invariant now leads editor.md § Long lines, and `TestTheCap`
-    drives printable, INS, TAB, RETURN, RIGHT and the DEL join from
-    states with a tab after the cursor.
+    invariant now leads editor.md § Long lines, and the line-cap
+    matrix (`tests/integration/editor_cap.py`, `test_the_line_cap` on
+    both platforms) drives printable, INS, TAB, RETURN, RIGHT and the
+    DEL join from states with a tab after the cursor.
 
     Cautionary example (asm_cpu gate): same as Principle 10.
     Pre-amendment asm_line.md documented "asm_cpu values 0/1/2"
@@ -1243,10 +1252,11 @@ tests are written, when they are written, and what they test.
     generator bug that produces *consistently wrong* data could
     hide from a consumer's test if the generator and consumer
     share the wrong assumption.  The guard is that
-    `test_asm_line::test_assemble` and `test_dasm` both cross-
-    reference every opcode against `dev/instruction_set.py`
-    (`instructions(variant)`) — the independent authoritative source
-    the generator reads; no test file restates an opcode by hand.  Tables
+    `test_asm_line::test_assemble` (`MNEMONICS` × `MODE_EXAMPLES`) and
+    `test_dasm` (`instructions(variant)`) both cross-reference every
+    opcode against `dev/instruction_set.py` — the independent
+    authoritative source the generator reads; no test file restates an
+    opcode by hand.  Tables
     are tested against an oracle, not against themselves.  The
     generator's own model (profile placement, row minimality, no
     foreign entries per CPU set) is pinned by
@@ -1377,10 +1387,11 @@ tests are written, when they are written, and what they test.
     directly.
 
     **When the render is implementation detail.**  Per Principle 2
-    and the *CDD-Lite for UX* corpus principle ([README.md
-    § Principles](README.md)), pixel-level mechanics (cursor
-    arithmetic, exact column positions, overwrite sequences) are
-    NOT the contract — they belong in code comments.  Display-
+    and the corpus principle *Contract the model, not the render*
+    ([README.md § Principle 7](README.md#7-contract-the-model-not-the-render)),
+    pixel-level mechanics (cursor arithmetic, exact column positions,
+    overwrite sequences) are NOT the contract — they belong in code
+    comments.  Display-
     content tests assert the *abstract* visible result ("the panel
     shows the new PC value", "the line begins with `;rts`"), not
     the pixel-level recipe.  When the contract genuinely is
@@ -1575,8 +1586,8 @@ tests are written, when they are written, and what they test.
 
 ## Anti-patterns
 
-These exist in the current test tree.  Don't add more of them;
-when you touch one of them, consider whether to retire it.
+Two shapes of test to avoid.  Don't add more of them; when you
+touch one, consider whether to retire it.
 
 ### Mirror tests
 
@@ -1692,12 +1703,12 @@ No entries are active.
 | **help** (m65) | 4 | I, X | the popup on the m65 PRG (`test_m65_help.py`, M65Emu); its border glyphs in xmega65's character ROM (`tests/emulator/test_m65_help.py`); the text and its generator at U (`test_help_text.py`) |
 | **editor** | 4 | I | observable behaviour goes through screen RAM + keys; gap-buffer primitives are `gap_buffer`'s (L3) |
 | **repl / main** | 5 | I | Layer-5 cycle; only testable full-PRG |
-| **loader** | 6 | I | `test_loader.py`: `loader_entry` against `load_prg`'s Python relocation |
+| **loader** | 6 | I | `test_loader.py`: `loader_entry` against `load_prg`'s Python relocation (m65: against `install_prg()`) |
 
 ## Framework
 
-All tests use **pytest**.  The test files are split into two
-directories reflecting the tier boundary:
+All tests use **pytest**.  The test files are split into three
+directories, one per automated tier:
 
 ```
 tests/
@@ -1709,27 +1720,28 @@ tests/
 ├── xmega65.py           — the xmega65 driver (recorders; Tier X)
 ├── asm_dasm_runner.py   — exhaustive asm_line / dasm_insn sweeps (golden files)
 ├── fixtures/            — golden files, the MEGA65 compendium tables
-├── unit/                — Tier U tests (bare MPU + bundles; generator,
-│                          audit and build-gate tests)
+├── unit/                — Tier U tests (bundles; the harness models,
+│                          generator, audit and build-gate tests)
 ├── integration/         — Tier I tests (C64Emu / M65Emu + full PRG)
 └── emulator/            — Tier X tests (xmega65; run by path)
 ```
 
 Unit-tier tests load a small bundle binary (module + its
 linking-down closure + a stub for linker scaffolding) into a bare
-`py65.MPU`.  No KERNAL, no banked memory, no interrupts — just the
-module's code + its data.
+`py65.MPU` (an m65 bundle into M65Emu's `MPU45GS02`).  No KERNAL, no
+banked memory, no interrupts — just the module's code + its data.
 
 Integration-tier tests load the debug 6510 PRG
-(`build/debug/6510/cse.prg`, the default build) into `C64Emu` and call into any
-function by its `.lbl`-file address.  Debug builds include `-g`
+(`build/debug/6510/cse.prg`, the default build) into `C64Emu` — the
+m65 tests the debug m65 PRG into `M65Emu` — and call into any function
+by its `.lbl`-file address.  Debug builds include `-g`
 symbols, so the `.lbl` file contains all labels rather than just
 exports.  For build details see
 [build_system.md § Test build pipeline](build_system.md#test-build-pipeline).
 
 ### C64Emu — emulator class
 
-`C64Emu` is a single class used by every test fixture.  What it shares
+`C64Emu` is the C64 builds' harness.  What it shares
 with `M65Emu` — the run loops, the interrupt scheduler and jiffy tick,
 the keyboard matrix, `load_prg()`, `set_cursor()`, `init_cse()` — lives
 in `tests/emu_base.py`
@@ -1781,9 +1793,9 @@ On construction:
   that returns into the ROM is the ROM's flow.  With the KERNAL out,
   a PC under it outside KCODE is cold code that reached a KERNAL
   routine.  Either stops the run with `RuntimeError`, so every test
-  that runs cold code checks the rule.  `TestKcodeGuard` (test_repl.py) pins both halves,
-  the jiffy IRQ through `UDTIM` with KCODE over it, and `io_sync` with the
-  KERNAL out.
+  that runs cold code checks the rule.  `TestKcodeGuard`
+  (test_repl.py) pins both halves, the jiffy IRQ through `UDTIM` with
+  KCODE over it, and `io_sync` with the KERNAL out.
 - Screen RAM ($0400–$07E7) filled with $20 (space).
 - Color RAM ($D800–$DBE7) filled with $01 (white).
 - KERNAL ZP state initialised: cursor at row 0 col 0, screen line
@@ -1847,8 +1859,8 @@ assert emu.carry                # carry flag
 #### Register accessors
 
 `emu.a`, `emu.x`, `emu.y`, `emu.sp`, `emu.p` — read/write CPU
-registers.  `emu.carry`, `emu.zero`, `emu.negative`,
-`emu.overflow` — read/write individual status flags.
+registers.  `emu.carry` — read/write the carry flag; `emu.zero`,
+`emu.negative`, `emu.overflow` — read the other flags.
 `emu.pc` — program counter.  `emu.memory` — the 64 KB
 address space (with bank-switching applied transparently).
 
@@ -2023,7 +2035,7 @@ get their own small binary.
 
 | Bundle (fixture) | Modules | Stub | Tests |
 |--------|---------|------|-------|
-| `asm_core` (`asm_syms`, `asm_6510_syms`, `asm_6502_syms`, `AsmCoreSymbols(config)`) | zp, strings, cse_io (`io_is_blank`, `pet_to_scr`), opcode_lookup, asm_line, asm_err, addr_mode, expr, symtab, mem, mn_modes, mn_asm_tables, mn_classify + mn7, mn7_tables (6510, 65c02, 45gs02) or mn6, mn6_tables (6502) | `asm_core_test_stub.s` (linker symbols; `log_warn` mock); the `45gs02` variant links with `dev/m65_test.cfg` | test_addr_mode, test_asm_line, test_opcode_lookup, test_expr, test_asm_err, test_golden_asm_dasm, test_asm_m65, test_mn_classify (m65 keys) |
+| `asm_core` (`asm_syms`, `asm_6510_syms`, `asm_6502_syms`, `AsmCoreSymbols(config)`) | zp, strings, cse_io (`io_is_blank`, `pet_to_scr`), opcode_lookup, asm_line, asm_err, addr_mode, expr, symtab, mem, mn_modes, mn_asm_tables, mn_classify + mn7, mn7_tables (6510, 65c02, 45gs02) or mn6, mn6_tables (6502) | `asm_core_test_stub.s` (linker symbols; `log_warn` mock); the `45gs02` variant links with `dev/m65_test.cfg` | test_addr_mode, test_asm_line, test_opcode_lookup, test_expr, test_asm_err, test_golden_asm_dasm, test_asm_m65, test_expr_m65, test_dasm_m65 (round trips), test_mn_classify (m65 keys) |
 | `mn6` / `mn7` (`mn6_syms`, `mn7_syms` the CMOS mode, `mn7_6510_syms`) | zp, mn6/mn7 + tables, mn_classify | (none — pure leaf) | test_mn_classify |
 | `asm_src` (`as_syms`) | asm_core's modules (mn7 set) + asm_src; cse_io's own output (`io_putc`, `io_utoa`, …) writes the bundle's screen | `asm_src_test_stub.s` (source reader, `newline` and `log_*` mocks); `dev/asm_src_test.cfg` | test_asm_src |
 | `dasm` (`dasm_syms`, `dasm_bundle(config)`) | zp, dasm, dasm_tables, mem | `dasm_test_stub.s` (linker scaffolding only); the `45gs02` variant links with `dev/m65_test.cfg` | test_dasm, test_golden_asm_dasm, test_dasm_m65 |
@@ -2055,7 +2067,7 @@ the others carry the set (`asm_core_6510_test`).  One
 missing, older than a source, a shared include (`src/*.inc`), a
 listed generated dependency or the linker config, or built with
 another `-D` set (its `.flags` stamp).  The bundles whose modules
-have no CPU-gated code (`log`, `mem`, `gap_buffer` and the leaf
+have no CPU-gated code (`log`, `mem`, `gap_buffer` and the C64 leaf
 bundles below) build one variant, with the `6510` `-D` set and
 `-t c64`, as production does.
 
@@ -2106,8 +2118,9 @@ stub that grows behaviour beyond this list is a policy violation.
 | `asm_core_test_stub.s` | `log_warn` (log.s) | counts calls in `_warn_witness` | The bundle does not link log.s (screen, cse_io, PLOT); the counter is how test_addr_mode observes the ACC label-shadow warning. |
 | `asm_src_test_stub.s` | `ed_read_line`, `ed_read_rewind` (gap_buffer.s) | read NUL-separated lines from `_test_src_buf` (`$FF` = EOF); OR `$01` into `_bank_witness` | Keeps the test input a flat byte image, and the witness proves `asm_assemble` reads its source with the KERNAL banked out. |
 | `asm_src_test_stub.s` | `log_open` (log.s) | counts LOG_WARN opens in `_warn_witness` | Observes the truncation warning without a screen. |
-| `asm_src_test_stub.s` | `io_puts`, `io_putdec`, `io_putc`, `io_puthex4`, `io_clear_eol`, `newline` (cse_io.s, screen.s); `log_close`, `log_warn`, `seg_line` (log.s); `define_ws_syms` (gap_buffer.s) | no-ops | The bundle has no screen; output is not under test there. |
-| `asm_src_test_stub.s` | `io_utoa`, `dec_buf` (cse_io.s); `puts_imm` (log.s) | minimal decimal formatter (no CLC/SEC padding); skips the inline string word | Callers in asm_src need the symbols and the stack shape, not the text. |
+| `asm_src_test_stub.s` | `newline` (screen.s); `log_close`, `log_warn`, `seg_line` (log.s); `define_ws_syms` (gap_buffer.s) | no-ops | screen.s, log.s and gap_buffer.s are not linked; what they would print is not under test there (cse_io.s is linked: its own output writes the bundle's screen). |
+| `asm_src_test_stub.s` | `puts_imm` (log.s) | skips the inline string word | Callers in asm_src need the symbol and the stack shape, not the text. |
+| `asm_src_test_stub.s` | `clip_base` (gap_buffer.s) | a BSS word the entry sets to `$E000` | The workspace's upper bound without the gap buffer: the bundle's workspace is `$0800`–`$DFFF`. |
 
 #### Leaf module tests
 
@@ -2126,10 +2139,8 @@ reimplementations of other modules.
 | `test_breakpoints_m65.py` | breakpoints.s (m65) | none (zp.s + mem.s) | Only ZP and `far_user` |
 
 Leaf tests use `SymbolTable` for all symbol lookups — the same
-encapsulation as conftest bundles.  (The last hand-built bare-MPU
-binary, `test_repl_disk.py`'s with stubbed disk calls, is gone: its
-tests run on C64Emu against a virtual drive,
-[§ Virtual IEC drives](#virtual-iec-drives).)
+encapsulation as conftest bundles.  No test runs a binary built outside
+`conftest.Bundle` and the Makefile.
 
 Complex modules with substantive production dependencies should NOT
 build standalone test binaries.  They belong in a conftest bundle
@@ -2194,7 +2205,8 @@ by symbol; `s.call(name)` calls a routine from the idle loop;
 `s.screen()` is the whole screen as text.  `Session` idles through
 the emulator's run loop (`run_until`, as `M65Session` does), so an
 `attach_drive()`d virtual 1541 serves the disk calls of a typed
-command (F2's saves) and the KCODE guard watches every step.
+command (F2's saves: assemble, save, run) and the KCODE guard watches
+every step.
 
 **The two-pass assembler** (`tests/unit/test_asm_src.py`, Tier U).
 The `asm_src` bundle reads its source from `_test_src_buf`

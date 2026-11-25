@@ -30,12 +30,13 @@ calling convention, the stack contract) say where m65 differs.
    DATA segment.
 
 4. **One screen, save/restore.** Both REPL and editor use screen RAM
-   at $0400 (m65: the KERNAL's screen, § Memory Map — m65).  Entering the editor saves the REPL screen (1000 bytes)
-   to the RAM under the I/O, `$D000–$D3E7`
-   ([§ Memory Map — Runtime](#memory-map--runtime-c64-builds));
-   leaving it restores the screen.  The editor view is always
-   reconstructable from the gap buffer; only the REPL screen needs
-   saving.
+   at $0400 (m65: the KERNAL's screen, § Memory Map — m65).  Entering
+   the editor saves the REPL screen (1000 bytes) to the RAM under the
+   I/O, `$D000–$D3E7`
+   ([§ Memory Map — Runtime](#memory-map--runtime-c64-builds); m65:
+   `REPL_SCREEN` in the data window); leaving it restores the
+   screen.  The editor view is always reconstructable from the gap
+   buffer; only the REPL screen needs saving.
 
 5. **Source and output share the workspace** (c64).  Source text
    grows down from the CSE runtime start (`__CODE_RUN__`), assembled
@@ -94,7 +95,8 @@ arguments and A/X for the last.  Examples:
 
 - `disk_load_prg`: `disk_ptr` = name, A/X = addr
 - `asm_line`: `asm_pc`/`asm_out` set by caller, A/X = text
-- `ed_read_line`: A/X = buf pointer (maxlen hardcoded)
+- `ed_read_line`: A/X = buf pointer (the length is `LINE_MAX`, a
+  platform constant)
 
 No software parameter stack.  All arguments pass through registers
 or ZP variables.
@@ -122,7 +124,7 @@ CSE targets:
   ([§ Memory Map — m65](#memory-map--m65-mega65-mode))
 
 Stretch targets — not supported until their TODO items close
-([TODO § M65 slice 2, Stretch goal](TODO.md#stretch-goal--cse-on-the-open-roms)):
+([TODO § Stretch goal — CSE on the Open ROMs](TODO.md#stretch-goal--cse-on-the-open-roms)):
 - The Open ROMs' C64 build on C64/C128 hardware (excluding
   MEMORY_MODEL_60K) — `rom/*_mega.bin`, `ROMSET=mega`
 - The Open ROMs' MEGA65 build — `rom/mega65_open.rom`, which has no
@@ -500,8 +502,8 @@ prerequisites — and both leave `$D030` as the KERNAL has it, so
 needs (its default `IBRK` handler is there).
 
     CSE map   $0000–$1FFF  bank 0: KERNAL variables, screen, stack, CSE's base page and stub
-              $2000–$7FFF  → 3.2000  the code window: CODE + RODATA (24 K)
-              $8000–$BFFF  → 3.8000  the data window (16 K)
+              $2000–$7FFF  → 3.2000  the code window (24 K) ┐ CSE's window and the
+              $8000–$BFFF  → 3.8000  the data window (16 K) ┘ homes (below)
               $C000–$CFFF  the interface ROM
               $D000–$DFFF  I/O         $E000–$FFFF  → 3.E000  KERNAL
               MAPLO $E300 (X=$E3 A=$00)  ·  MAPHI $B300 (Z=$B3 Y=$00): one offset, $30000
@@ -610,14 +612,15 @@ current ([platform_layer.md § Interrupt frame](platform_layer.md#interrupt-fram
 ([loader.md § Design](modules/loader.md#design)): the resident stub
 at `0.1FA8`, CSE's base page cleared but for the stub's cold target
 (`_main`; the stub's targets live in the base page, [zp.md](modules/zp.md)),
-CODE + RODATA + KDATA + KCODE at `3.2000`, the help text at `3.C000` and BSS cleared,
-banks 2–3 writable; control in `_main` under the CSE map with `B =
-$1F`.  The PRG image:
+CODE + RODATA + KDATA + KCODE at `3.2000`, the help text at `3.C000`
+and BSS cleared, banks 2–3 writable; control in `_main` under the
+CSE map with `B = $1F`.  The PRG image:
 
     $1FFF–$2000  PRG load address (file header)
     $2001–$200C  the SYS line "SYS 8205"
     $200D        loader (discardable; its DMA jobs are data)
-      ...        the stub image, the CODE + RODATA image, the KDATA image
+      ...        the stub image, the CODE + RODATA + KDATA + KCODE
+                 image, the help text's image
 
 The D81's PRG is the same file
 ([build_system.md § The m65 builds](build_system.md#the-m65-builds)).
@@ -650,7 +653,8 @@ mem.s is the permanent home of the memory services: KERNAL banking
 with the `kernal_out` batch flag, the CPU-port-aware ZP save/restore
 used at every kernel↔userland transition, and the runtime-extent
 queries (`cse_start`, `cse_end`, `cse_zp_end`).  On m65 it has no
-ZP save/restore (no swap) and hosts the resident stub instead.
+ZP save/restore (no swap) and hosts the resident stub instead, and
+the monitor's CPU lens (`far_user`, `far_write_ok`).
 Interface: [mem.md](modules/mem.md).
 
 ## Source Code Storage
@@ -678,9 +682,12 @@ table (`define_ws_syms`, gap_buffer.s, called by `_main` at cold init
 and by `asm_assemble` before and after its passes) and usable in
 assembly (`.org workstart`) and REPL expressions (`@ workend`,
 `j workstart`).  `workstart` is always $0800.  `workend` is
-`clip_base − 1` (`buf_base − 1` without a clipboard) and moves when the gap buffer is reset or grows, and when the clipboard is set or dropped:
-`update_workend` (gap_buffer.s) runs from `ed_init` (editor.s) and
-from `gb_ensure_room` after a gap grow.
+`clip_base − 1` (`buf_base − 1` without a clipboard) and moves when
+the gap buffer is reset or grows, and when the clipboard is set or
+dropped: `update_workend` (gap_buffer.s) runs from `ed_init`
+(editor.s) and, through `_src_bot`, from `gb_ensure_room` after a gap
+grow and from the clipboard routines that move `clip_base`
+([gap_buffer.md](modules/gap_buffer.md)).
 
 On m65 the gap buffer is not in the workspace: it is the 32 K source
 region `2.4000–2.BFFF` (`BUF_FLOOR` … `BUF_END`, constants of the

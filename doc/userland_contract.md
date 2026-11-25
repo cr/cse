@@ -163,12 +163,11 @@ The four tiers, for a program run under CSE on the MEGA65
   the program's own mapping resumes inside it; its `SYSFLAGS`
   (function-key macros and the keyboard locks) and the KERNAL's map
   record (`0.011C–011F`, the map the KERNAL's far calls return to),
-  likewise; base page 0
-  entirely,
-  wherever `B` points — CSE never writes it, so there is no image to
-  swap (the port aside); the user's stack above SP (§ 4); the user's memory:
-  `0.1600–0.1EFF`, the program region, bank 1 above the DOS buffers,
-  banks 4 and 5, the Attic RAM.
+  likewise; base page 0 entirely, wherever `B` points — CSE never
+  writes it, so there is no image to swap (the port aside); the user's
+  stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the
+  program region, bank 1 above the DOS buffers, banks 4 and 5, the
+  Attic RAM.
 - **Clobbered:** the screen and the colour RAM of the current mode
   (`0.0800` and its colour RAM, `4.0800` in 80 × 50) — CSE writes the
   REPL there, and a program's `BSOUT` output stays visible as on c64;
@@ -455,20 +454,27 @@ installed:
 - User's top-level RTS lands at `brk_stub` and BRKs, but the user's
   handler sees the BRK rather than the kernel.
 
-User code that wants to handle its own IRQs should chain to CSE's
-`cse_brk_handler` for BRK frames (B=1) and to its own routine for
-IRQ frames (B=0), or accept the loss of debugger support.
+A program that takes `$0316` keeps the debugger by passing every BRK
+on to the vector it found there (`cse_brk_handler`, the KERNAL's
+A, X, Y already pushed).  One that takes the RAM `$FFFE` with the
+KERNAL banked out sees IRQs and BRKs alike: it passes BRK frames
+(B=1) on to the vector it found there (`cse_brk_handler_early`) and
+serves IRQ frames (B=0) itself.  Otherwise it accepts the loss of
+debugger support.  The IRQ vector `$0314` is the program's: CSE
+leaves it alone, and the KERNAL's IRQ entry never sends a BRK there.
 
 ### 5.3 ROM banking ($01)
 
 Modifying $01 with kernal banked out is recoverable as long as the
-$FFFE/$FFFA vectors remain pointed at CSE's early-entry handlers
-(the standard layout): an IRQ/NMI fired during the kernal-out window
-hits the early-entry handler, which detects the kernal-out state
-(by the very fact of being reached from RAM-resident vectors), banks
-kernal in for the KERNAL's IRQ body, and restores `$01` to exactly
-the interrupted code's value before the final RTI — KERNAL out with
-I/O in (`$35`) stays `$35`.
+$FFFE/$FFFA vectors remain pointed at CSE's entries (the standard
+layout): an IRQ fired during the kernal-out window hits the IRQ/BRK
+early entry, which detects the kernal-out state (by the very fact of
+being reached from a RAM-resident vector), banks kernal in for the
+KERNAL's IRQ body, and restores `$01` to exactly the interrupted
+code's value before the final RTI — KERNAL out with I/O in (`$35`)
+stays `$35`; an NMI reaches `cse_nmi_handler`, which reads the STOP
+key with the I/O shown and then puts `$01` back (RESTORE alone) or
+saves it with the user's ZP (a break).
 
 But if user code combines:
 
@@ -485,8 +491,6 @@ banking are individually safe but combined dangerously**.  The
 kernel's invariant is "vectors at $FFFE/$FFFA always point at code
 that is reachable in the current banking state."
 
-<a id="55-on-m65"></a>
-
 ### 5.4 On m65
 
 The KERNAL's vector table ([platform_layer.md § Vectors](platform_layer.md#vectors))
@@ -498,9 +502,8 @@ stated in its terms.
   writes the table) loses breakpoints, the clean exit and the
   RUN/STOP+RESTORE escape as in § 5.1 and § 5.2; a program that wants
   its own BRK handling chains to the vector it found there.  `IIRQ`
-  is the program's as it is BASIC's program's.
-  An NMI handler chains to `INMI` as § 5.1
-  describes, with the KERNAL's frame in place — its interrupt entry
+  is the program's as it is BASIC's program's.  An NMI handler chains
+  to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.
 - **CSE's page** (`0.1F00–0.1FFF`: the base page and the stub) must
@@ -518,16 +521,14 @@ stated in its terms.
   key is read through `SCANSTOPKEY`, as the KERNAL's interrupt
   handling reads the I/O, in the keyboard column the KERNAL leaves
   selected, `$DC00` = `$7F`, which a program that scans the keyboard
-  itself puts back), and an NMI can always
-  occur: a map without the KERNAL, the I/O or block 0 — even behind
-  `sei` — cannot be broken into while it is current.  The capture runs the Hypervisor's `hyppo_get_mapping`, so a
-  break costs one Hypervisor trap.
+  itself puts back), and an NMI can always occur: a map without the
+  KERNAL, the I/O or block 0 — even behind `sei` — cannot be broken
+  into while it is current.  The capture runs the Hypervisor's
+  `hyppo_get_mapping`, so a break costs one Hypervisor trap.
 - **`E`** (the 8-bit stack).  User code runs with `E` = 1 and must
   have it set again when a break can occur; a break with `E` = 0 puts
   the KERNAL's frame where an 8-bit stack does not find it.  A
   private 16-bit stack for programs is analysis task A2's.
-
-<a id="56-on-m65-memory-maps-and-kernal-calls"></a>
 
 ### 5.5 On m65: memory maps and KERNAL calls
 

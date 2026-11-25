@@ -3,7 +3,7 @@
 Owner: doc/modules/repl.md
 
 Contract source: [repl.md § Far starts](../../doc/modules/repl.md#far-starts),
-[userland_contract.md § 5.6](../../doc/userland_contract.md#56-on-m65-memory-maps-and-kernal-calls)
+[userland_contract.md § 5.5](../../doc/userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)
 (rule 2); slice 3's F3.
 
 A program is typed into bank 4 with `.` at the flat prompt `4.2000:`

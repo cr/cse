@@ -6,7 +6,7 @@
 
 | File | Role |
 |------|------|
-| [`src/debugger.s`](../../src/debugger.s) | implementation: `dbg_init`, the gate primitives, `brk_stub`, the step-target computation and its state |
+| [`src/debugger.s`](../../src/debugger.s) | implementation: `dbg_init`, the gate primitives, `brk_stub` (c64), the step-target computation and its state |
 | [`src/dbg_reason.inc`](../../src/dbg_reason.inc) | the `dbg_reason` enum (`DBG_NONE`…`DBG_NMI`), the one definition, included by main.s and repl.s |
 | [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py) | tier-I tests: kernel↔user transitions, step chains, the command matrix |
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback |
@@ -38,10 +38,12 @@ matrix, and the stepping machinery as a whole.
 **In:** none
 **Out:** the step-state block (`brk_pc`, `step_state`,
 `step_remaining`, `step_next_lo`, `step_next_hi`, `step_save`,
-`_rtu_need_sentinel`; on m65 also `step_len` and `run_bank`) zeroed; `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
-`dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of both ZP
-save buffers seeded: `userland_zp_buf` / `kernel_zp_buf` `[$00] = $2F`,
-`[$01] = $36`.  The breakpoint table is not touched.
+`_rtu_need_sentinel`; on m65 also `step_len` and `run_bank`) zeroed;
+`reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
+`dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of
+both ZP save buffers seeded: `userland_zp_buf` / `kernel_zp_buf`
+`[$00] = $2F`, `[$01] = $36` (c64; m65 § below).  The breakpoint table
+is not touched.
 **Clobbers:** A, X
 
 Called by `_main` at cold init and by `hw_reinit_body`
@@ -64,9 +66,9 @@ record, which the cold start thus leaves CSE's
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions));
 there is no `kernel_zp_buf`.  `run_bank` is in the swept block, so
 the seed is the plain premise's: a `cse_recover` after a far start
-installs the user map, not the far start's.  The registers a fresh start installs
-are the run premise's: `A X Y Z B` = 0, P = `$20`, `E` = 1, which
-`RTI` does not load
+installs the user map, not the far start's.  The registers a fresh
+start installs are the run premise's: `A X Y Z B` = 0, P = `$20`,
+`E` = 1, which `RTI` does not load
 ([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)).
 
 ### save_userland_state
@@ -117,6 +119,18 @@ call (book I-31; recorded for banks 1, 4 and 5,
 start it begins: the bank of a flat start address, 0 for a CPU one
 ([repl.md § Far starts](repl.md#far-starts)).
 
+### seed_bank_state (m65)
+**In:** `run_bank`
+**Out:** `bank_state_swap` has written CSE's map record and `$D030`
+(as at a break); then the saved bank state = the run premise's —
+`um_map` the user map, the port image `$FF` / `$85`, `um_d030` = `$64`,
+`um_kmap` the user map, `um_sysflags` 0 — and, when `run_bank` ≠ 0,
+the far start's `MAP` X in `um_map` and `um_kmap` (§ return_to_userland).
+**Clobbers:** A, X (and what the KERNAL's `SYSFLAGS` call clobbers)
+
+Callers: `dbg_init` (falls into it), `return_to_userland`, and
+`repl.s::cmd_step` for a cold preview (exported).
+
 ### restore_userland_state
 **In:** as `return_to_userland`.
 **Out:** does not return.  In order (`_rtu_body`, shared with
@@ -135,10 +149,11 @@ start it begins: the bank of a flat start address, 0 for a CPU one
    before it, inside its `MAP` hold, `$D030`, the CPU port and the
    KERNAL's map record (`um_kmap`) are the user's again
    ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
-   Step 2 is c64 only.  `return_to_userland` also seeds the bank
-   state with the run premise's, so every fresh start begins as a
-   `RUN` does.  On m65, after step 1, the program's `SYSFLAGS` goes
-   back (`um_sysflags`): a KERNAL call, made before the hold.
+
+Step 2 is c64 only.  On m65, after step 1, the program's `SYSFLAGS`
+goes back (`um_sysflags`): a KERNAL call, made before the hold.
+`return_to_userland` first seeds the m65 bank state
+(§ seed_bank_state), so every fresh start begins as a `RUN` does.
 
 **Clobbers:** everything.
 
@@ -155,7 +170,8 @@ every kernel → userland transition is the mirror image of the
 handlers' `save_userland_state` + `unpatch_all`.
 
 ### brk_stub
-**Address:** CODE label, exported (imported by main.s and repl.s).
+**Address:** on c64 a CODE label of debugger.s, exported (imported by
+main.s and repl.s); on m65 mem.s's, which debugger.s imports.
 
 `BRK` followed by the signature byte `$42`.  On m65 it is part of
 the resident stub at `0.1FA8–0.1FFF`, which the user map shows
@@ -197,7 +213,8 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes):** (18 on m65, with `step_len`, `um_kmap`, `um_sysflags` and `run_bank`)
+**State** — **BSS (11 bytes):** (18 on m65, with `step_len`,
+`um_kmap`, `um_sysflags` and `run_bank`)
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -220,13 +237,14 @@ is breakpoints.s's; `reg_*` are asm_line.s's; `kernel_zp_buf` /
 `userland_zp_buf` are mem.s's.
 
 **Depends on:** asm_line (`reg_a`, `reg_x`, `reg_y`, `reg_sp`,
-`reg_p`), mem (`save_userland_zp`, `restore_userland_zp`,
-`save_kernel_zp`, `restore_kernel_zp`, `kernel_zp_buf`,
-`userland_zp_buf`), breakpoints (`patch_all`, `step_bp`,
-`dbg_step_clear`; `step_bp_arm` on m65), oplen_tbl (C64) or, on m65, dasm (`dasm_insn`,
-`_dasm_in`, `_dasm_pfx`), zp (`rp_ptr`, `rp_ptr2`,
-`in_userland`, `dbg_reason`; `asm_cpu` on m65); `.include`s
-`cpu_set.inc` on m65 (`ASM_CPU_45GS02`)
+`reg_p`; `reg_z`, `reg_b` on m65), mem (c64: `save_userland_zp`,
+`restore_userland_zp`, `save_kernel_zp`, `restore_kernel_zp`,
+`kernel_zp_buf`, `userland_zp_buf`; m65: `stub_user`, `brk_stub`),
+breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
+on m65), oplen_tbl (c64) or, on m65, dasm (`dasm_insn`, `_dasm_in`,
+`_dasm_pfx`), zp (`rp_ptr`, `rp_ptr2`, `in_userland`, `dbg_reason`;
+on m65 `asm_cpu`, `userland_zp_buf`, `um_map`, `um_d030`);
+`.include`s `bp.inc`, and `cpu_set.inc` on m65 (`ASM_CPU_45GS02`)
 
 ## Debug session
 
@@ -430,9 +448,9 @@ continues past a return.  Stepping over the program's top-level RTS
 reaches `brk_stub` (exempt from the gate) and ends the session as a
 clean exit (`; rts`).
 
-`JSR` into `$E000+` is stepped over even under `t`: a BRK written
-there lands in the RAM under the KERNAL ROM and is never fetched
-while the KERNAL is mapped.
+`JSR` into the ROM (`$E000+`; m65 `$C000+`) is stepped over even
+under `t`: a BRK written there lands in the RAM under the ROM and is
+never fetched while the ROM is mapped.
 
 Under `o` a conditional branch arms only the fall-through: a taken
 backward branch runs the loop at full speed until it falls through.
@@ -483,20 +501,6 @@ dispatch and error conventions are [repl.md](repl.md)'s.
 
 ### `b`
 
-**m65:** `b ADDR` (a CPU address: translated
-through the program's bank state when set) and `b H.AAAA` (a flat
-literal) set a breakpoint on a physical byte; the list shows every slot
-flat (`; bp 1: 4.2005`, `0.2005` in bank 0 too — the slot is physical).
-A target must be user memory the contract gives
-([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)):
-`0.2000–0.BFFF`, `1.2000–1.F6FF`, `4.0000–5.FFFF`; anything else,
-banks 2–3 and the I/O page among it, is `;?range`.  A step arms its
-BRKs at the next PCs' flat addresses under the map in force — the same
-rule, `brk_stub` (`0.1FF8`, at the resident stub's end in CSE's page)
-exempt as on c64.  Caveat: a step over an instruction that changes the
-map (`MAP`, a store to the CPU port or `$D030`) arms the next BRK where the *old* map put the
-next PC; a breakpoint set under the new map is hit as usual.
-
 ```
 b               list slots 1-8
 b ADDR          set a breakpoint (expression)
@@ -505,11 +509,26 @@ b *             delete all
 ```
 
 `b ADDR` requires `$0800 ≤ addr < clip_base` on c64 (m65: user
-memory, above; else `;?range`) and
-reuses the slot that already holds the address; a full table is
-`;?full`.  Output: `; bp 1: $1010` (set, list), `; bp 3: $----`
+memory, below; else `;?range`) and reuses the slot that already holds
+the address; a full table is `;?full`, a slot number outside 1–8
+`;?bad val`.  Output: `; bp 1: $1010` (set, list), `; bp 3: $----`
 (empty slot), `; bp 1 del`, `; bp clr`.  Breakpoints persist across
 sessions and warmstarts ([breakpoints.md](breakpoints.md)).
+
+**m65:** `b ADDR` (a CPU address: translated through the program's
+bank state when set) and `b H.AAAA` (a flat literal) set a breakpoint
+on a physical byte; the list shows every slot flat (`; bp 1: 4.2005`,
+`0.2005` in bank 0 too — the slot is physical).  A target must be
+user memory the contract gives
+([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)):
+`0.2000–0.BFFF`, `1.2000–1.F6FF`, `4.0000–5.FFFF`; anything else,
+banks 2–3 and the I/O page among it, is `;?range`.  A step arms its
+BRKs at the next PCs' flat addresses under the map in force — the same
+rule, `brk_stub` (`0.1FF8`, at the resident stub's end in CSE's page)
+exempt as on c64.  Caveat: a step over an instruction that changes the
+map (`MAP`, a store to the CPU port or `$D030`) arms the next BRK
+where the *old* map put the next PC; a breakpoint set under the new
+map is hit as usual.
 
 ### `c`
 
@@ -551,14 +570,14 @@ be given (`r x:05` sets X only).  A register field is `a:`, `x:`,
 `y:` or `s:` plus exactly two hex digits; `pc:` takes four.  The
 flags field is exactly 8 characters in `nv-bdizc` order: the
 uppercase letter sets the flag, the lowercase letter, `-` or `.`
-clears it (bit 5 stays 0).  On m65 bit 5 is the
-45GS02's `E` (the 8-bit stack): the field is `nvebdizc`, shown with
-`E` uppercase while it is set, and `e` / `E` (or `-` / `.` for clear)
-set it like any flag; a break captures it as the CPU had it.  Each
-field ends at a space, `;` or the line end.  Anything else — an unknown label, a missing or non-hex
-digit, a flags field of the wrong length or with a foreign
-character — is `;?syntax` and changes no register: the line is
-checked in full before any field is applied.  The echoed line
+clears it (bit 5 stays 0).  On m65 bit 5 is the 45GS02's `E` (the
+8-bit stack): the field is `nvebdizc`, shown with `E` uppercase while
+it is set, and like any flag `E` sets it and `e`, `-` or `.` clear
+it; a break captures it as the CPU had it.  Each field ends at a
+space, `;` or the line end.  Anything else — an unknown label, a
+missing or non-hex digit, a flags field of the wrong length or with a
+foreign character — is `;?syntax` and changes no register: the line
+is checked in full before any field is applied.  The echoed line
 (`emit_reg`'s format) re-executes unchanged, so cursor-up + edit +
 RETURN edits registers in place.
 
@@ -611,14 +630,15 @@ r pc:1010 a:00 x:05 y:00 s:fb nv-Bdizc
 1010:.  ee 20 d0  inc $d020
 1010:c
 ; rts
-r pc:1010 a:00 x:00 y:00 s:ff nv-Bdizc
+r pc:1010 a:00 x:00 y:00 s:ff nv-BdiZc
 1010:c
 ;?no ctx
 ```
 
 `c` deleted breakpoint 1, so the loop ran to the program's RTS — a
-clean exit; `pc:` shows `cur_addr` (here the last break), and the
-session can no longer be resumed.
+clean exit; `pc:` shows `cur_addr` (here the last break), the flags
+are the final `dex`'s (`Z` set), and the session can no longer be
+resumed.
 
 ## Caveats
 
@@ -645,11 +665,11 @@ session can no longer be resumed.
   patch and the hit, losing the breakpoint, and `unpatch_all` then
   writes the saved byte over the program's own change.
 - On m65 a break captures the program's bank state (`MAP`, the CPU
-  port, `$D030`) through `hyppo_get_mapping` and the registers
-  themselves, and the resume installs it again; `m d030` shows the
+  port, `$D030`) through the Hyppo trap `HYPPO_GET_MAPPING` and the
+  registers themselves, and the resume installs it again; `m d030` shows the
   kernel's `$D030` while CSE runs (the user's is in `um_d030`), as
   the c64 shows the VIC registers CSE set
-  ([userland_contract.md § 5.5](../userland_contract.md#55-on-m65)).
+  ([userland_contract.md § 5.4](../userland_contract.md#54-on-m65)).
 - $0316/$0318 (BRK/NMI vectors) and $FFFE/$FFFA (RAM shadows) belong
   to CSE.  User code that overwrites them bypasses the corresponding
   path ([userland_contract.md § 5](../userland_contract.md#5-interrupt-vector-and-banking-hazards)).

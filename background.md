@@ -303,15 +303,15 @@ experiment, the interface contracts are specified precisely enough
 that *what does this command actually do at the edge* has a written
 answer.
 
-Three standing processes protect this discipline.  The **CDD Method**
+Three of its processes carry this discipline.  The **CDD Method**
 governs planned change: update the doc first, analyse the delta
 between doc and code, plan tests, implement, reconcile, commit.
 **CDD Maintenance** sweeps the corpus at milestone boundaries for
 drift — broken links, stale docs, untested exports, coverage gaps.
 **Escape Analysis** handles any bug the tests missed by tracing it
 back through test miss → contract miss → principle miss, so the same
-class of bug cannot escape twice.  The full method lives in
-[doc/README.md](doc/README.md).
+class of bug cannot escape twice.  The full method, with the
+processes beside these three, lives in [doc/README.md](doc/README.md).
 
 This is unusual for a 6502 assembler project and is a deliberate bet:
 the long-term story for a tool serving a learner over years, or an

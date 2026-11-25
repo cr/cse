@@ -8,10 +8,10 @@
 |------|------|
 | [`src/editor.s`](../../src/editor.s) | implementation |
 | [`tests/integration/test_editor.py`](../../tests/integration/test_editor.py) | test contract |
-| [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG in each text mode (P2 T10, § On m65) |
+| [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG in each text mode ([§ On m65](#on-m65-the-layout-follows-the-mode)) |
 | [`tests/integration/editor_cap.py`](../../tests/integration/editor_cap.py) | test contract — the line cap's matrix (§ Long lines and the overflow indicator): every entry point, a case that fits and one that would pass the cap, run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25) |
 | [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present, the undo; run by test_editor.py (c64) and test_m65_source_editor.py |
-| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model (testing.md Principle 22): the text, the cursor's line, the refusals and the view's least move after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
+| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model ([testing.md § Principles](../testing.md#principles), item 22): the text, the cursor's line, the refusals and the view's least move after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
 
 ## Purpose
 
@@ -34,7 +34,7 @@ and symtab ZP (via `update_workend` → `sym_define`, see
 "growth" below.
 
 ### enter_editor
-**In:** none (`CUR_COL` / `CUR_ROW` = the REPL cursor)
+**In:** none (`IO_CX` / `IO_CY` = the REPL cursor)
 **Out:** REPL screen and cursor saved, editor drawn, `state = ST_EDIT`.
 Editor cursor and scroll position are the ones left at the last
 `leave_editor` (BSS, not reset).  Steps in § Mode switching.
@@ -66,8 +66,9 @@ position.  main.s calls it for F3 in the editor.
 
 ### ed_new
 **In:** none
-**Out:** empty buffer (`gb_init`), cursor and scroll state zeroed,
-`workend` republished, `ed_dirty = 0`, project name cleared
+**Out:** empty buffer (`gb_init`: the clipboard emptied, `ed_dirty =
+0`, `ed_undo = 0`), cursor, scroll state and the mark zeroed,
+`workend` republished, project name cleared
 (`cur_project_name[0] = 0`).
 **Clobbers:** A, X, Y, symtab ZP.
 
@@ -123,7 +124,8 @@ cold_enter, cold_leave), disk (disk_save_seq, disk_load_seq,
 disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
 screen_restore), zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
-Linker-provided `__CODE_RUN__` (= `BUF_END`).
+`BUF_END` / `BUF_FLOOR` from platform.inc: the linker's
+`__CODE_RUN__` / `__BUF_FLOOR__` on c64, constants on m65.
 
 ### Zero-page variables
 
@@ -149,7 +151,7 @@ layout](gap_buffer.md#buffer-layout)).
 | Name | Size | Role |
 |------|------|------|
 | `ed_cur_line` | 2 | cursor line (0-based) |
-| `ed_cur_col` | 1 | cursor visual column (0-based, ≤ 39) |
+| `ed_cur_col` | 1 | cursor visual column (0-based, ≤ `LAST_COL`) |
 | `ed_top_line` | 2 | line number at screen row 0 |
 | `ed_save_bytes` | 2 | bytes from last file op |
 | `ed_save_lines` | 2 | lines from last file op |
@@ -170,9 +172,13 @@ layout](gap_buffer.md#buffer-layout)).
 Sixteen proc-local scratch bytes (`ed_render_line`, `div10`,
 `ed_render_status`, `ed_render_range`, `visual_col`, `line_vwidth`,
 `_ins_capped`, `advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
-`ed_handle_key`)
-are BSS too, declared inside their `.proc`; CODE is never written
-(memory_design.md § Design Principles).
+`ed_handle_key`) are BSS too, declared inside their `.proc`; CODE is
+never written
+([memory_design.md § Design Principles](../memory_design.md#design-principles)).
+
+**BSS (50 bytes):** the table's 34 and the sixteen; m65 70, with
+`ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
+KERNAL (§ Find and go-to, § Clipboard and line moves).
 
 ### Internal functions
 
@@ -181,7 +187,7 @@ are BSS too, declared inside their `.proc`; CODE is never written
 | `ed_init` | — | — | full reset (see § Interface) |
 | `ed_render_line` | X = row, `ed_scr` = line start | A = 1 more text / 0 EOF; `ed_scr` past the CR | § Rendering |
 | `ed_render_range` | X = from, Y = to (exclusive) | — | walks from `ed_top_ptr` |
-| `ed_render` / `ed_render_rows` | — / X, Y | — | all 22 rows / a range, then the full status bar |
+| `ed_render` / `ed_render_rows` | — / X, Y | — | all `ED_ROWS` rows / a range, then the full status bar |
 | `ed_scroll_up` / `ed_scroll_down` | — | — | § Rendering |
 | `skip_one_line` | `ed_scr` | `ed_scr` (advanced) | advance `ed_scr` past one line |
 | `prev_line_start` | `ed_scr` | `ed_scr` (retreated) | retreat `ed_scr` to previous line start |
@@ -204,7 +210,7 @@ are BSS too, declared inside their `.proc`; CODE is never written
 | `_here` / `_goto` | — | `cb_sl`, `cb_col` | the cursor's place kept / gone back to |
 | `_view_fix` | — | `ed_top_ptr`, `ed_top_line` | the view after lines moved; the full redraw follows at the key's end |
 | `_ins_capped` | A = byte | C=1 inserted; C=0 refused | `gb_insert`, then taken back (the buffer and `ed_dirty` as before) when the cursor's line is wider than `LAST_COL`: the cap of printable, INS, TAB and RETURN's tab (§ Long lines) |
-| `char_width` | A = byte, X = vcol | A = width | 1, or 1..`TAB_WIDTH` for `$A0`.  **Clobbers `ed_tmp`** |
+| `char_width` | A = byte, X = vcol | A = width | 1, or 1..`TAB_WIDTH` for a tab (`$A0` or `$09`).  **Clobbers `ed_tmp`** |
 | `advance_to_vcol` | A = target col | — | cursor right toward the target, stopping at CR/EOF or before a char that would overshoot |
 | `_strip_label_tab` / `_strip_leading_tab` | — | — | smart-colon (§ Tab character) |
 | `load_insert` | A = byte | — | `ed_load_source` callback: `gb_insert`, sets `_load_overflow` on failure, then drops the rest |
@@ -215,7 +221,7 @@ are BSS too, declared inside their `.proc`; CODE is never written
 ### Screen layout
 
 ```
-Rows 0–21   Source text (ED_LINES = 22 visible lines)
+Rows 0–21   Source text (ED_ROWS = 22 visible lines)
 Row 22      Status bar (reversed video)
 Rows 23–24  Context strip: the 2 REPL rows above the prompt
 ```
@@ -239,7 +245,8 @@ prompt field end at col 17 — and the same column on m65.  Drawn by
 - Cols 19–23: `free:` label
 - Cols 24–27: lower free address — always `0800` (`workstart`)
 - Col 28: `-`
-- Cols 29–32: upper free address, `clip_base - 1` (= `workend`; `clip_base` is `buf_base` without a clipboard)
+- Cols 29–32: upper free address, `clip_base - 1` (= `workend`;
+  `clip_base` is `buf_base` without a clipboard)
 - Cols 33–39: cursor position as `LLLL,CC` (1-based): the line
   number right-aligned in cols 33–36 with leading blanks (col 33 is
   blank below line 1000, so it doubles as the separator), clamped
@@ -278,7 +285,7 @@ anchor.
   skipped; the row is padded with spaces.
 - `ed_render_range` — renders screen rows `from` to `to` by
   advancing from `ed_top_ptr`; rows past EOF are blanked.
-- `ed_render` — full redraw: all 22 rows + status bar.
+- `ed_render` — full redraw: all 22 rows (`ED_ROWS`) + status bar.
 
 Scrolling copies the 21 rows that stay on screen RAM and renders
 only the new one:
@@ -299,11 +306,12 @@ RUN/STOP toggles between REPL and editor; the main loop handles the
 key (with release debounce) and calls `enter_editor` /
 `leave_editor` ([main.md § Keyboard](main.md#keyboard)).
 RUN/STOP+RESTORE in the editor redraws the REPL and sets
-`state = ST_REPL`; the source is kept (main.md § Global keys).
+`state = ST_REPL`; the source is kept
+([main.md § Global keys](main.md#global-keys-both-modes)).
 An open prompt ends with it (`refresh_body` clears `ed_prompt`).
 
 **`enter_editor`:**
-1. Save the REPL cursor (`CUR_COL`, `CUR_ROW`).
+1. Save the REPL cursor (`IO_CX`, `IO_CY`).
 2. Save REPL screen RAM (1000 bytes) to the REPL screen save, the
    RAM under the I/O at `$D000–$D3E7` ([memory_design.md § Memory
    Map — Runtime (C64
@@ -371,13 +379,14 @@ means: `io_blip`, nothing changes.
 | C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit. | full redraw + status |
 | anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
-**Quote mode.**  F3 (main.md §
-Global keys) toggles `ed_quote`.  While it is set the thirteen C= /
-MEGA keys above are no commands: they and every other C= letter
-($A1–$BF) are printables, inserted as their PETSCII graphic.  The
-status bar shows an inverted `q` in col 18 (§ Screen layout).  F1 and F2 leave
-the editor (main.md § Layer 4); F1–F3 inside a prompt are refused by
-it.
+**Quote mode.**  F3
+([main.md § Global keys](main.md#global-keys-both-modes)) toggles
+`ed_quote`.  While it is set the thirteen C= / MEGA keys above are no
+commands: they and every other C= letter ($A1–$BF) are printables,
+inserted as their PETSCII graphic.  The status bar shows an inverted
+`q` in col 18 (§ Screen layout).  F1 and F2 leave the editor
+([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)); F1–F3
+inside a prompt are refused by it.
 
 While a prompt is open (`ed_prompt` ≠ 0) the
 table above does not apply: every key goes to `ed_prompt_key`
@@ -393,7 +402,8 @@ there is no remembered goal column.
 
 Every inserting key (RETURN, INS, TAB, printable) checks the carry
 returned by `gb_insert` and is refused when the gap buffer is full
-(`buf_base` at `__BUF_FLOOR__` and the gap exhausted — see
+(the gap exhausted and no page left above `BUF_FLOOR`, even with the
+clipboard dropped — see
 [gap_buffer.md § gb_ensure_room](gap_buffer.md#gb_ensure_room)):
 `ed_cur_col` / `ed_cur_line` do not move, so the bookkeeping never
 drifts from the buffer contents.
@@ -435,7 +445,7 @@ DEL cross a tab in one keystroke.
 3. If the byte now left of the cursor is `:`, the smart colon runs
    (below).
 4. Insert `$0D` + `$A0`.  With room for the `$0D` only (one byte
-   left at `__BUF_FLOOR__`), the new line opens without its tab and
+   left at `BUF_FLOOR`), the new line opens without its tab and
    `ed_cur_col` = 0; with no room, RETURN is refused.  When
    the tab would make the new line wider than 39 columns — the text
    after the split moves right to the tab stop, so a 39-column line
@@ -468,9 +478,9 @@ whitespace skipper treats `$A0` and `$09` as whitespace
 
 ### On m65: the layout follows the mode
 
-The editor uses the whole screen of the current mode (operator,
-2026-11-18).  Every number in § Screen layout is the run-time
-geometry ([platform_layer.md § Display](../platform_layer.md#display),
+The editor uses the whole screen of the current mode.  Every number
+in § Screen layout is the run-time geometry
+([platform_layer.md § Display](../platform_layer.md#display),
 *The geometry*):
 
 ```
@@ -487,13 +497,14 @@ so in 40 columns the bar is the c64 bar and in 80 columns the gap
 between is blank.  The free field shows the program region,
 `workstart`–`workend` (`2000`–`BFFF`): fixed on m65, because the source
 text is not in bank 0.  The screen save around the editor is the
-mode's width × height ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
+mode's width × height
+([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
 `ESC 4` / `5` / `8` do not switch the mode while the editor runs:
 ESC is ignored there and the digit is typed ([main.md § REPL mode
 keys](main.md#repl-mode-keys)).
 
-**Line length on m65:** `LINE_MAX` = 79 visual columns (operator,
-2026-11-18), a platform constant (c64 39), not the width.  Typing is
+**Line length on m65:** `LINE_MAX` = 79 visual columns, a platform
+constant (c64 39), not the width.  Typing is
 refused at `LINE_MAX` and at the screen's last column, whichever is
 smaller: in 40 × 25 the cap is 39, and a longer line (written in 80
 columns, or loaded) shows `>` in col 39 as on c64 and cannot grow
@@ -514,14 +525,15 @@ The source is not changed.
 context rows are copied from the save by the far byte loop; the
 source rows are not cleared first (`ed_render` writes every one).
 The row scrolls (`ed_scroll_up` / `ed_scroll_down`) stay the c64
-row-by-row copies on far pointers, `ED_LAST` rows of `WIDTH` bytes:
-D-P2-10's one-DMA-job scroll is screen.s's `scroll_up`, the REPL's.
+row-by-row copies on far pointers, `ED_LAST` rows of `WIDTH` bytes;
+the one-DMA-job scroll is screen.s's `scroll_up`, the REPL's.
 The status bar's right fields are written through `_ed_status_right`
 (the row's address + width − 40, so the c64 columns 19–39 serve);
 `free:` shows `PROG_LO`–`PROG_HI` and is not redrawn by
 `ed_mark_edited`, since it never changes.  Tests:
-`tests/integration/test_m65_source_editor.py`.  A source with lines over 39 columns assembles on m65 and is
-truncated, with the warning, by the C64 build.
+`tests/integration/test_m65_source_editor.py`.  A source with lines
+over 39 columns assembles on m65 and is truncated, with the warning,
+by the C64 build.
 
 ### Long lines and the overflow indicator
 
@@ -602,8 +614,9 @@ split to the user.
 **Warnings.**  After every successful SEQ load and save the REPL
 scans the buffer and prints `;!long LN` (1-based line number) for
 each line wider than 39 visual columns.  The assembler reads at most
-39 bytes of a line (gap_buffer.md § ed_read_line) and warns
-`;!N: truncated` ([asm_src.md § Caveats](asm_src.md#caveats)).
+39 bytes of a line ([gap_buffer.md § ed_read_line](gap_buffer.md#ed_read_line))
+and warns `;!N: truncated`
+([asm_src.md § Error and warning lines](asm_src.md#error-and-warning-lines)).
 
 ### Clipboard and line moves
 
@@ -698,7 +711,7 @@ entry-point table).
 RETURN — needs a free byte and the buffer can grow no further, the
 clipboard is dropped and the buffer grows into its bytes;
 only an insert that does not fit even then is refused.  A paste
-cannot drop the clipboard it inserts: it is refused instead.  
+cannot drop the clipboard it inserts: it is refused instead.
 
 ### Find and go-to
 
@@ -733,8 +746,9 @@ A move by either (`_to_line`, then the match's column) is followed
 by `_view_fix` — the view moves as little as it can — and a full
 redraw.  The typed text, its length and the key being handled are
 `ED_PROMPT`'s 16 bytes (`PR_TEXT`, `PR_LEN`, `PR_KEY`),
-which the cold code alone reads: on the C64 under the KERNAL,
-memory_design.md § Banked layout; on m65 BSS.  RETURN parses the
+which the cold code alone reads: on the C64 under the KERNAL
+([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff));
+on m65 BSS.  RETURN parses the
 go-to number into `cb_line` (BSS).
 
 ### Page, top and end
@@ -756,7 +770,7 @@ The editor shows no assembler messages itself.  `a` is a REPL
 command: it assembles the buffer and prints each error in the REPL
 as `;?N: message`, where N is the 1-based source line — the same
 number the status bar shows in `LLLL` — followed by the error count
-(formats: [asm_src.md § Caveats](asm_src.md#caveats); messages:
+(formats: [asm_src.md § Error and warning lines](asm_src.md#error-and-warning-lines); messages:
 [README.md § Error and warning messages](../../README.md#error-and-warning-messages)).
 Pressing RUN/STOP then opens the editor with the two REPL rows above
 the prompt in the context strip (rows 23–24) — normally the last
@@ -792,4 +806,5 @@ REPL's business (`l` / `s`), not the editor's.
   what is left.
 - Screen save/restore copies screen RAM only (c64 1000 B; m65 the
   mode's width × height); colour RAM is never touched by the editor.
-- `BUF_END` is the link-time constant `__CODE_RUN__`, not a variable.
+- `BUF_END` is a constant, not a variable: the link-time
+  `__CODE_RUN__` on c64, `$C000` in the source bank on m65.

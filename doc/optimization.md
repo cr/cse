@@ -1,7 +1,10 @@
 # Size Optimization Strategies
 
 Catalog of code-size reduction techniques applied in CSE.  Each entry
-shows the pattern, the saving, and an example from the codebase.
+shows the pattern, the saving, and an example from the codebase.  The
+byte counts of a before/after comparison were measured when the
+technique was applied (most in April 2026) and are not kept up with
+the code; the *Used in* lines name the current sites.
 
 ## 1. Tail-call elimination
 
@@ -110,8 +113,8 @@ the iteration loop, and the index arithmetic.
 ; after:  7 B BSS state + ~150 B inline print at event sites = 157 B
 ```
 
-Each `.org` prints its segment line immediately during pass 1.  No
-post-hoc table scan needed.
+Each segment prints its line during pass 1 as it closes (at the next
+`.org` or the end of the pass).  No post-hoc table scan needed.
 
 Used in: per-segment assembly summary.
 
@@ -275,7 +278,8 @@ _as_wsize:  .res 1   ; word size in emit_data_bytes
                       ; reused as scratch in .const, emit_align, etc.
 ```
 
-Used in: `_as_wsize` (word size, digit counter, general scratch),
+Used in: `_as_wsize` (word size, `.res`'s fill byte, `.const`'s name
+length),
 `asm_tmp`/`asm_tmp2` (instruction scratch, SYS address, close address).
 
 ## 16. Extract operator preamble across precedence levels
@@ -286,24 +290,21 @@ setup sequence (advance pointer, skip whitespace, save state, push
 left operand), extract that preamble into a shared subroutine.
 
 ```asm
-; before: 16 bytes inline × 9 operators = 144 bytes
+; before: the preamble inline at each of 9 operators (6 bytes each)
 @add:   jsr _ex_adv_ptr
         jsr skip_sp
         lda expr_wide
-        sta _ex_wide_tmp
-        ...push expr_val...
+        ...push expr_wide, expr_val...
         jsr parse_mul
 
-; after: 13-byte subroutine + 9 × 9-byte call site = 94 bytes
+; after: a 6-byte subroutine + 3 bytes per operator
 _ex_op_setup:
         jsr _ex_adv_ptr
-        jsr skip_sp
-        lda expr_wide
-        sta _ex_wide_tmp
-        rts
+        jmp skip_sp
 
 @add:   jsr _ex_op_setup
-        ...push expr_val...
+        lda expr_wide
+        ...push expr_wide, expr_val...
         jsr parse_mul
 ```
 
@@ -315,8 +316,9 @@ swaps the return address around the pushed values.
 A secondary entry point (`_ex_op_setup_2adv`) handles two-character
 operators like `<<` and `>>` that need two `_ex_adv_ptr` calls.
 
-Used in: `expr.s` — 9 operators (`& | ^ + - * / << >>`) across
-3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`).
+Used in: `expr.s` (c64) — 9 operators (`& £ ^ + - * / << >>`) across
+3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`); on m65
+the one operator path of the 32-bit `_ex_ops`.
 
 ## 17. Extract repeated ZP-to-ZP pointer copies as helpers
 
@@ -335,22 +337,22 @@ Break-even for absolute-indexed copies (e.g. `lda tbl,x / sta zp`):
 
 ```asm
 ; before: 8 bytes × 5 sites = 40 bytes
-        lda gap_hi
+        lda ed_top_ptr
         sta ed_scr
-        lda gap_hi+1
+        lda ed_top_ptr+1
         sta ed_scr+1
 
-; after: 9-byte subroutine + 5 × 3 = 24 bytes
-_ed_scr_ghi:
-        lda gap_hi
+; after: 9-byte subroutine + 5 × 3 = 24 bytes (the c64 body)
+_ed_scr_top:
+        lda ed_top_ptr
         sta ed_scr
-        lda gap_hi+1
+        lda ed_top_ptr+1
         sta ed_scr+1
         rts
 ```
 
 Used in: `editor.s` — 5 helpers (`_ed_scr_row`, `_ed_scr_top`,
-`_ed_scr_ghi`, `_ed_scr_glo`, `_ed_cur_row`) covering 20 call sites.
+`_ed_scr_ghi`, `_ed_scr_glo`, `_ed_cur_row`) and their call sites.
 
 ## 18. Audit feasibility before applying loop/branch transforms
 
@@ -369,9 +371,9 @@ inverted branch can reach the target (±127 bytes).  Cross-module
 labels and distant `.proc` entries are usually out of range.
 Verify each candidate individually.
 
-Measured: in one audit 5 of 8 branch-inversion candidates were
-feasible; 0 of 16 downward-loop candidates were profitable
-(all used registers as array indices).
+Measured (an audit of April 2026): 5 of 8 branch-inversion candidates
+were feasible; 0 of 16 downward-loop candidates were profitable (all
+used registers as array indices).
 
 ## 19. ~~Y=$FF indexed-indirect for adjacent byte read~~ INVALID
 
@@ -458,8 +460,7 @@ Each helper is 10-15 bytes; each call site shrinks to 3 bytes.
 Even at 2 sites the savings are significant because the inline
 code is verbose (conditional branches, pointer copies, formatting).
 
-Used in: `repl.s` — the helpers above.  (`expr_set_curaddr`, the same
-kind of helper, has no caller left.)
+Used in: `repl.s` — the helpers above.
 
 ## 23. Table-driven dispatch replaces cascaded comparisons
 
@@ -478,7 +479,7 @@ parser of both callers; the `u` listing walks the same table.
 
 Used in: `asm_src.s` — `cpu_lookup` for `.cpu` and the REPL's `u`
 (one parser and one table where there were two parsers and a pair
-table + mask: −40 to −61 B per build).
+table + mask: −40 to −61 B per build, measured 2026-11-19).
 
 ## 24. Extract behavioral units, not byte patterns
 
@@ -512,8 +513,9 @@ pointer assignment embedded inside it.
 The two helpers compose into a single logical operation.  Each
 call site drops from 13+ bytes to 6+branch.
 
-Used in: `editor.s` — `ed_render_line`, `skip_one_line`,
-`line_vwidth` (5 call sites of the gap-skip + EOF-check pair).
+Used in: `editor.s`'s `skip_gap_scr` with `gap_buffer.s`'s
+`check_buf_end` — `ed_render_line` (3 sites), `skip_one_line`,
+`ed_render_range`, `ed_scroll_up`, `ed_scroll_down`, `line_vwidth`.
 
 ## 25. Swap register roles to eliminate BSS and shuffling
 
@@ -545,11 +547,11 @@ The key insight: `lda abs,x` and `sta (zp),y` can use different
 registers simultaneously.  Choose the register assignment that
 avoids conflicts.
 
-Used in: `editor.s` — `ed_render_status` filename loop (eliminated
-`@fn_idx` BSS byte, `pha`/`pla` pair, and `jmp` → `bne`);
-`visual_col` (X as vcol counter, eliminated `@vcol_save`);
-`copy_leading_ws` (X as counter, eliminated `@save_y`);
-`line_vwidth` (reuse `char_width` helper, eliminated `@w_save`).
+Used in: `editor.s` — `ed_render_status`'s filename loop (X the
+filename index, Y the screen column: no BSS index byte, no
+`pha`/`pla` pair); `visual_col` and `line_vwidth` keep the column
+in X (a tab's width still passes through a BSS byte, `@vc_save` /
+`@vw_save`, around `char_width`).
 
 ## 26. Consolidate exit trampolines within a proc
 
@@ -594,8 +596,8 @@ with `clc; jmp SUB` (4B).  Saves 1 byte per site.
 Key insight: on 6502, `INC` does NOT affect carry.  Verify the entire
 subroutine body preserves C before applying.
 
-Used in: `asm_line.s` — 5 zone exits use `clc; jmp _asm_emit` instead
-of `jsr _asm_emit; clc; rts`.
+Used in: `asm_line.s` — the zone exits use `clc; jmp _asm_emit` (or
+`_asm_emit_base_opr`) instead of `jsr _asm_emit; clc; rts`.
 
 ## 28. Remove no-op mask instructions
 
@@ -698,8 +700,9 @@ to skip one add entirely.
         sta _st_ptr+1
 ```
 
-Used in: `symtab.s` — `entry_ptr` ×6+base with register caching
-and chained add (-13 B).
+Used in: `symtab.s` — `entry_ptr`'s c64 body, ×6+base with
+register caching and chained add (-13 B); the m65 body (×8) shifts
+into the high byte and adds the base once.
 
 ## 33. PLA+ADC chain for return-address arithmetic
 
@@ -726,7 +729,7 @@ eventual RTS.
         tax                     ; 1 B — cache high in X
 ```
 
-This block is 12 bytes and: pops both return-address bytes, adds a
+This block is 13 bytes and: pops both return-address bytes, adds a
 16-bit constant, stores the result into a ZP pointer, AND caches
 both bytes in Y/X for a later re-push.  The absolute-indexed
 alternative (`tsx; lda $0101,x; ...; sta $0101,x`) is larger
@@ -760,8 +763,8 @@ surviving the first ADC naturally becomes the +1 (or +0) on the
 high byte.  Only applicable when you want the carry to propagate
 into the next byte — which is the whole point of multi-byte add.
 
-Used in: `log.s` — `puts_imm` does `adc #2` on ret_lo then
-`adc #0` on ret_hi to advance past inline arguments.
+Used in: `log.s` — `puts_imm` does `adc #1` on ret_lo then
+`adc #0` on ret_hi, twice, to advance past its inline argument.
 
 ## 35. Register-cache via `tax`/`tay` to span arithmetic
 
@@ -846,7 +849,8 @@ pla/pla would discard the wrong frame.
 Used in: `repl.s` — `_require_eoi_or_err` is the trailing-garbage
 check after expression parsing.  Direct callers: `@h_col`,
 `@h_calc`, `@h_plus`, `@h_minus`, `cmd_mem` (two sites: `@dump`,
-`@ed_done`), `cmd_disasm`.  Indirect callers via `try_expr_or_err`
+`@ed_done`), `cmd_disasm`, `cmd_brk` (two sites: `@clear_all`,
+`@delete_one`).  Indirect callers via `try_expr_or_err`
 (which tail-jumps to `_require_eoi_or_err` on success — the `jmp`
 preserves the same stack shape as a direct call): `@h_at`, `@h_j`,
 `@h_blk`, `cmd_step`, `cmd_brk`.  All top-of-handler-chain.

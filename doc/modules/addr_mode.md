@@ -17,11 +17,12 @@ NUL-terminated), Y = 0 (offset); `_au_no_acc` (BSS, set by the
 caller); `asm_pass` (asm_err.s) and `asm_pc` for the forward-reference
 rule; KERNAL banked out (it calls `expr_eval_nb`).
 **Out:** A = mode index (0–15 on C64 builds; 0–19 on the m65 build —
-[opcode_lookup.md § Mode constants](opcode_lookup.md#design)),
+[opcode_lookup.md § Mode constants](opcode_lookup.md#mode-constants)),
 X = operand byte count (0–2), `asm_opr[0..1]` = operand bytes
 (little-endian; for ZPREL `asm_opr` is the second value, the branch
-target, both bytes, and `asm_tmp2` the first, the zero-page byte); `asm_ptr` advanced past the consumed text; on
-`MEGA_SUPPORT` also `_au_far` (BSS).
+target, both bytes, and `asm_tmp2` the first, the zero-page byte);
+`asm_ptr` advanced past the consumed text; on `MEGA_SUPPORT` also
+`_au_far` (BSS).
 **Partial-result state** (per testing.md § Principle 13): the
 combined position `asm_ptr + Y` on return points at the first byte
 beyond the recognised operand and its trailing whitespace — NUL (end
@@ -35,7 +36,8 @@ position-pinning witness.
 `jmp asm_expr_error` for an expression error (except an undefined
 symbol on pass 0, § Forward-reference handling) — neither returns
 ([asm_err.md](asm_err.md)).
-**Clobbers:** A, X, Y; `asm_opr`, `asm_tmp2` (ZPREL, in a set with the digit zones), `_au_far` (m65), `expr_ptr`, `expr_val`, `expr_wide`
+**Clobbers:** A, X, Y; `asm_opr`, `asm_tmp2` (ZPREL, in a set with
+the digit zones), `_au_far` (m65), `expr_ptr`, `expr_val`, `expr_wide`
 and everything `expr_eval_nb` clobbers ([expr.md](expr.md)); on the
 pass-1 shadow path also `sym_name` and what `sym_lookup` / `log_warn`
 clobber.
@@ -62,8 +64,9 @@ mask.
 
 ### Memory
 
-**ZP:** none of its own; it uses `asm_ptr`, `asm_opr`, `expr_ptr`,
-`expr_val`, `expr_wide`, `asm_pc`, `sym_name` ([zp.md](zp.md)).
+**ZP:** none of its own; it uses `asm_ptr`, `asm_opr`, `asm_tmp2`
+(where `HAS_ZONE_D`), `expr_ptr`, `expr_val`, `expr_wide`, `asm_pc`,
+`sym_name` ([zp.md](zp.md)).
 
 **RODATA (2 bytes):** `_str_A` — `"A"`, the `sym_lookup` probe for the
 shadow warning.
@@ -75,11 +78,11 @@ shadow warning.
 | `_au_no_acc` | 1 | Caller signal: 0 = ACC syntax allowed, nonzero = the literal `A` operand must be parsed as a label.  Written by `asm_line.s` per profile.  Read by mode_parse's SC_A branch. |
 | `_au_far` | 1 | `MEGA_SUPPORT` only.  Result: 1 = the operand was written in brackets (`[e]`, `[e],z`), 0 otherwise.  Written by every mode_parse call; read by asm_line (far prefix). |
 
-**Depends on:** cse_io (io_is_blank), expr (expr_eval_nb), asm_err (asm_syntax_error,
-asm_expr_error, asm_pass), symtab (sym_lookup — for shadow detection),
-log (log_warn — emits `;!a shadow` directly when an explicit `A`
-operand parses as ACC against a defined symbol `A`), strings
-(s_a_shadow), zp
+**Depends on:** cse_io (io_is_blank), expr (expr_eval_nb, expr_fwd),
+asm_err (asm_syntax_error, asm_expr_error, asm_pass), symtab (sym_lookup
+— for shadow detection), log (log_warn — emits `;!a shadow` directly
+when an explicit `A` operand parses as ACC against a defined symbol
+`A`), strings (s_a_shadow), zp
 
 ## Design
 
@@ -183,8 +186,8 @@ shadow visible.  mode_parse runs with the KERNAL banked out (inside
 output reaches KERNAL PLOT through `io_sync`, so the warning is
 bracketed by saving `$01`, banking the KERNAL in, and restoring `$01`
 afterwards.  Use a different label name or write the address
-explicitly (`ASL <expr>`) to address symbol `A` from one of the
-six ACC-accepting mnemonics (ASL/LSR/ROL/ROR; INC/DEC on the 4510 and in the CMOS mode).
+explicitly (`ASL <expr>`) to address symbol `A` from an
+ACC-accepting key ([asm_line.md § ACC mode handling](asm_line.md#acc-mode-handling)).
 
 ### Forward-reference handling
 
@@ -224,8 +227,8 @@ use (`;?N: bad insn` otherwise).
 - End-of-expression (`_au_is_end`): NUL, CR ($0D), LF ($0A), `;`,
   `//`; after an operand also `#` (`_au_check_end`).
 - On syntax error: `jmp asm_syntax_error` (in asm_err.s) — writes
-  `asm_err_code=0`.  On the C64 builds `asm_syntax_error` is the same
-  entry as `asm_error`.
+  `asm_err_code=0`.  `asm_syntax_error` is the same entry as
+  `asm_error` on every build.
 - On expression error: `jmp asm_expr_error` (in asm_err.s) — writes
   `asm_err_code=1` so callers can print the expr-specific message
   via `expr_error_str`.  See

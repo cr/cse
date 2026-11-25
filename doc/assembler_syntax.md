@@ -42,9 +42,9 @@ No underscore (not typeable on C64 keyboard).
 Local labels (dot prefix) are scoped to the last preceding global
 label and stored as `global.local` in the symbol table.  A reference
 to a local label with no global label above it is `;?N: exp val`;
-start the source with a global label before the first local one.  A label that
-breaks the grammar — `a_b:`, `5x:`, `a.b:`, `.:` — is `;?N: exp id`
-and is not defined.
+start the source with a global label before the first local one.  A
+label that breaks the grammar — `a_b:`, `5x:`, `a.b:`, `.:` — is
+`;?N: exp id` and is not defined.
 
 **References.**  In an operand or expression a name is a global
 (`main`), a local of the current scope (`.loop` — the assembler
@@ -98,8 +98,9 @@ rol a
 rol                  ; same as `rol a` — bare form = ACC
 ```
 
-The mnemonics of the build's CPU set — 6502 and 6510 on the C64
-builds; 6502, 4510 and 45GS02 on the m65 build
+The mnemonics of the build's CPU set — the 6502's on c64-6502, the
+6502's and the 6510's on c64-6510, the 6502's, 4510's and 45GS02's on
+the m65 build
 ([build_system.md § Builds and CPU sets](build_system.md#builds-and-cpu-sets)).
 Operands support the full expression syntax (labels, arithmetic, lo/hi
 byte operators, etc.).
@@ -128,8 +129,9 @@ Branch width and forward references:
 
 ### Accumulator addressing — bare and explicit forms
 
-The six mnemonics ASL, LSR, ROL, ROR (always) and INC, DEC (4510
-and the CMOS mode only) accept accumulator mode in two equivalent forms:
+ASL, LSR, ROL, ROR (always), INC, DEC (the 4510 and the CMOS mode),
+ASR, NEG and the Q names DEQ, INQ (m65) accept accumulator mode in
+two equivalent forms:
 
 | Form | Example | Bytes |
 |------|---------|-------|
@@ -141,11 +143,11 @@ one-character label.  This is what lets `jmp a`, `lda a`, `jsr a`,
 `bne a`, etc. resolve a defined symbol `a`.
 
 **Shadow rule.** If the user defines a label named `a` and then
-writes the explicit form `asl a` (or any of the six ACC-accepting
-mnemonics), accumulator mode wins — the symbol is *shadowed*.  The
+writes the explicit form `asl a` (or the same with any ACC-accepting
+mnemonic), accumulator mode wins — the symbol is *shadowed*.  The
 assembler emits `;!a shadow` once per occurrence, on pass 1.  To
-read or write memory at symbol `a` from one of these six mnemonics,
-use a different label name, or write the address explicitly:
+read or write memory at symbol `a` from one of these mnemonics, use a
+different label name, or write the address explicitly:
 
 ```
 .const a $2000      ; defines symbol `a`
@@ -296,11 +298,13 @@ bank 4).
 
 **Output stays in the workspace.**  Every byte the assembler emits —
 instructions and data directives alike — must land in the workspace,
-`workstart` ≤ address ≤ `workend` (`$0800` up to the byte below the
-source text; [memory_design.md § Memory Map](memory_design.md#memory-map--runtime-c64-builds)),
-the same range the breakpoint gate accepts.  A byte outside it (CSE's
-own code above the source, I/O, the RAM under the KERNAL, zero page,
-or past `$FFFF`) is not written, and its line reports `;?N: range`
+`workstart` ≤ address ≤ `workend` (on the C64 `$0800` up to the byte
+below the clipboard and the source text,
+[memory_design.md § Memory Map](memory_design.md#memory-map--runtime-c64-builds);
+on m65 the program region `$2000–$BFFF` of bank 0 and the flat segments
+above), the same range the breakpoint gate accepts.  A byte outside it
+(CSE's own code above the source, I/O, the RAM under the KERNAL, zero
+page, or past `$FFFF`) is not written, and its line reports `;?N: range`
 once.  The program counter still advances, so labels stay where the
 layout puts them.
 
@@ -501,10 +505,10 @@ code at $1000 and data at $2000):
 ```
 
 - **Header:** `; asm...`.
-- **Segment rows:** one `; org  AAAA-BBBB  NNb` row per block of
-  output (the default origin, each `.org`, `.bas`), printed as the
-  block closes on the emitting pass.  Addresses are plain hex; empty
-  blocks are not shown.
+- **Segment rows:** one `; org  AAAA-BBBB NNNNNb` row (the size
+  right-aligned in five columns) per block of output (the default
+  origin, each `.org`, `.bas`), printed as the block closes on the
+  emitting pass.  Addresses are plain hex; empty blocks are not shown.
 - **OK row:** `; ok`.
 - **Save line:** an executable REPL line, so cursor-up + RETURN saves
   the assembled PRG: `AAAA:s "name" $EEEE`, where AAAA is the lowest

@@ -9,7 +9,7 @@
 | [`src/breakpoints.s`](../../src/breakpoints.s) | implementation |
 | [`tests/unit/test_breakpoints.py`](../../tests/unit/test_breakpoints.py) | test contract |
 | [`tests/unit/test_breakpoints_m65.py`](../../tests/unit/test_breakpoints_m65.py) | test contract (m65: the flat table) |
-| [`src/bp.inc`](../../src/bp.inc) | the slot layout: `SLOT_SIZE`, `BP_SAVED`, `BP_FLAGS` per platform (included by breakpoints.s, debugger.s, main.s, repl.s) |
+| [`src/bp.inc`](../../src/bp.inc) | the slot layout: `SLOT_SIZE`, `BP_SAVED`, `BP_FLAGS` per platform (included by breakpoints.s, debugger.s, repl.s) |
 | [`dev/breakpoints_test_stub.s`](../../dev/breakpoints_test_stub.s) | Tier-U bundle stub (linker scaffolding only) |
 
 ## Purpose
@@ -28,7 +28,7 @@ cannot reach into the BRK/NMI machinery because that machinery lives
 in a higher stratum.
 
 **m65:** a slot holds a **flat address**, so a breakpoint belongs to
-its physical byte whatever the map when it is hit (slice 3, F4):
+its physical byte whatever the map when it is hit:
 
 | Offset | c64 (4 bytes) | m65 (6 bytes) |
 |---|---|---|
@@ -58,7 +58,7 @@ on c64, 10 × 6 = 60 on m65.
 | Slots | Role | Manipulated by |
 |---|---|---|
 | 0–7 | User-visible breakpoints | `b` command via `dbg_bp_set` / `dbg_bp_del` / `dbg_bp_clear` / `dbg_bp_find` / `dbg_bp_count` |
-| 8–9 | Step-BP pair (alias `step_bp = bp_table + 8 × SLOT_SIZE`: `+ 32` on c64, `+ 48` on m65) | `debugger.s::arm_step_bp` (writes directly) + `dbg_step_clear` |
+| 8–9 | Step-BP pair (alias `step_bp = bp_table + 8 × SLOT_SIZE`: `+ 32` on c64, `+ 48` on m65) | `debugger.s::arm_step_bp` (writes directly; m65 through `step_bp_arm`) + `dbg_step_clear` |
 
 Slot format on c64 (4 bytes; m65's is § Purpose's table):
 
@@ -69,12 +69,13 @@ Slot format on c64 (4 bytes; m65's is § Purpose's table):
 | +2 | saved byte (the opcode that was there before we patched BRK over it) |
 | +3 | flags: bit 0 = enabled, bit 7 = patched (the `$00` is in memory now; set by `patch_all`, cleared by `unpatch_all`) |
 
-A slot is empty when `addr_lo | addr_hi == 0` (on m65 the bank too).  A breakpoint at
-`$0000` is therefore not representable — acceptable because `$0000`
-is the CPU port (DDR), never a meaningful breakpoint target, and the
-only caller that takes a user address (`repl.s::cmd_brk`) accepts
-only `$0800 ≤ addr < clip_base` before it calls `dbg_bp_set` (on m65
-only user memory, which starts at `0.2000`).
+A slot is empty when `addr_lo | addr_hi == 0` (on m65 the bank too).
+A breakpoint at `$0000` is therefore not representable — acceptable
+because `$0000` is the CPU port (DDR), never a meaningful breakpoint
+target, and the only caller that takes a user address
+(`repl.s::cmd_brk`) accepts only `$0800 ≤ addr < clip_base` before it
+calls `dbg_bp_set` (on m65 only user memory, which starts at
+`0.2000`).
 
 `dbg_bp_hit` (1 byte) names the user slot (0–7) of the breakpoint the
 last break stopped at, `$FF` for none.  Writers: `bp_init`,
@@ -117,9 +118,10 @@ nothing (C=1 only when all eight slots are in use).
 **Out:** C=0 success; C=1 invalid slot (A=$FF)
 **Clobbers:** A, X; on m65 also `bp_tmp`.
 
-Zero all `SLOT_SIZE` bytes of the indexed slot (4 / 6).  If the slot is the one
-`dbg_bp_hit` names, `dbg_bp_hit` becomes `$FF`: the hit breakpoint is
-gone, so `c` must not delete whatever is set in that slot later.
+Zero all `SLOT_SIZE` bytes of the indexed slot (4 / 6).  If the slot
+is the one `dbg_bp_hit` names, `dbg_bp_hit` becomes `$FF`: the hit
+breakpoint is gone, so `c` must not delete whatever is set in that
+slot later.
 
 ### dbg_bp_clear
 **In:** none
@@ -201,8 +203,10 @@ Caller: `main.s::cse_brk_handler`, to tell a step BRK from any other.
 ### step_bp_arm (m65)
 **In:** A = addr lo, X = addr hi (a next PC); Y = the step slot's
 offset in `step_bp` (0 or `SLOT_SIZE`)
-**Out:** that slot = the address's flat address under the program's
-bank state, saved 0, flags 1 (enabled, not patched).
+**Out:** that slot's address bytes = the address's flat address under
+the program's bank state, flags 1 (enabled, not patched).  The saved
+byte is not written: it is 0 because `arm_step_bp` clears the pair
+(`dbg_step_clear`) first.
 **Clobbers:** A, X, Y, `rp_ptr`.
 
 Caller: `debugger.s::arm_step_bp`.
@@ -211,8 +215,12 @@ Caller: `debugger.s::arm_step_bp`.
 
 **BSS (41 bytes):** `bp_table` (40), `dbg_bp_hit` (1) on c64; 62 on
 m65: `bp_table` (60), `dbg_bp_hit` (1), `bp_tmp` (1, `dbg_bp_del`'s
-slot × 2).
-**ZP (0 bytes owned; reads rp_ptr as scratch for address-indirect writes).**
+slot × 2).  Exported: `bp_table` (read by `repl.s`'s `b` listing),
+`step_bp` (the alias; written by `debugger.s::arm_step_bp`, compared
+by the c64 BRK handler in `main.s`) and `dbg_bp_hit`.
+
+**ZP:** none owned; `rp_ptr` is the scratch for the address-indirect
+reads and writes.
 
 **Depends on:** `zp` (for `rp_ptr`); on m65 also `mem` (`far_user`,
 through `FAR_USER`: a CPU address's flat address).  Nothing else.
@@ -243,7 +251,7 @@ minimal stub (c64), and on m65 with `mem` and no stub.
 
 `tests/unit/test_breakpoints_m65.py` is the m65 table's (6-byte flat
 slots): Tier U via the `zp + mem + breakpoints` bundle on M65Emu
-([testing.md § m65 bundles](../testing.md)), its routines called with
+([testing.md § Tier U](../testing.md#tier-u--unit-module--linking-down), *m65 bundles*), its routines called with
 their registers set.  21 tests: `bp_init` over 10 × 6 bytes; `dbg_bp_set`
 storing the flat address, translated through the program's map
 (`um_map`, a far start's bank); `dbg_bp_set_flat`; a slot whose offset
@@ -289,4 +297,5 @@ kernel and userland, dispatches interrupts, or manipulates CPU
 stack frames lives in `debugger.s` (L4).  Specifically:
 `brk_pc`, `step_state`, `step_remaining`, `step_next_*`,
 `save_userland_state`, `restore_userland_state`, `return_to_userland`,
-`brk_stub`, `step_next_pc`, `arm_step_bp`, `dbg_init` itself.
+`brk_stub` (c64; on m65 it is `mem.s`'s resident stub), `arm_step_bp`,
+`dbg_init` itself.
