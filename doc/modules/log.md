@@ -20,15 +20,16 @@ below means that set.
 ### log_open
 **In:**  Y = level char (`LOG_ERR`/`LOG_WARN`/`LOG_INFO`)
 **Out:** cursor after `;` + level char on a fresh row (auto-newlines
-when entered mid-line, so caller does not need one)
+when entered mid-line, so caller does not need one); `Y = LOG_ERR`:
+`fk_chain` = 0
 **Clobbers:** A, X, Y, `_io_scr`; mid-line also newline's clobbers
 
 Opens a log line.  The caller appends content via `io_puts` /
-`io_putdec` / etc., then calls `log_close`.  An
-error row (Y = `LOG_ERR`) also ends a running key chain, `fk_chain =
-0` ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)): F1 / F2
-stop at the first `;?` row, whichever command printed it.  `rp_tmp`-safe (callers may
-hold a pointer there across the `log_open` call).
+`io_putdec` / etc., then calls `log_close`.  `rp_tmp`-safe (callers
+may hold a pointer there across the `log_open` call).  An error row
+(Y = `LOG_ERR`) also ends a running key chain, `fk_chain = 0`
+([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)): F1 / F2
+stop at the first `;?` row, whichever command printed it.
 
 ### log_close
 **In:**  none
@@ -112,8 +113,8 @@ Used by `cmd_info` for multi-line memory-map displays.
 **Depends on:** cse_io (`io_putc`, `io_puts`, `io_putdec_pd`,
 `io_puthex4`, `io_repc`, `io_clear_eol`, `scr_lo`, `scr_hi`), screen
 (`newline`), zp (`rp_tmp`, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
-`rp_save`, `rp_save2`, `rp_next_lo`, `_info_mode`), strings
-(`str_free_suf`, `str_tag_prg`)
+`rp_save`, `rp_save2`, `rp_next_lo`, `_info_mode`, `fk_chain`),
+strings (`str_free_suf`, `str_tag_prg`)
 
 ## Design
 

@@ -53,7 +53,7 @@ by asm_src (`asm_assemble`).  `sym_fwd` (1) — output of `sym_lookup`.
 **ZP (10 bytes):** `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2), `_st_nptr` (2), `_st_heap` (2), `_st_heap_base` (2).
 
 Probe state for linear probing.  `_st_heap`/`_st_heap_base` track
-the name heap (fixed at $E600 under KERNAL).
+the name heap (fixed at $E600 under KERNAL; m65 $A700).
 
 **BSS (2 bytes, exported):** `sym_stamp`, `sym_fwd` (above).
 
@@ -73,18 +73,18 @@ Direct callers:
 
 | Caller | Name | Purpose |
 |---|---|---|
-| `gap_buffer.s::define_ws_syms` | `workstart` | fixed $0800; called at cold init (main.s) and by `asm_assemble` before each pass |
-| `gap_buffer.s::update_workend` | `workend` | `clip_base - 1`; falls in from `define_ws_syms`, and called after every buffer-base change |
+| `gap_buffer.s::define_ws_syms` | `workstart` | fixed $0800 (m65 $2000); called at cold init (main.s) and by `asm_assemble` before each pass |
+| `gap_buffer.s::update_workend` | `workend` | `clip_base - 1` (m65 `PROG_HI`, $BFFF); falls in from `define_ws_syms`, and called after every buffer-base change |
 | `asm_src.s::define_label` and the `.const` handler (`d_const`) | user symbols | per `main:` / `.loop:` / `.const` in source, on both passes (pass 1 re-stamps) |
 
 ## Design
 
-**On m65 a value is 32 bits** (slice 3, F5a): an entry is 8 bytes —
+**On m65 a value is 32 bits**: an entry is 8 bytes —
 `sym_val` is 4 bytes in the base page — so the table is 2048 bytes and
 a slot's offset is `slot × 8` (three shifts).  It sits at
 `3.9F00–3.A6FF` (`SYM_TABLE`; the name heap `3.A700–3.AFFF`), and the
-CSE window's CODE / RODATA / KDATA / KCODE / BSS area ends at `$9F00` (O-F-4;
-[memory_design.md](../memory_design.md)).  Bytes 0–5 are the c64's
+CSE window's CODE / RODATA / KDATA / KCODE / BSS area ends at `$9F00`
+([memory_design.md](../memory_design.md)).  Bytes 0–5 are the c64's
 (hash, value bytes 0–1, name_ptr, scope); bytes 6–7 are the value's
 upper word.  Every writer of `sym_val` sets all four bytes: `.const`
 the expression's 32 bits ([expr.md § 32-bit

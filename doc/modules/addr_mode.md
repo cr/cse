@@ -42,13 +42,13 @@ clobber.
 
 ### asm_skip_ws
 **In:** `asm_ptr`, Y = current offset
-**Out:** Y advanced past spaces ($20) and tabs ($A0); A = the first
-other byte.
+**Out:** Y advanced past spaces ($20) and the tabs $A0 and $09
+(`io_is_blank`); A = the first other byte.
 **Partial-result state** (Principle 13): `asm_skip_ws` is itself a
 partial-result function (Y is the ancillary state); its contract is
 pinned transitively by every `test_parse_ok` case in
 `tests/unit/test_addr_mode.py` whose operand contains leading,
-trailing, or embedded whitespace (spaces and `$A0`), and by
+trailing, or embedded whitespace (spaces, `$A0` and `$09`), and by
 `TestModeParseStopContract`'s offsets (`TestAsmSkipWs` is a vocal
 skip that says so).
 **Clobbers:** A
@@ -130,8 +130,10 @@ REL16.  A wide value in a narrow-only form (`(expr),Z`, `(expr,SP),Y`,
 `[expr]`) is a syntax error, as a wide `(expr),Y` is on every build.
 
 Operand values parsed by `expr_eval_nb` (no-banking variant of
-`expr_eval`).  Accepts `$hex`, `%binary`, decimal, labels, `*` (PC),
-and arithmetic expressions.  ZP vs ABS determined by `expr_wide`:
+`expr_eval`).  Accepts `$hex`, `%binary`, decimal, characters (`"c"`,
+`"cc"`), labels, `*` (PC) — on m65 also the flat `H.AAAA`
+([expr.md § 32-bit values](expr.md#32-bit-values-m65)) — and
+arithmetic expressions.  ZP vs ABS determined by `expr_wide`:
 narrow (0) → ZP modes, wide (1) → ABS modes.
 
 `#` has two roles.  At the start of the operand it is the IMM prefix
@@ -216,7 +218,8 @@ use (`;?N: bad insn` otherwise).
   the m65 build also S=$53, P=$50 (in `,SP`) and Z=$5A.  `[`=$5B and
   `]`=$5D (typed SHIFT+`:` / SHIFT+`;` on the C64 keyboard).
 - Operand values delegated to `expr_eval_nb` (expr.s), which handles
-  `$hex`, `%binary`, decimal, labels, `*`, and operators.
+  `$hex`, `%binary`, decimal, characters (`"c"`), labels, `*`
+  (m65 also `H.AAAA`), and operators.
 - Whitespace: space ($20) and the tabs $A0 and $09 (`io_is_blank`).
 - End-of-expression (`_au_is_end`): NUL, CR ($0D), LF ($0A), `;`,
   `//`; after an operand also `#` (`_au_check_end`).

@@ -195,6 +195,11 @@ across the gap.  No-op at the respective buffer end (`buf_base` /
 
 ### gb_clip_copy / gb_delete / gb_clip_put / gb_clip_drop / gb_rev
 
+`gb_clip_copy`, `gb_delete`, `gb_clip_put` and `gb_rev` are cold
+code on the c64 (`KCODE`): editor.s's `ed_clip_key`, itself cold,
+reached through `CCALL`, is their only caller.  `gb_clip_drop` stays
+resident: `gb_ensure_room` calls it.
+
 - **`gb_clip_copy`** — In: `ed_tmp` = *n*, C=1: add a CR.  Out: C=1 —
   the *n* bytes before the cursor (and the CR) are the clipboard,
   copied to `buf_base − n(+1)` … `buf_base` (the old one dropped), the
@@ -212,9 +217,10 @@ across the gap.  No-op at the respective buffer end (`buf_base` /
   republished.  Called by `gb_ensure_room` when it cannot grow.
 - **`gb_rev`** — In: `save_ptr` = a byte of the text before the gap,
   A/X = an end (exclusive) up to `gap_lo`.  The bytes between reversed
-  in place; the line swaps' tool (editor.md § Clipboard and line
-  moves: the upper line, the lower line, then both with the CR between
-  them, reversed — the lines exchanged).
+  in place; the tool of the line swaps, the block moves and their
+  undo (editor.md § Clipboard and line moves: the upper part, the
+  lower part, then both with the CR between them, reversed — the
+  parts exchanged).
 
 **Clobbers** (copy, delete, put, drop): A, X, Y, `ed_tmp`, `ed_scr`,
 `read_ptr` (= save_ptr), symtab ZP.  `gb_rev`: A, Y, `ed_scr`,
@@ -342,7 +348,7 @@ and CRs `cb_crs` (2); `gb_clip_put`'s length `cb_len` (2);
 
 **ZP (from zp.s, allocation in [zp.md](zp.md)):** `gap_lo`, `gap_hi`,
 `buf_base`, `ed_top_ptr`, `read_ptr` (= save_ptr), `ed_tmp`, `ed_scr`,
-`ed_dirty`.
+`ed_dirty`, `ed_undo` (c64 `$7F`; m65 zp.s's BSS).
 
 **Depends on:** `zp` (ZP vars), `strings` (`s_workstart`,
 `s_workend`), `symtab` (`sym_define` + sym_name/val/wide ZP),

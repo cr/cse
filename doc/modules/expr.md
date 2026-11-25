@@ -126,12 +126,12 @@ factor     = '$'hex | '%'bin | decimal | '*' | label        [parse_factor]
 
 ### 32-bit values (m65)
 
-On m65 a value is 32 bits (slice 3, F5a): `expr_val` is 4 bytes (base
+On m65 a value is 32 bits: `expr_val` is 4 bytes (base
 page), `_ex_tmp`, `_mul_tmp` and `_div_rem` 4 (BSS), and every
 operator computes in 32 bits by 4-byte loops — `*` and `/` by a
 32-bit shift-and-add / shift-and-subtract, a shift count of 32 or more
 shifts every bit out.  A result wraps at 32 bits as the c64's wraps at
-16.  The c64 stays 16-bit, its code unchanged.
+16.  On the c64 a value is 16 bits.
 
 A pending left operand waits on an **operand stack** in BSS
 (`_ex_stk`), not the hardware stack: an entry is 6 bytes — the
@@ -150,20 +150,21 @@ below the c64's 3 bytes a pending operand
 | `$` hex, 1–2 / 3–4 / 5–8 digits | as written (a ninth digit `ovfl`) | ZP / ABS / **FAR** |
 | decimal, `%` binary | as written, up to $FFFFFFFF (`ovfl` past it) | by value: ≤ $FF ZP, ≤ $FFFF ABS, else FAR |
 | `H.AAAA` — a flat literal, first character a digit 0–9 | `H` × $10000 + `AAAA` | FAR |
+| `"c"` / `"cc"` / `"cccc"` — characters | their PETSCII codes as typed, the first the low byte | ZP / ABS / **FAR** |
 | `*` | `asm_pc`'s low word, as on the c64 | by value |
 | a label | the symbol's 32-bit value (symtab.md) | as stored, FAR when above $FFFF |
 
 The flat literal is the REPL's (repl.md § Banks): one to four hex
 digits with a value up to $FFF, a dot, exactly four hex digits — `4.2000`,
 `0ffd.3000` (a leading digit, so `ffd.3000` stays a label).  Digits
-not in that shape are a decimal number as before (`4.200` is `4`,
+not in that shape are a decimal number (`4.200` is `4`,
 the parse stopping at the dot).
 
-`expr_wide` gains a third value: 0 ZP, 1 ABS, 3 **FAR** (bit 1: the
+`expr_wide` has a third value: 0 ZP, 1 ABS, 3 **FAR** (bit 1: the
 value, or a factor it came from, is above $FFFF; FAR implies ABS, so
 the OR that merges two widths keeps the wider).  `<` and `>` are
-bytes 0 and 1 as before (narrow); bytes 2 and 3 are `<(x>>16)` and
-`>(x>>16)` (D-F-7).  The return code keeps its meaning: 0 ZP, 1 ABS
+bytes 0 and 1 (narrow); bytes 2 and 3 are `<(x>>16)` and
+`>(x>>16)`.  The return code: 0 ZP, 1 ABS
 or FAR (`expr_wide` tells them apart).
 
 **Range.**  `expr_eval` (and `expr_eval_nb`) serve the 16-bit
@@ -177,7 +178,7 @@ with the check off, for the consumers that take 32 bits: `.org`
 symtab.md), a REPL address argument (`try_addr_or_err`) and `?`.
 The opt-in lasts one evaluation.
 
-**The same-bank rule** (slice 3, F5b): the check also passes a value whose top
+**The same-bank rule**: the check also passes a value whose top
 word is **`expr_bank`** (BSS, exported, 2 bytes): the bank a 16-bit
 consumer takes as its own — the flat segment's while asm_src
 assembles one, the current address's around the REPL's `.` at a flat
@@ -197,6 +198,7 @@ Width sources (leaves):
 | `$` hex literal | 1–2 digits (`$00`–`$ff`) | 3–4 digits (`$000`–`$ffff`) |
 | Decimal literal | value ≤ $FF | value > $FF |
 | `%` binary literal | value ≤ $FF | value > $FF |
+| `"c"` character literal | one character (`"c"`) | two characters (`"cc"`) |
 | Label | `sym_wide` = 0 at definition, read backward | `sym_wide` = 1 at definition, or a forward read (`sym_fwd`), or undefined |
 | `*` (PC) | `asm_pc` ≤ $FF | `asm_pc` > $FF |
 
@@ -268,13 +270,13 @@ a syntax error at the caller's contract tier.  See
 
 | Input | val | `expr_ptr` stops at |
 |-------|-----|---------------------|
-| `"1x"` | 1 | `'x'` (offset 1) |
-| `"$10gg"` | $10 | `'g'` (offset 3) |
-| `"1 + 1"` | 2 | NUL (offset 5, fully consumed) |
-| `"1 x"` | 1 | `'x'` (offset 2 — space consumed by `parse_mul::skip_sp`) |
-| `"1,2"` | 1 | `','` (offset 1 — `,` is not a recognised operator) |
-| `"42;cmt"` | 42 | `';'` (offset 2) |
-| `"1 // c"` | 1 | the first `'/'` (offset 2 — `//` starts a comment, it is not a divide) |
+| `1x` | 1 | `'x'` (offset 1) |
+| `$10gg` | $10 | `'g'` (offset 3) |
+| `1 + 1` | 2 | NUL (offset 5, fully consumed) |
+| `1 x` | 1 | `'x'` (offset 2 — space consumed by `parse_mul::skip_sp`) |
+| `1,2` | 1 | `','` (offset 1 — `,` is not a recognised operator) |
+| `42;cmt` | 42 | `';'` (offset 2) |
+| `1 // c` | 1 | the first `'/'` (offset 2 — `//` starts a comment, it is not a divide) |
 
 **Greediness.**  The parser is greedy within each grammar production:
 `parse_expr`, `parse_add`, and `parse_mul` each call `skip_sp`
@@ -318,7 +320,8 @@ operator peek fails, `expr_ptr` stays where `skip_sp` last parked it.
 - **16-bit wraparound:** Arithmetic on computed results silently
   wraps: `$FFFF + 1 = $0000`, `$100 * $100 = $0000`.  Overflow
   (3) comes only from literal parsing (5+ hex digits, decimal
-  >65535, 17+ binary digits) and from the nesting limit.  On m65 the
+  >65535, 17+ binary digits, a four-character literal (`"abcd"`) on
+  the c64) and from the nesting limit.  On m65 the
   arithmetic wraps at 32 bits, the literals overflow past 8 hex
   digits, $FFFFFFFF and 32 binary digits, and a value outside
   −$FFFF…$FFFF is `range` (7) for a 16-bit consumer.

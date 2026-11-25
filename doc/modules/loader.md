@@ -50,13 +50,16 @@ which it copies to `STUB_BASE`, and `stub_cold`), the Hypervisor's
 ([platform_layer.md § Constants](../platform_layer.md#constants)),
 zp (`stub_cold_target`, the cold target's cell), the KERNAL's
 `CHROUT`, and `src/m45_ops.inc`; plus the
-linker-supplied symbols
+linker-supplied symbols — c64: `__CODE_LOAD__`, `__CODE_RUN__`,
+`__CODE_SIZE__`, `__RODATA_SIZE__`, `__BSS_RUN__`, `__BSS_SIZE__`,
+`__KDATA_LOAD__`, `__KDATA_RUN__`, `__KDATA_SIZE__`,
+`__KCODE_LOAD__`, `__KCODE_RUN__`, `__KCODE_SIZE__`; m65:
 `__CODE_LOAD__`, `__CODE_RUN__`, `__CODE_SIZE__`, `__RODATA_SIZE__`,
-`__BSS_RUN__`, `__BSS_SIZE__`, `__KDATA_LOAD__`, `__KDATA_RUN__`,
-`__KDATA_SIZE__`, `__KCODE_LOAD__`, `__KCODE_RUN__`, `__KCODE_SIZE__`; on m65 also, for the stub copy, `__STUB_LOAD__`,
-`__STUB_RUN__`, `__STUB_SIZE__`; for KCODE, which rides in the
-install's one block, `__KCODE_SIZE__`; for the help text's copy to
-the reserve, `__HELP_LOAD__`, `__HELP_RUN__` and `__HELP_SIZE__`.
+`__KDATA_SIZE__` and `__KCODE_SIZE__` (KDATA and KCODE ride in the
+install's one block), `__BSS_RUN__`, `__BSS_SIZE__`, for the stub
+copy `__STUB_LOAD__`, `__STUB_RUN__`, `__STUB_SIZE__`, for the help
+text's copy to the reserve `__HELP_LOAD__`, `__HELP_RUN__`,
+`__HELP_SIZE__`.
 
 ## Test contract
 
@@ -99,13 +102,14 @@ Sequence (LOADER segment, load = run = $080D):
 5. `jmp _main` — control transfers to the runtime image.
 
 Only BSS is zeroed.  The rest of the banked RAM under the KERNAL
-(symbol table, `main.s`'s `COLD_ZP` snapshot, the editor's prompt) is
-not touched by the loader; see
+(symbol table and name heap, `main.s`'s `COLD_ZP` snapshot, the
+editor's prompt and undo record) is not touched by the loader; see
 [memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff).
 
-**Copy direction.**  Both copies are top-down (highest byte first)
-because CSE always has `dst > src` for both regions (payload lives
-low, runtime lives high; KDATA load is below `$EF93` run).  Backward
+**Copy direction.**  The three copies (CODE + RODATA, KDATA, KCODE)
+are all top-down (highest byte first) because CSE always has
+`dst > src` for each (payload lives low, runtime lives high; KDATA
+and KCODE load below their run, `$EF93`+).  Backward
 copy is always safe under this layout.  See
 [build_system.md § The ld65 load/run split](../build_system.md#the-ld65-loadrun-split).
 
@@ -136,8 +140,9 @@ image in bank 0):
    reserve `3.C000`; BSS → zero.  The job list is data in the LOADER
    segment.
 6. `ldx #4` · `jmp stub_cold` (X selects the stub's cold target),
-   which `MAP`s the CSE map, sets `B = CSE_BP` and jumps to `_main` (its `EOM` leaves the I flag as `sei` left it;
-   `_main` enables interrupts).  The loader does not execute the `MAP`
+   which `MAP`s the CSE map, sets `B = CSE_BP` and jumps to `_main`
+   (its `EOM` leaves the I flag as `sei` left it; `main_loop_top`'s
+   `cli` enables interrupts).  The loader does not execute the `MAP`
    itself: it runs in the `$2000–$7FFF` window the CSE map replaces.
 
 The m65 body does the C64 body's work (relocate, clear BSS, place

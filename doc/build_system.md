@@ -27,7 +27,7 @@
 | [`tests/unit/test_clean_build.py`](../tests/unit/test_clean_build.py) | test contract — a fresh `git worktree` of `HEAD` builds with one `make release` (no re-run) |
 | [`tests/integration/test_release_bundle.py`](../tests/integration/test_release_bundle.py) | test contract — the release bundle as `make bundle` builds it: the seven files, each PRG its release build, each disk's name and files ([§ The release bundle](#the-release-bundle)) |
 | [`tests/integration/test_release_smoke.py`](../tests/integration/test_release_smoke.py) | test contract — the release 6510 PRG boots from `SYS 2061` to the main loop and shows its splash |
-| [`tests/unit/test_makefile_guards.py`](../tests/unit/test_makefile_guards.py) | test contract — `make release` / `debug PLATFORM=m65` build the m65-45gs02 PRG through `src/m65_cse.cfg`; `make release` / `disk PLATFORM=m65` write the D81 with `c1541`; `make run PLATFORM=m65` (and `TARGET=m65`) starts `$(XMEGA65)` with the release PRG and the D81 on unit 8, not VICE; `make size PLATFORM=m65` reports the m65 PRG; an unknown platform is refused; each m65 region is bounded and an overflow fails the link |
+| [`tests/unit/test_makefile_guards.py`](../tests/unit/test_makefile_guards.py) | test contract — `make release` / `debug PLATFORM=m65` build the m65-45gs02 PRG through `src/m65_cse.cfg`; `make release` / `disk PLATFORM=m65` write the D81 with `c1541`, the PRG as `autoboot.c65`; `make release` writes the D64 with the exomizer builds as `cse` and `cse-6502`; `make run PLATFORM=m65` (and `TARGET=m65`) starts `$(XMEGA65)` with the release PRG and the D81 on unit 8, not VICE; `make size PLATFORM=m65` reports the m65 PRG; an unknown platform is refused, and an unknown C64 CPU; each m65 region is bounded and an overflow fails the link; the C64 configs' KHIGH area (`$EF93`, to the vectors) with KDATA then KCODE, the KBSS blocks packed below it and `REPL_SCREEN` under the I/O; `-DINTROSPECT` only with `INTROSPECT=1` |
 | [`tests/integration/test_m65_roms.py`](../tests/integration/test_m65_roms.py) | test contract — the verified MEGA65 ROMs (§ MEGA65 ROM): with any M65Emu snapshot present, each verified ROM has one, of the current snapshot format |
 | [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the m65 PRG boots to `_main` in xmega65 on each ROM, the installed machine M65Emu's `install_prg()` makes; `typed_run`, the typed-key loop it shares with `test_m65_step.py` and `test_m65_asm_run.py` |
 | [`tests/unit/test_build_parity.py`](../tests/unit/test_build_parity.py) | test contract — bundle `PROD_DEFS` equal the Makefile's `-D` sets (the CMOS mode has no Makefile build) |
@@ -116,7 +116,7 @@
 | `ca65` | Assembler — assembles all `.s` files to `.o` |
 | `ld65` | Linker — links `.o` files into final binary; generates `.map` |
 | `make` | Build orchestration |
-| `python3` | Table generation (`dev/mnemonic_tables.py`, `dev/dasm_tables.py`) |
+| `python3` | Table generation (`dev/mnemonic_tables.py`, `dev/dasm_tables.py`, `dev/help_text.py`) |
 | `exomizer` | SFX compressor — produces self-extracting PRG for disk |
 | `pytest` | Test runner (via pipenv virtualenv) |
 | `py65` | Python 6502 CPU emulator, used by `C64Emu` |
@@ -164,7 +164,12 @@ Pass 2 (production): `ld65 -C build/<profile>/<cpu>/c64_cse.cfg`
 links with the correct runtime addresses.  CODE and RODATA use ld65's
 `load`/`run` address split — they are placed in the file directly
 after the loader, but all symbol references resolve to the runtime
-address.  The loader copies them at boot.  The figures of a build
+address.  The loader copies them at boot.  KDATA and then KCODE run
+in KHIGH, one area under the KERNAL from `$EF93` to the vectors
+(`$FFFA`), the same in both C64 configs; either growing into the
+vectors fails the link
+([memory_design.md § Banked layout](memory_design.md#banked-layout-e000ffff)).
+The figures of a build
 (runtime start, segment sizes, free regions) are the `layout:` line
 and `make size`; this document states none, since every change moves
 them.
@@ -328,8 +333,8 @@ Only the output directory and assembler flags differ:
 
 | Profile | Flags | Exomizer | Symbols in `.lbl` |
 |---------|-------|----------|-------------------|
-| `release` | `-t c64` | yes (C64 builds) | ~410 (exports only) |
-| `debug` | `-g -t c64 -DDEBUG` | no | ~2040 (all labels) |
+| `release` | `-t c64` | yes (C64 builds) | exports only |
+| `debug` | `-g -t c64 -DDEBUG` | no | all labels |
 
 The `-g` flag tells ca65 to embed debug symbols in `.o` files.
 When linked with `ld65 -Ln`, the resulting `.lbl` file contains
@@ -497,6 +502,7 @@ link instead of overwriting the neighbour:
 | `LOADADDR`, `EXEHDR` | `$2001` | bank 0, the PRG image | — | the file |
 | `LOADER` | `$200D` | bank 0, the PRG image (discarded) | — | the file |
 | `STUB` | `$1FA8` | `0.1FA8` | `$0058` (to `0.1FFF`) | the file, copied by the loader |
+| `ZEROPAGE` | `$00` (base-page offsets) | CSE's base page `0.1F00` (`B = $1F`) | `$00A8`, below the resident stub (`0.1FA8`) | cleared by the loader |
 | `CODE`, `RODATA`, `KDATA`, `KCODE` | `$2000`, in that order | `3.2000` | with `BSS`: `$7F00` (CSE's window `CSEWIN`, to `SYM_TABLE`) | the file, DMA'd by the loader as one block |
 | `BSS` | after `KCODE` | CSE's window | (the same area) | cleared by the loader |
 | `HELP` | `$C000` (a far pointer's offset) | the reserve `3.C000` | `$1000` (`RESERVE`) | the file, DMA'd by the loader |
@@ -513,7 +519,6 @@ too.  The help popup's text (`HELP`, help.md) lives
 in the reserve `3.C000`, which the CSE map does not show (`$C000` is
 the interface ROM): read through a far pointer, it takes no room in
 CSE's window.
-| `ZEROPAGE` | `$00` (base-page offsets) | CSE's base page `0.1F00` (`B = $1F`) | `$00B0`, below the resident stub | cleared by the loader |
 
 The source region (`2.4000–2.BFFF`) and the directory buffer
 (`2.D000–2.FFFF`) are not segments: they hold nothing at load time
@@ -541,7 +546,8 @@ m65-45gs02 CPU set whatever `CPU` says.
 (`SYS 8205`) starts the loader at `$200D`, which installs the stub,
 the code and the data and enters `_main` through the stub
 ([memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode)).
-`RUN` after `LOAD "CSE"` starts it, as `RUN` does on the C64.
+A MEGA65 boots it from the mounted D81 at reset; `DLOAD "AUTOBOOT.C65"`
+and `RUN` start it too ([§ The release bundle](#the-release-bundle)).
 
 **Distribution — raw, no exomizer.**  The 1581 and the disk images
 load fast enough that packing buys nothing; every m65 output is
@@ -554,8 +560,8 @@ uncompressed.
   `01`), holding the PRG as `autoboot.c65`, the file the MEGA65 boots
   from the default disk at reset; `DLOAD "AUTOBOOT.C65"` and `RUN`
   start it as well.
-- No cartridge yet: a later release's, from A3's record
-  ([TODO § Analysis tasks](TODO.md#analysis-tasks-own-cycles-their-results-are-doc-deltas)).
+- No cartridge: a later release's, from the m65 analysis task A3's
+  record ([TODO § The m65 cartridge](TODO.md#the-m65-cartridge-later-release)).
 
 **Run.**  `make run PLATFORM=m65` builds the release PRG and the D81
 and starts `$(XMEGA65)` with both: `-prg build/release/m65/cse-m65.prg
@@ -573,7 +579,7 @@ RESTORE Page Down, and the PC's Escape is the MEGA65's ESC.  Automation never st
 **Gates.**  The C64 release PRGs stay byte-identical through every
 m65 step ([platform_layer.md § Gates](platform_layer.md#gates)); the
 m65 PRG's two banks are bounded by the linker as above, and its size
-joins `BUDGET` once it first builds ([§ Size gate](#size-gate)).
+is in `BUDGET` ([§ Size gate](#size-gate)).
 
 ## Table generation
 
@@ -630,13 +636,14 @@ reason and the measured cycle change.  A file is recorded on the
 working tree before that commit is made, so its `source_rev` names
 the HEAD it was recorded on, with `-dirty` marking the uncommitted
 changes the carrying commit then makes (a size-budget commit may land
-between the two: `asm_dasm_45gs02.json`'s `777ce61` sits below F5a's
-budget commit; `dev/capture_golden.py`).
+between the two; `dev/capture_golden.py`).
 
 ### Size gate
 
-`tests/integration/test_size_budget.py` holds each C64 release PRG
-(unpacked) to its byte budget, `BUDGET`.  The budget is a ratchet, in
+`tests/integration/test_size_budget.py` holds each release PRG
+(unpacked; the two C64 builds and m65-45gs02) to its byte budget,
+`BUDGET`, and each C64 build's runtime start to its floor,
+`RUNTIME_FLOOR`.  The budget is a ratchet, in
 the spirit of the golden files:
 
 - **Shrink.**  A commit that makes a C64 build smaller lowers that
@@ -651,9 +658,8 @@ the spirit of the golden files:
   code that moves into KCODE (it still loads from the PRG), so the
   workspace has a gate of its own: `RUNTIME_FLOOR` holds each C64
   build's runtime start (`RUNTIME_START`, the `CODE` run address in
-  its release map) at or above a floor, `$7C00` for both (the 6510's
-  since v1.1 Phase C; the 6502's since Phase E — A2 had won it back
-  to `$7D00`).  It is a
+  its release map) at or above a floor, `$7C00` for both C64 builds.
+  It is a
   ratchet too: a commit that wins a page raises the floor in the same
   commit; lowering it is a decision of its own, in a commit of its
   own, as a budget raise is.
@@ -718,11 +724,10 @@ platform, `cse-<platform>.d64` / `.d81`.
 | `cse-m65.d81` | `autoboot.c65` (the m65 PRG) |
 
 The names on a disk carry no platform part.  The c64's image holds
-its default build as `cse`, so `LOAD "CSE",8,1` starts it; the m65's
-holds it as `autoboot.c65`, so a MEGA65 boots it from the mounted
-image at reset.
-The c64's are the exomizer builds,
-without `-exo` in the name.  Each disk is named `cse <VERSION>`, id
+its exomizer builds, without `-exo` in the name: the default one as
+`cse`, so `LOAD "CSE",8,1` starts it.  The m65's holds its raw PRG as
+`autoboot.c65`, so a MEGA65 boots it from the mounted image at reset.
+Each disk is named `cse <VERSION>`, id
 `01` ([§ Version propagation](#version-propagation)).
 
 ### Continuous integration
@@ -823,7 +828,7 @@ protocol works regardless of which KERNAL is loaded.
 `make test` requires both the **debug** and **release** builds.
 Most tests (including C64Emu-based tests) run against the debug
 6510 PRG (`build/debug/6510/cse.prg`, the default build), which has
-full symbol coverage via its `.lbl` file (~2040 symbols).  The
+full symbol coverage via its `.lbl` file (all labels).  The
 `cse_release_prg` fixture serves the shipping binary:
 `test_release_smoke.py` boots the release 6510 PRG from its `SYS`
 target through the loader to the main loop.

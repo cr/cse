@@ -31,7 +31,8 @@ calling convention, the stack contract) say where m65 differs.
 
 4. **One screen, save/restore.** Both REPL and editor use screen RAM
    at $0400 (m65: the KERNAL's screen, § Memory Map — m65).  Entering the editor saves the REPL screen (1000 bytes)
-   to banked RAM under the KERNAL ([§ Banked layout](#banked-layout-e000ffff));
+   to the RAM under the I/O, `$D000–$D3E7`
+   ([§ Memory Map — Runtime](#memory-map--runtime-c64-builds));
    leaving it restores the screen.  The editor view is always
    reconstructable from the gap buffer; only the REPL screen needs
    saving.
@@ -107,6 +108,8 @@ or ZP variables.
 | **BSS** | Uninitialized runtime state in main RAM (follows RODATA; zeroed by the loader; no PRG space) |
 | **KDATA** | Read-only tables under the KERNAL ROM, copied from the PRG payload by the loader |
 | **KBSS** | Structures under the KERNAL ROM that take no PRG space.  The loader does not clear them; each owner initialises its own ([§ Banked layout](#banked-layout-e000ffff)) |
+| **KCODE** | Cold code under the KERNAL ROM, right after KDATA, run with the KERNAL banked out through `CCALL`; copied from the PRG payload by the loader ([§ Banked layout](#banked-layout-e000ffff)) |
+| **KHIGH** | The linker area `$EF93–$FFF9` that holds KDATA, then KCODE |
 
 ## Target Compatibility
 
@@ -172,8 +175,7 @@ and banking hazards).
 
     $0000-$00FF  Zero page
       $00-$01    CPU I/O port
-      $02-$7B    CSE ZP variables (zp.md)
-      $7C-$7F    Not allocated by CSE
+      $02-$7F    CSE ZP variables (zp.md; none free)
       $80-$FF    KERNAL work area
     $0100-$01FF  6502 hardware stack (shared CSE + user code)
     $0200-$02A6  KERNAL editor state, input buffer
@@ -193,7 +195,7 @@ and banking hazards).
       ...        Slack below $D000 (under one page; unused, not cleared)
     $D000-$DFFF  I/O (VIC-II, SID, CIA1, CIA2)
       $D000-$D3E7  the RAM under the I/O: the REPL screen save
-                   (1000 B; § Banked layout)
+                   (1000 B, `REPL_SCREEN`)
     $E000-$FFFF  Banked data under KERNAL ROM (see § Banked layout)
 
 The ZP lines are the CSE view.  During a user run the whole of
@@ -251,16 +253,17 @@ The ordering rule for batch callers is in
     KBSS 3987 B · KHIGH (KDATA + KCODE) 4199 B · vectors 6 B
 
 The REPL screen save (1000 B) is not here but under the I/O,
-`$D000–$D3E7` (`REPL_SCREEN`, platform.inc), since A2 (v1.1).
+`$D000–$D3E7` (`REPL_SCREEN`, platform.inc;
+[§ Memory Map — Runtime](#memory-map--runtime-c64-builds)).
 
 | Region | Defined in | Initialised by |
 |--------|-----------|----------------|
-| Symbol table | `sym_table` (symtab.s) | `sym_clear` at cold init and before each assembly |
-| Name heap | `SYM_HEAP`/`SYM_HEAP_END` (symtab.s) | `sym_clear` resets the heap pointer; names are written before they are read |
-| REPL screen save | `REPL_SCREEN` (editor.s; `$D000`, under the I/O) | `enter_editor` writes it before `leave_editor` reads it, both through `copy_1000` with `$01` = `$34` |
-| Cold-init ZP snapshot | `COLD_ZP` (main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
-| Editor prompt | `ED_PROMPT` (editor.s) | C=+F / C=+G set its length before anything reads it; cold code alone reads it |
-| Undo record | `UNDO_REC` (editor.s) | a cut, paste or move writes it before `ed_undo` lets C=+Z read it; cold code alone reads it |
+| Symbol table | `SYM_TABLE` (platform.inc; `sym_table`, symtab.s) | `sym_clear` at cold init and before each assembly |
+| Name heap | `SYM_HEAP`/`SYM_HEAP_END` (platform.inc; used by symtab.s) | `sym_clear` resets the heap pointer; names are written before they are read |
+| REPL screen save | `REPL_SCREEN` (platform.inc; `$D000`, under the I/O; used by editor.s) | `enter_editor` writes it before `leave_editor` reads it, both through `copy_1000` with `$01` = `$34` |
+| Cold-init ZP snapshot | `COLD_ZP` (platform.inc; used by main.s) | `_main` at cold init; read by `cse_exit_to_basic` |
+| Editor prompt | `ED_PROMPT` (platform.inc; used by editor.s) | C=+F / C=+G set its length before anything reads it; cold code alone reads it |
+| Undo record | `UNDO_REC` (platform.inc; used by editor.s) | a cut, paste or move writes it before `ed_undo` lets C=+Z read it; cold code alone reads it |
 | KDATA | the `KDATA` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | KCODE | the `KCODE` segment (c64_cse.cfg) | the loader copies it from the PRG |
 | Vector shadows | main.s | `setup_interrupts` |
@@ -272,8 +275,8 @@ packing).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
 then KCODE: the cold code has whatever room KDATA leaves, and either
 growing into the vectors fails the link (test_makefile_guards.py pins
 the area in both configs).  The 6510's KDATA is 681 B and the 6502's
-400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; after
-v1.1 Phase F it holds 3 116 B, 402 / 683 B free.
+400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; it holds
+3 116 B, 402 / 683 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
@@ -295,7 +298,10 @@ tenants: the editor's clipboard, line- and block-move keys
 page, top and end keys (`ed_prompt_key`, the search, editor.md § Find
 and go-to), the gap buffer's clipboard routines (gap_buffer.md), and
 the memory map's body, `cmd_info_cold`, with its `info_tbl_*` rows
-(repl.md § cmd_info), behind the resident entry `cmd_info`.  On m65
+(repl.md § cmd_info), behind the resident entry `cmd_info`, the
+hunt / fill / transfer commands `h`, `f`, `T` (`cold_cmd`, behind
+`exec_line`'s resident `@h_cold`), and the undo, C=+Z (in
+`ed_clip_key`).  On m65
 KCODE is a segment of CSE's window like CODE, and `CCALL` is a plain
 `jsr`.
 
@@ -308,9 +314,9 @@ recopy).  Their bodies and order are owned by
 
 | Entry point | Reason | Composes |
 |-------------|--------|----------|
-| `cse_recover` | Internal CSE fault (unexpected BRK in kernel code) | hw_reinit + end_debug + refresh; SP := $FF |
+| `cse_recover` | Internal CSE fault (unexpected BRK in kernel code) | hw_reinit + end_debug + refresh; SP := `STACK_TOP` |
 | `cse_end_debug` | The user ended the debug session (a `y` at a gate) | end_debug; SP := `kernel_init_sp` |
-| `cse_refresh` | The user asked for the view back (RUN/STOP+RESTORE in kernel mode, CLR, `R`) | refresh; SP := `reg_sp` (the session's user stack is kept) |
+| `cse_refresh` | The user asked for the view back (RUN/STOP+RESTORE in kernel mode, CLR, `R`, the m65 ESC 4 / 5 / 8 switch) | refresh; SP := `reg_sp` (the session's user stack is kept) |
 
 A fault recovery also resets the REPL globals (`state`, `cur_addr`,
 `block_size`, `cur_device`) — `cse_recover` does not trust them.
@@ -424,10 +430,8 @@ time, the file is a flat image:
       ...        CODE + RODATA payload
       ...        KDATA payload (copied to $EF93+ under the KERNAL;
                    KBSS regions are not in the file)
+      ...        KCODE payload (copied right after KDATA)
     end of file
-
-(KDATA is copied to `$EF93+`, KCODE right after it; the KCODE payload
-follows KDATA's in the file.)
 
 The loader is the first code to run.  It moves the payload to its
 run-time position ([§ Loader Module](#loader-module-loaders)), then
@@ -632,7 +636,7 @@ hardware and the KERNAL, never assumed
 
 The loader is a **discardable bootstrap** linked into the PRG build
 only: it runs once at startup, moves CODE + RODATA to the runtime
-start, zeroes BSS, copies KDATA under the KERNAL and jumps to
+start, zeroes BSS, copies KDATA and KCODE under the KERNAL and jumps to
 `_main`.  After that nothing references it — its bytes are part of
 the workspace.  It does not bank and does not touch KBSS or the
 vectors (`setup_interrupts` installs those at cold init).  Steps and
@@ -689,9 +693,9 @@ pointers are far pointers with the source bank
 
 ## Zero Page Layout
 
-The allocation of $02–$7B — every variable, its address and its
-module — is owned by [zp.md](modules/zp.md) (source: `src/zp.s`).
-$7C–$7F are not allocated by CSE.  On c64 user code may use all of
+The allocation of $02–$7F — every variable, its address and its
+module — is owned by [zp.md](modules/zp.md) (source: `src/zp.s`);
+no byte is free.  On c64 user code may use all of
 $00–$7F, since CSE swaps the whole range
 ([userland_contract.md § 3](userland_contract.md#3-memory-regions));
 on m65 CSE's zero page is its own base page, `0.1F00`, and base page

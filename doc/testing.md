@@ -342,12 +342,11 @@ models none of them either.
   columns (a 0 bit selects), port B reads a 0 in the row of each held
   key in a selected column — the matrix `C64Emu` reads, shared
   (`emu_base.KeyMatrix`); `press_key()`, `press_stop()` and their
-  releases set it.  Port A starts at `$7F`, column 7, as the KERNAL's
+  releases set it.  Port A starts at `$7F` (column 7), as the KERNAL's
   IOINIT leaves it (`3.F09E`, both ROMs; the CIAs are not in a
-  snapshot), so `SCANSTOPKEY` sees a held STOP at once — the resident
-  stub's NMI check reads it so — and the KERNAL's frame work reads the
-  same column: `press_stop()` and one tick make `STOP` (`$FFE1`)
-  report the key, as on the C64.
+  snapshot).  So the resident stub's NMI check (`SCANSTOPKEY`) sees a
+  held STOP at once, and `press_stop()` and one tick make `STOP`
+  (`$FFE1`) report the key, as on the C64.
 - **The VIC interrupt latch** (`$D019`), as xmega65 shows it
   (`m65_latches.json`): bits 0–3 latched, cleared by writing 1s to
   them (the KERNAL acknowledges with `TSB $D019`; a 0 clears nothing);
@@ -841,12 +840,14 @@ The installed machine they check is
   untouched, PRG and SEQ load and save, the source through `l` / `s`.
 - **Tier X, the disk** (`tests/emulator/test_m65_d81.py`, each ROM):
   the debug PRG on a D81 formatted as `make disk PLATFORM=m65` formats
-  it, started with `-8` and `-autoload`; on unit 8, through CBDOS, `$`
+  it (the PRG as `autoboot.c65`), started with `-8` and `-autoload`;
+  on unit 8, through CBDOS, `$`
   equals `c1541`'s listing (CHARPTR stays the internal set's), a PRG
   saved and loaded back, a source saved from the editor, both files
   read back with `c1541` (a SEQ as `name,s`).  CBDOS's status has no
   space after the code: `00,ok,00,00`.  The release D81 and the
-  README's `DLOAD` start are left manual.
+  README's two starts (reset boot, `DLOAD "AUTOBOOT.C65"`) are left
+  manual.
 - **Tier X, the 45GS02 step** (`tests/emulator/test_m65_step.py`, each
   ROM): a program typed with `.` (a Q load, a far load, a 16-bit
   `BRA`, `JMP ($30FF)`) stepped with `t` from a cold preview; the
@@ -1722,8 +1723,8 @@ module's code + its data.
 Integration-tier tests load the debug 6510 PRG
 (`build/debug/6510/cse.prg`, the default build) into `C64Emu` and call into any
 function by its `.lbl`-file address.  Debug builds include `-g`
-symbols, so the `.lbl` file contains all labels (~2040 symbols)
-rather than just exports (~410).  For build details see
+symbols, so the `.lbl` file contains all labels rather than just
+exports.  For build details see
 [build_system.md § Test build pipeline](build_system.md#test-build-pipeline).
 
 ### C64Emu — emulator class
@@ -1766,20 +1767,21 @@ On construction:
   `TestReplScreenSave`; the model: test_c64emu_banking.py
   `TestRamUnderIo`).
 - With a KCODE segment in the symbols (`__KCODE_RUN__`,
-  `__KCODE_SIZE__`), a **KCODE guard** checks every PC at `$E000` and
-  above: a PC in KCODE with the KERNAL in (cold code called without
-  `CCALL`, so ROM bytes would run) or under the KERNAL outside KCODE
-  with the KERNAL out (cold code reached a KERNAL routine) stops the
-  run with `RuntimeError` — so every test that runs cold code checks
-  the rule of [memory_design.md § Banked
-  layout](memory_design.md#banked-layout-e000ffff).
-  With the KERNAL in, the ROM's own code runs in KCODE's range too
-  (since A2 its `UDTIM`, `$F69B`, and the code after it), so
-  the first half is what a missing `CCALL` does: a PC at one of
-  KCODE's labels, reached from below `$E000` (the step before ran
+  `__KCODE_SIZE__`), a **KCODE guard** (`_kcode_guard`) checks every
+  PC from `$E000` up to the vectors (`$FFFA`) against the rule of
+  [memory_design.md § Banked
+  layout](memory_design.md#banked-layout-e000ffff): cold code runs
+  under the KERNAL with the KERNAL out (`CCALL`), and nothing else
+  does.  With the KERNAL in, the ROM's own code runs in KCODE's range
+  too (its `UDTIM`, `$F69B`, and the code after it; on the 6510 the
+  NMI entry `$FE43` as well), so a call without `CCALL` is a PC at one
+  of KCODE's labels reached from below `$E000` (the step before ran
   below `$E000`, or the harness started the run there) and not by an
   interrupt entry; a trap on a jump-table entry (a virtual drive's)
-  that returns into the ROM is the ROM's flow.  `TestKcodeGuard` (test_repl.py) pins both halves,
+  that returns into the ROM is the ROM's flow.  With the KERNAL out,
+  a PC under it outside KCODE is cold code that reached a KERNAL
+  routine.  Either stops the run with `RuntimeError`, so every test
+  that runs cold code checks the rule.  `TestKcodeGuard` (test_repl.py) pins both halves,
   the jiffy IRQ through `UDTIM` with KCODE over it, and `io_sync` with the
   KERNAL out.
 - Screen RAM ($0400–$07E7) filled with $20 (space).
@@ -1813,7 +1815,8 @@ hardware probing (VIC-II, CIA) which has no effect in py65.
 #### Execution
 
 ```python
-steps = emu.jsr(addr, a=0, x=0, y=0, carry=None, max_cycles=500_000)
+def jsr(self, addr, *, carry=None, max_cycles=500_000, **regs)  # regs: a, x, y
+steps = emu.jsr(addr, a=0, carry=True)
 ```
 
 `jsr(addr)` simulates a JSR to `addr`:
@@ -1821,8 +1824,8 @@ steps = emu.jsr(addr, a=0, x=0, y=0, carry=None, max_cycles=500_000)
 1. Resets the stack to hold the sentinel return address
    (`SENTINEL` = `$DFF0`, an I/O address CSE never executes; SP =
    `$FD`).
-2. Sets A/X/Y (and the carry, if given) from the keyword arguments,
-   sets PC = `addr`.
+2. Sets the A/X/Y given (and the carry, if given); the others keep
+   their values.  Sets PC = `addr`.
 3. Steps the CPU until PC reaches the sentinel address.
 4. Returns the step count (`max_cycles` bounds steps, not cycles).
 5. Raises `TimeoutError` if `max_cycles` is exceeded (reports
@@ -2020,7 +2023,7 @@ get their own small binary.
 
 | Bundle (fixture) | Modules | Stub | Tests |
 |--------|---------|------|-------|
-| `asm_core` (`asm_syms`, `asm_6510_syms`, `asm_6502_syms`, `AsmCoreSymbols(config)`) | zp, strings, cse_io (the source's white space), opcode_lookup, asm_line, asm_err, addr_mode, expr, symtab, mem, mn_modes, mn_asm_tables, mn_classify + mn7, mn7_tables (6510, 65c02, 45gs02) or mn6, mn6_tables (6502) | `asm_core_test_stub.s` (linker symbols; `log_warn` mock); the `45gs02` variant links with `dev/m65_test.cfg` | test_addr_mode, test_asm_line, test_opcode_lookup, test_expr, test_asm_err, test_golden_asm_dasm, test_asm_m65, test_mn_classify (m65 keys) |
+| `asm_core` (`asm_syms`, `asm_6510_syms`, `asm_6502_syms`, `AsmCoreSymbols(config)`) | zp, strings, cse_io (`io_is_blank`, `pet_to_scr`), opcode_lookup, asm_line, asm_err, addr_mode, expr, symtab, mem, mn_modes, mn_asm_tables, mn_classify + mn7, mn7_tables (6510, 65c02, 45gs02) or mn6, mn6_tables (6502) | `asm_core_test_stub.s` (linker symbols; `log_warn` mock); the `45gs02` variant links with `dev/m65_test.cfg` | test_addr_mode, test_asm_line, test_opcode_lookup, test_expr, test_asm_err, test_golden_asm_dasm, test_asm_m65, test_mn_classify (m65 keys) |
 | `mn6` / `mn7` (`mn6_syms`, `mn7_syms` the CMOS mode, `mn7_6510_syms`) | zp, mn6/mn7 + tables, mn_classify | (none — pure leaf) | test_mn_classify |
 | `asm_src` (`as_syms`) | asm_core's modules (mn7 set) + asm_src; cse_io's own output (`io_putc`, `io_utoa`, …) writes the bundle's screen | `asm_src_test_stub.s` (source reader, `newline` and `log_*` mocks); `dev/asm_src_test.cfg` | test_asm_src |
 | `dasm` (`dasm_syms`, `dasm_bundle(config)`) | zp, dasm, dasm_tables, mem | `dasm_test_stub.s` (linker scaffolding only); the `45gs02` variant links with `dev/m65_test.cfg` | test_dasm, test_golden_asm_dasm, test_dasm_m65 |
@@ -2188,8 +2191,8 @@ the prompt, queues RETURN and runs until the main loop polls an empty
 keyboard buffer again; `s.start(cmd)` queues without running (to
 press RESTORE mid-run); `s.v(name)` / `s.w(name)` read a byte / word
 by symbol; `s.call(name)` calls a routine from the idle loop;
-`s.screen()` is the whole screen as text.  It idles through the
-emulator's run loop (`run_until`, as `M65Session`), so an
+`s.screen()` is the whole screen as text.  `Session` idles through
+the emulator's run loop (`run_until`, as `M65Session` does), so an
 `attach_drive()`d virtual 1541 serves the disk calls of a typed
 command (F2's saves) and the KCODE guard watches every step.
 

@@ -262,7 +262,8 @@ The short version, with the reasoning this document has just built up:
   what is free.
 - **Fluent, immediate interaction.**  No build step, no context switch;
   one grammar across editor, assembler, monitor, calculator, and
-  debugger; no modes to memorize beyond REPL and editor.
+  debugger; no modes to memorize beyond REPL and editor (and the
+  editor's quote mode, shown in its status bar).
 - **The machine's keyboard is the only input device.**  Every syntax
   element must be reachable on the unmodified keyboard.  This is what
   allows the tool and the machine to be the same surface.
@@ -296,10 +297,11 @@ For both audiences this matters.  For the learner, the manual is
 checked against the same corpus the code is audited against (CDD
 Maintenance's semantic verification), and on the MEGA65 the HELP
 key's cheat sheet is generated from one text that a test holds
-against the corpus's lists of commands and directives.  What is on the screen does not lie to them.  For
-the seasoned user sketching an experiment, the interface contracts are
-specified precisely enough that *what does this command actually do
-at the edge* has a written answer.
+against the corpus's lists of commands and directives.  What is on
+the screen does not lie to them.  For the seasoned user sketching an
+experiment, the interface contracts are specified precisely enough
+that *what does this command actually do at the edge* has a written
+answer.
 
 Three standing processes protect this discipline.  The **CDD Method**
 governs planned change: update the doc first, analyse the delta

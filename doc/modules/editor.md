@@ -48,12 +48,21 @@ them, `state = ST_REPL`.
 **Clobbers:** A, X, Y, `ed_scr`, `read_ptr` (= save_ptr).
 
 ### ed_handle_key
-**In:** A = PETSCII key code (any key but RUN/STOP, which the main
-loop handles)
+**In:** A = PETSCII key code: any key but those main.s keeps —
+RUN/STOP, F1–F3 and (m65) HELP ([main.md §
+Keyboard](main.md#keyboard)); with a prompt open (`ed_prompt` ≠ 0)
+every key, RUN/STOP and F1–F3 included, but HELP
 **Out:** the key's edit or move applied (§ Keystroke dispatch), the
 affected rows and status bar redrawn, KERNAL cursor synced to the
 editor cursor.  A refused key blips (`io_blip`) and changes nothing.
 **Clobbers:** A, X, Y, `ed_tmp`, `ed_scr`, `read_ptr`; growth.
+
+### ed_render_status
+**In:** none
+**Out:** the status bar rebuilt in full (§ Screen layout): the dirty
+flag, the project name, col 18's quote-mode `q`, `free:` and the
+position.  main.s calls it for F3 in the editor.
+**Clobbers:** A, X, Y, `ed_tmp`, `ed_scr`.
 
 ### ed_new
 **In:** none
@@ -107,12 +116,14 @@ setting.
 
 **Depends on:** gap_buffer (gb_init, ed_ensure_init, gb_insert,
 gb_backspace, gb_cursor_left, gb_cursor_right, gb_home,
+gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len,
 check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
-io_blip, scr_lo, scr_hi), mem (c64: cold_enter, cold_leave),
-disk (disk_save_seq, disk_load_seq, disk_seq_bytes, disk_seq_lines),
-screen (m65: screen_save, screen_restore),
-zp (cur_project_name, state, ed_dirty, disk_ptr and the editor ZP
-below).  Linker-provided `__CODE_RUN__` (= `BUF_END`).
+io_blip, io_is_tab, pet_to_scr, scr_lo, scr_hi), mem (c64:
+cold_enter, cold_leave), disk (disk_save_seq, disk_load_seq,
+disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
+screen_restore), zp (cur_project_name, state, ed_dirty, ed_prompt,
+ed_quote, ed_undo, disk_ptr and the editor ZP below).
+Linker-provided `__CODE_RUN__` (= `BUF_END`).
 
 ### Zero-page variables
 
@@ -129,8 +140,9 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
-| `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP); on m65 zp.s's BSS, as `cur_project_name`; read by main.s's F-keys too, cleared by `refresh_body` (main.md) |
+| `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP, F1–F3), cleared by `refresh_body` (main.md).  c64 ZP `$7C`, m65 zp.s's BSS |
 | `ed_quote` | 1 | F3's quote mode: 0 off (the default, the C= letters are commands), nonzero on — the C= letters type their graphics (§ Keystroke dispatch).  Toggled by main.s (F3); read by `ed_handle_key` and `ed_render_status` (the marker).  c64 ZP `$7E`, m65 zp.s's BSS |
+| `ed_undo` | 1 | what C=+Z can undo: 0 / 1 nothing, 2 a cut, 3 a cut of the last lines, 4 a paste, 5 a move up, 6 a move down (§ Clipboard and line moves, Undo).  Written by `ed_clip_key` and by gap_buffer.s's `gb_insert` / `gb_backspace` (1) and `gb_init` (0).  c64 ZP `$7F`, m65 zp.s's BSS |
 
 ### BSS variables
 
@@ -155,9 +167,10 @@ layout](gap_buffer.md#buffer-layout)).
 | `cb_eof` | 1 | the selection ends the text (no CR after it) |
 | `cb_t` | 2 | `_sel_row`: the row's line; `_select`: the mark's; the swaps: the lower line's start |
 
-Fifteen proc-local scratch bytes (`ed_render_line`, `div10`,
+Sixteen proc-local scratch bytes (`ed_render_line`, `div10`,
 `ed_render_status`, `ed_render_range`, `visual_col`, `line_vwidth`,
-`advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`, `ed_handle_key`)
+`_ins_capped`, `advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
+`ed_handle_key`)
 are BSS too, declared inside their `.proc`; CODE is never written
 (memory_design.md § Design Principles).
 
@@ -245,8 +258,7 @@ cols 1–17 (the project name's) show its keyword and the text typed
 after it, reversed: `find:` and up to 12 characters, `goto:` and up
 to 5 digits (cols 1–5, then 6–17).  The other fields stay; when the
 prompt ends the bar is rebuilt (`ed_render_status`), the project name
-back.  The same columns on m65.  Later status-bar prompts use the
-same field.
+back.  The same columns on m65.
 
 ### Rendering
 
@@ -258,10 +270,9 @@ anchor.
   row, transparently skipping the gap.  PETSCII
   → screen code with `pet_to_scr`, as the REPL's `io_putc`: $40–$5F
   → $00–$1F (`@`, lowercase, `[ £ ] ↑ ←`), $A1–$BF → $61–$7F (the C=
-  graphics), $C1–$DA → $41–$5A (uppercase), $20–$3F as is (until
-  v1.1 Phase D only the letters were converted, so `@ [ £ ] ↑ ←`
-  showed as line graphics and a C= graphic as a reversed character).  `$A0` (tab) expands to spaces up to
-  the next `TAB_WIDTH` column, and so does `$09`: both are tabs
+  graphics), $C1–$DA → $41–$5A (uppercase), $20–$3F as is.  `$A0`
+  (tab) expands to spaces up to the next `TAB_WIDTH` column, and so
+  does `$09`: both are tabs
   (`io_is_tab`).  A line wider than 39 columns gets a
   normal (not reversed) `>` ($3E) in col 39 and the rest of it is
   skipped; the row is padded with spaces.
@@ -289,22 +300,22 @@ key (with release debounce) and calls `enter_editor` /
 `leave_editor` ([main.md § Keyboard](main.md#keyboard)).
 RUN/STOP+RESTORE in the editor redraws the REPL and sets
 `state = ST_REPL`; the source is kept (main.md § Global keys).
-An open prompt ends with it (`refresh_body`
-clears `ed_prompt`; until v1.1 Phase D the editor came back with
-every key going to a prompt the status bar no longer showed).
+An open prompt ends with it (`refresh_body` clears `ed_prompt`).
 
 **`enter_editor`:**
 1. Save the REPL cursor (`CUR_COL`, `CUR_ROW`).
 2. Save REPL screen RAM (1000 bytes) to the REPL screen save, the
-   RAM under the I/O at `$D000–$D3E7` ([memory_design.md § Banked
-   layout](../memory_design.md#banked-layout-e000ffff)): `copy_1000`
-   writes it with `$01` = `$34` (all RAM) and puts `$01` back.  Then
-   the context strip: copy two REPL rows — starting two rows above
-   the REPL cursor row, or row 0 when the cursor is in rows 0–1 — to
-   rows 23–24, from the screen itself, before anything else draws.
-   The copy runs downwards (last byte first), so rows 22–23 → 23–24
-   (the cursor on row 24) do not overwrite their own source.  No
-   banking.
+   RAM under the I/O at `$D000–$D3E7` ([memory_design.md § Memory
+   Map — Runtime (C64
+   builds)](../memory_design.md#memory-map--runtime-c64-builds)):
+   `copy_1000` writes it with `$01` = `$34` (all RAM) and puts `$01`
+   back.  Then the context strip: copy two REPL rows — starting two
+   rows above the REPL cursor row, or row 0 when the cursor is in
+   rows 0–1 — to rows 23–24, from the screen itself, before anything
+   else draws.  The copy runs downwards (last byte first), so rows
+   22–23 → 23–24 (the cursor on row 24) do not overwrite their own
+   source.  The strip copy reads and writes screen RAM, so it needs
+   no banking.
 3. `ed_ensure_init`.
 4. Smart indent seed: if the buffer is **truly empty** — both
    `gap_lo == buf_base` (no content before the gap) AND
@@ -315,8 +326,7 @@ every key going to a prompt the status bar no longer showed).
    `gap_lo == buf_base` holds although the loaded source lives in
    `[gap_hi, BUF_END)`.
 5. Full render (`ed_render`): it draws each of rows 0–21 in full,
-   padded with spaces, so nothing clears them first (until v1.1 A2
-   the C64 cleared rows 0–21 here; the m65 never did).
+   padded with spaces, so nothing clears them first.
 6. Sync the KERNAL cursor to the editor cursor, `state = ST_EDIT`.
 
 **`leave_editor`:** copy the saved REPL screen back (`copy_1000`,
@@ -358,6 +368,7 @@ means: `io_blip`, nothing changes.
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
 | C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
+| C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit. | full redraw + status |
 | anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
 **Quote mode.**  F3 (main.md §
@@ -394,22 +405,21 @@ returns 2 ("file too large"), which the REPL reports as `;?too big`.
 
 ### Tab character
 
-SHIFT+SPACE ($A0) is the tab key.  It inserts a single `$A0` byte
-into the gap buffer.
-
-**Two tab characters.**  SHIFT+SPACE is no longer special: it
-types its own character, `$A0`, the C64's tab.  The MEGA65's TAB key
-types the real TAB, `$09` (ASCII's, what other editors and
-cross-assemblers write).  Both are tabs wherever the source is read —
+**Two tab characters.**  Two keys type a tab: SHIFT+SPACE types
+`$A0`, the C64's tab; the MEGA65's TAB types `$09`, the real TAB
+(ASCII's, what other editors and cross-assemblers write).  Each
+inserts its single byte into the gap buffer.  Both are tabs
+wherever the source is read —
 the widths and the cursor (`char_width`, `visual_col`,
 `line_vwidth`), rendering, LEFT / RIGHT / DEL, smart indent's strips,
 the long-line warning and the assembler's white space — through
 `io_is_tab` ([cse_io.md](cse_io.md)), and both keys go through the
 TAB path below, each inserting itself.  The editor itself writes
 `$A0` only: smart indent's gutter tab and `enter_editor`'s seed.
-Loading and saving keep the bytes as they are.  On screen, `$A0` renders as spaces up to the
-next `TAB_WIDTH` column (minimum 1 space).  In the buffer it remains
-one literal `$A0` byte, whatever its visual width.
+Loading and saving keep the bytes as they are.  On screen, a tab
+(`$A0` or `$09`) renders as spaces up to the next `TAB_WIDTH` column
+(minimum 1 space).  In the buffer it remains one literal byte,
+whatever its visual width.
 
 **Visual column tracking.**  `ed_cur_col` is the visual (screen)
 column, not the byte offset into the line.  A tab advances it by
@@ -420,8 +430,8 @@ DEL cross a tab in one keystroke.
 
 1. If the cursor is at column 0: insert `$0D`, done.  This keeps
    labels and unindented content below the split as they are.
-2. Remove every `$A0` directly left and right of the cursor (all
-   adjacent tabs, `$A0` or `$09`, absorbed into the gap).
+2. Remove every tab (`$A0` or `$09`) directly left and right of the
+   cursor (all adjacent tabs absorbed into the gap).
 3. If the byte now left of the cursor is `:`, the smart colon runs
    (below).
 4. Insert `$0D` + `$A0`.  With room for the `$0D` only (one byte
@@ -433,9 +443,9 @@ DEL cross a tab in one keystroke.
    tab too (`ed_cur_col` = 0): the text then starts at col 0, no
    further right than it was.
 
-**Smart colon.**  `_strip_label_tab` removes **one** `$A0` — the
-first byte of the line, if it is a tab (`$A0` or `$09`) — so a label slides to
-column 0; it does nothing when the line has a `;` before the cursor
+**Smart colon.**  `_strip_label_tab` removes **one** tab — the
+first byte of the line, if it is `$A0` or `$09` — so a label slides
+to column 0; it does nothing when the line has a `;` before the cursor
 (a colon in a comment).  It runs when `:` is typed at the end of a
 line and in RETURN step 3.
 
@@ -452,7 +462,7 @@ shifted space, `$09` the KERNAL's TAB).  The bytes are kept; the
 assembler's string scanners (`.db`, `.str`, `.scr`, `.bas`, a
 character literal) take every byte up to the closing quote as it is.
 
-The sequential reader passes `$A0` through as is; the assembler's
+The sequential reader passes both tab bytes through as is; the assembler's
 whitespace skipper treats `$A0` and `$09` as whitespace
 (`io_is_blank`).
 
@@ -477,8 +487,10 @@ so in 40 columns the bar is the c64 bar and in 80 columns the gap
 between is blank.  The free field shows the program region,
 `workstart`–`workend` (`2000`–`BFFF`): fixed on m65, because the source
 text is not in bank 0.  The screen save around the editor is the
-mode's width × height ([platform_layer.md § Screen save](../platform_layer.md#screen-save));
-`ESC 4` / `5` / `8` are refused while the editor runs.
+mode's width × height ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
+`ESC 4` / `5` / `8` do not switch the mode while the editor runs:
+ESC is ignored there and the digit is typed ([main.md § REPL mode
+keys](main.md#repl-mode-keys)).
 
 **Line length on m65:** `LINE_MAX` = 79 visual columns (operator,
 2026-11-18), a platform constant (c64 39), not the width.  Typing is
@@ -597,8 +609,7 @@ each line wider than 39 visual columns.  The assembler reads at most
 
 The editor copies, cuts, pastes and swaps whole lines.
 The keys are C= (MEGA on m65) with a letter: ordinary key codes
-from `GETIN`, the same on both platforms, which the editor ignored
-before — no modifier is read.
+from `GETIN`, the same on both platforms — no modifier is read.
 
 **Selection.**  C=+B sets the *mark* on the cursor's line; C=+B on the
 marked line clears it.  While a mark is set, the selected
@@ -640,11 +651,10 @@ same three reversals with the selected lines as one part (the upper
 part, the lower part, then both).  The mark and the cursor move with
 the lines (the cursor's column kept), so the block stays selected and
 shown inverted; K and J join the keys that keep the mark (`ed_keys`'
-first 10: the cursor keys, HOME, B, X, C, K, J; `clip_keys` in the
-order B X C K J V F G U D T E Z).  Refused when the lines start on line
-1 (K) or end on the last line (J).  Without a mark, K and J swap the
-cursor's line as before — the same code, the selection being that
-one line.
+first 10: the cursor keys, HOME, B, X, C, K, J).  Refused when the
+lines start on line 1 (K) or end on the last line (J).  Without a
+mark, K and J swap the cursor's line as in the table above — the
+same code, the selection being that one line.
 
 **Undo.**  C=+Z undoes the last cut, paste or move (a swap or a
 block move), once: afterwards there is nothing to undo — no redo.  A
@@ -721,10 +731,11 @@ was.  Any other key is refused.
 
 A move by either (`_to_line`, then the match's column) is followed
 by `_view_fix` — the view moves as little as it can — and a full
-redraw.  The typed text, its length and the go-to number are 16
-bytes the cold code alone reads (`ED_PROMPT`: its text, its length
-and the key; on the C64 under the KERNAL, memory_design.md § Banked
-layout; on m65 BSS).
+redraw.  The typed text, its length and the key being handled are
+`ED_PROMPT`'s 16 bytes (`PR_TEXT`, `PR_LEN`, `PR_KEY`),
+which the cold code alone reads: on the C64 under the KERNAL,
+memory_design.md § Banked layout; on m65 BSS.  RETURN parses the
+go-to number into `cb_line` (BSS).
 
 ### Page, top and end
 
@@ -749,8 +760,8 @@ number the status bar shows in `LLLL` — followed by the error count
 [README.md § Error and warning messages](../../README.md#error-and-warning-messages)).
 Pressing RUN/STOP then opens the editor with the two REPL rows above
 the prompt in the context strip (rows 23–24) — normally the last
-error and the count — still in view.  There is no go-to-line
-command: move the cursor until the status bar shows line N.
+error and the count — still in view.  C=+G with N and RETURN goes
+to the error's line (§ Find and go-to).
 
 ### File I/O
 
@@ -779,6 +790,6 @@ REPL's business (`l` / `s`), not the editor's.
   ([memory_design.md § Source Code Storage](../memory_design.md#source-code-storage));
   the status bar's `free:` field and the REPL's `i` command show
   what is left.
-- Screen save/restore copies the 1000 bytes of screen RAM only;
-  colour RAM is never touched by the editor.
+- Screen save/restore copies screen RAM only (c64 1000 B; m65 the
+  mode's width × height); colour RAM is never touched by the editor.
 - `BUF_END` is the link-time constant `__CODE_RUN__`, not a variable.

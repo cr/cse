@@ -14,7 +14,7 @@ run, poke at registers, tweak a byte, re-run, with no cross-development
 toolchain and no context switch.  For the learner it is a first
 environment whose whole surface is the language to be learned —
 64 KiB of documented RAM, 56 documented instructions, a memory map
-that prints on one page, and a cheat sheet that is the environment.
+that prints on one page, and one manual for the whole environment.
 Both audiences get the same tool, undiluted.  See
 [Design Priorities § 7](#design-priorities) for the commitment this
 implies.
@@ -61,12 +61,18 @@ It borrows only the simplest, most powerful tools from modern IDEs:
 
 - Gap-buffer storage for fast insert/delete anywhere
 - Real-time status bar (dirty flag, filename, free memory, position)
-- 22 lines of source, immediate cursor response
+- 22 lines of source (47 in 80 × 50), immediate cursor response
+- A line clipboard — mark, cut, copy, paste, move a block of lines —
+  and a one-step undo of the last cut, paste or move
+- Find, go to a line, page up and down, top and end of the text
+- Quote mode (F3) for PETSCII graphics
+- F1 / F2 assemble and run (F2 also saves) straight from the editor
 
-The editor stores source as PETSCII text in a gap buffer that shares
-memory with the assembled output — the classic C64 model of programs
-growing up and source growing down, with the `i` command always
-showing how much room is left.
+The editor stores source as PETSCII text in a gap buffer.  On the
+C64 it shares memory with the assembled output — the classic C64
+model of programs growing up and source growing down, with the `i`
+command always showing how much room is left; on the MEGA65 the
+source has a bank of its own.
 
 ### The Assembler
 
@@ -75,8 +81,8 @@ A two-pass assembler for the CPUs of the build's platform — 6502,
 
 - Global and local labels, constants, forward references
 - Full expression language (arithmetic, bitwise, lo/hi byte, grouping)
-- Directives: `.org`, `.db`, `.dw`, `.str`, `.scr`, `.res`, `.align`,
-  `.cpu`, `.const`
+- Directives: `.org`, `.db`, `.dw`, `.dd` (MEGA65), `.str`, `.scr`,
+  `.res`, `.align`, `.bas`, `.cpu`, `.const`
 - Automatic ZP/ABS mode selection — no manual overrides needed
 - Runtime CPU switching within the build's CPU set: legal-only 6502,
   6510 with illegals on the C64; legal-only 6502, 4510, or 45GS02
@@ -95,13 +101,13 @@ prefixed (Q and far) instructions as single instructions.
 
 | Area | Commands | What they do |
 |------|----------|--------------|
-| Memory | `m` | Hex dump and in-place byte editing |
+| Memory | `m` `h` `f` `T` | Hex dump and edit, hunt, fill, transfer |
 | Assembly | `.` `d` `a` | Single-line asm/disasm, block disassembly, full source assembly |
 | Execution | `j` `g` | Run at an address / at `main`; a top-level RTS returns to the REPL and shows the registers |
-| Registers | `r` | View/edit A, X, Y, SP, and individual flags |
+| Registers | `r` (`M` on the MEGA65) | PC, A, X, Y, SP, flags; on the MEGA65 also Z, B and the memory map |
 | Navigation | `@` `+` `-` `B` | Seek, advance, retreat, set block size |
 | Files | `l` `s` `$` | Load/save PRG and SEQ files, disk directory |
-| Utility | `?` `i` `C` `u` | Expression calculator, memory map, colors, CPU mode |
+| Utility | `?` `i` `C` `u` `k` `x` `R` `Q` | Expression calculator, memory map, colors, CPU mode, delete the source, clear screen, warmstart, quit |
 | Debug | `b` `t` `o` `c` | Breakpoints, trace, trace-over, continue |
 
 The screen is the command buffer.  Every line is executable.  RETURN
@@ -112,6 +118,9 @@ on an empty line repeats the last command at the next address.
 
 - RUN/STOP toggles between REPL and editor instantly
 - Gap-buffer storage, cursor keys, insert/delete
+- Line clipboard: mark, cut, copy, paste, move a block; one-step undo
+- Find, go to a line, page up/down, top/end
+- Quote mode (F3) for PETSCII graphics; F1 / F2 assemble and run
 - Status bar: dirty flag, filename, free bytes, cursor position
 - Source saved as SEQ files, loaded back losslessly
 
@@ -119,9 +128,12 @@ on an empty line repeats the last command at the next address.
 
 - Labels: `main:` (global), `.loop:` (local, scoped to last global)
 - Constants: `.const name expr`
-- Numeric formats: `$hex`, `%binary`, decimal
+- Numeric formats: `$hex`, `%binary`, decimal, `"ab"` characters,
+  `*` (the PC); on the MEGA65 32-bit values and flat addresses
+  (`4.2000`)
 - Expressions: `+` `-` `*` `/` `<<` `>>` `&` `£` `^` `!` `<` `>` `()`
-- Directives: `.org` `.db` `.dw` `.str` `.scr` `.res` `.align` `.cpu`
+- Directives: `.org` `.db` `.dw` `.dd` (MEGA65) `.str` `.scr` `.res`
+  `.align` `.bas` `.cpu`
 - Forward references resolved automatically across two passes
 - ZP/ABS encoding selected automatically from value width
 
@@ -131,6 +143,8 @@ on an empty line repeats the last command at the next address.
 |------|-----------|----------|
 | `6502` | 56 legal | Standard NMOS, portable code |
 | `6510` | 56 + illegals | C64-native, undocumented opcodes |
+| `4510` | 6502 + the 4510's | MEGA65: the Z register, 16-bit branches, the bit instructions |
+| `45gs02` | 4510 + quad (`q`) and 32-bit pointer (`[ ]`) forms | MEGA65, the default |
 
 Both assembler and disassembler respect the active CPU mode.
 
@@ -143,8 +157,9 @@ mode for a later port to one ([build_system.md § Builds and CPU sets](build_sys
 **Expression calculator** (`?` command):
 
 Full-precedence evaluator usable from the REPL.  Supports labels and
-constants from the last assembly.  Output shows hex, decimal, and
-(for 8-bit values) binary.
+constants from the last assembly.  Output shows hex and decimal;
+below 256 also binary and signed, from 256 up in 80 columns 16-bit
+binary; then the value's characters.  32-bit on the MEGA65.
 
 ## Design Priorities
 
@@ -169,9 +184,10 @@ changes here must propagate.
    next address.  Commands are single characters, addressable as
    `AAAA:cmd`, with one grammar shared across editor, assembler,
    monitor, calculator, and debugger.  No modes to memorize beyond
-   REPL and editor.  Users familiar with MasterSeka or radare2 should
-   feel at home immediately; users new to both should not find the
-   surface any larger than the work requires.
+   REPL and editor (and the editor's quote mode, shown in its status
+   bar).  Users familiar with MasterSeka or radare2 should feel at
+   home immediately; users new to both should not find the surface
+   any larger than the work requires.
 
 4. **C64 keyboard is the only input device.**  Every character used
    in source syntax, commands, and expressions must be typeable on
@@ -181,10 +197,10 @@ changes here must propagate.
    every key the user can press is a key CSE can parse.
 
 5. **KERNAL-friendly.**  CSE completely replaces BASIC but cooperates
-   with the KERNAL.  Disk I/O uses KERNAL calls.  `Q` restores BASIC
-   cleanly.  The BRK and NMI vectors are taken over for the debugger
-   and RUN/STOP+RESTORE, but the KERNAL's IRQ handler continues
-   running (keyboard scan, jiffy clock).
+   with the KERNAL.  Disk I/O uses KERNAL calls.  `Q` returns to
+   BASIC (on the MEGA65 by a reset).  The BRK and NMI vectors are
+   taken over for the debugger and RUN/STOP+RESTORE, but the KERNAL's
+   IRQ handler continues running (keyboard scan, jiffy clock).
 
 6. **Transparency.**  CSE interposes nothing between the user and the
    CPU.  The assembler emits bytes the user can see; the disassembler
@@ -206,7 +222,7 @@ changes here must propagate.
    seasoned developer.  Design decisions must serve both.  No
    "beginner mode" or "advanced mode" split.  No dumbed-down surface
    an expert has to work around, and no expert-only feature that
-   leaves a beginner lost.  The cheat sheet is the whole language.
+   leaves a beginner lost.  The manual is the whole language.
    Features that would help one audience at the cost of the other do
    not ship.
 
@@ -217,6 +233,10 @@ changes here must propagate.
    be correct on year five.  Any feature that teaches a temporarily-
    useful lie fails the dual-audience test, because the learner would
    have to unlearn it and the expert never wanted it.
+
+8. **Platforms as equals.**  One source, a build per machine.  The
+   commands, the editor, the assembler and the debugger are the same
+   everywhere; each build uses what its machine adds.
 
 ## Implementation Principles
 

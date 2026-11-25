@@ -3,9 +3,9 @@
 CSE is a native, integrated assembler and debugger environment for
 Commodore's 6502 machines — editor, assembler, disassembler, hex
 monitor, expression calculator, and step debugger sharing one screen
-and one command grammar.  Its workflows are inspired by MasterSeka,
-radare2, and SMON.  Edit, assemble, run, and debug in one place,
-natively on the machine itself.  Pure and simple.
+and one command grammar.  Its workflows are inspired by MasterSeka
+and radare2, its monitor by SMON.  Edit, assemble, run, and debug in
+one place, natively on the machine itself.  Pure and simple.
 
 It runs on the **Commodore 64** and on the **MEGA65**; the Commodore
 128 is next.  The builds come from one source and share their C64
@@ -126,9 +126,7 @@ commands at the `AAAA:` prompt, in lowercase.
 
 Press **RUN/STOP** to open the editor and type this in.  New lines
 start indented; a label's `:` pulls its line to the left edge, and
-SHIFT+SPACE (or TAB on the MEGA65) jumps to the next tab stop
-(SHIFT+SPACE types the C64's tab character, TAB the real TAB; both
-are tabs to the editor and the assembler):
+SHIFT+SPACE (or TAB on the MEGA65) jumps to the next tab stop:
 
     main:   ldx #0
     .l:     lda msg,x
@@ -164,7 +162,7 @@ r pc:0800 a:00 x:0d y:00 s:ff nv-BdiZc
 2000:g
 hello, world
 ; rts
-r pc:2000 a:00 x:0d y:00 z:00 b:00 s:f1 nv-BdiZc ml:e000 mh:8300
+r pc:2000 a:00 x:0d y:00 z:00 b:00 s:f1 nvEBdiZc ml:e000 mh:8300
 </pre></td></tr>
 </table>
 
@@ -267,10 +265,10 @@ into memory.
 
 **Type in lowercase.**  CSE runs in the lowercase character set:
 commands, mnemonics, labels and hex digits are typed without SHIFT
-(`lda $d020`).  SHIFTed letters are separate keys — `B`, `C`, `Q` and
-`R` are commands of their own, and `M` on the MEGA65 — and hex digits
-must be lowercase: `$d020` is a number, `$D020` typed with SHIFT is
-an error.
+(`lda $d020`).  SHIFTed letters are separate keys — `B`, `C`, `Q`,
+`R` and `T` are commands of their own, and `M` on the MEGA65 — and
+hex digits must be lowercase: `$d020` is a number, `$D020` typed with
+SHIFT is an error.
 
 ### Your workspace
 
@@ -280,7 +278,7 @@ Your programs and data live in the **workspace**, from `workstart` to
 | | Commodore 64 | MEGA65 |
 |---|---|---|
 | `workstart` | `$0800` | `$2000` |
-| `workend` | the byte below your source text; it moves down as the source grows (`i` shows it) | `$bfff`, fixed |
+| `workend` | the byte below your source text and clipboard; it moves down as they grow (`i` shows it) | `$bfff`, fixed |
 | Beyond it | the source text, then CSE, up to `$cfff` | banks 1, 4 and 5 are yours too ([Banks](#banks-and-flat-addresses)); CSE and the source text live in banks 2 and 3 |
 
 `workstart` and `workend` are built-in symbols: `.org workstart` in
@@ -390,7 +388,7 @@ hex digits.
 | `m` | `m HH [HH] ...` | Write bytes at current address: up to 8 on the C64, 16 on the MEGA65 |
 | `h` | `h START END PATTERN` | Hunt: an `m` row at every address from START to END where the pattern begins, ready to edit.  The pattern is hex bytes and `"text"`, mixed: `h $0800 $7fff a9 "hi" 00` |
 | `f` | `f START END PATTERN` | Fill START to END with the pattern, repeated: `f $2000 $2fff 00` |
-| `T` | `T START END DEST` | Copy START to END to DEST; overlapping ranges are safe.  On the MEGA65 a flat START with a 16-bit END takes END as a length: `T 4.2000 $100 5.2000` |
+| `T` | `T START END DEST` | Copy START to END to DEST (SHIFT+T); overlapping ranges are safe.  On the MEGA65 a flat START with a 16-bit END takes END as a length: `T 4.2000 $100 5.2000` |
 | `i` | `i` | Show the memory map, the free regions highlighted |
 | `?` | `? EXPR` | Calculator — shows hex and decimal; values below 256 also binary and signed; in 80 columns 16-bit binary too; last, where the row has room, the value's characters in quotes, as `m` shows them |
 
@@ -471,8 +469,7 @@ on every platform, written together: `C 6` sets the text colour;
 
 **Recovering the display.**  If your program has trashed the
 screen, press SHIFT+CLR/HOME at the REPL prompt to redraw the CSE
-display, or type `x` to clear it.  An
-active debug session is kept.
+display, or type `x` to clear it.  An active debug session is kept.
 
 ### REPL keys
 
@@ -491,7 +488,7 @@ active debug session is kept.
 | ESC (MEGA65) | Then `4`, `5` or `8` switches to 40 × 25, 80 × 50 or 80 × 25; ESC alone leaves the screen as it is |
 | HELP (MEGA65) | The cheat sheet, over the REPL or the editor; cursor keys scroll, HELP, ESC or RUN/STOP close |
 | F1 | Assemble and run: types `a`, then `g` when it assembled without error — from the editor too |
-| F2 | Assemble, save, run: `a`; then the save line (the binary), `s` (the source) and `g`, each only when everything before it went without error |
+| F2 (SHIFT+F1) | Assemble, save, run: `a`; then the save line (the binary), `s` (the source) and `g`, each only when everything before it went without error |
 | F3 | Quote mode on and off: on, the editor types the C= / MEGA letters' graphics and its status bar shows an inverted `q` |
 
 ## Debugging
@@ -591,18 +588,18 @@ that is the current screen mode (switch modes at the REPL prompt).
 | INS | Insert a space at the cursor (the cursor stays) |
 | Cursor keys | Navigate |
 | HOME | Start of line |
-| SHIFT+SPACE, or TAB on the MEGA65 | Tab: to the next tab stop, every 8 columns; TAB stores the real TAB, `$09`, so the file reads as indented elsewhere |
+| SHIFT+SPACE, or TAB on the MEGA65 | Tab: to the next tab stop, every 8 columns.  SHIFT+SPACE stores `$a0`, CSE's tab; TAB stores the real TAB, `$09`, so the file reads as indented elsewhere; both are tabs to the editor and the assembler |
 | C=+B / MEGA+B | Mark the cursor's line (again: unmark); the lines from the mark to the cursor are shown inverted |
 | C=+X, C=+C / MEGA+X, MEGA+C | Cut / copy the lines from the mark to the cursor (or the cursor's line) |
 | C=+V / MEGA+V | Paste the clipboard's lines above the cursor's line |
 | C=+K, C=+J / MEGA+K, MEGA+J | Swap the cursor's line with the line above / below; with a mark, move the marked lines up / down |
-| C=+Z / MEGA+Z | Undo the last cut, paste or move, once.  Typing, DEL, RETURN and a copy end the chance |
+| C=+Z / MEGA+Z | Undo the last cut, paste or move, once.  Any edit (typing, DEL, RETURN, INS, TAB), a copy, a load and `k` end the chance |
 | C=+F / MEGA+F | Find: type the text in the status bar, the cursor jumps to it as you type; RETURN finds the next |
 | C=+G / MEGA+G | Go to a line: type its number, RETURN |
 | C=+U, C=+D / MEGA+U, MEGA+D | Page up / down |
 | C=+T, C=+E / MEGA+T, MEGA+E | Top / end of the text |
 | RUN/STOP | Return to the REPL; in a find or go-to, end it instead |
-| F1, F2 | Leave the editor and assemble and run (F2 also saves), as in the REPL |
+| F1, F2 (SHIFT+F1) | Leave the editor and assemble and run (F2 also saves), as in the REPL |
 | F3 | Quote mode: every C= / MEGA letter types its graphic, an inverted `q` in the status bar; F3 again turns it off |
 
 The command key is C= on the C64 and MEGA on the MEGA65 — the same
@@ -632,8 +629,9 @@ assembler reads a line as far as the editor shows it and warns
 
 **The status bar** shows `*` when there are unsaved changes, the
 project name, the free workspace (`free:0800-XXXX` on the C64, where
-it shrinks as the source grows; `free:2000-bfff` on the MEGA65) and
-the cursor's line and column.
+`XXXX` is `workend`, the byte below your source text and clipboard,
+and moves down as they grow; `free:2000-bfff` on the MEGA65) and the
+cursor's line and column.
 
 ## Assembler
 
@@ -642,7 +640,8 @@ the cursor's line and column.
     [label:]  [instruction | directive]  [; comment]
 
 Blank lines and comment-only lines are ignored.  Case does not
-matter.
+matter, except in hex digits (lowercase) and inside quotes (kept as
+typed).
 
 ### Labels
 
@@ -784,11 +783,11 @@ Anywhere a value is expected:
     ldx #cols-1             ; constant
     lda #mask & $0f         ; bitwise
 
-`"a"`, `"ab"`, `"abcd"` are characters' PETSCII codes, the first
-character the low byte (`lda #"*"`, `.dw "ok"`, `? "a"`); four characters need the
-MEGA65's 32-bit values.
 Number formats: `$ff` hex (digits `0`–`9`, `a`–`f`, lowercase),
-`42` decimal, `%10101010` binary, `*` the current program counter.
+`42` decimal, `%10101010` binary, `*` the current program counter,
+`"a"` `"ab"` `"abcd"` characters' PETSCII codes, the first the low
+byte (`lda #"*"`, `.dw "ok"`, `? "a"`; four need the MEGA65's 32-bit
+values).
 
 Operators (loosest to tightest):
 
@@ -1012,7 +1011,7 @@ leading `;` makes the row a comment, so RETURN on it does nothing.
 | `;?cpu` | Mnemonic isn't valid for the current CPU mode (`lax` in mode `6502` on the C64's 6510 build, `taz` in mode `6502` on the MEGA65) |
 | `;?expr <detail>` | Expression error.  `<detail>` is one of: `exp val` (expected a value), `ovfl` (overflow), `exp )` (missing parenthesis), `undef` (undefined symbol), `div0` (divide by zero); on the MEGA65 also `range` (a value too wide for the argument) |
 | `;?bad val` | `b -N` with N not 1–8 |
-| `;?range` | An address outside your memory (`b`), or a save of 0 bytes; on the MEGA65 also a write into banks 2–3 and a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`) |
+| `;?range` | An address outside your memory (`b`); a save of 0 bytes; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` writing into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`; MEGA65: banks 2–3).  On the MEGA65 also a write by `m` or `.` into banks 2–3, a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5, and `h` / `f` / `T` with a CPU START and a flat END |
 | `;?full` | All 8 breakpoints are in use |
 | `;?cmd` | Unknown REPL command |
 | `;?no ctx` | `c` with no program stopped at a break; `t` / `o` after the program has ended |
@@ -1072,9 +1071,9 @@ reads: 39 characters on the C64, 79 on the MEGA65.
 
 ## On the MEGA65
 
-CSE runs natively in MEGA65 mode, not GO64.  The release's PRG,
-`cse-m65.prg`, is the file on the disk image and starts the same way
-from any disk.
+CSE runs natively in MEGA65 mode, not GO64.  The disk image holds
+the release's PRG, `cse-m65.prg`, as `autoboot.c65`, which a MEGA65
+boots at reset; `DLOAD` then `RUN` start either file from any disk.
 
 - **Screen modes.**  80 × 25 by default; ESC 4 switches to 40 × 25,
   ESC 5 to 80 × 50, ESC 8 back to 80 × 25 — at the REPL prompt, not
@@ -1084,13 +1083,12 @@ from any disk.
 - **HELP** opens the cheat sheet over the REPL or the editor: the
   commands, the keys, the directives and the expression syntax.
   The cursor keys scroll it; HELP, ESC or RUN/STOP close it.
-- **Keys.**  TAB is the editor's tab (as SHIFT+SPACE; it stores the
-  real TAB, `$09`, SHIFT+SPACE the C64's `$A0`); in the REPL it does
-  nothing.  MEGA is the
-  editor's command key.  The function keys reach CSE raw: their
-  BASIC macros are off while CSE reads keys, and a program you run
-  finds them as you left them.  F9–F14 and the ALT combinations do
-  nothing in CSE yet.
+- **Keys.**  TAB is the editor's tab, as SHIFT+SPACE (it stores
+  `$09`, SHIFT+SPACE `$a0`); in the REPL it does nothing.  MEGA is the
+  editor's command key.  The function keys reach CSE raw: their BASIC
+  macros are off while CSE reads keys, and a program you run finds
+  them as you left them.  F9–F14 and the ALT combinations do nothing
+  in CSE yet.
 - **The CPU.**  The assembler and the disassembler speak the 45GS02
   by default, and the 4510 or the plain 6502 on request
   ([CPU modes](#cpu-modes)).

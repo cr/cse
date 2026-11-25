@@ -1,22 +1,23 @@
 # CSE — TODO
 
-Open work first: § Next (the queue), § Bugs, § M65 (R7's open items),
-§ CDD amendments pending (the amendment inbox), § Planned, § Roadmap
-and § Ideas.  Closed work — the R7 plans and milestone records, the
-landed amendments, the fixed bugs, the done items — is kept under [§
-Records](#records) for its reasoning; nothing there is open.
+Open work first: § v1.1 (the release in progress), § Next (the
+queue), § Bugs, § M65 (R7's open items), § CDD amendments pending
+(the amendment inbox), § Planned, § Roadmap and § Ideas.  Closed work
+— the R7 plans and milestone records, the landed amendments, the
+fixed bugs, the done items — is kept under [§ Records](#records) for
+its reasoning; nothing there is open.
 
-**Status (2026-11-20):** R7's first release (the m65 PRG and D81) is
-code-complete on branch `m65`, in review as cr/cse#1; its hardware
-walk and release pre-flight are under § M65.
+**Status (2026-11-25):** v1.0 released (both platforms, tag `v1.0`);
+v1.1 in progress on `dev` (§ v1.1).
 
 ## v1.1 — plan (branch `dev`, approved 2026-11-24)
 
 The operator's list of 2026-11-24, analysed for both platforms.  The
-C64 is the constraint: its release is 22 479 B (6510), its workspace
-28 672 B, and every byte of code in `$7800–$CFFF` is a byte of
-workspace lost.  So the plan starts with the lever that makes room,
-then lands the features into that room, cheapest first.
+C64 is the constraint: at v1.0 its release was 22 479 B (6510) with
+28 672 B of workspace; v1.1 stands at 24 524 B with 29 696 B (runtime
+`$7C00` on both C64 builds).  Every byte of code in `$7800–$CFFF` is
+a byte of workspace lost.  So the plan starts with the lever that
+makes room, then lands the features into that room, cheapest first.
 
 ### Phase A — make room on the C64 (radical size work)
 
@@ -36,12 +37,19 @@ then lands the features into that room, cheapest first.
   `cmd_info` (319 B), and further rarely-run REPL bodies.  Expected:
   **+1.5–2 K of C64 workspace**, and every new feature below that
   calls no KERNAL routine lands there at **0 B of workspace**.
+
+  **Done 2026-11-24** (memory_design.md § Banked layout): the
+  clipboard and line-move keys and the gap buffer's clipboard
+  routines, 1 012 B, into KCODE; workspace 28 672 → 29 696 B (runtime
+  `$7C00`); PRGs +67 B (the loader copy and CCALL); `cmd_info`
+  followed in A3.
 - **A2. Option: data under the I/O.**  The 4 K of RAM under `$D000`
   are unused.  Moving the REPL screen save (1 000 B, touched only on
   entering and leaving the editor) there frees `$F4F2–$F8D9` for
   KCODE (+1 000 B of capacity); a later undo journal could live there
-  too.  Needs `$01` = `$34` windows with the same early-handler rule.
-  Decided after A1 is measured.
+  too (not after the contract's ruling below: `$D3E8–$DFFF` stays the
+  user's).  Needs `$01` = `$34` windows with the same early-handler
+  rule.  Decided after A1 is measured.
 
   **Done 2026-11-25** (memory_design.md § Banked layout,
   editor.md § Mode switching, userland_contract.md § 3):
@@ -56,8 +64,8 @@ then lands the features into that room, cheapest first.
     the save, downwards (rows 22–23 → 23–24 with the cursor on row
     24); the clear of rows 0–21 is gone (`ed_render` pads every row).
   - **Under the KERNAL:** `COLD_ZP` `$EF00`, `ED_PROMPT` `$EF7F`,
-    KHIGH `$EF8F–$FFF9` (4 203 B).  KCODE has 3 522 / 3 803 B, 1 176 B
-    free on the 6510, 1 457 B on the 6502.
+    KHIGH `$EF8F–$FFF9` (4 203 B).  KCODE's room is 3 522 B (6510) /
+    3 803 B (6502); 1 176 / 1 457 B free.
   - **The userland contract** (operator, 2026-11-25): the RAM under
     `$D000–$D3E7` is CSE's while the editor is open; `$D3E8–$DFFF`
     stays the user's.
@@ -92,8 +100,9 @@ then lands the features into that room, cheapest first.
   6510's runtime start fell from `$7C00` to `$7B00` (workspace 29 696
   → 29 440 B); A3 wins that page back —
   at least 140 B off the 6510's CODE + RODATA + BSS (96 B after the
-  TAB cycle's 44) — before the release.  Candidates: `?`'s character and 16-bit binary columns and
-  `cmd_info` into KCODE (673 B free there).
+  TAB cycle's 44) — before the release.  Candidates: `?`'s character
+  and 16-bit binary columns (KCODE: 402 B free on the 6510, 683 B on
+  the 6502, after Phase F).
 
   **First landing — done 2026-11-24 (`i` into KCODE).**  Both C64
   builds stood at `$7B00` (the 6502 too: resident 6510 21 600 B,
@@ -105,7 +114,7 @@ then lands the features into that room, cheapest first.
   page above v1.0's 6510), the 6510 with 18 B to spare, the 6502 with
   86; the PRGs +20 B (6510 22 693, 6502 22 345); KCODE 1 403 of
   1 697 B; m65 unchanged (30 851 B).  The runtime-start floor in
-  `test_size_budget.py` holds both at `$7D00`
+  `test_size_budget.py` held both at `$7D00`
   ([build_system.md § Size gate](build_system.md#size-gate)).
   Alongside: C64Emu's KCODE guard tells a missing CCALL from the ROM's
   own code in KCODE's range, which now covers the NMI entry
@@ -113,20 +122,24 @@ then lands the features into that room, cheapest first.
   test_asm_src's "hello-world style" case assembles to `$c000`, clear
   of the bundle's source buffer; the asm speed goldens re-recorded for
   the layout shift (asm-6502 −307, asm-6510 +276, asm-65c02 +3 036
-  cycles; outputs identical).  Further landings go on routine by
-  routine: Phases C and D's resident dispatch needs them to stay at
-  `$7D00`.  (Phase C took the 6510 back to `$7C00`, 2026-11-24.)
+  cycles; outputs identical).
+
+  The first target is met (`$7D00`); Phases C, D and E spent the page
+  again by decision (floors lowered in 27c95de, the 6510 for Phase C;
+  0888a58, the 6502 for Phase D; 7302a00, the 6502 again for Phase E,
+  after A2 had won it back): both C64 builds are at `$7C00`.  **A3
+  stays open**, a routine at a time, with no number promised.
 
 ### Phase B — fixes and small items (both platforms unless noted)
 
 | # | Item | C64 cost | m65 | Notes |
 |---|------|----------|-----|-------|
-| B1 | RESTORE alone does nothing in the REPL and the editor — done | 33 B CODE | ✓ | Today the kernel-mode NMI always refreshes; it will check the STOP key first and otherwise return.  RUN/STOP+RESTORE keeps its meanings. |
+| B1 | RESTORE alone does nothing in the REPL and the editor — done | 33 B CODE | ✓ | The kernel-mode NMI reads the STOP key first and otherwise returns (c64: CIA1 column 7; m65: SCANSTOPKEY).  RUN/STOP+RESTORE keeps its meanings. |
 | B2 | Flags bit 5 shown and set as `e`/`E` on the m65 — done | — | ~10 B | `r` prints `nvEbdizc`; `r` parses it.  The C64 keeps `-`. |
 | B3 | `m` in 80 columns: a space before the `;` — done | — | ~4 B | 72 columns. |
 | B4 | The m65 splash's last empty line — done | — | ~1 B | The splash starts one row higher, as on the C64. |
 | B5 | `autoboot.c65` on the D81 — done | 0 | ✓ | The MEGA65 boots it from a mounted D81; README, tests, `make bundle`. |
-| B6 | Version 1.1 — done | 0 | ✓ | Same length as `0.2`: no size change. |
+| B6 | Version 1.1 — done | 0 | ✓ | Same length as `1.0`: no size change. |
 | B7 | `?` takes a character, `?"A"` = 65, and shows one — done | 138 B CODE (expr 77, repl 61; KCODE left to A3) | ✓ | The character literal lives in the expression evaluator, so `lda #"a"` and `.const` get it too; `?` adds the character when the value is printable and the row has room. |
 | B8 | background.md rework — done | 0 | — | No C128 or 65C02 support claimed; MasterSeka is an Amiga tool with a step debugger and a calculator (an inspiration, not a native peer); `t` steps an instruction, there is no cycle count; CDD, not DDD; the MEGA65 build; the C128 next. |
 | B9 | Cut/copy on the cursor's line without a block — done | 0 | — | Already the behaviour, in the clipboard matrix on both platforms ("cut the cursor's line", "copy leaves the text"); seen working on the device (operator, 2026-11-25), nothing changed. |
@@ -242,14 +255,21 @@ operator confirmed these departures from the table above:
   guard).  Not in Tier X: `typed_run` stops at every `main_loop`
   entry, which a chain passes between its keys.
 
-**TAB and SHIFT+SPACE** — done 2026-11-24 (every build 43–44 B
-smaller: one shared `io_is_blank` / `io_is_tab` for the 30-odd
-white-space tests; the REPL reads SHIFT+SPACE back as `$A0`; `.scr`
-converts through `pet_to_scr`).  (operator, 2026-11-24): SHIFT+SPACE is no
-longer special — it types its own character, `$A0`, into the source.
-Only the TAB key (m65) types the real TAB, `$09`.  Both characters
-are tabs wherever the source is read: the editor's widths and cursor,
-rendering, smart indent, the assembler's white space.
+(Phase G: F3 is quote mode, `ed_quote`, an inverted `q`; Phase F took
+`$7F` for `ed_undo`.)
+
+### TAB and SHIFT+SPACE (operator, 2026-11-24)
+
+SHIFT+SPACE is no longer special — it types its own character, `$A0`,
+into the source.  Only the TAB key (m65) types the real TAB, `$09`.
+Both characters are tabs wherever the source is read: the editor's
+widths and cursor, rendering, smart indent, the assembler's white
+space.
+
+**Done 2026-11-24:** every build 43–44 B smaller (one shared
+`io_is_blank` / `io_is_tab` for the 30-odd white-space tests); the
+REPL reads SHIFT+SPACE back as `$A0`; `.scr` converts through
+`pet_to_scr`.
 
 ### Phase E — REPL memory commands (KCODE on the C64)
 
@@ -311,9 +331,10 @@ the platforms is.
 - **Measured:** resident +42 B on both C64 builds (CODE +37: the three
   table entries, `@h_cold`, `zp_peek` with `zp_stage_prep`, `zp_poke`'s
   banking; BSS +5); KCODE +543 B (2 346 → 2 889 B: 633 B free on the
-  6510, 914 B on the 6502; estimate +430 B).  The 6502's runtime start fell to `$7C00`
-  (workspace 29 952 → 29 696 B, 223 B to spare; its floor lowered in
-  its own commit, operator 2026-11-25); the 6510 stays at `$7C00`
+  6510, 914 B on the 6502; estimate ~340 B at planning, ~430 B at the
+  delta).  The 6502's runtime start fell to `$7C00` (workspace
+  29 952 → 29 696 B, 223 B to spare; its floor lowered in its own
+  commit, operator 2026-11-25); the 6510 stays at `$7C00`
   (157 B to spare).  PRGs: 6510 23 712 → 24 292 B, 6502 23 364 →
   23 944 B, m65 32 176 → 32 938 B (+762, the help rows included;
   budgets raised in their own commit).
@@ -339,8 +360,8 @@ zp.md; memory_design.md § Banked layout; gap_buffer.md):
   and any of them ends the chance to undo, as do a copy, `ed_new`, a
   load and `k`.  Cursor moves, the mark, find, go-to, page / top /
   end, leaving the editor and coming back, `a` and `s` keep it.
-  Nothing to undo: refused (a blip).  With F3's key combinations off,
-  C=+Z types its graphic.
+  Nothing to undo: refused (a blip).  In quote mode (F3), C=+Z types
+  its graphic.
 - **What it restores.**  A **cut**: the clipboard's lines back where
   they were (a cut of the last lines gets its CR before them back),
   the cursor at col 0 of the first.  A **paste**: the pasted lines
@@ -391,7 +412,8 @@ zp.md; memory_design.md § Banked layout; gap_buffer.md):
 ### Phase G — quote mode and ESC (operator, 2026-11-25)
 
 **Done 2026-11-25** (editor.md § Screen layout, § Keystroke dispatch;
-main.md § Global keys, § REPL mode keys):
+main.md § Global keys, § REPL mode keys; zp.md, `ed_quote`;
+memory_design.md, `cse_refresh`'s triggers; the README's keys):
 - **F3 is quote mode**: in it the C= / MEGA letters type their PETSCII
   graphics.  The marker is an **inverted `q`** in status col 18
   (`$91`), flush with the reversed bar (it was a normal `g`, which
@@ -403,29 +425,37 @@ main.md § Global keys, § REPL mode keys):
   key ends the sequence and is handled.  SHIFT+CLR/HOME is the redraw
   (help: `shift+clr  redraw the repl`).  The C64's `$1B` (CTRL+[) is
   typed as any control code (a reversed `[`); it no longer redraws.
-- **B9 done** (above): seen working on the device.
-- **Measured:** resident −4 B on both C64 builds (as estimated): PRGs
-  6510 24 528 → 24 524 B, 6502 24 180 → 24 176 B.  m65 +3 B (the ESC
+- **Measured:** resident −4 B on both C64 builds (as estimated); KCODE
+  0 B; both runtime starts stay at `$7C00`.  PRGs 6510 24 528 →
+  24 524 B, 6502 24 180 → 24 176 B.  m65 +3 B (the ESC
   branch's own exit +2, the help row +1; estimate ~0): 33 207 →
   33 210 B, its budget raised in its own commit.
 - **Tests:** the F3 tests (test_kernel_transition.py, test_m65_repl.py:
   the inverted `q`, `ed_quote`); `test_esc_alone_only_arms` (m65: the
-  screen kept, armed, the next key handled); `test_ctrl_bracket_is_typed_not_a_redraw`
-  (c64); `TestRefreshKeepsSession` is CLR's alone now; the help text's
-  keys rows (test_help_text.py).
+  screen kept, armed, the next key handled);
+  `test_ctrl_bracket_is_typed_not_a_redraw` (c64);
+  `TestRefreshKeepsSession` is CLR's alone now; the help text's keys
+  rows (test_help_text.py).
 
-### Order and gates
+### Status
 
-A1 first (it decides where B7, C, D-dispatch-bodies and E live), then
-B, C, D, E as separate CDD cycles, each with its doc delta, tests and
-budget commit; A3 runs alongside, a routine at a time.  Each phase's
-C64 cost is measured against the budget before it lands, and a phase
-that would cost workspace beyond its estimate comes back for a
-decision.
+**Status (2026-11-25):** A1, A2, B1–B9, C, D, E, F, G done; open: A3
+(further landings, a routine at a time), a VICE / hardware walk of the
+v1.1 keys and commands (B9 seen on the device), the merge of `dev`
+into `main` and the v1.1 tag (§ Next, *v1.1 release*).
+
+The gates still apply to every later phase and landing: each is its
+own CDD cycle with its doc delta, tests and budget commit; its C64
+cost is measured against the budget before it lands, and one that
+would cost workspace beyond its estimate comes back for a decision.
 
 ## Next
 
 The queue, in order.
+
+- [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
+  and commands (§ v1.1 — plan › Status): the merge of `dev` into
+  `main`, the tag `v1.1`, `make bundle`.
 
 - [x] **M65 slice 3 — banks** (F0–F5 done 2026-11-20).  Flat
   addresses, the program's map, far starts and 32-bit values: the plan,
@@ -490,7 +520,12 @@ marked.
 
 ### Both platforms
 
-(None open.)
+- [ ] **An instruction operand's quoted `;` cuts the line** (`lda
+  #";"` → `exp val`): asm_src.s's `@exp` copy into `_insn_buf` stops
+  at the first `;` regardless of quotes, and expands `.name` inside
+  quotes (`lda #".a"` with a scope set).  Directives (`.db ";"`,
+  `.const k ";"`) and the REPL's `.` are fine.  No test covers it.
+  Found in the v1.1 doc review, 2026-11-25.  Own CDD cycle.
 
 ### Test gaps
 
@@ -569,8 +604,8 @@ milestone records are under [§ Records](#records).
   (hardware)](#open-questions-hardware)); the three screen modes' look
   (colours, the 80 × 50 font, flicker); real drive timing
   ([disk.md](modules/disk.md)).  Then [build_system.md § Release
-  pre-flight](build_system.md#release-pre-flight), the merge of `m65`
-  (cr/cse#1) and the tag.
+  pre-flight](build_system.md#release-pre-flight).  The merge of `m65`
+  into `main` and the tag `v1.0` are done (8ed5f98, 2026-11-24).
 
 ### Analysis and design
 
@@ -1232,18 +1267,24 @@ Exploratory, not yet scoped.
   `main_loop` keys.)
 
 - [ ] F-key bindings for F4–F8 in both REPL and editor (F1–F3 are
-  v1.1 Phase D's: assemble and run, assemble-save-run, the key
-  combinations; find and go to line are C=+F / C=+G).  Candidates:
+  v1.1 Phase D's: assemble and run, assemble-save-run, quote mode
+  (Phase G); find and go to line are C=+F / C=+G).  Candidates:
   help, repeat last command, toggle hex/dec, disassemble at PC.
 
 ### Features
 
 - [ ] **Editor undo / redo** (C=+Z / C=+Y; one level for the block
-  operations is v1.1 Phase F, done; the journal and redo remain).  Analysis of 2026-11-24:
-  one level (the last cut, paste, swap or move) ~150 B; a journal of
-  inserts and deletes, runs coalesced, undo and redo ~500 B plus the
-  journal's RAM — on the m65 in the source bank, on the C64 only with
-  RAM under the I/O (v1.1 plan, A2).
+  operations is v1.1 Phase F, done; the journal and redo remain).
+  Analysis of 2026-11-24: one level (the last cut, paste, swap or
+  move) ~150 B — measured in Phase F: KCODE 227 B + 7 B resident on
+  the C64; a journal of inserts and deletes, runs coalesced, undo and
+  redo ~500 B plus the journal's RAM — on the m65 in the source bank;
+  on the C64 it would need RAM the userland contract gives to the
+  user (`$D3E8–$DFFF`) or KHIGH room.
+- [ ] **Fuller (less abbreviated) messages on the m65** — declined
+  for now (operator, 2026-11-25): the ~0.5 K of headroom in CSE's
+  window (`3.2000–3.9EFF`, ~497 B free after v1.1 Phase G) is kept
+  for new features.
 - [ ] `$` command: filter directory listing by filename glob.
 - [ ] `d` command: show ASCII alongside disassembly (like `m`).
 - [ ] `.` command: show help when mnemonic given without operand.

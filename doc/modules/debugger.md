@@ -10,10 +10,10 @@
 | [`src/dbg_reason.inc`](../../src/dbg_reason.inc) | the `dbg_reason` enum (`DBG_NONE`…`DBG_NMI`), the one definition, included by main.s and repl.s |
 | [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py) | tier-I tests: kernel↔user transitions, step chains, the command matrix |
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback |
-| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65, P1): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume |
-| [`tests/emulator/test_m65_flat_bp.py`](../../tests/emulator/test_m65_flat_bp.py) | tier-X tests (xmega65, slice 3 F4): a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's |
-| [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, P4): a typed 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG (P1–P4): `far_user`, the workspace bound, the line parser in bank 3, the user-ZP view, the transitions and the bank state (with the KERNAL's map record, P3), the 45GS02 step (§ Next-PC, On m65; P4) |
+| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume |
+| [`tests/emulator/test_m65_flat_bp.py`](../../tests/emulator/test_m65_flat_bp.py) | tier-X tests (xmega65): a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's |
+| [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65): a typed 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG: `far_user`, the workspace bound, the line parser in bank 3, the user-ZP view, the transitions and the bank state (with the KERNAL's map record), the 45GS02 step (§ Next-PC, On m65) |
 
 The debugger is the kernel's **userland gateway**: the two gate
 primitives that move the machine between CSE and user code, the
@@ -38,7 +38,7 @@ matrix, and the stepping machinery as a whole.
 **In:** none
 **Out:** the step-state block (`brk_pc`, `step_state`,
 `step_remaining`, `step_next_lo`, `step_next_hi`, `step_save`,
-`_rtu_need_sentinel`; on m65 also `step_len` and `run_bank`) zeroed; `reg_a`, `reg_x`, `reg_y`, `reg_p` = 0;
+`_rtu_need_sentinel`; on m65 also `step_len` and `run_bank`) zeroed; `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
 `dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of both ZP
 save buffers seeded: `userland_zp_buf` / `kernel_zp_buf` `[$00] = $2F`,
 `[$01] = $36`.  The breakpoint table is not touched.
@@ -65,8 +65,8 @@ record, which the cold start thus leaves CSE's
 there is no `kernel_zp_buf`.  `run_bank` is in the swept block, so
 the seed is the plain premise's: a `cse_recover` after a far start
 installs the user map, not the far start's.  The registers a fresh start installs
-are the run premise's: `A X Y Z B` = 0, and P as the CPU keeps it —
-`E` = 1, which `RTI` does not load
+are the run premise's: `A X Y Z B` = 0, P = `$20`, `E` = 1, which
+`RTI` does not load
 ([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)).
 
 ### save_userland_state
@@ -209,8 +209,8 @@ Callers: as `step_next_pc`.
 | `step_save` | 1 | no | opcode scratch of `step_next_pc` |
 | `step_len` | 1 (m65 only) | no | `step_next_pc`: the instruction's length, prefixes included (the disassembler's) |
 | `_rtu_need_sentinel` | 1 | no | per call: 1 from `return_to_userland`, 0 from `restore_userland_state`; read by `_rtu_body` |
-| `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state; P3) |
-| `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state; P2) |
+| `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
+| `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
 | `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
 
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
@@ -486,15 +486,15 @@ dispatch and error conventions are [repl.md](repl.md)'s.
 **m65:** `b ADDR` (a CPU address: translated
 through the program's bank state when set) and `b H.AAAA` (a flat
 literal) set a breakpoint on a physical byte; the list shows every slot
-flat (`; b0: 4.2005`, `0.2005` in bank 0 too — the slot is physical).
+flat (`; bp 1: 4.2005`, `0.2005` in bank 0 too — the slot is physical).
 A target must be user memory the contract gives
 ([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)):
 `0.2000–0.BFFF`, `1.2000–1.F6FF`, `4.0000–5.FFFF`; anything else,
 banks 2–3 and the I/O page among it, is `;?range`.  A step arms its
 BRKs at the next PCs' flat addresses under the map in force — the same
-rule, `brk_stub` (`0.1FBx`, CSE's page) exempt as on c64.  Caveat: a
-step over an instruction that changes the map (`MAP`, a store to the
-CPU port or `$D030`) arms the next BRK where the *old* map put the
+rule, `brk_stub` (`0.1FF8`, at the resident stub's end in CSE's page)
+exempt as on c64.  Caveat: a step over an instruction that changes the
+map (`MAP`, a store to the CPU port or `$D030`) arms the next BRK where the *old* map put the
 next PC; a breakpoint set under the new map is hit as usual.
 
 ```
@@ -574,14 +574,14 @@ Its layout depends on the screen width.  In 80 columns (80 × 25,
 80 × 50) it is one line of 64 characters:
 
 ```
-r pc:XXXX a:XX x:XX y:XX z:XX b:XX s:XX nv-bdizc ml:XXXX mh:XXXX
+r pc:XXXX a:XX x:XX y:XX z:XX b:XX s:XX nvebdizc ml:XXXX mh:XXXX
 ```
 
 In 40 columns (ESC 4) that line does not fit; `r` then prints two
-rows — the c64 line, and `r z:XX b:XX ml:XXXX mh:XXXX` below it:
+rows — the c64 line's fields, and `r z:XX b:XX ml:XXXX mh:XXXX` below it:
 
 ```
-r pc:XXXX a:XX x:XX y:XX s:XX nv-bdizc
+r pc:XXXX a:XX x:XX y:XX s:XX nvebdizc
 r z:XX b:XX ml:XXXX mh:XXXX
 ```
 
@@ -589,9 +589,11 @@ Each row re-executes unchanged on its own, because `r` sets the fields
 it is given and leaves the rest (§ `r`).  `emit_reg` chooses by the
 current width at each call.
 
-Bit 5 of the flags field is `E` on the 45GS02; it stays `-` and
-cannot be set, because `RTI` does not load it — user code runs with
-the CPU's `E` = 1.  The fields are assembled under `.ifdef
+Bit 5 of the flags field is the 45GS02's `E`.  `r` shows it and
+sets it in `reg_p`, but `RTI` does not load it
+([platform_layer.md § Interrupt frame](../platform_layer.md#interrupt-frame)),
+so the program runs with the CPU's `E` = 1 whatever the field says.
+The fields are assembled under `.ifdef
 PLATFORM_M65` (the KERNAL's frame carries Z and B on the platform,
 whatever the build's CPU set).
 

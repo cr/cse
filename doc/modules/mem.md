@@ -8,13 +8,14 @@
 |------|------|
 | [`src/mem.s`](../../src/mem.s) | implementation |
 | [`tests/unit/test_mem.py`](../../tests/unit/test_mem.py) | test contract |
-| [`tests/integration/test_m65_lens.py`](../../tests/integration/test_m65_lens.py) | test contract — `far_user` / `far_user_w` against the recorded CPU view of the banking states in `m65_mem.json` (all but the VIC-II personality's, 26 of 29; slice 3, F2) |
-| [`tests/emulator/test_m65_lens.py`](../../tests/emulator/test_m65_lens.py) | test contract (Tier X) — the monitor through a remapped program's map in xmega65, each ROM: `r ml:`, `m`, an edit, a row across a page edge, `M` (slice 3, F2) |
+| [`tests/integration/test_m65_lens.py`](../../tests/integration/test_m65_lens.py) | test contract — `far_user` / `far_user_w` against the recorded CPU view of the banking states in `m65_mem.json` (all but the VIC-II personality's, 26 of 29) |
+| [`tests/emulator/test_m65_lens.py`](../../tests/emulator/test_m65_lens.py) | test contract (Tier X) — the monitor through a remapped program's map in xmega65, each ROM: `r ml:`, `m`, an edit, a row across a page edge, `M` |
 
 ## Interface
 
-mem.s hosts the banking seam, the user-ZP swap of the base-page seam
-and, on m65, the resident stub ([platform_layer.md](../platform_layer.md)).  The entries below
+mem.s hosts the banking seam, the cold-code bracket (c64), the
+user-ZP swap of the base-page seam and, on m65, the resident stub
+([platform_layer.md](../platform_layer.md)).  The entries below
 state the c64 body; each **On m65** paragraph states the m65 body of
 the same entry.
 
@@ -34,6 +35,23 @@ nonzero, then nothing changes.  The I flag is not touched.
 under the KERNAL: the data window is mapped in the CSE map at all
 times ([platform_layer.md § Banking](../platform_layer.md#banking)).
 Their callers are platform-neutral and stay as they are.
+
+### cold_enter
+c64 only; emitted by the `CCALL` macro (platform.inc) before the cold
+routine's `jsr` (§ Banking protocol, *Cold code*).
+**In:** `kernal_out`
+**Out:** with `kernal_out` = 0: `$01 &= ~2` (`$36` → `$34`: all RAM,
+the I/O hidden too) and `kernal_out` = 2; otherwise (a batch holds the
+KERNAL out) nothing changes.
+**Clobbers:** nothing — A, X, Y preserved; N/Z.
+
+### cold_leave
+c64 only; emitted by `CCALL` after the cold routine's `jsr`.
+**In:** `kernal_out`
+**Out:** with `kernal_out` = 2: `kernal_out` = 0 and `$01 |= 2` (the
+KERNAL and the I/O visible again); otherwise nothing changes.
+**Clobbers:** nothing — A, X, Y and P preserved (a cold routine's C
+reaches its caller).
 
 ### save_userland_zp / save_kernel_zp
 **In:** none
@@ -93,8 +111,10 @@ Caller: `repl.s` (`i` map).
 the first address past the ZEROPAGE segment; X = 0
 **Clobbers:** A, X
 
-Caller: `main.s` cold init (fills the free ZP with `$FF` from there to
-`$7F`).
+Caller: `main.s` cold init (fills the free ZP with `$FF` from there
+up to `ZP_FILL_END` − 1, compared before each store: none on c64,
+where CSE's ZP is full and `__ZP_LAST__` = `$80`, so the user's `$80`
+is never written; m65 up to the stub).
 
 ### far_user, far_user_w (m65 only)
 **In:** X = a far pointer's base-page offset; the pointer's offset
@@ -165,8 +185,12 @@ both maps (§ Design, *The resident stub*).
 **In:** reached through the `IBRK` / `INMI` vector, in either map,
 with the KERNAL's frame on the stack and `B = 0` (the KERNAL's entry
 set it).
-**Out:** in `cse_brk_handler` / `cse_nmi_handler` under the CSE map
-with `B = CSE_BP`; the frame as the KERNAL left it; the I flag
+**Out:** `stub_nmi` first reads the STOP key (`SCANSTOPKEY`), for
+every NMI: released (a RESTORE alone) → back through `stub_back`
+(`stub_user`'s tail: the KERNAL's B, Z, Y, X, A pulled, `rti`),
+nothing captured, the map and `B` untouched.  Otherwise in
+`cse_brk_handler` / `cse_nmi_handler` under the CSE map with
+`B = CSE_BP`; the frame as the KERNAL left it; the I flag
 unchanged.  With `in_userland` set, the user's bank state captured
 first ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)):
 the CPU port into `userland_zp_buf` and set to the run premise's,
@@ -204,7 +228,7 @@ exit ([debugger.md](debugger.md)).
 |----------|------|---------|---------|
 | `userland_zp_buf` | `ZP_SAVE_LEN` | BSS | User's `[ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN)` snapshot (captured on userland exit, restored on entry) |
 | `kernel_zp_buf` | `ZP_SAVE_LEN` | BSS | Kernel's snapshot over the same range (captured on userland entry, restored on exit) |
-| `stub_brk_target`, `stub_nmi_target`, `stub_cold_target` | 2 each | CSE's base page (m65; zp.s) | where the stub's CSE entries jump, indexed by X = 0, 2, 4 once the CSE map is back; written by `setup_interrupts` (main.s) and the loader.  Not in the stub: the dispatch runs under the CSE map, and the stub's 80-byte area holds 76 bytes of code with 4 spare |
+| `stub_brk_target`, `stub_nmi_target`, `stub_cold_target` | 2 each | CSE's base page (m65; zp.s) | where the stub's CSE entries jump, indexed by X = 0, 2, 4 once the CSE map is back; written by `setup_interrupts` (main.s) and the loader.  Not in the stub: the dispatch runs under the CSE map, and the stub's 88-byte area holds 82 bytes of code with 6 spare |
 | `um_map` | 6 | CSE's base page, `$00–$05` (m65) | the user's `MAP` setting as `hyppo_get_mapping` writes it — the trap writes at a page start, so these are the page's first six bytes |
 | `userland_zp_buf` (m65) | 2 | CSE's base page (m65) | the user's CPU port, `$00` and `$01`: the stub writes it under the user map, where only bank 0 is visible |
 | `um_d030` | 1 | CSE's base page (m65) | the user's `$D030` |
@@ -321,12 +345,13 @@ CSE's only code in bank 0, at the top of CSE's base page; it is
 visible in both maps because `$0000–$1FFF` is unmapped in both
 ([memory_design.md § Memory Map — m65](../memory_design.md#memory-map--m65-mega65-mode)).
 
-    stub_brk    X ← 0 ┐
-    stub_nmi    X ← 2 ┘ in_userland? port saved, premise port, hyppo_get_mapping
+    stub_nmi    SCANSTOPKEY: released → stub_back
+                X ← 2 ┐
+    stub_brk    X ← 0 ┘ in_userland? port saved, premise port, hyppo_get_mapping
     stub_cold   (X = 4 from the loader) PHA X · MAP megabytes 0 · MAP CSE · EOM
                 · B ← CSE_BP · PLA X · JMP (targets,X)
     stub_user   MAP megabytes · PLZ PLY PLX PLA · MAP · EOM
-                · PLA TAB · PLZ · PLY · PLX · PLA · RTI
+    stub_back   PLA TAB · PLZ · PLY · PLX · PLA · RTI
     brk_stub    BRK + signature
 
 The targets are in CSE's base page; the dispatch is `JMP (abs,X)`
@@ -336,10 +361,9 @@ The three CSE entries share one body, the entry's index kept on the
 stack across `MAP` (which takes every register).  The capture runs
 under the program's map with `B = 0`, so its stores into CSE's page
 are absolute (`0.1Fxx`).  It must fit the stub's area,
-`0.1FA8–0.1FFF` (with the NMI entry's STOP check; the segment's assert); if the implementation cannot
-make it fit, `STUB_BASE` moves down within the page and the base
-page's bound with it — a delta to memory_design.md and zp.md, not a
-second page.
+`0.1FA8–0.1FFF` (the segment's assert); if it cannot fit,
+`STUB_BASE` moves down within the page and the base page's bound with
+it — memory_design.md and zp.md change with it — not a second page.
 
 `MAP` takes its operands in A, X, Y and Z, and the register snapshot
 is in the data window, which the user map does not show — so
@@ -364,6 +388,10 @@ KERNAL is mapped in every map.
   `sym_define` / `sym_lookup` do).
 - `kernal_bank_out` / `kernal_bank_in` do not touch the I flag; the
   caller's I state survives a bank-out/bank-in pair.
+- `CCALL` does not nest (c64): an inner `CCALL` from cold code would
+  find `kernal_out` = 2, leave the banking alone in `cold_enter` and
+  then, in its `cold_leave`, clear the flag and bank the KERNAL in
+  under the running cold code.  No cold routine makes a `CCALL`.
 - `debugger.s::peek_user` (step targets through a ZP vector) picks
   `userland_zp_buf` by `ZP_SAVE_LEN`: with the c64's `$80` the test
   is the address's bit 7 (and assumes `ZP_SAVE_LO` = 0), else a

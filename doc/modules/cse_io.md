@@ -8,7 +8,7 @@
 |------|------|
 | [`src/cse_io.s`](../../src/cse_io.s) | implementation |
 | [`tests/unit/test_cse_io.py`](../../tests/unit/test_cse_io.py) | test contract |
-| [`tests/integration/test_m65_terminal.py`](../../tests/integration/test_m65_terminal.py) | tier-I tests on the m65 PRG (P2 T3 T4): `io_geometry` per mode and under a window, output in the mode's bank with the clamp, `io_sync`, the key lookahead and flush |
+| [`tests/integration/test_m65_terminal.py`](../../tests/integration/test_m65_terminal.py) | tier-I tests on the m65 PRG: `io_geometry` per mode and under a window, output in the mode's bank with the clamp, `io_sync`, the key lookahead and flush |
 
 ## Interface
 
@@ -31,7 +31,7 @@ clamps at the current last column, `io_clear_eol` clears to it.
 editor's window); `scr_width`, `scr_height`, `scr_last_col`,
 `scr_last_row`, `scr_ed_rows`, `scr_ed_last` (height − 4), `scr_size` (width × height), `scr_bank`
 and the tables `scr_lo` / `scr_hi` (one entry per row, stride the
-width) set from `SCRORG` and `$D062` (A1: X / Y are the right column
+width) set from `SCRORG` and `$D062` (X / Y are the right column
 and bottom row).  `scr_width` and `scr_last_col` are base-page cells
 (zp.s), the rest BSS here.  **Clobbers:** A, X, Y, Z, `_io_tmp`.  Called by `io_init` and
 `screen_mode_set`.  On c64 there is no routine: the geometry is
@@ -40,7 +40,7 @@ constants and the tables are RODATA.
 ### io_kbhit / io_getc on m65
 `io_kbhit`: a key waiting in the one-key lookahead `io_key` (CSE's
 base page), or, if it is empty, `KCALL GETIN` into it — so a peek
-sees all three of `GETIN`'s sources (A1).  `io_getc` takes the
+sees all three of `GETIN`'s sources.  `io_getc` takes the
 lookahead first, then `GETIN`.  `IO_KBD_FLUSH` empties the lookahead
 and drains `GETIN` to 0.  `io_kbhit` returns Z from A, as
 `IO_KBHIT`'s c64 body `lda $C6` does — main_loop's `beq @wait` tests
@@ -102,7 +102,7 @@ code.  Clearing and colouring the screen is screen.s's job
 **Clobbers:** flags only
 
 Pure conversion function.  See § Character Encoding Reference for
-the full 8-row mapping.
+the full 7-row mapping.
 
 ### scr_to_pet
 
@@ -151,8 +151,7 @@ string is in CSE's view (a CPU address under the CSE map): `_io_tmp`'s
 bank is set to `BANK_CSE` each call, so the string must lie in bank
 3's `$2000–$BFFF` — CSE's code, RODATA, KDATA or BSS.  A string in
 CSE's base page (a `BP_ABS` address, `0.1Fxx`) or in user memory is
-not one: `io_puts` would read `3.1Fxx` or bank 3 instead (the m65
-save-line bug, slice 3 F0).
+not one: `io_puts` would read `3.1Fxx` or bank 3 instead.
 
 **Postconditions:**
 - N bytes written to screen RAM starting at (CUR_ROW, original_CUR_COL)
@@ -255,11 +254,10 @@ stores either as typed (both are tabs, `io_is_tab`).
 The source's white-space classes, shared by the editor,
 the assembler and the REPL.  **In:** A = a source byte.  **Out:** Z = 1 when
 A is white space — `io_is_blank`: space `$20`, tab `$A0` or `$09`;
-`io_is_tab`: `$A0` or `$09`.  A, X, Y kept; C changed.  They replace
-the `cmp #' '` / `cmp #$A0` pairs at every site (asm_line,
-addr_mode, expr, asm_src, editor, repl), which made each build
-smaller (44 B on the C64) at some cost in speed (a `jsr` per test:
-the assembler's line sweeps take 7–11 % more cycles).
+`io_is_tab`: `$A0` or `$09`.  A, X, Y kept; N, Z and C changed.  The
+white-space tests of asm_line, addr_mode, expr, asm_src, editor and
+repl call them; asm_line's `_asm_skip_sp` (before the mnemonic) is
+space-only.
 
 ### io_kbhit
 
@@ -283,7 +281,7 @@ modifying only CUR_COL ($D3).
 **Banking:** on the C64 `io_sync` may be called with the
 KERNAL banked out (from cold code, through `newline`): it saves `$01`,
 sets the KERNAL bit, calls PLOT and restores `$01`, so the caller's
-banking is as it was.  On m65 PLOT is a KCALL as before.
+banking is as it was.  On m65 it tail-calls PLOT (`KJMP`).
 
 **Note:** cse_io's output functions (io_putc, io_puts, io_puthex*,
 io_putdec, io_clear_eol) do NOT use $D1/$D2.  They compute the
@@ -300,8 +298,9 @@ about 1 ms, gate off; SID volume ($D418) left at 10.  The wait is a
 **Clobbers:** A, X.  Preserves Y.
 
 Audible feedback for refused input.  Callers: the editor
-(`ed_handle_key`) and the REPL key handling in main.s (line cap,
-backspace into the left wall, cursor at a screen edge).  Every call
+(`ed_handle_key`), the REPL key handling in main.s (line cap,
+backspace into the left wall, cursor at a screen edge) and the m65
+HELP popup (help.s: scrolling past the first or last line).  Every call
 writes the frequency, the volume and the gate; the volume byte stays
 at 10 afterwards, and user code that wants its own SID setup
 re-initialises it.
@@ -353,9 +352,9 @@ chunks — never sub-ranges.
 | $40–$5F | **lowercase** (letters a–z at $41–$5A, plus @[]↑← ) |
 | $60–$7F | **uppercase** (letters A–Z at $61–$7A, plus graphics) ← avoid |
 | $80–$9F | (control codes, shifted) |
-| $A0–$BF | shifted graphics / special chars ← avoid |
+| $A0–$BF | shifted graphics / special chars (SHIFT+SPACE $A0) ← canonical |
 | $C0–$DF | **uppercase** (duplicate of $60–$7F) ← canonical |
-| $E0–$FF | shifted graphics (duplicate of $A0–$BF) ← canonical |
+| $E0–$FF | shifted graphics (duplicate of $A0–$BF) ← avoid |
 
 **The $40–$5F = lowercase convention is the opposite of ASCII.**
 PETSCII $41 is lowercase `a`, not uppercase `A`.  This is the
@@ -366,22 +365,20 @@ single most common source of confusion.
 $60–$7F and $C0–$DF produce identical screencodes ($40–$5F).
 $A0–$BF and $E0–$FF produce identical screencodes ($60–$7F).
 
-CSE uses the $C0–$FF range as canonical for uppercase/shifted
-content because that's what the KERNAL keyboard input layer and
-ca65 `-t c64` character literals produce:
+CSE uses $C0–$DF as canonical for uppercase and $A0–$BF for
+graphics, because that's what the KERNAL keyboard input layer,
+`scr_to_pet` and ca65 `-t c64` character literals produce:
 
 | Screencodes | Canonical PETSCII | Avoid | Why |
 |-------------|-------------------|-------|-----|
 | $40–$5F | **$C0–$DF** | $60–$7F | KERNAL GETIN returns $C1–$DA for shifted letters; `'A'` (ca65) = $C1; `scr_to_pet` produces $C0–$DF |
-| $60–$7F | **$E0–$FF** | $A0–$BF | Matches the shifted-uppercase convention |
+| $60–$7F | **$A0–$BF** | $E0–$FF | GETIN types SHIFT+SPACE ($A0) and the C= graphics as $A0–$BF; `scr_to_pet` produces $A0–$BF |
 
 **Rule:** uppercase letters everywhere in CSE (string constants,
 generated output, keyboard input, screen-read input) live in
-$C0–$DF.  Case-insensitive comparators should still tolerate both.
-Exceptions to the canonical ranges: SHIFT+SPACE (tab) is $A0 (the
-MEGA65's TAB `$09` is a tab too), and `scr_to_pet` returns graphics
-screen codes $60–$7F as PETSCII $A0–$BF, the codes GETIN types them
-with — see § Screen Code → PETSCII.
+$C0–$DF, graphics in $A0–$BF.  Case-insensitive comparators should
+still tolerate both.  The tabs are SHIFT+SPACE `$A0` and the
+MEGA65's TAB `$09`.
 
 #### Screen codes (what VIC reads from $0400)
 
@@ -404,12 +401,12 @@ In the lower/upper charset:
 | $40–$5F | $00–$1F | A − $40 | **lowercase** a–z ($41→$01) |
 | $60–$7F | $40–$5F | A − $20 | **uppercase** A–Z ($61→$41) ← avoid |
 | $80–$9F | $80–$9F | identity | reverse video |
-| $A0–$BF | $60–$7F | A − $40 | graphics/specials ($A0→$60) ← avoid |
-| $C0–$FF | $40–$7F | A − $80 | **uppercase** + graphics ($C1→$41, $E0→$60) ← canonical |
+| $A0–$BF | $60–$7F | A − $40 | graphics/specials ($A0→$60) ← canonical |
+| $C0–$FF | $40–$7F | A − $80 | **uppercase** ($C1→$41) ← canonical; graphics ($E0→$60) ← avoid |
 
-The $C0–$FF row is the canonical uppercase/shifted range.  A single
-operation (A − $80) covers both the $60–$7F (uppercase letters)
-and $A0–$BF (graphics) duplications.
+A single operation (A − $80) covers both duplicate ranges: $C0–$DF
+(uppercase, the canonical range) and $E0–$FF (the graphics duplicate
+of $A0–$BF).
 
 #### Screen Code → PETSCII (scr_to_pet, used by read_line)
 
@@ -433,8 +430,9 @@ $42) → PETSCII $C2.
 The round trip is closed for graphics too: screen $60–$7F reads
 back as PETSCII $A0–$BF, which `pet_to_scr` displays as $60–$7F
 again.  So a SHIFT+SPACE in a REPL line is `$A0` — white space
-between tokens (`io_is_blank`) and `$A0` inside quotes (`. lda #"⇧"`
-is `lda #$a0`, as in the source).  Reverse video is lost by
+between tokens (`io_is_blank`) and `$A0` inside quotes:
+`. lda #"` + SHIFT+SPACE + `"` is `lda #$a0`, as in the source.
+Reverse video is lost by
 `read_line`'s `AND #$7F`.
 
 #### Where $C0–$DF uppercase PETSCII appears
@@ -453,7 +451,7 @@ Code that needs case-insensitive comparison or display folds it:
 - Label scanner in `expr.s` — folds $C0–$DF in-place
 - `fold_block` / `fold_char_a` in `asm_src.s` — folds $C0–$DF for mnemonics
 - `_hex_val` in `repl.s` — accepts $C0–$DF for hex A–F
-- `editor.s` renderer — maps $C1–$DA → screen codes $41–$5A
+- `editor.s` renderer — `pet_to_scr`, as `io_putc`
 
 ### IRQ Safety
 

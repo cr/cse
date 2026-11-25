@@ -25,7 +25,7 @@ states the seam's contract and points there.
 | [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the byte-identical gate; the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks |
 | [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
 | [`dev/m65_macros_test.s`](../dev/m65_macros_test.s), [`dev/m65_test.cfg`](../dev/m65_test.cfg) | test helper — the m65 macro bundle, and the linker config of every m65 test bundle (base page at `0.1F00`, code and data at `$4000`; the m65-45gs02 `asm_core` and `dasm` bundles too) |
-| [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM; [userland_contract.md § 5.6](userland_contract.md#56-on-m65-memory-maps-and-kernal-calls)) |
+| [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
 | [`tests/emulator/test_m65_base_page.py`](../tests/emulator/test_m65_base_page.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through a typed session in xmega65 and M65Emu, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
 | [`tests/unit/test_m45_ops.py`](../tests/unit/test_m45_ops.py) | test contract — each raw-byte macro is the compendium's encoding of its instruction |
 | [`tests/m65emu/m45_ops.py`](../tests/m65emu/m45_ops.py) | test helper — the macros assembled and decoded: clean mode's allowed keys |
@@ -92,7 +92,7 @@ stretch target, not a platform
 | [KERNAL calls](#kernal-calls) | `platform.inc` | `KCALL entry`, `KCALL_B0 entry`, `KJMP entry`, `KC_BRANCH` |
 | [Base page](#base-page) | `platform.inc`; zp.s (L0), mem.s (L1) | where CSE's zero page is; `BP_PAGE`, `BP_ABS`; the user-ZP swap |
 | [Stack](#stack) | `platform.inc` | `STACK_TOP` |
-| [Banking](#banking) | mem.s (L1), `platform.inc` | `kernal_bank_out` / `kernal_bank_in`, `kernal_out`; `BANK_PUSH`, `BANK_POP`, `BANK_IN_A`, `BANK_FORCE_IN`, `BANK_FORCE_OUT`, `BANK_KERNEL` |
+| [Banking](#banking) | mem.s (L1), `platform.inc` | `kernal_bank_out` / `kernal_bank_in`, `kernal_out`; `BANK_PUSH`, `BANK_POP`, `BANK_IN_A`, `BANK_FORCE_IN`, `BANK_FORCE_OUT`, `BANK_KERNEL`, `CCALL` |
 | [Far memory](#far-memory) | `platform.inc`; zp.s | `FAR_PTR`, `FAR_BANK`, `FAR_LDA`, `FAR_STA`, `FAR_ORA` |
 | [User transitions](#user-transitions) | `platform.inc`; mem.s hosts the m65 resident stub | `PLAT_TO_USER` |
 | [Vectors](#vectors) | main.s (L5) | `setup_interrupts` |
@@ -128,7 +128,7 @@ platform lacks is absent there, so a stray use fails to assemble.
 | KERNAL cells | `ST $90`, the STOP row `$91`, the key count `$C6`, the blink switch `$CC`, `$CE`, the cursor column `$D3`, `$D4`, `$D5`, the cursor row `$D6`, `$D8`, the line-link table `$D9–$F1`, `CHRCOLOR $0286`, `KEY_REPEAT $028A`, the charset lock `$0291` | none, read or written (book 14-13: KERNAL variables are not an interface): `ST` → `READSS`; STOP → `ScanStopKey`; the keys → `GETIN`; the cursor → CSE's cells and `PLOT`; the editor's modes and lines → `ESC O`, `HOME HOME`, `PLOT`; the colour → a colour code through `BSOUT`; the charset lock → `SYSFLAGS` bit 7; key repeat → the hardware's, no setting ([§ Terminal](#terminal), A1 in [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).  One exception: the KERNAL's map record `0.011C–011F`, which holds the CSE map while CSE runs ([§ User transitions](#user-transitions)) |
 | Vector table | `$0316` (`IBRK`), `$0318` (`INMI`) written directly; RAM shadows `$FFFA`/`$FFFE`; `$0314` (`IIRQ`) untouched | the KERNAL's table, read and written only through `VECTOR` |
 | `FRAME_DEPTH` | 3 | 5 ([§ Interrupt frame](#interrupt-frame)) |
-| Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `KDATA_RUN`, `REPL_SCREEN`, `COLD_ZP`, `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
+| Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `SYM_HEAP_END`, `REPL_SCREEN`, `COLD_ZP`, `ED_PROMPT` and `UNDO_REC` (c64; m65 editor.s's BSS), `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
 | `ROM_BASE_HI` (the debugger does not step into ROM) | `$E0` | `$C0` (the interface ROM at `$C000` in the user map) |
 | The workspace's upper bound (`b`, the step gate, the assembler's emit gate: `WORKSTART` ≤ address < the bound) | `buf_base`: the source text's base, dynamic ([gap_buffer.md](modules/gap_buffer.md)) | `HIMEM` (`$C000`): fixed and page-aligned, so a high-byte compare; the source text is not in bank 0 |
 | User ZP | [§ Base page](#base-page) | [§ Base page](#base-page) |
@@ -190,7 +190,7 @@ Where CSE's zero page is, and what a transition does with the user's.
 
 | Platform | CSE's zero page | The user's zero page |
 |---|---|---|
-| c64 | base page 0, `$02–$7B` ([zp.md](modules/zp.md)) | `$00–$7F`, swapped at every kernel ↔ user transition by mem.s's four primitives |
+| c64 | base page 0, `$02–$7F` ([zp.md](modules/zp.md)) | `$00–$7F`, swapped at every kernel ↔ user transition by mem.s's four primitives |
 | m65 | its own base page: `B = CSE_BP` (`$1F`, the page `0.1F00`) whenever kernel code runs | base page 0, never touched by CSE: the transitions switch `B`, not bytes |
 
 On m65 the page's layout is its own
@@ -250,8 +250,8 @@ transition ([§ User transitions](#user-transitions)), so `$00`/`$01`
 have an image, the captured port.  The three routines are the c64
 bodies with the save range two bytes long — `ZP_SAVE_LO` = 0,
 `ZP_SAVE_LEN` = 2, and `userland_zp_buf` the captured port in CSE's
-base page, addressed `BP_ABS(userland_zp_buf)` (on c64 the same
-expansion as today).  A flat access to `0.0000`/`0.0001` reaches the
+base page, addressed `BP_ABS(userland_zp_buf)` (on c64 plain zero-page
+addressing, `BP_PAGE` 0).  A flat access to `0.0000`/`0.0001` reaches the
 RAM beneath the port, not the port, whether block 0 is mapped or not
 (recorded, `m65_mem.json` `flat_port`; the xemu source suggested the
 port): the port is reached only through the CPU view, with absolute
@@ -294,8 +294,9 @@ is `BANK_PUSH` · `BANK_IN_A` … `BANK_POP`):
 | `BANK_PUSH` | A ← the caller's configuration, pushed | `lda $01` · `pha` (symtab.s `sym_define`, `sym_lookup`; addr_mode.s) | empty |
 | `BANK_POP` | the pushed configuration back; C kept | `pla` · `sta $01` (the same sites) | empty |
 | `BANK_IN_A` | bank the KERNAL in from the configuration in A | `ora #$02` · `sta $01` (addr_mode.s) | empty |
-| `BANK_FORCE_IN` / `BANK_FORCE_OUT` | bank the KERNAL in / out regardless of `kernal_out` | `lda $01` · `ora #$02` / `and #$FD` · `sta $01` (asm_src.s `_bank_in_tmp`, `_bank_out_tmp`) | empty |
+| `BANK_FORCE_IN` / `BANK_FORCE_OUT` | bank the KERNAL in / out regardless of `kernal_out` | `lda $01` · `ora #$02` / `and #$FD` · `sta $01` (asm_src.s `_bank_in_tmp`, `_bank_out_tmp`; `BANK_FORCE_OUT` also main.s `cse_exit_to_basic`, which reads `COLD_ZP`) | empty |
 | `BANK_KERNEL` | the kernel's configuration: KERNAL in, BASIC out | `lda #$36` · `sta $01` (main.s `hw_reinit_body`, `refresh_body`) | empty |
+| `CCALL target` | call cold code (KCODE); A, X, Y and the routine's P kept; the cold code calls no KERNAL routine | `jsr cold_enter` · `jsr target` · `jsr cold_leave` (mem.s: the KERNAL out around the call) | `jsr target`: KCODE is in CSE's window |
 
 The two routines' bodies:
 
@@ -325,16 +326,14 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   data — the CSE map's `$2000–$BFFF` is flat `3.2000–3.BFFF`).  On
   m65 `FAR_BANK` also clears byte 3 (the megabyte), which only
   `FAR_USER` sets.  A pointer that serves user memory and CSE scratch
-  alike carries whichever bank it was set to.  A pointer's `FAR_BANK`
-  sites are written with the milestone whose tests first run its
-  module on m65, so each bank is decided where a test can check it:
-  P1 the user-memory pointers (`rp_ptr`, `rp_ptr2`, `_dasm_ptr`,
-  `asm_out`, `asm_pc`), P2 the screen, string and source pointers
+  alike carries whichever bank it was set to.  The pointers' banks:
+  the user-memory pointers (`rp_ptr`, `rp_ptr2`, `_dasm_ptr`,
+  `asm_out`, `asm_pc`); the screen, string and source pointers
   (`ed_scr`, `_io_tmp`, `gap_lo`, `gap_hi`, `buf_base`, `ed_top_ptr`,
-  `read_ptr`, `ed_tmp`, and `_io_scr` / `scr_src`, far from P2: the
+  `read_ptr`, `ed_tmp`, and `_io_scr` / `scr_src`, far because the
   screen is in bank 4 in 80 × 50) — a screen pointer by
   `FAR_BANK_SCREEN` (the mode's bank, [§ Display](#display)), a source
-  pointer `BANK_SRC`, the screen save's `BANK_CSE`; P3 disk.s's:
+  pointer `BANK_SRC`, the screen save's `BANK_CSE`; disk.s's:
   `disk_ptr` (`DIR_BANK` for the directory walk), `_io_tmp`
   (`FAR_USER` in `disk_save_prg`, `FAR_BANK_SCREEN` in `@putc_inv`).
   Before its set site a far pointer's bank is 0 (`BANK_USER`): the
@@ -599,7 +598,7 @@ for the inline sites in other modules two `platform.inc` cells
 | `IO_KBD_FLUSH` (repl's drains) | `sta $C6` (A = 0) | `GETIN` until it answers 0 (recorded: empty answers A = 0, C = 0), the lookahead emptied |
 | `scr_lo` / `scr_hi`, the width | RODATA tables of `SCREEN` + 40·row; `COLS = 40` | run-time tables and width from `SCRORG` after `HOME HOME`: A / Z the top-left address, X + 1 columns, Y + 1 rows (recorded: X / Y are the window's right column and bottom row, not the book's width and height); the bank from `$D062` (80 × 50: 4) |
 | `io_blip` | SID voice 1 | the same |
-| The MEGA65's keys (TAB, HELP, F9–F14, ALT / MEGA / CTRL combinations) | — | the PETSCII the hardware typing queue presents (`$D619`) and `GETIN` passes on unchanged with the macros off (P2 T2, `tests/fixtures/m65_keys.json` from xemu's tables): TAB `$09` (`io_getc` returns it as `$A0`, SHIFT+SPACE's tab), HELP `$84` (it opens the help popup, [help.md](modules/help.md)), ESC `$1B`, F9 / F11 / F13 `$10 $16 $19`, F10 / F12 / F14 (shifted) `$15 $17 $1A` — the codes of CTRL + P, V, Y, U, W, Z, so `GETIN` cannot tell them apart; the ALT combinations have no PETSCII.  `$D60A`'s modifier bits: SHIFT left / right 0 / 1, CTRL 2, MEGA 3, ALT 4, NO SCROLL 5, CAPS LOCK 6 (book F-3).  With the macros on (the run premise) `GETIN` expands a function key into its BASIC macro |
+| The MEGA65's keys (TAB, HELP, F9–F14, ALT / MEGA / CTRL combinations) | — | the PETSCII the hardware typing queue presents (`$D619`) and `GETIN` passes on unchanged with the macros off (P2 T2, `tests/fixtures/m65_keys.json` from xemu's tables): TAB `$09`, passed on as is, HELP `$84` (it opens the help popup, [help.md](modules/help.md)), ESC `$1B`, F9 / F11 / F13 `$10 $16 $19`, F10 / F12 / F14 (shifted) `$15 $17 $1A` — the codes of CTRL + P, V, Y, U, W, Z, so `GETIN` cannot tell them apart; the ALT combinations have no PETSCII.  `$D60A`'s modifier bits: SHIFT left / right 0 / 1, CTRL 2, MEGA 3, ALT 4, NO SCROLL 5, CAPS LOCK 6 (book F-3).  With the macros on (the run premise) `GETIN` expands a function key into its BASIC macro |
 
 ### Display
 
@@ -653,7 +652,7 @@ loop bound.  Every screen pointer is a far pointer; `FAR_BANK_SCREEN
 name` sets its bank from `scr_bank` (c64: empty; m65: `lda scr_bank` ·
 `sta name+2` · `lda #0` · `sta name+3`, clobbering A) — zp.md lists them.
 The modes: 80 × 25 (default) and 40 × 25 at `0.0800`, 80 × 50 at
-`4.0800`; `ESC 4` / `5` / `8` typed at the prompt or in the editor
+`4.0800`; `ESC 4` / `5` / `8` typed at the prompt
 reach `screen_mode_set` (CSE reads its keys itself, so it obeys these
 sequences itself).
 

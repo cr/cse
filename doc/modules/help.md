@@ -19,7 +19,7 @@
 On the MEGA65 the **HELP** key opens a bordered window over whatever
 is on the screen — the REPL or the editor, in any of the three text
 modes — showing a one-page cheat sheet: the REPL commands with their
-parameters, the global keys, the assembler directives with their
+parameters, the keys, the assembler directives with their
 arguments, and the expression syntax.  When the text is longer than
 the window, the cursor keys scroll it.  HELP, ESC or RUN/STOP close
 the window and the screen is as it was.
@@ -119,9 +119,10 @@ and the saved copy forgotten.
 one window line per text line, at most 37 characters, in four
 sections — the REPL commands (every command of
 [repl.md § Commands](repl.md#commands--memory), with its parameters),
-the global keys (RUN/STOP, ESC 4 / 5 / 8, HELP), the directives (every
-one of [assembler_syntax.md § Summary](../assembler_syntax.md#summary),
-with its arguments), the expression syntax (number formats, operators,
+the keys (RUN/STOP, ESC 4 / 5 / 8, SHIFT+CLR, HELP, the editor's
+MEGA keys, F1–F3), the directives (every one of
+[assembler_syntax.md § Summary](../assembler_syntax.md#summary), with
+its arguments), the expression syntax (number formats, operators,
 `*`), separated by blank lines — 70 lines.  The commands' and the
 directives' lines start with the command or the directive in an
 18-column command column, the description after it.

@@ -124,7 +124,7 @@ X (callers loop on X).
 
 `_emit_word` emits A (lo) then X (hi) through it.
 
-**On m65** (slice 3, F5b) `asm_pc` is a far pointer whose bank
+**On m65** `asm_pc` is a far pointer whose bank
 bytes (`asm_pc+2/+3`) are the segment's bank — 0 for a CPU segment,
 set by `.org` from its 28-bit value, by each pass start from
 `asm_def_bank`, and to 0 by `.bas` —
@@ -270,11 +270,11 @@ test stub: `ed_read_line` ORs the live `$01` into `_bank_witness`
 on every call, so a regression that leaves KERNAL mapped during
 the passes is caught immediately.
 
-**Whitespace.**  The line parser treats both $20 (space) and $A0
-(tab) and $09 (the MEGA65's TAB) as whitespace (`io_is_blank`)
-when skipping between tokens — leading
-whitespace, mnemonic/operand separator, and spaces after `#` and
-`(` prefixes.  Word boundaries (mnemonic scan) stop at either.
+**Whitespace.**  The line parser treats the space $20 and the tabs
+$A0 and $09 as white space (`io_is_blank`) when skipping between
+tokens — leading whitespace, mnemonic/operand separator, and spaces
+after `#` and `(` prefixes.  Word boundaries (mnemonic scan) stop at
+any of them.
 
 **Line parser (`process_line`):** each line is split into words.
 `;` or end-of-line terminates the line.
@@ -298,9 +298,9 @@ whitespace, mnemonic/operand separator, and spaces after `#` and
 **Directive recognition.**  `process_directive` is entered with
 `_as_ptr` on the first character after the dot.  It compares the word
 byte for byte against the names in `_dir_names` (`align`, `bas`,
-`cpu`, `const`, `db`, `dw`, `org`, `res`, `str`, `scr`, NUL-separated,
-`$FF`-terminated).  A name matches only when the word also ends there
-— at whitespace ($20/$A0), `;` or NUL — so `.co`, `.oops`, `.dbx` match
+`cpu`, `const`, `db`, `dw`, `org`, `res`, `str`, `scr` and on m65
+`dd`, NUL-separated, `$FF`-terminated).  A name matches only when the word also ends there
+— at whitespace ($20, $A0, $09), `;` or NUL — so `.co`, `.oops`, `.dbx` match
 nothing.  The comparison does not fold case: a directive is written
 with the unshifted letter keys.  On a match `expr_ptr` is set past the
 name (`set_expr_off`) and the handler at the same index of
@@ -336,6 +336,7 @@ count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
 | `_insn_buf` | 58 | instruction text: mnemonic word ≤ 8 + space + operand with locals expanded, NUL — `@put` refuses the 58th byte with `too long` |
 | `_as_conv` | 1 | `.scr` screen-code conversion flag |
 | `_eb_idx` | 1 | `.bas` string length |
+| `_eb_end` | 1 | `.bas`: the string's closing quote, 0 when the line ends inside it, $FF without a string |
 | `_ib_idx` | 1 | write index into `_insn_buf` |
 | `_seg_pc` | 2 | current segment start |
 | `_min_pc` | 2 | lowest segment start ($FFFF = no segment) |
@@ -344,8 +345,9 @@ count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
 | `_pc_wrap` | 1 | nonzero once `asm_pc` wrapped past $FFFF |
 | `_oor` | 1 | nonzero: the current line dropped a byte (`range`) |
 | `_org_set` | 1 | nonzero after the first `.org`/`.bas` of pass 0 |
+| `_dir_errs` | 1 | `asm_errors` (low byte) before a directive: the line-end check runs only when the directive reported nothing |
 
-Total 194 bytes; on m65 236 (`asm_def_bank` and the 40 more bytes of
+Total 196 bytes; on m65 238 (`asm_def_bank` and the 40 more bytes of
 `_line_buf`).
 
 `asm_pass` is not asm_src's: it is BSS of asm_err.s

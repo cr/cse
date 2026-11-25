@@ -8,8 +8,8 @@
 [label:]  [instruction | directive]  [; comment]
 ```
 
-Blank lines and comment-only lines are ignored.  Everything after
-`;` is a comment.
+Blank lines and comment-only lines are ignored.  Everything after a
+`;` outside quotes is a comment.
 
 White space between the parts is any run of spaces
 (`$20`) and tabs — `$A0`, which SHIFT+SPACE types, and `$09`, the
@@ -28,7 +28,8 @@ or followed by an instruction.  A `:` with no name in front of it
 (a lone `:`, `x: : nop`) is an error, `;?N: exp id`; the rest of the
 line is skipped.
 
-Case insensitive (input is folded to uppercase internally).
+Case insensitive: a shifted letter ($C1–$DA) is folded to its
+unshifted code ($41–$5A); characters between quotes are not folded.
 No underscore (not typeable on C64 keyboard).
 
 **Grammar.**
@@ -84,7 +85,7 @@ values](modules/expr.md#32-bit-values-m65)).  Where a 16-bit value is
 taken — an operand, `.db` / `.dw` / `.res` / `.align` — a value
 outside −$FFFF…$FFFF is refused, never truncated: an operand is `;?N:
 range`, a directive's argument `;?N: bad val`.  `<(x>>16)` and
-`>(x>>16)` take its bytes 2 and 3 (slice 3, F5a).
+`>(x>>16)` take its bytes 2 and 3.
 
 ## Instructions
 
@@ -185,9 +186,12 @@ Use `#<expr` / `#>expr` to take a byte of a 16-bit value.
   absolute width, four the far width — a 32-bit value, so on the C64,
   whose values are 16 bits, `"abcd"` is `ovfl`.  Three characters,
   none, more than four, or a missing closing quote are an expression
-  error (`exp val`).  `lda #"*"`, `.const nl "@"`, `.dw "ok"`,
-  `? "a"`.  Inside `.db`, `.str` and `.scr` a quoted string keeps its
-  meaning (all its characters).
+  error (`exp val`).  The first character is always taken, so `"""`
+  is the quote itself (`$22`).  `lda #"*"`, `.const nl "@"`, `.dw "ok"`,
+  `? "a"`.  On m65 `"abcd"` is far (32 bits): a 16-bit consumer
+  refuses it (an operand `;?N: range`, `.dw` `;?N: bad val`), so four
+  characters are for `.dd`, `.const` and `?`.  Inside `.db`, `.str`
+  and `.scr` a quoted string keeps its meaning (all its characters).
 
 Hex digit count selects ZP vs ABS encoding: `$00`–`$ff` (1–2 digits)
 → ZP, `$000`–`$ffff` (3–4 digits) → ABS.  `$0042` forces absolute
@@ -244,7 +248,7 @@ closing quote is `;?N: exp "`.
 The assembler runs two passes over the source (sizing, then
 emission); the pass mechanics are [asm_src.md](modules/asm_src.md).
 
-**On m65** (slice 3, F5b) `.org` takes a 32-bit expression, a
+**On m65** `.org` takes a 32-bit expression, a
 28-bit address (above `$0FFFFFFF` it is `;?N: bad val`).  Above
 `$FFFF` it is a **flat origin** (`.org 4.2000`): the bytes go to that
 physical address, `*` and the instructions' own addresses are its low
@@ -252,8 +256,8 @@ word — where a far start runs the code — and every label the segment
 defines has the flat value (`4.2005`).  A 16-bit value — an
 instruction's operand, a branch target, `.dw`'s and `.db`'s
 arguments — takes a value above `$FFFF` only when its bank is the
-segment's, and then its low word (the **same-bank rule**, P-F-6);
-any other is refused as F5a refuses it (`;?N: range` for an operand,
+segment's, and then its low word (the **same-bank rule**);
+any other is refused (`;?N: range` for an operand,
 `;?N: bad val` for a directive).  `.org 0.3000` is `.org $3000`, and
 a value from −$FFFF to −1 is its low word in bank 0, as the 16-bit
 consumers take it (`.org $3000-$10000` is `.org $3000`).
@@ -269,7 +273,7 @@ do (`; org  4.2000-2011   18b`); the save suggestion covers bank 0's
 segments only — `s` saves CPU memory — so a program wholly in a bank
 gets none.
 
-`.dd expr [, ...]` (D-F-8) emits 32-bit words, low byte first, of any
+`.dd expr [, ...]` emits 32-bit words, low byte first, of any
 32-bit value (`.dd 4.2000` is `00 20 04 00`).  After `a`, the current
 address is `main`'s — flat when `main` is — and `g` starts it: a far
 start ([repl.md § Far starts](modules/repl.md#far-starts)) in banks

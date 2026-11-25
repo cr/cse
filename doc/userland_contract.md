@@ -157,7 +157,7 @@ The four tiers, for a program run under CSE on the MEGA65
 ([§ 3 On m65: memory regions](#on-m65-memory-regions) for the regions):
 
 - **Preserved:** the registers `A`, `X`, `Y`, `Z`, `B`, `P`, `PC` and
-  `SP` (the decimal flag as on c64; `E` stays 1, § 5.5); the **bank
+  `SP` (the decimal flag as on c64; `E` stays 1, § 5.4); the **bank
   state** — the `MAP` setting, the CPU port and `$D030` — captured at
   every break and installed again by every resume, so a break inside
   the program's own mapping resumes inside it; its `SYSFLAGS`
@@ -204,11 +204,11 @@ map — as `RUN` would.
 | KERNAL vectors | $0300–$0333 | **No** — CSE hooks live here (but for an NMI handler that chains, § 5.1) |
 | Free (incl. tape buffer) | $0334–$03FF | Yes (204 B; the tape buffer $033C–$03FB is inside it — restore it if the program uses tape) |
 | Screen + sprite ptrs | $0400–$07FF | Clobbered by the REPL (§ 2) |
-| Workspace | $0800–workend | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`) |
+| Workspace | $0800–workend | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`, `f`, `T`) |
 | Source text | workend+1 – runtime start − 1 | **No** — the editor's buffer |
 | CSE runtime | runtime start – $CFFF | **No** — overwriting CSE is fatal |
 | I/O | $D000–$DFFF | Yes |
-| RAM under the I/O | $D000–$D3E7 | Clobbered when the editor opens — the REPL screen save ([memory_design.md § Banked layout](memory_design.md#banked-layout-e000ffff)); live only while the editor is open, when no program runs.  Sprites or a character set kept under the I/O (VIC bank 3) go above $D3E7 |
+| RAM under the I/O | $D000–$D3E7 | Clobbered when the editor opens — the REPL screen save ([memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds)); live only while the editor is open, when no program runs.  Sprites or a character set kept under the I/O (VIC bank 3) go above $D3E7 |
 | RAM under the I/O | $D3E8–$DFFF | Yes |
 | Banked under KERNAL | $E000–$FFFF | **No** — CSE owns the banked layout |
 
@@ -222,8 +222,8 @@ user code runs again, so CSE's own ZP variables never meet the
 user's.  Between runs, `m` and `.` on $00–$7F show and edit the
 user's image, not CSE's live ZP.  Before the first run the image is
 zero except the CPU port: `$00` = $2F, `$01` = $36.  That CSE's own
-zero page is full ([zp.md](modules/zp.md): `ed_undo` at $7F since
-v1.1) concerns CSE only; it does not change what user code may use.  `$00`/`$01` are the CPU
+zero page is full ([zp.md](modules/zp.md): `ed_undo` at $7F) concerns
+CSE only; it does not change what user code may use.  `$00`/`$01` are the CPU
 port: see § 5.3.
 
 ### On m65: memory regions
@@ -253,7 +253,7 @@ page, `0.1F00–0.1FFF`: CSE's page.
 | KERNAL variables, screen | `0.0200–0.15FF` | **No** — the MEGA65 KERNAL's (the screen at `0.0800` in 40 × 25 and 80 × 25); only through the KERNAL's jump table |
 | Free for programs | `0.1600–0.1EFF` | Yes — untouched by CSE |
 | CSE's page | `0.1F00–0.1FFF` | **No** — CSE's base page and resident stub; overwriting it breaks every break and return |
-| Program region | `0.2000–0.BFFF` | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`).  `workstart` = `$2000`, `workend` = `$BFFF` |
+| Program region | `0.2000–0.BFFF` | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`, `f`, `T`).  `workstart` = `$2000`, `workend` = `$BFFF` |
 | Interface ROM | `$C000–$CFFF` | **No** — the KERNAL needs it there |
 | I/O | `$D000–$DFFF` | Yes |
 | KERNAL | `$E000–$FFFF` | **No** — must stay mapped while interrupts can occur |
@@ -269,7 +269,7 @@ page, `0.1F00–0.1FFF`: CSE's page.
 A run started at a flat address
 (`j 4.2000`) **starts as `JSRFAR` starts a subroutine**: the same
 fresh registers, with `$2000–$7FFF` mapped to the address's bank and
-that map in the KERNAL's map record (§ 5.6), PC the address's low
+that map in the KERNAL's map record (§ 5.5), PC the address's low
 word — in `X.2000–X.7FFF` of banks 1, 4 and 5
 ([repl.md § Far starts](modules/repl.md#far-starts)).
 
@@ -301,20 +301,7 @@ state: there `m` and `.` show and edit the program's port, as on c64.
 A program that sets `B` elsewhere has its base page there; `m` shows
 memory by address, and `r` shows `B`.
 
-**Addresses.**  An address given to `m`, `.`, `d`, `a`, `b`, `j` or
-`g`, and the PC of a break, is the 16-bit address the program sees
-under the user map: `$0000–$BFFF` bank 0, `$C000–$CFFF` the
-interface ROM, `$D000–$DFFF` the I/O registers, `$E000–$FFFF` the
-KERNAL ([platform_layer.md § Far memory](platform_layer.md#far-memory)).
-Breakpoints and step targets must lie in the program region,
-`$2000–$BFFF` ([debugger.md § Caveats](modules/debugger.md#caveats)).
-The other banks are reached by the program itself, not by these
-commands.
-
-**Slice 3** ([TODO § Slice 3 — banks](TODO.md#slice-3--banks))
-replaces the paragraph above: flat addresses, the write refusal,
-the CPU space through the program's bank state, far starts and
-breakpoints in any bank of user memory work (F1–F4).  An address is a **CPU address** (`AAAA`) or a
+**Addresses.**  An address is a **CPU address** (`AAAA`) or a
 **flat address** (`H.AAAA`, with a dot):
 
 - A CPU address is the 16-bit address the program sees *under its
@@ -332,7 +319,7 @@ breakpoints in any bank of user memory work (F1–F4).  An address is a **CPU ad
   in either space (`;?range`).
 - Breakpoints and step targets may lie in any memory the table gives
   the program, in any bank; a breakpoint belongs to its physical
-  byte, whatever the map when it is hit (F4).
+  byte, whatever the map when it is hit.
 
 **Stack.**  Shared as on c64 (§ 4), with its top at `$01F1`
 (`STACK_TOP`, [platform_layer.md § Stack](platform_layer.md#stack)):
@@ -347,7 +334,7 @@ unsaved).  Observed, not promised: banks 0, 4 and 5 keep what they
 hold, bank 1 is cleared.
 
 The state tiers on m65 are [§ 2 On m65](#on-m65)'s, the vector and
-map hazards [§ 5.5](#55-on-m65)'s.
+map hazards [§ 5.4](#54-on-m65)'s.
 
 ## 4. Stack contract
 
@@ -498,7 +485,9 @@ banking are individually safe but combined dangerously**.  The
 kernel's invariant is "vectors at $FFFE/$FFFA always point at code
 that is reachable in the current banking state."
 
-### 5.5 On m65
+<a id="55-on-m65"></a>
+
+### 5.4 On m65
 
 The KERNAL's vector table ([platform_layer.md § Vectors](platform_layer.md#vectors))
 replaces the C64's page-3 vectors and RAM shadows; the hazards are
@@ -538,7 +527,9 @@ stated in its terms.
   the KERNAL's frame where an 8-bit stack does not find it.  A
   private 16-bit stack for programs is analysis task A2's.
 
-### 5.6 On m65: memory maps and KERNAL calls
+<a id="56-on-m65-memory-maps-and-kernal-calls"></a>
+
+### 5.5 On m65: memory maps and KERNAL calls
 
 The CPU cannot read `MAP`, so the KERNAL keeps the map it is called
 from in its **map record**, `0.011C–011F` (A X Y Z as `MAP` takes
@@ -572,7 +563,7 @@ A program that changes the map and calls the KERNAL **must**:
    the previous value when it leaves it, as `JSRFAR` does.
 4. **Change the map only between `MAP` and `EOM`** (interrupts held),
    from code visible under both maps, and keep `$E000–$FFFF` →
-   `3.E000` in every map that runs with interrupts on (§ 5.5); its own
+   `3.E000` in every map that runs with interrupts on (§ 5.4); its own
    interrupt handlers live in `0.1600–0.1EFF` and are installed
    through `VECTOR`.
 5. **Return with `RTS` in the map it was started in**, `B` = 0, and
@@ -662,15 +653,17 @@ workspace; item 3 reads base page 0, which CSE never swaps.  User code
 on m65 **must** keep CSE's page (`0.1F00–0.1FFF`), the KERNAL's base
 page (`$02–$09`, `$90–$FA`) and pages (`0.0200–0.15FF`), `IBRK` and
 `INMI`, the KERNAL mapped at `$E000` and block 0 unmapped, and `E` =
-1 at a break (§ 5.5), and call the KERNAL only from the map its map
-record holds (§ 5.6).
+1 at a break (§ 5.4), and call the KERNAL only from the map its map
+record holds (§ 5.5).
 
 User code **must**:
 
 1. Preserve $80–$FF (except `$FB–$FE`), $0200–$02A6, $0300–$0333
    (`$0318/$0319` excepted for a handler that chains, § 5.1).
 2. Not overwrite the source text or the CSE runtime (workend+1 to
-   $CFFF).
+   $CFFF), nor the RAM under the KERNAL ($E000–$FFFF: CSE's tables
+   and cold code); keep nothing in $D000–$D3E7 across opening the
+   editor.
 3. Leave at least 64 bytes of stack headroom if a break may occur.
 4. Not leave the kernal banked out across an IRQ if it has also
    redirected $FFFE/$FFFA away from CSE handlers.

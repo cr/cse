@@ -9,7 +9,7 @@
 | [`src/asm_line.s`](../../src/asm_line.s) | implementation — line assembler core, KERNAL banking, error recovery |
 | [`tests/unit/test_asm_line.py`](../../tests/unit/test_asm_line.py) | test contract |
 | [`tests/unit/test_asm_m65.py`](../../tests/unit/test_asm_m65.py) | test contract — the m65 set on its bundle (M65Emu): every row of the three views at its CPU, the m65 gate matrix, the word, the Z rule, far, stack-relative, IMM16, branch width and the width request, the `$FFFF` edge |
-| [`tests/emulator/test_m65_asm_run.py`](../../tests/emulator/test_m65_asm_run.py) | tier-X tests (xmega65, P4): a program typed with `.` (`PHW #`, Q, far, a 16-bit branch) and run with `j` stores the predicted bytes, each screen M65Emu's |
+| [`tests/emulator/test_m65_asm_run.py`](../../tests/emulator/test_m65_asm_run.py) | tier-X tests (xmega65): a program typed with `.` (`PHW #`, Q, far, a 16-bit branch) and run with `j` stores the predicted bytes, each screen M65Emu's |
 
 Its ZP definitions are in [`src/zp.s`](../../src/zp.s), owned by
 [zp.md](zp.md).
@@ -115,7 +115,7 @@ one-character **suffix** directly after it.
 | digit `0`–`7` | the 65C02 and 4510 sets (the CMOS mode, m65-45gs02) | the bit number of a digit-zone key (`RMB` `SMB` `BBR` `BBS`), ORed into the opcode's bits 6:4 |
 | `q` | `MEGA_SUPPORT` | the Q form of a quad stem ([§ Prefixes](#prefixes-45gs02)) |
 
-The character after the word must be whitespace ($20 or $A0), the
+The character after the word must be whitespace ($20, $A0 or $09), the
 end of the line or `;`.  A digit on any other key, a digit-zone key
 without a digit, `q` on a key with no Q form, any other fourth
 character, or a fifth character is `;?syntax` — `inxy`, `lda4`,
