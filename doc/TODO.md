@@ -437,6 +437,36 @@ memory_design.md, `cse_refresh`'s triggers; the README's keys):
   `TestRefreshKeepsSession` is CLR's alone now; the help text's keys
   rows (test_help_text.py).
 
+### Fixes after the v1.1 doc review (operator, 2026-11-25)
+
+**Done 2026-11-25** (editor.md § Keystroke dispatch; repl.md § `i`;
+help.md; zp.md; symtab.md; main.md § NMI dispatch; disk.md;
+platform_layer.md § Far memory): what the two doc passes found in
+the code, as one cycle (the quoted-`;` bug in § Bugs stays a cycle
+of its own).
+- **A refused insert keeps the undo:** `_ins_capped` keeps `ed_undo`
+  as it keeps `ed_dirty` (the gap buffer's take-back stored 1 there).
+- **The C64 `i` rows under the KERNAL** are one, `cse e000-ffff
+  banked` (`rom f8da-ffff` and `str_tag_rom` gone).
+- **The m65 help rows:** `r ml:xxxx mh:xxxx the map, nvebdizc`;
+  `. bb [bb ..]      poke bytes at @`.
+- **Dead code out:** `_st_heap_base` (its ZP bytes $3F–$40 a hole);
+  the m65 `cse_nmi_handler`'s second STOP read; the m65
+  `_ex_op_setup_2adv`; `FAR_ORA` / `M45_FAR_ORA` (and their macro
+  tests); `floppy_status` (and its test).
+- **Tests:** the m65 base-page audit reads `STUB_BASE` and holds 12
+  free bytes; the m65 test config's base page is `$A8`, as the
+  release's, and test_platform_m65 takes its size from it; the
+  skipped `r` stub went (test_m65_repl's typed `r` covers `z:` /
+  `b:`); `TestKcodeGuard`'s and C64Emu's guard docstrings state
+  today's KCODE ranges; `TestInfoFullMode` pins the banked row.
+- **Source comments** the reviews found stale: corrected (the PRGs
+  byte-identical before and after).
+- **Measured:** PRGs 6510 24 524 → 24 508 B, 6502 24 176 → 24 160 B,
+  m65 33 210 → 33 181 B (estimate: C64 about even, m65 about −20);
+  KCODE −8 B (402 → 410 B free on the 6510, 683 → 691 B on the
+  6502); both runtime starts stay at `$7C00`.
+
 ### Status
 
 **Status (2026-11-25):** A1, A2, B1–B9, C, D, E, F, G done; open: A3

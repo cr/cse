@@ -9,8 +9,9 @@
 ; After the jump, the loader's memory is reclaimed as workspace.
 ;
 ; Copy direction: **top-down** (backward memcpy — highest byte
-; first).  CSE always has dst > src for both copies (payload lives
-; low, runtime lives high; KDATA load is below $EF93 run), so
+; first).  CSE always has dst > src for all three copies (CODE+RODATA,
+; KDATA, KCODE: payload lives low, runtime lives high; KDATA and
+; KCODE load below their run under KERNAL), so
 ; backward copy is always safe.  See doc/build_system.md § The ld65
 ; load/run split.
 
@@ -101,7 +102,8 @@ loader_entry:
 ; ── copy_pages_back — backward copy A + X*256 bytes ──────────
 ; Copies from (ptr1 .. ptr1+size-1) to (ptr2 .. ptr2+size-1)
 ; in reverse — highest byte first.  Safe whenever dst >= src,
-; which is always true for CSE's two copies.
+; which is always true for CSE's three copies (CODE+RODATA, KDATA,
+; KCODE).
 ; In:  ptr1 = src base, ptr2 = dst base,
 ;      X = page count (hi), A = remainder (lo).
 ; Handles size = 0 (A=0 and X=0) as a no-op.

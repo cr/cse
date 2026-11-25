@@ -8,7 +8,7 @@
 #                (PLATFORM=m65: the m65 PRG + D81)
 #   bundle       The release bundle in build/bundle/: both platforms'
 #                release PRGs and disk images, named for release
-#   debug        Build all three CPU targets with -g (full symbols)
+#   debug        Build the platform's targets with -g (full symbols)
 #   tables       Regenerate the generated tables in src/ (both generators:
 #                dev/mnemonic_tables.py, dev/dasm_tables.py)
 #   test         Build debug + release, check the ROMs, run all pytest tests
@@ -24,9 +24,10 @@
 #   help         Show this message
 #
 # CPU= selects the target for run/disk/size (default: 6510).
-# Both 'release' and 'debug' always build all three variants:
+# Both 'release' and 'debug' always build the two C64 builds (6510, 6502):
 #   build/release/{6510,6502}/cse*.prg   (optimized + exomizer)
 #   build/debug/{6510,6502}/cse*.prg     (with -g, full .lbl)
+# PLATFORM=m65 builds the m65 one instead (build/{release,debug}/m65).
 #
 # The VS64 extension manages build/build.ninja for IDE builds; this
 # Makefile is the command-line interface and covers the full pipeline.
@@ -46,7 +47,7 @@ EXOMIZER  ?= exomizer
 XMEGA65   ?= /Applications/xmega65.app/Contents/MacOS/xmega65
 
 # ── Platform selection ───────────────────────────────────────────────────
-# PLATFORM=c64 (default) builds the three C64 PRGs; PLATFORM=m65 builds
+# PLATFORM=c64 (default) builds the two C64 PRGs; PLATFORM=m65 builds
 # the one m65 build, m65-45gs02, its D81 (release, disk), runs
 # it in xmega65 (run) and reports it (size).  Any other platform is
 # refused instead of silently building the C64 PRGs.  TARGET= on the command
@@ -548,9 +549,9 @@ themes:
 .PHONY: help
 help:
 	@printf "%-15s %s\n" "all"          "Build release (default)"
-	@printf "%-15s %s\n" "release"      "Build all three CPU targets, optimized + exomizer + D64"
+	@printf "%-15s %s\n" "release"      "Build the two C64 builds, optimized + exomizer + D64 (PLATFORM=m65: m65)"
 	@printf "%-15s %s\n" ""             "  build/release/{6510,6502}/cse*.prg"
-	@printf "%-15s %s\n" "debug"        "Build all three CPU targets with -g (full symbols)"
+	@printf "%-15s %s\n" "debug"        "Build the two C64 builds with -g (full symbols; PLATFORM=m65: m65)"
 	@printf "%-15s %s\n" ""             "  build/debug/{6510,6502}/cse*.prg"
 	@printf "%-15s %s\n" "disk"         "Create D64 with compressed PRG (CPU=6510|6502); PLATFORM=m65: the D81"
 	@printf "%-15s %s\n" "run"          "Build release + launch in VICE (CPU=, ROMSET=cbm|mega); PLATFORM=m65: xmega65"

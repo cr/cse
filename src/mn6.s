@@ -45,7 +45,7 @@
 ;   1. CLC before  ADC mn6_h_tmp    — SEC/SBC (c3×15) leaves carry set/clear
 ;   2. CLC before  ADC mn6_hash_t,Y — c1×8+c3×15 (mod 256) may set carry
 ; Without either CLC, mnemonics with large c1/c3 values receive wrong slots.
-; See dev/mn6_fingerprint_collisions.txt for the carry-correctness analysis.
+; See dev/hashes.py (class mn6) for the carry-correctness analysis.
 ;
 ; Fingerprint design
 ; ------------------
@@ -57,7 +57,7 @@
 ; All differ from every legal mnemonic in all 3 characters (Hamming=3).
 ; All are at weighted QWERTY distance ≥ 1.5 from every legal mnemonic —
 ; two independent key errors are required to produce any false positive.
-; See dev/mn6_fingerprint_collisions.txt for the complete list.
+; dev/hashes.py's mn6.verify_fingerprint() lists them all.
 ;
 ; Table sizes  (mn6_tables.s is generated; do not edit by hand)
 ;   mn6_hash_t   27 bytes  (mn6_tables.s, generated)

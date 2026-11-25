@@ -71,8 +71,4 @@ M45_OPS_INC = 1
         .byte $EA, $92, zp      ; STA [zp],Z
 .endmacro
 
-.macro M45_FAR_ORA zp
-        .byte $EA, $12, zp      ; ORA [zp],Z
-.endmacro
-
 .endif ; M45_OPS_INC

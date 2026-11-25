@@ -67,7 +67,7 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 
     ┌ cse help ────────────────────── more ┐
     │ repl                                 │
-    │ m [addr] [bb ..]  dump / edit memory │
+    │ m [addr]          dump a block       │
     │ ...                                  │
     └ crsr scroll  help close ─────── more ┘
 

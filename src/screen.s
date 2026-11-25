@@ -41,7 +41,7 @@ SCR_H     = SCREEN_HEIGHT
 ; (default THEME=CLOUDY, fc1); the fallback below (RADIOACTIVITY,
 ; cb5) applies only to a build without the flags.
 ;
-; BSS (not RODATA) because the `c BFS` REPL command rewrites
+; BSS (not RODATA) because the `C BFS` REPL command rewrites
 ; these at runtime — on the planned CRT target RODATA lives in
 ; ROM.
 .ifndef THEME_BOR

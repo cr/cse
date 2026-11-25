@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Phase 16 feasibility study: SCS packer for CSE string tables.
+Standalone SCS (Shortest Common Superstring) packer for CSE's string
+catalog (not part of the build).
 
 Owner: doc/build_system.md
 

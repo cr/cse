@@ -1464,7 +1464,8 @@ class TestInfoFullMode:
         tags = [t for t, _, _ in rows]
         assert tags[:9] == ["cpu", "zp", "sys", "stk", "sys", "low", "sys",
                             "low", "scr"]
-        assert "src" not in tags and tags[-3:] == ["io", "cse", "rom"]
+        assert "src" not in tags and tags[-2:] == ["io", "cse"]
+        assert rows[-1][1:] == (0xE000, 0xFFFF), "the RAM under the ROM, CSE's"
 
     def test_full_map_with_source(self, rsyms):
         cpu = make_cpu(rsyms)
@@ -1518,8 +1519,8 @@ class TestKcodeGuard:
 
     def test_irq_through_the_rom_in_kcode_range(self, rsyms):
         """The jiffy IRQ with the KERNAL in: $EA31 calls UDTIM ($F69B),
-        ROM code in KCODE's range (since A2 KCODE no longer reaches the
-        NMI entry $FE43)."""
+        ROM code in KCODE's range (the 6510's KCODE reaches the NMI
+        entry $FE43 too; the 6502's ends below it)."""
         cpu = make_cpu(rsyms)
         lo, hi = self._kcode(cpu)
         assert lo <= 0xF69B < hi, "KCODE no longer covers UDTIM"

@@ -5,7 +5,7 @@ h a e bb/"t" ..   hunt: m rows
 f a e bb/"t" ..   fill
 T a e dest        copy
 . insn            assemble at @
-. bb [bb ..] insn bytes, then insn
+. bb [bb ..]      poke bytes at @
 d                 disassemble a block
 a                 assemble the source
 j [addr]          run at addr, or @
@@ -16,7 +16,7 @@ b [addr]          set; bare: list
 b -n    b *       delete n / all
 r                 show registers
 r a:xx .. pc:xxxx set a x y z b s pc
-r ml:xxxx mh:xxxx the map, nv-bdizc
+r ml:xxxx mh:xxxx the map, nvebdizc
 M [mb:xxxx d030:xx] the map
 @ addr            current address
 + [n]   - [n]     forward / back

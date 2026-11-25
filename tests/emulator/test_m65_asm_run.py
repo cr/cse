@@ -1,4 +1,4 @@
-"""test_m65_asm_run.py — a CSE-assembled 45GS02 program runs in xmega65 (Tier X, P4 T10).
+"""test_m65_asm_run.py — a CSE-assembled 45GS02 program runs in xmega65 (Tier X).
 
 Owner: doc/modules/asm_line.md
 

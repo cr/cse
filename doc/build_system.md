@@ -76,8 +76,8 @@
 | [`dev/hashes.py`](../dev/hashes.py) | implementation — hash function definitions; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/size_report.py`](../dev/size_report.py) | implementation — binary size analysis |
 | [`dev/od65_syms.py`](../dev/od65_syms.py) | implementation — od65-based symbol extraction from .o files |
-| [`dev/scs_analysis.py`](../dev/scs_analysis.py) | implementation — screen-code sequence analysis tool |
-| [`dev/scs_pack.py`](../dev/scs_pack.py) | implementation — screen-code sequence packer |
+| [`dev/scs_analysis.py`](../dev/scs_analysis.py) | implementation — SCS (shortest common superstring) analysis of CSE's string catalogue; standalone, not part of the build |
+| [`dev/scs_pack.py`](../dev/scs_pack.py) | implementation — SCS packer for CSE's string catalogue; standalone, not part of the build |
 | [`dev/gen_asm_tests.py`](../dev/gen_asm_tests.py) | implementation — generator for assembler-test fixtures |
 | [`dev/strings.txt`](../dev/strings.txt) | implementation — input list for `dev/scs_pack.py` |
 | [`dev/test.cfg`](../dev/test.cfg) | implementation — generic linker config for legacy unit-test stubs |

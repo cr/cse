@@ -122,15 +122,15 @@ step_len:      .res 1          ; the instruction's length, prefixes included
 _rtu_need_sentinel: .res 1
 .ifdef PLATFORM_M65
 run_bank:       .res 1          ; a fresh start's bank: 0 plain, else the far
-                                ;   start's (repl.md § Far starts; slice 3 F3);
+                                ;   start's (repl.md § Far starts);
                                 ;   0 again on cse_recover (in the block)
 .endif
 _step_state_end:
 STEP_STATE_SIZE = _step_state_end - brk_pc
         .assert STEP_STATE_SIZE <= 128, error, "dbg_init's sweep counts down with bpl"
 .ifdef PLATFORM_M65
-um_kmap:        .res 4          ; the program's KERNAL map record (P3) and
-um_sysflags:    .res 1          ;   its SYSFLAGS (P2): its bank state
+um_kmap:        .res 4          ; the program's KERNAL map record and
+um_sysflags:    .res 1          ;   its SYSFLAGS: its bank state
 .endif
 
 ; ── CODE ───────────────────────────────────────────────────────────────
@@ -419,7 +419,7 @@ restore_userland_state:
 _rtu_body:
         jsr patch_all
 .ifdef PLATFORM_M65
-        lda um_sysflags         ; the program's SYSFLAGS back (P2), here:
+        lda um_sysflags         ; the program's SYSFLAGS back, here:
         clc                     ;   a KERNAL call cannot run inside
         KCALL SYSFLAGS          ;   PLAT_TO_USER's MAP hold
 .endif
@@ -886,7 +886,7 @@ arm_step_bp:
         jsr dbg_step_clear
 .ifdef PLATFORM_M65
         ; m65: each slot the next PC's physical byte under the program's
-        ; bank state (breakpoints.md; slice 3, F4).
+        ; bank state (breakpoints.md).
         lda step_next_lo
         ora step_next_lo+1
         beq @m_hi

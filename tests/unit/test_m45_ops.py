@@ -28,7 +28,6 @@ CONTRACT = {
     "M45_PLZ": ("PLZ", "implied"),
     "M45_FAR_LDA": ("LDA", "[indirect],Z"),
     "M45_FAR_STA": ("STA", "[indirect],Z"),
-    "M45_FAR_ORA": ("ORA", "[indirect],Z"),
     "M45_JMP_IND_X": ("JMP", "(indirect,X)"),
 }
 

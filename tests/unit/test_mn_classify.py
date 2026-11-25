@@ -23,9 +23,12 @@ Coverage of the documented contract
   (`dev/mnemonic_tables.py`).  The `mn_profile` byte's packed format
   (bits 7:6=cat, bit 5=dir, bits 4:0=profile) is verified bit-for-bit.
 * Y-clobber contract — doc says both classifiers clobber Y; verified.
-* Encoding-agnostic input — PETSCII-upper, PETSCII-lower, and VICII
-  screencodes all `AND #$1F` to the same 1–26 value; the classifier's
-  output is identical across all three normalisations.
+* Encoding-agnostic input — the classifier sees only 1–26 (its caller,
+  asm_line's `_asm_rd_upper`, folds letters with `AND #$5F` and maps
+  them to 1–26, refusing anything else; mn_classify.md § Design).  Here
+  PETSCII-upper, PETSCII-lower and VICII screencodes are each reduced
+  to 1–26 by the tests' own `& $1F`; the classifier's output is
+  identical across all three.
 
 Fixtures
 --------
@@ -472,8 +475,10 @@ class TestYClobber:
 
 # ─── Encoding-agnostic input ─────────────────────────────────────────────────
 #
-# mn_classify.md guarantees that the three common encodings of the same
-# letter collapse to identical 1–26 values under `AND #$1F`:
+# The classifier sees only 1–26: its caller, asm_line's `_asm_rd_upper`,
+# folds letters with `AND #$5F` and maps them to 1–26, refusing anything
+# else (mn_classify.md § Design).  These tests reduce three encodings of
+# the same letter to 1–26 with their own `& $1F`:
 #   PETSCII uppercase   $C1–$DA  (ca65 '-t c64' char literals, GETIN)
 #   PETSCII lowercase   $41–$5A
 #   VICII screen codes  $01–$1A  (already 1–26)
@@ -497,8 +502,8 @@ class TestEncodingAgnostic:
 
     def test_classifier_same_result_across_encodings(self, mn7_syms):
         """Classifier output is identical whether c1/c2/c3 were produced
-        by `AND #$1F` on a PETSCII-upper, PETSCII-lower, or screencode
-        byte.  (Trivially true since they produce the same 1–26 value,
+        by the test's `& $1F` on a PETSCII-upper, PETSCII-lower, or
+        screencode byte.  (Trivially true since they produce the same 1–26 value,
         but the end-to-end check is what matters for the contract.)"""
         cpu = MPU()
         mem = cpu.memory

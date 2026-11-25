@@ -247,7 +247,7 @@ class C64Emu(EmuBase):
         and nothing else does.  With the KERNAL out, a PC under it
         outside KCODE runs RAM that is no code (cold code reached a
         KERNAL routine).  With it in, the ROM's own code runs in
-        KCODE's range too (the NMI entry, the jump table), so a call
+        KCODE's range too (UDTIM; on the 6510 the NMI entry), so a call
         without CCALL is a jump from below $E000, not an interrupt
         entry, to one of KCODE's labels.  A trap on a jump-table entry
         (a virtual drive's) runs the routine without a step and returns

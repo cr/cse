@@ -229,7 +229,7 @@ pet_to_scr:
 ;   $00-$1F -> $40-$5F    (ORA #$40, lowercase a-z)
 ;   $20-$3F -> $20-$3F    (identity, digits/punctuation)
 ;   $40-$5F -> $C0-$DF    (ORA #$80, uppercase A-Z)
-;   $60-$7F -> $60-$7F    (identity, graphics)
+;   $60-$7F -> $A0-$BF    (EOR #$C0, graphics; SHIFT+SPACE $A0)
 scr_to_pet:
         cmp #$40
         bcs @ge40

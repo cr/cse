@@ -20,6 +20,10 @@
 ;     string at the cursor; ignores gb_insert's carry (gap_buffer.md).
 ;   * ed_read_rewind / ed_read_byte / ed_read_line: sequential
 ;     reader (transparent gap skip, EOF reporting).
+;   * gb_clip_copy / gb_delete / gb_clip_put / gb_clip_drop / gb_rev:
+;     the clipboard below the text and the line moves (gap_buffer.md
+;     § The clipboard below the text; cold code in KCODE but
+;     gb_clip_drop).
 ;   * define_ws_syms / update_workend: register workstart/workend
 ;     symbols (called from main.s cold-init and
 ;     asm_src::asm_assemble after sym_clear).
@@ -148,7 +152,8 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 .endproc
 
 ; ── define_ws_syms — register both workspace symbols ─────────
-; workstart = $0800 (fixed), workend = buf_base - 1 (dynamic).
+; workstart = $0800 (fixed), workend = clip_base - 1 (dynamic; m65:
+; PROG_HI).
 ; Called from main.s cold-init and asm_src.s::asm_assemble after
 ; sym_clear.  Falls through into update_workend for the workend
 ; half — saves bytes vs. two independent procs.
@@ -173,9 +178,10 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
         ; fall through to update_workend for the dynamic half
 .endproc
 
-; ── update_workend — redefine workend symbol from buf_base ────
-; Called after any buf_base change (ed_init, gb_ensure_room) and
-; also falls-into from define_ws_syms above.
+; ── update_workend — redefine workend symbol from clip_base ───
+; workend = clip_base - 1 (c64; m65: PROG_HI).  Called after any
+; clip_base change (ed_init, gb_ensure_room, the clipboard routines,
+; through _src_bot) and also falls-into from define_ws_syms above.
 .proc update_workend
 .ifdef PLATFORM_C64
         lda clip_base           ; below the text and its clipboard

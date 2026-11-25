@@ -256,9 +256,14 @@ def test_no_pending_body_mechanism_is_left():
 
 
 
-# ── the m65 base page (zp.md § The m65 base page; slice 3, F0) ──
+# ── the m65 base page (zp.md § The m65 base page) ──
 
-STUB_PAGE_OFFSET = 0xB0         # the resident stub's first byte in CSE's page
+def _stub_page_offset():
+    """The resident stub's first byte in CSE's page: platform.inc's
+    STUB_BASE, low byte."""
+    import re
+    text = (pathlib.Path(__file__).resolve().parents[2] / "src" / "platform.inc").read_text()
+    return int(re.search(r"^STUB_BASE\s*=\s*\$([0-9A-Fa-f]+)", text, re.M).group(1), 16) & 0xFF
 
 
 def _m65_exports(map_path):
@@ -271,12 +276,13 @@ def _m65_exports(map_path):
     return out
 
 
-def test_m65_base_page_has_20_free_bytes(cse_m65_release_prg):
-    """No held holes, the project name out: at least 20 bytes free
-    between the last base-page cell and the stub."""
+def test_m65_base_page_has_12_free_bytes(cse_m65_release_prg):
+    """zp.md § The m65 base page: at least 12 bytes free between the
+    last base-page cell and the stub."""
     _, map_path = cse_m65_release_prg
     last = _m65_exports(map_path)["__ZP_LAST__"][0]
-    assert STUB_PAGE_OFFSET - last >= 20, f"__ZP_LAST__ = ${last:02X}"
+    assert _stub_page_offset() == 0xA8
+    assert _stub_page_offset() - last >= 12, f"__ZP_LAST__ = ${last:02X}"
 
 
 def test_m65_project_name_is_not_in_the_base_page(cse_m65_release_prg):

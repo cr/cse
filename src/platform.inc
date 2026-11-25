@@ -162,8 +162,8 @@ SID_VOL         = $D418
 .ifdef PLATFORM_M65
 ; ═════════════════════════════════════════════════════════════════════
 ; The MEGA65 in MEGA65 mode, ROM 920413+ (doc/memory_design.md
-; § Memory Map — m65).  Constants of a seam whose m65 contract is
-; stated with a later milestone are absent until then.
+; § Memory Map — m65).  A constant no m65 contract uses is absent
+; here.
 
         .include "m45_ops.inc"
 
@@ -467,7 +467,8 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 .endmacro
 
 ; ── Terminal (§ Terminal) ────────────────────────────────────────────
-; The inline keyboard sites outside cse_io.s.  m65: stated with P2.
+; The inline keyboard sites outside cse_io.s.  m65: SCANSTOPKEY and
+; cse_io.s's one-key lookahead.
 
 ; STOP_KEY_UP (c64) — C = 1 while RUN/STOP is up, read from the
 ; keyboard itself (CIA1's matrix: column 7 on port A, row 7 = bit 7 of
@@ -525,7 +526,8 @@ CIA1_PRB        = $DC01
 
 ; ── Display (§ Display) ──────────────────────────────────────────────
 ; repl.s's hygiene_after_userland: the KERNAL's blink off, the charset
-; toggle locked, SID voices 1–3 gated off.  m65: stated with P2.
+; toggle locked, SID voices 1–3 gated off.  m65: io_cse_keys (CSE's
+; SYSFLAGS bits) and the SID voices.
 .macro PLAT_HYGIENE
   .ifdef PLATFORM_C64
         lda #1
@@ -714,16 +716,6 @@ name:   .res FAR_SIZE
   .else
         _FAR_Z
         M45_FAR_STA name
-  .endif
-.endmacro
-
-; A ← A | the byte at the pointer + Y.  m65: clobbers Z.
-.macro FAR_ORA name
-  .ifdef PLATFORM_C64
-        ora (name),y
-  .else
-        _FAR_Z
-        M45_FAR_ORA name
   .endif
 .endmacro
 

@@ -1,4 +1,4 @@
-"""test_m65_display.py — the display on the m65 PRG (P2 T5).
+"""test_m65_display.py — the display on the m65 PRG.
 
 Owner: doc/modules/screen.md
 

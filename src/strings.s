@@ -49,7 +49,6 @@
 .ifdef PLATFORM_C64
         .export str_ioport, str_stack, str_kernal, str_screen
         .export str_tag_stk, str_tag_sys
-        .export str_tag_rom
         .export str_banked
 .else
         .export str_base, str_code, str_data, str_tag_ext
@@ -98,7 +97,7 @@ str_bp_clr:     .byte "bp clr", 0
 str_deleted:    .byte " del", 0
 
 ; Error content strings (prefix-free — log_line prepends ";?")
-str_syntax:     .byte "syntax", 0        ; shared: asm + b + addr_mode
+str_syntax:     .byte "syntax", 0        ; repl.s only (_syntax_err)
 str_cpu_err     = str_tag_cpu            ; "cpu" — same content
 str_bad_val:    .byte "bad val", 0
 str_full        = s_sym_full + 4         ; "full" is suffix of "sym full"
@@ -174,7 +173,6 @@ str_tag_work:   .byte "work", 0
 str_tag_src     = str_del_src + 4        ; "src" is suffix of "del src"
 str_tag_low:    .byte "low", 0
 .ifdef PLATFORM_C64
-str_tag_rom:    .byte "rom", 0
 str_banked:     .byte "banked", 0
 .endif
 

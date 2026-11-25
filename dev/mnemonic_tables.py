@@ -131,8 +131,9 @@ CPU_SETS = {
 M65_SETS = frozenset({'45gs02'})      # the m65 platform's (D-P4-10)
 
 # A key's category (profile byte bits 7:6) in a CPU set (mn_classify.md
-# § cat): 0 legal NMOS, identical on the set's top CPU; 1 legal NMOS with
-# more modes on the top CPU (profile pair, the extension at pidx + 1);
+# § mn6_classify / mn7_classify, the packed profile byte): 0 legal NMOS,
+# identical on the set's top CPU; 1 legal NMOS with more modes on the
+# top CPU (profile pair, the extension at pidx + 1);
 # 2 a 6510 illegal (the 6510 set) or a Q name (m65); 3 first defined by
 # the top CPU (65C02 in the CMOS mode, 4510 on m65).
 
@@ -279,7 +280,8 @@ def q_rows():
 
 
 def m65_entries():
-    """key → Entry for the m65 set (mn_classify.md § cat; D-P4-10).
+    """key → Entry for the m65 set (mn_classify.md § mn6_classify /
+    mn7_classify, the packed profile byte; D-P4-10).
 
     cat 0 legal NMOS, the same on the 4510; 1 legal NMOS with a 4510
     extension profile at pidx + 1; 2 a Q name (its pidx is its stem's Q

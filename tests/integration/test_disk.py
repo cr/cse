@@ -244,12 +244,6 @@ class TestFloppyStatus:
         assert _fl_buf(e) == b"00, OK,00,00"
         assert e.memory[LDTND] == 0
 
-    def test_floppy_status_prints_it(self, drv):
-        e, d = drv
-        e.set_cursor(3, 0)
-        e.jsr(e.sym("floppy_status"))
-        assert e.screen_text(3) == "; 73,cbm dos v2.6 1541,00,00"
-
 
 class TestListDirectory:
 

@@ -1,4 +1,4 @@
-"""test_m65_step.py — the 45GS02 step in xmega65 (Tier X, P4 T9).
+"""test_m65_step.py — the 45GS02 step in xmega65 (Tier X).
 
 Owner: doc/modules/debugger.md
 

@@ -1090,19 +1090,18 @@ same constant.
     ; src  XXXX-XXXX Nl NNb          (only when source is loaded)
     ; cse  XXXX-cfff cse
     ; io   d000-dfff io
-    ; cse  e000-f8d9 banked
-    ; rom  f8da-ffff kernal
+    ; cse  e000-ffff banked
 
 The work row spans $0800 to `clip_base - 1`; the `src` row is the
 source text (`src_bot`..`src_top - 1`, with `ed_total_lines`); the
 first `cse` row runs from `cse_start` (the runtime start) to
 `cse_end - 1`.  The `zp`, `low` and `work` rows are computed in
 `cmd_info_cold`; the fixed rows come from the `info_tbl_*` tables in
-repl.s (on the C64 in KCODE, beside the body).  The banked row's bounds ($E000–$F8D9) are fixed in the table
-and do not follow the KERNAL-RAM layout
-([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)):
-the RAM under the `rom` row ($F8DA–$FFFF, tagged `kernal`) holds
-part of CSE's KDATA and KCODE.
+repl.s (on the C64 in KCODE, beside the body).  The banked row is
+all of the RAM under the KERNAL ROM, `$E000`–`$FFFF`: the symbol
+table, the name heap, the other KBSS blocks, KDATA, KCODE and the
+vector shadows
+([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)).
 
 Contract pinned by `TestInfoFullMode`: the rows run in address
 order and cover `$0000`–`$FFFF` without gap or overlap; the `src`

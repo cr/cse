@@ -17,7 +17,7 @@ test_loader.py holds to the real loader: the CSE map, `B`, SP, the
 resident stub and CSE's base page, the images in bank 3, BSS cleared,
 banks 2-3 writable.
 
-P2 (T11): the PRG runs on to the prompt, and commands typed in
+The PRG runs on to the prompt, and commands typed in
 xmega65 — one key at a time, put into the KERNAL's buffer by `ADDKEY`
 from a driver in bank 0 that returns to where main_loop stopped —
 leave the screen M65Emu's M65Session leaves after the same keys (the

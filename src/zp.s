@@ -6,7 +6,7 @@
 ; need.  The linker places this segment at $02 on c64 (c64_cse.cfg.in,
 ; c64_trial.cfg) and at $00 of CSE's base page on m65 (m65_cse.cfg).
 ;
-; c64 total: 125 bytes ($02–$7E).  First free: $7F (see the tail below).
+; c64 total: 126 bytes ($02–$7F), none free (see the tail below).
 ; Allocation table and user-ZP rules: doc/modules/zp.md.
 ;
 ; m65: CSE's own base page (0.1F00), shared with no one, so the C64's
@@ -160,13 +160,13 @@ _ex_digits:     .res 1          ; digit counter
 .endif
 
 ; ── symtab.s: hash table state ────────────────────────────────────────── $37
-        .exportzp _st_hash, _st_idx, _st_ptr, _st_nptr, _st_heap, _st_heap_base
+        .exportzp _st_hash, _st_idx, _st_ptr, _st_nptr, _st_heap
 _st_hash:       .res 1          ; computed hash
 _st_idx:        .res 1          ; current probe index
 _st_ptr:        .res 2          ; pointer to current entry
 _st_nptr:       .res 2          ; pointer for name comparison
 _st_heap:       .res 2          ; current heap write pointer
-_st_heap_base:  .res 2          ; heap base (SYM_HEAP: c64 $E600, m65 $A700)
+                .res 2          ; unallocated (held so later addresses stay put)
 
 ; ── dasm.s: disassembler scratch ──────────────────────────────────────── $41
         .exportzp _dasm_ptr, _dasm_mne, _dasm_wptr, _dasm_midx, _dasm_mode
@@ -266,7 +266,7 @@ disk_local_ptr: .res 2
 ; ── editor.s: the open prompt (editor.md § Find and go-to) ─────────── $7C
 ; Read by ed_handle_key and main.s's RUN/STOP on every key, so ZP on
 ; the c64; on m65 zp.s's BSS, as cur_project_name (the base page keeps
-; its 20 free bytes).
+; its 12 free bytes).
 .ifdef PLATFORM_C64
         .exportzp ed_prompt
 ed_prompt:      .res 1          ; 0 none, 1 find, 2 go-to
@@ -278,10 +278,10 @@ ed_prompt:      .res 1          ; 0 none, 1 find, 2 go-to
 .endif
 
 ; ── main.s: the F1 / F2 key chain; editor.s: F3 (main.md § Layer 4) ── $7D
-; fk_chain: the chain's next key, an offset into fk_keys, 0 none —
+; fk_chain: the chain's next key, its offset into fk_keys + 1, 0 none —
 ; written by main.s, log_open (an error row) and query_user (a "no").
 ; ed_quote: nonzero while F3's quote mode is on.  m65:
-; zp.s's BSS (the base page keeps its 20 free bytes).
+; zp.s's BSS (the base page keeps its 12 free bytes).
 .ifdef PLATFORM_C64
         .exportzp fk_chain, ed_quote
 fk_chain:       .res 1

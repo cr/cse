@@ -7,7 +7,8 @@
 ;   setup_interrupts — vectors → CSE handlers (before any bank-out)
 ;   cse_recover    — internal CSE fault (unexpected BRK in kernel)
 ;   cse_end_debug  — user-initiated debug-session termination
-;   cse_refresh    — screen recovery (NMI-in-kernel, ESC/CLR, R cmd)
+;   cse_refresh    — screen recovery (NMI-in-kernel, CLR, R cmd; m65:
+;                    ESC 4/5/8 after the mode switch)
 ;   main_loop_top   — iteration top (handler longjmp target)
 ;
 ; Interrupt handlers (permanent, vectors never change):
@@ -1090,7 +1091,7 @@ cse_brk_handler:
         jmp handler_finalize
 
 @not_bp:
-        ; Step BRK match?  (step_bp = bp_table + 32; last 2 slots.)
+        ; Step BRK match?  (c64: step_bp = bp_table + 32; last 2 slots.)
         lda step_state
         beq handler_finalize    ; not stepping — unplanned user BRK
         lda step_remaining
@@ -1099,7 +1100,7 @@ cse_brk_handler:
 
 .ifdef PLATFORM_M65
         lda brk_pc              ; the break's physical byte against the
-        ldx brk_pc+1            ;   step slots' (breakpoints.md, F4)
+        ldx brk_pc+1            ;   step slots' (breakpoints.md)
         jsr dbg_step_find
         bcc @chain
         jmp handler_finalize
@@ -1225,20 +1226,8 @@ cse_nmi_handler:
 .endif
         bit in_userland
         bmi @userland_nmi
-        ; Kernel mode: RUN/STOP+RESTORE wants the view back.
-.ifdef PLATFORM_M65
-        KCALL SCANSTOPKEY       ; A bit 7 clear while STOP is held
-        asl a                   ; (userland: the stub checked already)
-        bcc @refresh
-        pla                     ; RESTORE alone: the KERNAL's frame back,
-        M45_TAB                 ; B Z Y X A, and on with the kernel work
-        M45_PLZ
-        M45_PLY
-        M45_PLX
-        pla
-        rti
-@refresh:
-.endif
+        ; Kernel mode: RUN/STOP+RESTORE wants the view back (m65: the
+        ; resident stub's stub_nmi read STOP for every NMI already).
         ; The NMI frame on stack is discarded by cse_refresh's
         ; `ldx reg_sp / txs`; debug context (if any) is preserved.
         jmp cse_refresh

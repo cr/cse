@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Phase 16 feasibility study: Shortest Common Superstring (SCS) analysis.
+Standalone string-table analysis (not part of the build): Shortest Common
+Superstring (SCS) compaction potential of CSE's string catalog.
 
 Owner: doc/build_system.md
 

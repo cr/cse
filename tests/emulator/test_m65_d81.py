@@ -1,4 +1,4 @@
-"""test_m65_d81.py — the m65 PRG on a D81, through CBDOS, in xmega65 (Tier X, P3 T6).
+"""test_m65_d81.py — the m65 PRG on a D81, through CBDOS, in xmega65 (Tier X).
 
 Owner: doc/modules/disk.md
 

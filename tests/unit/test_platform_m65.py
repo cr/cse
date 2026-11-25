@@ -10,7 +10,7 @@ only — with B = CSE_BP, as kernel code runs:
 
 - KCALL / KJMP: the entry runs with B = 0; A, X, Y and C pass through
   in both directions; B is CSE_BP again afterwards.
-- FAR_LDA / FAR_STA / FAR_ORA reach the pointer's bank + offset + Y
+- FAR_LDA / FAR_STA reach the pointer's bank + offset + Y
   in banks 0, 2, 3 and 4; FAR_BANK sets the bank, clears the
   megabyte (A clobbered); an access past a row's end reaches the next
   flat bytes of the pointer's bank (D-P1-2).
@@ -22,14 +22,14 @@ only — with B = CSE_BP, as kernel code runs:
 
 import pytest
 
-from conftest import BUILD, DEV, Bundle, SymbolTable
+from conftest import BUILD, DEV, Bundle, SymbolTable, _M65_BP_SIZE
 from m65emu import M65Emu, m45_ops
 from m65emu.harness import (BANK_CSE, BANK_SCREEN50, BANK_SRC, BANK_USER,
                             CSE_BP)
 
 _BUNDLE = Bundle("m65_macros_test", [DEV / "m65_macros_test.s"], [],
                  tag="m65m", cfg=DEV / "m65_test.cfg", platform="m65")
-_BP_SIZE = 0xB0
+_BP_SIZE = _M65_BP_SIZE               # m65_test.cfg's base page, as the release's
 _CODE = 0x4000
 _TBA = (0x7B,)                       # fake_entry's, test code only
 
@@ -79,15 +79,13 @@ def test_kernal_call_runs_with_b_0_and_passes_registers_through(emu, syms, entry
 # ── far memory ────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("bank", [BANK_USER, BANK_SRC, BANK_CSE, BANK_SCREEN50])
-def test_far_load_store_or_reach_bank_offset_plus_y(emu, syms, bank):
+def test_far_load_store_reach_bank_offset_plus_y(emu, syms, bank):
     offset, y = 0x5F80, 0x91
     flat = (bank << 16) + offset + y
     set_ptr(emu, syms, bank, offset)
     emu.memory.write_flat(flat, 0x3C)
     emu.jsr(syms["t_far_lda"], y=y, b=CSE_BP)
     assert emu.a == 0x3C
-    emu.jsr(syms["t_far_ora"], a=0x41, y=y, b=CSE_BP)
-    assert emu.a == 0x7D
     emu.jsr(syms["t_far_sta"], a=0xE7, y=y, b=CSE_BP)
     assert emu.memory.read_flat(flat) == 0xE7
     assert emu.a == 0xE7 and emu.y == y

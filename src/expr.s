@@ -122,7 +122,7 @@ _div_rem:    .res 2              ; divide: remainder
 .endmacro
 
 ; ── skip_sp ────────────────────────────────────────────────
-; Skip whitespace ($20/$A0) at expr_ptr.
+; Skip whitespace ($20/$A0/$09) at expr_ptr.
 .proc skip_sp
 @lp:    PEEK_CHAR
         jsr io_is_blank         ; space, $A0, $09
@@ -255,13 +255,9 @@ _ex_adv_ptr:
 :       rts
 
 .ifdef PLATFORM_M65
-; _ex_op_setup — common binary operator preamble
-;   Advances past operator char(s), skips whitespace.
-;   Caller then pushes expr_wide, expr_val hi, expr_val lo.
-;   Call sites: jsr _ex_op_setup  (single-char operator)
-;              jsr _ex_op_setup_2adv  (two-char operator like << >>)
-_ex_op_setup_2adv:
-        jsr _ex_adv_ptr
+; _ex_op_setup — common binary operator preamble: past the operator
+; character (a two-character one's first is passed by its caller),
+; then white space.
 _ex_op_setup:
         jsr _ex_adv_ptr
         jmp skip_sp
@@ -1153,7 +1149,7 @@ parse_factor:
         lda asm_pc+1
         sta expr_val+1
 .ifdef PLATFORM_M65
-        lda #0                  ; the low word (F5b: flat)
+        lda #0                  ; the low word (flat: upper word 0)
         sta expr_val+2
         sta expr_val+3
 .endif

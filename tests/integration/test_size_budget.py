@@ -8,14 +8,11 @@ Contract source: [doc/TODO.md § M65](../../doc/TODO.md#m65--the-45gs02-assemble
 *Hard constraint* and *Acceptance gates*: no change made for the m65
 target may make any C64 build bigger.
 
-BUDGET is each C64 build's unpacked release PRG size.  It is a ratchet:
-a commit that shrinks a build lowers its budget to the new size, so the
-saving cannot silently erode.  A deliberate C64 feature that grows a
-build raises the budget in its own commit, with its reason.
-(Baseline before the m65 work, 910d96d: 6502 20 790 B, 6510 21 232 B,
-the then c64-65c02 21 688 B.)
-The m65 build joined BUDGET with its first link (P0 step (5),
-[build_system.md § Size gate](../../doc/build_system.md#size-gate)).
+BUDGET is each build's unpacked release PRG size: the two C64 builds'
+and the m65 build's ([build_system.md § Size gate](../../doc/build_system.md#size-gate)).
+It is a ratchet: a commit that shrinks a build lowers its budget to the
+new size, so the saving cannot silently erode.  A deliberate feature
+that grows a build raises the budget in its own commit, with its reason.
 """
 
 import pathlib
@@ -27,9 +24,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # build → (release PRG, byte budget)
 BUDGET = {
-    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 24_176),
-    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      24_524),
-    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  33_210),
+    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 24_160),
+    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      24_508),
+    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  33_181),
 }
 
 

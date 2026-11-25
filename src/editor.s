@@ -1163,7 +1163,9 @@ _ed_cur_row:
 ; ── find_line_start — walk gap_lo back to the line start ──────
 ; Sets ed_scr to the start of the cursor's line (just past the
 ; preceding $0D, or buf_base at the top of the buffer).  Does
-; NOT move the gap.  Shared by visual_col and copy_leading_ws.
+; NOT move the gap.  Shared by visual_col, cursor_line_vwidth, the
+; tab strips (_strip_label_tab, _strip_leading_tab), _view_fix,
+; ed_handle_key and enter_editor.
 ; Clobbers: A, Y, ed_tmp.  Preserves X.
 .proc find_line_start
         jsr _ed_scr_glo
@@ -1203,11 +1205,13 @@ _ed_cur_row:
 ; the next stop, so the width is measured after the insert (editor.md
 ; § Long lines and the overflow indicator).
 ; Out: C=1 inserted; C=0 refused — the buffer full, or over the cap
-; (the buffer and ed_dirty as before).
+; (the buffer, ed_dirty and ed_undo as before).
 ; Clobbers: A, X, Y, ed_tmp, ed_scr, and what gb_insert clobbers.
 .proc _ins_capped
         ldx ed_dirty
         stx @dirty
+        ldx ed_undo
+        stx @undo
         jsr gb_insert
         bcc @r                  ; the buffer full: C=0
         jsr cursor_line_vwidth
@@ -1218,10 +1222,13 @@ _ed_cur_row:
 @over:  jsr gb_backspace        ; take it back
         lda @dirty
         sta ed_dirty
+        lda @undo
+        sta ed_undo
         clc
         rts
         .segment "BSS"
 @dirty: .res 1
+@undo:  .res 1
         .segment "CODE"
 .endproc
 
@@ -1235,7 +1242,7 @@ _ed_cur_row:
         jmp line_vwidth
 .endproc
 
-; ── _strip_label_tab — strip leading $A0 if line is a label ────
+; ── _strip_label_tab — strip a leading tab if line is a label ──
 ; Scans the line for ';'.  If found (comment), skips the strip.
 ; Otherwise calls _strip_leading_tab.
 ; Clobbers: A, Y, ed_scr
@@ -1259,8 +1266,8 @@ _ed_cur_row:
 @skip:  rts
 .endproc
 
-; ── _strip_leading_tab — remove first $A0 from current line ────
-; If the current line starts with $A0, delete it by shifting
+; ── _strip_leading_tab — remove a first tab from current line ──
+; If the current line starts with a tab ($A0 or $09), delete it by shifting
 ; content left and shrinking gap_lo.  Adjusts ed_cur_col.
 ; Clobbers: A, Y, ed_scr
 .proc _strip_leading_tab
@@ -2699,15 +2706,15 @@ _goto:  lda cb_sl
 @is_enter:
         ; Smart indent:
         ;   1. If at BOL (col 0): insert CR, done.
-        ;   2. Strip all $A0 tabs left and right of cursor.
-        ;   3. If byte left of cursor is ':', strip leading $A0 from line.
+        ;   2. Strip all tabs ($A0, $09) left and right of cursor.
+        ;   3. If byte left of cursor is ':', strip a leading tab from line.
         ;   4. Insert CR + $A0 tab.
 
         ; Step 1: BOL early-out
         lda ed_cur_col
         jeq @bol_cr
 
-        ; Step 2: strip $A0 tabs left of cursor
+        ; Step 2: strip tabs ($A0, $09) left of cursor
 @strip_left:
         ; Peek gap_lo - 1
         lda gap_lo
@@ -2725,12 +2732,12 @@ _goto:  lda cb_sl
         FAR_LDA gap_lo
         jsr io_is_tab
         beq @strip_left         ; a tab → absorbed into gap, loop
-        ; Not $A0 — restore gap_lo (undo the dec)
+        ; Not a tab — restore gap_lo (undo the dec)
         inc gap_lo
         bne @strip_right
         inc gap_lo+1
 
-        ; Step 2b: strip $A0 tabs right of cursor
+        ; Step 2b: strip tabs ($A0, $09) right of cursor
 @strip_right:
         lda gap_hi+1
         cmp #>BUF_END
@@ -2744,7 +2751,7 @@ _goto:  lda cb_sl
         FAR_LDA gap_hi
         jsr io_is_tab
         bne @step3
-        ; $A0 → advance gap_hi (absorb into gap)
+        ; a tab → advance gap_hi (absorb into gap)
         inc gap_hi
         bne @strip_right
         inc gap_hi+1

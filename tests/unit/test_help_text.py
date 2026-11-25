@@ -95,6 +95,15 @@ def test_the_keys_section_names_help():
     assert any(line.split()[0] == "help" for line in sections()["keys"])
 
 
+def test_the_r_and_dot_rows_say_what_the_m65_does():
+    """debugger.md § `r`: the m65 flags field is `nvebdizc`; repl.md
+    § `.` input-shape matrix: bytes are poked, text after them ignored."""
+    repl = sections()["repl"]
+    assert any(l.startswith("r ml:") and l.endswith("nvebdizc") for l in repl)
+    dots = [l for l in repl if l.startswith(". bb")]
+    assert dots and all("insn" not in l and "poke" in l for l in dots)
+
+
 def test_the_keys_section_names_quote_mode_and_the_redraw():
     """main.md § Global keys, § REPL mode keys: F3 is quote mode; the
     redraw is SHIFT+CLR alone (ESC only arms the mode switch)."""

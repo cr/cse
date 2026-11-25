@@ -9,13 +9,13 @@
         .macpack longbranch
         .include "macros.inc"
 
-        .export floppy_status, floppy_read_status, fl_buf
+        .export floppy_read_status, fl_buf
         .export list_directory
         .export disk_load_prg, disk_save_prg
         .export disk_load_seq, disk_save_seq
         .export disk_seq_bytes, disk_seq_lines
 
-        .import puts_imm, log_info              ; log.s
+        .import puts_imm                        ; log.s
         .import io_putc, io_putdec
         .import io_getc, io_kbhit, io_clear_eol
         .import newline
@@ -278,14 +278,6 @@ eof_flag:        .res 1     ; READST EOF flag for SEQ read loop
         KJMP  CLOSE
 @done:  rts
 .endproc
-
-; floppy_status — read + print on new line via log_info
-; ═════════════════════════════════════════════════════════
-floppy_status:
-        jsr floppy_read_status
-        lda #<fl_buf
-        ldx #>fl_buf
-        jmp log_info
 
 ; ═════════════════════════════════════════════════════════
 ; _close2_status — end of a save: CLRCHN, CLOSE 2, then the

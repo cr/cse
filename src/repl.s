@@ -14,7 +14,7 @@
 ; ── Exports ────────────────────────────────────────────────
         .export exec_line, read_line, show_prompt, cmd_info
 .ifdef PLATFORM_C64
-        .import cold_enter, cold_leave  ; cmd_info's cold body (mem.s)
+        .import cold_enter, cold_leave  ; cmd_info's and h/f/T's (@h_cold) cold bodies (mem.s)
 .endif
         .export cur_addr, block_size
 .ifdef PLATFORM_M65
@@ -179,7 +179,7 @@ ERR_RANGE = 7                   ; expr.s's rc 7
         .import str_cse_rt, str_io
         .import str_tag_cpu, str_tag_stk, str_tag_sys
         .import str_tag_scr, str_tag_io
-        .import str_tag_rom, str_banked
+        .import str_banked
 .else
         .import str_tag_ext, str_base, str_code, str_data
         .import info_bank
@@ -336,8 +336,7 @@ INFO_TBL_H3_ROWS = (* - info_tbl_h3) / 8
 
 info_tbl_tail:
         .addr str_tag_io,   $D000, $DFFF, str_io            ; io   d000-dfff  io
-        .addr str_tag_cse,  $E000, $F8D9, str_banked         ; cse  e000-f8d9  banked
-        .addr str_tag_rom,  $F8DA, $FFFF, str_kernal         ; rom  f8da-ffff  kernal
+        .addr str_tag_cse,  $E000, $FFFF, str_banked         ; cse  e000-ffff  banked
 INFO_TBL_TAIL_ROWS = (* - info_tbl_tail) / 8
 .segment "RODATA"
 .else
@@ -776,7 +775,7 @@ start_bank:
         rts
 
 ; ───────────────────────────────────────────────────────────
-; Breakpoints (slice 3, F4: debugger.md § b, breakpoints.md).
+; Breakpoints (debugger.md § b, breakpoints.md).
 ; slot_offset — A := slot A × SLOT_SIZE (6).  Clobbers nothing else.
 slot_offset:
         asl
@@ -1647,7 +1646,7 @@ parse_hex4_ptr1:
 ; _require_eoi_or_err — reject trailing garbage after a parse
 ;
 ; Checks the region starting at (rp_ptr),Y for EOI: only whitespace
-; (space $20 / shifted-space $A0), then NUL or ';' is acceptable.
+; (space $20, tabs $A0 / $09: io_is_blank), then NUL or ';' is acceptable.
 ; Anything else is a trailing-garbage syntax error.
 ;
 ; On clean EOI: normal RTS (rp_ptr, Y unchanged on return).
@@ -1862,7 +1861,7 @@ try_addr_or_err:
         bcc @oor
 .ifdef PLATFORM_M65
         ; m65: the byte the address reaches through the program's bank
-        ; state must be user memory (debugger.md § b; slice 3, F4).
+        ; state must be user memory (debugger.md § b).
         jmp bp_cpu_ok
 .else
         ; Upper bound: addr < clip_base (workend + 1: below the clipboard
@@ -4660,7 +4659,7 @@ adv_ptr1:
 .endproc
 
 ; ═══════════════════════════════════════════════════════════
-; print_seq_stats — print "N lines, M bytes"
+; print_seq_stats — print "Nl Mb" (N lines, M bytes)
 ; Caller opens the line via log_open first.
 ; ═══════════════════════════════════════════════════════════
 .proc print_seq_stats
@@ -5048,7 +5047,7 @@ print_op_name:
 ; Both end by jumping to disk_done.
 ; ═══════════════════════════════════════════════════════════
 
-; seq_ok_done — print "; N lines, M bytes", long-line warnings, done.
+; seq_ok_done — print "; Nl Mb" (N lines, M bytes), long-line warnings, done.
 seq_ok_done:
         ldy #LOG_INFO
         jsr log_open

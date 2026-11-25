@@ -906,6 +906,10 @@ def test_the_clipboard(cse_prg, case):
     editor_clip.check(C64Ed(cse_prg), case)
 
 
+def test_a_refused_insert_keeps_the_undo(cse_prg):
+    editor_clip.refused_insert_keeps_the_undo(C64Ed(cse_prg), 39)
+
+
 # ── random key sequences against a line model (editor_seq.py, shared
 # with m65; testing.md Principle 22) ─────────────────────────────────
 

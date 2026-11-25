@@ -1,4 +1,4 @@
-"""test_m65_disk.py — disk.s and the REPL's disk commands on the m65 PRG (P3 T2 T3).
+"""test_m65_disk.py — disk.s and the REPL's disk commands on the m65 PRG.
 
 Owner: doc/modules/disk.md
 
@@ -257,7 +257,7 @@ def test_stop_breaks_the_listing(drv):
     assert s.row(k + 1) == "break"
 
 
-# ── the REPL's s / l (T3) ─────────────────────────────────────────
+# ── the REPL's s / l ──────────────────────────────────────────────
 
 def test_s_and_l_of_a_prg_range(drv):
     s, d = drv

@@ -21,7 +21,7 @@ every export runs its transfer through the KERNAL for real:
 `disk_load_prg` (header and given address, file not found),
 `disk_save_prg` (header + payload, `@:` replace), `disk_load_seq` /
 `disk_save_seq` (bytes, line and byte counts, missing and empty
-files), `floppy_read_status` / `floppy_status`, `list_directory`
+files), `floppy_read_status`, `list_directory`
 (header, entries, blocks free, other devices, a D64 image).  The REPL
 commands over them (`l`, `s`, `$`) are tested in
 `test_repl_disk.py`.  On m65 the same contract runs on M65Emu on an
@@ -49,12 +49,6 @@ The device is probed first (`LISTEN` + `UNLSN`, then `ST` bit 7):
 `CHKIN` on a missing serial device waits forever in its talk
 turnaround — a stock C64 hangs there.  With no drive the routine
 returns at once, nothing opened.
-
-### floppy_status
-**In:** none
-**Out:** `floppy_read_status`, then `fl_buf` printed as an info line
-(`log_info`: `; <status>`).
-**Clobbers:** A, X, Y and what `log_info` clobbers ([log.md](log.md))
 
 ### list_directory
 **In:** A = device number
@@ -220,7 +214,7 @@ On m65 it is in CSE's own base page ([§ On m65](#on-m65)).
 | `eof_flag` | 1 | READST value after the last CHRIN of a SEQ read |
 | proc-local `@` scratch | 16 (m65 17) | `write_name_at` 1, `build_open_str` 3, `list_directory` 10 (m65 11: the loaded data's end instead of the EOF byte), `disk_save_prg` 2 — in BSS, so disk.s's CODE stays read-only |
 
-**Depends on:** log (puts_imm, log_info), screen (newline), cse_io
+**Depends on:** log (puts_imm), screen (newline), cse_io
 (io_putc, io_putdec, io_getc, io_kbhit, io_clear_eol, scr_lo,
 scr_hi), strings (str_dname, str_dir_brk, str_blk_free, str_blk_pre,
 str_blk_suf), zp (disk_ptr, _io_tmp, cur_device),

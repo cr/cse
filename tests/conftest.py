@@ -244,9 +244,9 @@ PROD_DEFS = {
 }
 
 # The m65 set's bundles are assembled for the m65 platform and linked by
-# dev/m65_test.cfg — CSE's base page ($B0 bytes, loaded at 0.1F00, B =
+# dev/m65_test.cfg — CSE's base page ($A8 bytes, loaded at 0.1F00, B =
 # CSE_BP), then the code at $4000 — and run on M65Emu (testing.md
-# § m65 bundles): their far stores need the 45GS02.
+# § Tier U, *m65 bundles*): their far stores need the 45GS02.
 M65_CONFIGS = frozenset({"45gs02"})
 _M65_BP_SIZE = int(re.search(r"^\s*ZP:.*size = \$([0-9A-F]+)",
                              (DEV / "m65_test.cfg").read_text(), re.M).group(1), 16)

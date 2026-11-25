@@ -301,6 +301,18 @@ CASES = [
 KEYWORD = {P_FIND: b"FIND:", P_GOTO: b"GOTO:"}
 
 
+def refused_insert_keeps_the_undo(ed, cap):
+    """editor.md § Keystroke dispatch (refused: nothing changes) and
+    § Clipboard and line moves, Undo: a character refused at the line
+    cap keeps the undo — the cut is undone after it."""
+    text = b"AA\rBB\r" + b"X" * cap
+    ed.load(text)
+    ed.press(bytes([DOWN, CUT]))                # BB cut; the cursor on the full line
+    assert ed.press(b"Q") == 1                  # refused: the line is at the cap
+    assert ed.press(bytes([UNDO])) == 0
+    assert ed.buffer() == text
+
+
 def screen_line(line, width):
     """The screen codes a short line of capitals, digits and tabs renders as."""
     out, col = [], 0

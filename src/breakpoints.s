@@ -396,7 +396,7 @@ dbg_step_find:
 
 ; ── step_bp_arm — arm step slot Y (0 or SLOT_SIZE) at the CPU address
 ; A/X: its physical byte under the program's bank state, enabled.
-; Clobbers A, X, rp_ptr.
+; Clobbers A, X, Y (slot + 4 out), rp_ptr.
 step_bp_arm:
         jsr bp_to_flat
         ldx #0

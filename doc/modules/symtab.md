@@ -39,8 +39,8 @@ return.
 
 ### sym_clear
 **In:** none
-**Out:** all 256 slots zeroed, `_st_heap` and `_st_heap_base` =
-`SYM_HEAP` ($E600; m65 $A700)
+**Out:** all 256 slots zeroed, `_st_heap` = `SYM_HEAP` ($E600; m65
+$A700)
 **Clobbers:** A, X.  Does not bank (pure writer).
 
 ### sym_stamp, sym_fwd
@@ -51,14 +51,13 @@ by asm_src (`asm_assemble`).  `sym_fwd` (1) — output of `sym_lookup`.
 
 ### Memory
 
-**ZP (10 bytes):** `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2),
-`_st_nptr` (2), `_st_heap` (2), `_st_heap_base` (2).
+**ZP (8 bytes):** `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2),
+`_st_nptr` (2), `_st_heap` (2).
 
 `_st_hash`, `_st_idx` and `_st_ptr` are the probe state, `_st_nptr`
 the name pointer of the compare and the heap copy.  `_st_heap` is the
 name heap's write pointer (based at `SYM_HEAP`: $E600 under the
-KERNAL; m65 $A700); `_st_heap_base` is set to the same base by
-`sym_clear` and read nowhere.
+KERNAL; m65 $A700).
 
 **BSS (2 bytes, exported):** `sym_stamp`, `sym_fwd` (above).
 

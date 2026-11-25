@@ -313,8 +313,10 @@ subroutine end up *under* the return address.  Either keep the
 pushes at the call site (as shown), or use a trampoline that
 swaps the return address around the pushed values.
 
-A secondary entry point (`_ex_op_setup_2adv`) handles two-character
-operators like `<<` and `>>` that need two `_ex_adv_ptr` calls.
+A secondary entry point (`_ex_op_setup_2adv`, c64) handles
+two-character operators like `<<` and `>>` that need two
+`_ex_adv_ptr` calls; the m65's `_ex_ops` passes the first character
+itself and enters `_ex_op_setup`.
 
 Used in: `expr.s` (c64) — 9 operators (`& £ ^ + - * / << >>`) across
 3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`); on m65

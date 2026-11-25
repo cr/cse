@@ -155,7 +155,7 @@ _bank_out_tmp:
         rts
 
 ; ── skipws_ep ──────────────────────────────────────────────────────────────
-; Advance expr_ptr past whitespace ($20/$A0).  A = first non-ws char on return.
+; Advance expr_ptr past whitespace ($20/$A0/$09).  A = first non-ws char on return.
 .proc skipws_ep
         ldy #0
 @lp:    lda (expr_ptr),y
@@ -170,7 +170,7 @@ _bank_out_tmp:
 
 
 ; ── skipws_as ──────────────────────────────────────────────────────────────
-; Advance _as_ptr past whitespace ($20/$A0). A = first non-ws char on return.
+; Advance _as_ptr past whitespace ($20/$A0/$09). A = first non-ws char on return.
 .proc skipws_as
         ldy #0
 @lp:    lda (_as_ptr),y

@@ -48,10 +48,6 @@ t_far_sta:
         FAR_STA fp
         rts
 
-t_far_ora:
-        FAR_ORA fp
-        rts
-
 t_far_bank:
         FAR_BANK fp, BANK_SRC
         rts

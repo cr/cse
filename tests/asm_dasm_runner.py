@@ -61,7 +61,7 @@ class M65Bundle:
         self.emu = M65Emu()
         syms.load_into_emu(self.emu)
         self.mem = self.emu.memory
-        cpu = self.emu.cpu                  # clean mode (testing.md § m65 bundles):
+        cpu = self.emu.cpu                  # clean mode (testing.md § Tier U, *m65 bundles*):
         cpu.clean = True                    # the 6502's opcodes and m45_ops.inc's
         cpu.allowed = cpu.allowed | m45_ops.allowed_keys()
 

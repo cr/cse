@@ -1,10 +1,10 @@
 ; bp.inc — the breakpoint slot's layout (breakpoints.md § Table layout)
 ; Owner: doc/modules/breakpoints.md
 ;
-; Included after platform.inc by breakpoints.s and by every module that
-; indexes bp_table (debugger.s, main.s, repl.s).  c64: [lo, hi, saved,
+; Included after platform.inc by breakpoints.s and by the modules that
+; index bp_table by slot (debugger.s, repl.s).  c64: [lo, hi, saved,
 ; flags]; m65: a flat address [offset lo, hi, bank, megabyte, saved,
-; flags] — a breakpoint belongs to its physical byte (slice 3, F4).
+; flags] — a breakpoint belongs to its physical byte.
 
 .ifdef PLATFORM_M65
 SLOT_SIZE = 6

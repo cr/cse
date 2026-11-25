@@ -99,7 +99,7 @@ _str_A: .byte 'A', 0    ; PETSCII "A\0" — sym_lookup probe for shadow detectio
         .segment "CODE"
 
 ; ─── asm_skip_ws ─────────────────────────────────────────────────────────────
-; Advance Y past spaces ($20) and tabs ($A0).
+; Advance Y past spaces ($20) and tabs ($A0, $09).
 asm_skip_ws:
         lda (asm_ptr),y
         jsr io_is_blank         ; space, $A0, $09

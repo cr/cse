@@ -10,7 +10,7 @@ program's bank state; `dbg_bp_set_flat`; `dbg_step_find`;
 `step_bp_arm`).  The c64's 4-byte table is test_breakpoints.py's.
 
 Test binary: zp.s + mem.s (`far_user`) + breakpoints.s, assembled for
-m65 and linked by dev/m65_test.cfg (testing.md § m65 bundles), run on
+m65 and linked by dev/m65_test.cfg (testing.md § Tier U, *m65 bundles*), run on
 M65Emu as kernel code runs (B = CSE_BP).  No stub: the routines are
 called with their registers set.  The bank state is `um_map` in the
 base page; zero (the bundle's) maps nothing, so a CPU address in

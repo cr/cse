@@ -1,4 +1,4 @@
-"""test_m65_source_editor.py — the source editor and LINE_MAX on the m65 PRG (P2 T10).
+"""test_m65_source_editor.py — the source editor and LINE_MAX on the m65 PRG.
 
 Owner: doc/modules/editor.md
 
@@ -242,6 +242,11 @@ CLIP_CASES = [("80x25", 79, c) for c in editor_clip.CASES] + \
 def test_the_clipboard(s, name, cap, case):
     """editor.md § Clipboard and line moves, MEGA + the letters."""
     editor_clip.check(M65Ed(s, name, cap), case)
+
+
+@pytest.mark.parametrize("name,cap", CAPS)
+def test_a_refused_insert_keeps_the_undo(s, name, cap):
+    editor_clip.refused_insert_keeps_the_undo(M65Ed(s, name, cap), cap)
 
 
 def test_leaving_the_editor_keeps_the_undo(s):

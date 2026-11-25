@@ -261,15 +261,6 @@ def test_r_with_a_malformed_field_changes_nothing(emu):
     assert (m[emu.sym("reg_z")], m[emu.sym("reg_b")]) == (0x77, 0x00)
 
 
-@pytest.mark.skip(reason=(
-    "emit_reg's m65 line `r pc:XXXX a:XX x:XX y:XX z:XX b:XX s:XX nv-bdizc` "
-    "(debugger.md § `r`, 80 columns) renders through io_putc, whose m65 row "
-    "tables are P2's (D-P1-5); checked by P2's typed-command suite.  The "
-    "40-column layout is a P2 item of its own (TODO § M65 slice 2, P2)."))
-def test_r_shows_z_and_b_in_80_columns():
-    pass
-
-
 # ── T7: the user-ZP view ───────────────────────────────────────────
 
 def test_user_zp_view_shows_the_captured_port_and_base_page_0(emu):

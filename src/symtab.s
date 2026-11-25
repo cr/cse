@@ -15,7 +15,8 @@
 ; The heap persists until sym_clear — survives editing between assemblies.
 ;
 ; Interface (all via ZP):
-;   sym_define:  in: sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0=ZP, 1=ABS)
+;   sym_define:  in: sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0=ZP, 1=ABS),
+;                    sym_stamp
 ;                out: C=1 if table full or heap overflow
 ;   sym_lookup:  in: sym_name (ptr)
 ;                out: sym_val (16-bit; m65 32-bit), sym_wide (0/1), sym_fwd, C=1 if not found
@@ -45,7 +46,7 @@ ENTRY_SIZE = 6              ; hash(1) + value(2) + name_ptr(2) + scope(1)
 ; Probe-wrap detection in sym_define / sym_lookup catches a full table.
 
 ; ── ZP scratch ───────────────────────────────────────────
-.importzp _st_hash, _st_idx, _st_ptr, _st_nptr, _st_heap, _st_heap_base
+.importzp _st_hash, _st_idx, _st_ptr, _st_nptr, _st_heap
 
 ; ── Banked RAM under KERNAL ROM ──────────────────────────
 ; $E000–$E5FF  sym_table   (256 slots × 6B = 1536 bytes)
@@ -62,7 +63,7 @@ sym_table    = SYM_TABLE
 .segment "CODE"
 
 ; ═════════════════════════════════════════════════════════
-; sym_clear — zero all 256 slots (6 pages), reset heap
+; sym_clear — zero all 256 slots (6 pages; m65: 8), reset heap
 ;   Pure writer: stores under KERNAL pass through to RAM,
 ;   so no banking is required.
 ; ═════════════════════════════════════════════════════════
@@ -84,10 +85,8 @@ sym_table    = SYM_TABLE
         ; Reset heap pointer to fixed base
         lda #<SYM_HEAP
         sta _st_heap
-        sta _st_heap_base
         lda #>SYM_HEAP
         sta _st_heap+1
-        sta _st_heap_base+1
         rts
 .endproc
 
@@ -277,8 +276,9 @@ sym_table    = SYM_TABLE
 
 ; ═════════════════════════════════════════════════════════
 ; sym_define
-;   In:  sym_name (ptr), sym_val (16-bit), sym_wide (0/1)
-;   Out: C=1 if table full
+;   In:  sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0/1),
+;        sym_stamp (the pass stamp, stored in the scope byte)
+;   Out: C=1 if table full or heap overflow
 ; ═════════════════════════════════════════════════════════
 .proc sym_define
         jsr compute_hash
@@ -366,7 +366,8 @@ sym_table    = SYM_TABLE
 ; ═════════════════════════════════════════════════════════
 ; sym_lookup
 ;   In:  sym_name (ptr)
-;   Out: sym_val (16-bit), sym_wide (0/1), C=0 found, C=1 not found
+;   Out: sym_val (16-bit; m65 32-bit), sym_wide (0/1), sym_fwd (the
+;        entry's stamp <> sym_stamp), C=0 found, C=1 not found
 ; ═════════════════════════════════════════════════════════
 .proc sym_lookup
         jsr compute_hash

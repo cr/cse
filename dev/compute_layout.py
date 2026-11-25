@@ -67,7 +67,8 @@ def main():
     # The loader uses a backward memcpy (highest byte first), so
     # any dst > src is safe regardless of payload/runtime overlap.
     # CSE always has dst > src (payload low, runtime high; KDATA
-    # load low, KDATA run at $F100), so no payload-end check is
+    # load low, KDATA run from $EF93 = KHIGH in src/c64_cse.cfg.in,
+    # KCODE right after it), so no payload-end check is
     # needed.  See doc/build_system.md § Copy direction and
     # src/loader.s header.
 

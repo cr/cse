@@ -1,14 +1,16 @@
 ; mem.s — Memory manager: banking, ZP save/restore, segment queries.
 ; Owner: doc/modules/mem.md
 ;
-; Leaf (imports only zp.s's kernal_out and linker symbols) —
+; Leaf (imports only zp.s's cells and linker symbols: kernal_out; m65
+; also um_map, um_d030, userland_zp_buf, in_userland, stub_brk_target) —
 ; consolidates low-level state-preservation primitives:
 ;
 ;   KERNAL ROM banking:
 ;     kernal_bank_out    clear $01 bit 1 (honours kernal_out ZP flag)
 ;     kernal_bank_in     set   $01 bit 1 (honours kernal_out ZP flag)
 ;
-;   CPU-port aware ZP save/restore (kernel↔userland gates):
+;   CPU-port aware ZP save/restore (kernel↔userland gates; c64 only —
+;   m65 swaps no ZP, its userland_zp_buf is zp.s's 2-byte port image):
 ;     save_userland_zp   live ZP → userland_zp_buf  (DDR-stash single pass)
 ;     restore_userland_zp userland_zp_buf → live ZP  (DDR=$FF + backwards)
 ;     save_kernel_zp     live ZP → kernel_zp_buf (mirror of above)
