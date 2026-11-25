@@ -467,6 +467,177 @@ of its own).
   KCODE −8 B (402 → 410 B free on the 6510, 683 → 691 B on the
   6502); both runtime starts stay at `$7C00`.
 
+### Code review (operator, 2026-11-25)
+
+A complete pass over every source file (nearly all were touched by
+v1.1), eight read-only reviews verified against the live code and
+the maps.  Objectives, in order: size and efficiency first, cycles
+second; simpler and more elegant solutions; readability; stale
+comments; dead code; duplication; better algorithms.
+
+**Delta (code review, 2026-11-25 — for confirmation):** behaviour as
+documented stays byte for byte in every message text, every opcode
+(the asm/dasm goldens), every KERNAL call sequence (the virtual
+drive's traps) and every frame shape.  Each item is applied as its
+own commit with the suite green; a build's size is measured, the
+budgets lowered with the landing, the C64 PRG hashes re-recorded.
+Rounds, by module, largest first:
+
+- **editor.s / gap_buffer.s (≈ −700 B resident, ≈ −45 B KCODE each
+  C64 build; ≈ −750 B m65).**  `BUF_END` and `BUF_FLOOR` are
+  page-aligned by construction (compute_layout.py; m65 `$C000`): the
+  thirteen low-byte compares go, pinned by an `.assert`.  One
+  gap-aware step-back helper (`_ed_scr_back`) replaces
+  `prev_line_start`'s and `find_line_start`'s three-way compares
+  (and fixes a latent read of the gap's interior).  `blank_row` goes:
+  `ed_render_line` already pads at the end of the text (a selected
+  trailing empty line is then inverted, as editor.md says and the
+  tests model).  `gb_at_base` for the seven `gap_lo == buf_base`
+  compares; `gb_home` steps back over the CR with `gb_cursor_left`.
+  `st_hex4` by arithmetic (the `st_hx` table goes), the column in Y.
+  `ed_init`'s stores as a loop; the load's re-zeroing dropped; the
+  save/load statistics copy shared.  `src_top` / `src_bot` are a
+  constant and `clip_base`'s alias: gone, repl.s reads `clip_base`
+  and `BUF_END`.  `_ed_cur_row` returns the 16-bit difference; tab
+  arithmetic in registers (`char_width` stops clobbering `ed_tmp`);
+  `@skip_rest` → `skip_one_line`; `ed_home`, `_copy_row`,
+  `_top_from_scr` helpers; the cursor-move column on the stack;
+  `ed_handle_key`'s redundant reloads and `ed_mark_edited`'s
+  redundant store; `ed_render_status`'s dirty marker and "free:"
+  loop.  Docs: editor.md (clobber rows, `ed_mark_edited` "draws"),
+  gap_buffer.md (`gb_home` clobbers, the ed_tmp banking list).
+- **asm_src.s / expr.s (≈ −590 B each C64 build, ≈ −380 B m65).**
+  The c64 operator engine takes the m65's shape: one `_ex_binop`
+  with an RTS-dispatched operator table and 16-bit twins of
+  `_ex_ops`, so parse_expr / add / mul carry no `.ifdef`; the literal
+  parsers share `_ex_zero`, `_ex_lit_done`, `_ex_class16`; label
+  scanning uses `fold_char_a` / `is_ident` (moved into expr.s for
+  the asm_core bundle).  Directives: one `clc; rts` in the dispatch,
+  `_eval_strict` for the three .res/.align blocks, `.align`'s pad as
+  `(−pc) mod b` sharing `emit_reserve`'s fill, `expr_adv`
+  (`_ex_adv_ptr` exported) for ten inline advances, `.db`'s quoted
+  string through `emit_string`'s loop, one `exp "` tail, the
+  displaced-character save/restore dropped (nothing reads the line
+  buffer after `process_line`), the dead `adv_pc_size`, the dead
+  empty-word check, the m65's empty bank stubs and their six calls,
+  `skipws_as` / `skipws_ep` merged on `(zp,x)`.  Docs: asm_src.md
+  (`_as_wsize` 1/2/4, the BSS table), expr.md.
+- **repl.s (≈ −310 B certain, ≈ −200 B more each C64 build; m65 at
+  least as much).**  The C64 `i` head rows table-driven as m65's are
+  (one emitter shared where the row shapes allow); `parse_hex4_ptr1`
+  as two `parse_hex2_ptr1`; the `C` command's three apply blocks as
+  one loop over the three theme bytes; one `;?expr` tail; the
+  dispatch table pointing straight at the handlers (the `jmp`
+  trampolines go; `cmd_step_over` / `cmd_step_into` and
+  `cmd_info_full` as `.byte $2C` entries); `cmd_dot`'s pair test
+  before its count; `set_cur_brk`; the break tag by `dbg_reason`
+  index; `$`'s status through `disk_done`; `_range_err`, `inc_ptr1`,
+  `expr_err_line`, `log_open_puts` (log.s) tails; `skip_sp_ptr1`
+  for the one-blank skip (handlers skip blanks themselves); `is_hex`
+  by carry; `_hex_val`'s shifted range by `and #$7F`; `cmd_mem`'s
+  column count from `emit_mem`; the small certain cuts (cmd_step's
+  BRK skip, redundant clear_eol / newline pairs, `get_filename`'s
+  unused return, `expr_or_blocksize`'s tail).  Docs: repl.md
+  (§ Command dispatch wording, the handler-entry "at most one space"
+  sentence, `read_line`'s header).
+- **disk.s / cse_io.s / screen.s / log.s / strings.s (≈ −240 B
+  certain, ≈ −370 B with the rest, each C64 build; ≈ −370 / −490 B
+  m65).**  `build_open_str` + `write_name_at` as one NUL-driven copy
+  with a shared `,<mode>` tail; `str_setup` and `disk_local_ptr`
+  retired (the filename is read through `disk_ptr`; two ZP bytes
+  freed on both platforms); `info_line_tail` re-derives the row from
+  `IO_CY` and pads through `log_close`; one "; N blocks" helper for
+  the directory (`str_blk_free` goes); `_open_lfn`, `_close2_status`
+  reuse, `_disk_fail`, `_close2` (m65) for the KERNAL sequences;
+  `_seq_count` and the counters' init in `_disk_open_buf`;
+  `@putc_inv` through `cursor_show`; `io_puthex2` by arithmetic
+  (`hex_tab` goes); `io_utoa` with the powers stored high→low;
+  `floppy_read_status` drops CRs in the loop; `info_line_head`'s pad
+  from `IO_CX`; `log_close` and `str_semi_sp` for the shared tails;
+  `puts_imm` 34 → 30 B; `scroll_up` kept to its contract but
+  without the stack juggling (the n-row generality stays).  Docs:
+  disk.md, log.md (clobbers), zp.md + platform_layer.md
+  (`disk_local_ptr` gone), strings.md, cse_io.md.
+- **asm_line.s / addr_mode.s / opcode_lookup.s / mn (≈ −200 B each
+  build).**  The fixed zones F (ABS-only) and C (IMM-only) go — the
+  G/H path with the mode masks gives the same results (generator
+  change: `FIXED_ZONES = 'ABDE'`, HAS_ZONE_C retired); `mode_parse`
+  returns the mode in X through `_au_check_end` (the operand-count
+  return nobody reads goes; one `(e,X)` tail); `_au_commit` replaces
+  `_asm_adv` and `_au_read_val`'s inline copy; `_asm_emit` returns
+  C=0 itself (every tail `clc` goes); the zone dispatch as a compare
+  chain; `_au_ws_end`, `_au_next_ws` helpers; `_asm_skip_sp` →
+  `asm_skip_ws` (a tab before the mnemonic is then white space, as
+  everywhere else); `_asm_rel8` by the `_asm_fits8` trick; the mn6
+  fingerprint without the empty-slot guard (generator: an unused
+  value fills empty slots, asserted); `mn_classify` as an alias; the
+  shared `ovfl` tail; the micro items.  Docs: asm_line.md (zones,
+  § Mnemonic word), addr_mode.md (the X contract), opcode_lookup.md,
+  mn_classify.md; tests: test_addr_mode's X assertions.
+- **debugger.s / breakpoints.s / dasm.s / symtab.s (≈ −170 B
+  certain each build, ≈ −150 B more).**  `compute_rel_target` and
+  the branch / BRA / BBR paths share one "add the offset into slot
+  X" helper; `@rts` / `@rti` share one peek; dasm's suffix chains as
+  a NUL-separated string table (`buf_putc` indexes by Y, `@operand`
+  and `_emit_target` shrink with it); the `$` prefix once;
+  `dbg_bp_count` goes (tests count the slots themselves); `bp_init`
+  falls into `dbg_bp_clear`; `sym_probe` shared by `sym_define` and
+  `sym_lookup`; names stored folded (one fold in `names_equal`);
+  `dbg_init`'s shadows as a loop; `return_to_userland`'s `.byte
+  $2C` entry; `dbg_bp_set`'s redundant store; `emit_alpha`,
+  `print_mne`, `dbg_bp_del`, the NUL, `fold_char`'s `and #$7F`;
+  the 6510's step length from `dasm_insn` as the m65 does
+  (`oplen_tbl` goes there: −66 B, +~700 cycles a step; the 6502
+  keeps the table, its map has no illegal lengths).  The symbol
+  table's struct-of-arrays layout (≈ −50 B, a 5× faster probe) is
+  deferred: it changes symtab.md's layout and test_symtab's helpers.
+  Docs: breakpoints.md (`dbg_bp_count`), symtab.md (folded names,
+  the probe), debugger.md.
+- **main.s / mem.s / loader.s / zp.s (≈ −190 B each C64 build,
+  ≈ −110 B m65).**  DEL / INS through `_io_scr_setup`; `main_key`,
+  `run_user_pending`, `stop_cooldown`, `warm_guard` into the C64 ZP
+  holes ($0F $13 $2C $36; the holes were held for this), `esc_armed`
+  into the m65 base page; KDATA and KCODE copied as one block
+  (asserted contiguous); `@reject` in branch range; the DEL
+  column test; `kernel_init_sp` is `STACK_TOP`; the C64's no-op
+  free-ZP fill under `.ifdef PLATFORM_M65`; the COLD_ZP loops
+  counting down; `main_loop_top`'s duplicate exit check, the dead
+  `cmp #ST_EDIT`, the dead `jmp`; `cold_enter` / `cold_leave`
+  through the bank helpers; the warm_cont replay shared; `_main`'s
+  prompt-row tail, the DEL/INS blank tail, `KEY_REPEAT`, the loader's
+  compares, the workspace fill by pages (2× faster), `dec
+  warm_guard`, the step-slot match as a loop, `cse_zp_end` without
+  `ldx #0` (mem.md, test_mem), `far_user`'s `bcc`; MODE_* / ST_* in
+  one `run_state.inc`.  Docs: main.md, loader.md, zp.md, mem.md.
+- **platform.inc / tooling (m65 ≈ −470 B; C64 0 B).**  KCALL / KJMP
+  on m65 through per-entry thunks (`kc_<entry>: jsr kc_pre / jsr
+  entry / jmp kc_ret`, 3 B a site instead of 13; the register and
+  flag contract unchanged, +2 stack bytes a call); `BANK_KERNAL`,
+  `ADDKEY`, `BANK_SCREEN50` dropped from platform.inc (test-side
+  copies stay); the dead `DATA` segment out of both C64 configs and
+  compute_layout; the shared constants hoisted above the platform
+  blocks; the cfg template header reworded; instruction_set.py's
+  stale `_compute_base_opcode` comment and dead override rows,
+  hashes.py's two abandoned mn6 candidates, the Makefile's "both
+  generators" and hard-coded version in `help`, C64Emu's
+  unreachable `pc >= $FFFA` guard clause, the harness's dead
+  assignments.  Docs: platform_layer.md (§ KERNAL calls: the thunks,
+  "13 bytes" gone), build_system.md, memory_design.md.
+- **Deferred (behaviour or contract changes, decide separately):**
+  `_au_is_end`'s CR/LF test (dead in the product, pinned by
+  test_addr_mode); `scroll_up` reduced to the one-row case its only
+  caller uses (−50 B; TestScrollUp rewritten); `list_directory`
+  taking the device from `cur_device`; the symbol table layout;
+  `FAR_BANK` without the megabyte clear where no `FAR_USER` reaches
+  the pointer; `KC_BRANCH`'s detours.
+
+**Estimate:** C64 6510 ≈ −2 100 B resident + KCODE, 6502 ≈ −2 000 B;
+m65 ≈ −2 600 B.  Cycles: the hot paths (mnemonic read, operand
+parse, JSR, the editor's walkers, the symbol probe's fold, the
+workspace fill) get shorter; the 6510's step costs ~700 cycles more
+(interactive).  ZP: +2 free on both platforms (`disk_local_ptr`),
+the four C64 holes taken by main.s's hot bytes.
+
 ### Status
 
 **Status (2026-11-25):** A1, A2, B1–B9, C, D, E, F, G done; open: A3
