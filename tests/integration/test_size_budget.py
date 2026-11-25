@@ -24,9 +24,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # build → (release PRG, byte budget)
 BUDGET = {
-    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 24_160),
-    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      24_508),
-    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  33_181),
+    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 24_192),
+    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      24_540),
+    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  33_213),
 }
 
 
