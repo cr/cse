@@ -1,7 +1,7 @@
 {
  "comment": "SHA-256 of each C64 release PRG (make release, defaults). Re-recorded only by a commit that deliberately changes what a C64 build contains, stating why (doc/platform_layer.md § Gates).",
  "prgs": {
-  "build/release/6502/cse-6502.prg": "f4a867f0eefb44a7ce8bbc3aa86e2ed423634b88226dc07f8c0ba33811ddc948",
-  "build/release/6510/cse.prg": "d94fd3f8e582b12cd119493145dc89f384b0ea8ed5817fe8fd4baa78d99ab297"
+  "build/release/6502/cse-6502.prg": "6754e57e01c2b44973ff6fd500c00d126b3c348fb2609ea3ee241367fdb2a985",
+  "build/release/6510/cse.prg": "1af390f2f62dcd74b410e415cbc8e8e4337bb7f4f22690dbbc925164502a01e2"
  }
 }

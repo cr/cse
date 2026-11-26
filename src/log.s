@@ -6,7 +6,8 @@
 ;
 ;   log_open(Y = level)   — emit ";<level>" at cursor
 ;   log_close()           — clear rest of line, newline
-;   log_line(Y, A/X)      — log_open + io_puts(content) + log_close
+;   log_open_puts(Y, A/X) — log_open + io_puts(content): the row stays open
+;   log_line(Y, A/X)      — log_open_puts + log_close
 ;   log_err / log_warn / log_info   — convenience wrappers
 ;   puts_imm              — inline-string print target for the `puts` macro
 ;
@@ -30,7 +31,7 @@
         .setcpu "6502"
         .include "platform.inc"
 
-        .export log_line, log_open, log_close
+        .export log_line, log_open, log_open_puts, log_close
         .export log_err, log_warn, log_info
         .export puts_imm
         .export seg_line, prg_line, free_line
@@ -85,10 +86,18 @@ log_info:
 ; ═══════════════════════════════════════════════════════════
 ; log_line — complete log line
 ;   Y = level char, A/X = content string ptr
-;   Clobbers: A, X, Y (the content pointer waits on the stack
-;     across log_open)
+;   Clobbers: A, X, Y
 ; ═══════════════════════════════════════════════════════════
 .proc log_line
+        jsr log_open_puts
+        jmp log_close
+.endproc
+
+; ── log_open_puts — log_open, then the string A/X; the row stays
+; open (the caller adds to it and closes it).  Y = level char.
+; Clobbers: A, X, Y (the string pointer waits on the stack across
+; log_open).
+log_open_puts:
         pha
         txa
         pha
@@ -96,9 +105,7 @@ log_info:
         pla
         tax
         pla
-        jsr io_puts
-        jmp log_close
-.endproc
+        jmp io_puts
 
 ; ── log_open — open a log line at current cursor ─────────
 ; Y = level char

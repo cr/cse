@@ -966,6 +966,14 @@ string is just the verb stem (`"del src"`, `"quit"`, `"init"`,
 **`warn_if_unsaved`** / **`warn_if_debug`** — see above; tail-call
 `log_warn`.
 
+**The shared message tails** — each a `jmp` (or a `jsr`) target that
+prints one whole row: `_syntax_err` (`;?syntax`), `_range_err`
+(`;?range`) and `_range_warn` (`;!range`; on m65 `dot_range`, the
+refused write, also drops `.`'s width request first), `no_ctx_err`
+(`;?no ctx`), `expr_err_line` (`;?expr <detail>`: `expr_error_str` of
+the last error — `try_expr`, `?` and `.`'s operand).  A row that opens
+with a string and goes on takes log.s's `log_open_puts`.
+
 The dirty flag `ed_dirty` is owned by the editor ([editor.md](editor.md)).
 
 ### Command → userland dispatch

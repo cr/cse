@@ -6,10 +6,11 @@ Contract source: [doc/modules/log.md](../../doc/modules/log.md).
 
 Coverage of the documented contract
 -----------------------------------
-All 13 exported entry points:
+All 14 exported entry points:
 
     log_open / log_close           — primitive open/close (+ auto-newline
                                       contract: enter anywhere, exit at col 0)
+    log_open_puts                  — open + content, the row left open
     log_line                       — open + content + close
     log_err / log_warn / log_info  — convenience wrappers (Y preset)
     puts_imm                       — inline-string print (via `puts` macro)
@@ -195,6 +196,21 @@ def test_log_info_full_line(log_syms):
     assert row[0] == SC_SEMI
     assert row[1] == SC_SPACE
     assert "HELLO" in _row_text(mem), f"decoded row: {_row_text(mem)!r}"
+
+
+def test_log_open_puts_leaves_the_row_open(log_syms):
+    """log_open_puts(Y=level, A/X=content) → ';!CONTENT', the cursor
+    right after it on the same row (no clear, no newline)."""
+    cpu, mem = _setup(log_syms)
+    _write_string(mem, CONTENT_ADDR, "hey")
+    _run(cpu, log_syms.log_open_puts, a=CONTENT_ADDR & 0xFF,
+         x=(CONTENT_ADDR >> 8), y=ord('!'))
+    row = _row(mem)
+    assert row[0] == SC_SEMI
+    assert row[1] == SC_EXCL
+    assert "HEY" in _row_text(mem), f"decoded row: {_row_text(mem)!r}"
+    assert mem[0xD6] == TEST_ROW and mem[0xD3] == 5, \
+        "the row stays open: the cursor right after the content"
 
 
 def test_log_err_prefix_question(log_syms):
@@ -443,6 +459,8 @@ class TestEnterAnywhereContract:
     # invocation_args is a dict the test passes to _run.
     LINE_STARTERS = [
         ("log_open",         {"y": 0x20},                                  "log_open LOG_INFO"),
+        ("log_open_puts",    {"y": 0x20, "a": CONTENT_ADDR & 0xFF,
+                              "x": (CONTENT_ADDR >> 8) & 0xFF},             "log_open_puts"),
         ("log_line",         {"y": 0x20, "a": CONTENT_ADDR & 0xFF,
                               "x": (CONTENT_ADDR >> 8) & 0xFF},             "log_line"),
         ("log_info",         {"a": CONTENT_ADDR & 0xFF,

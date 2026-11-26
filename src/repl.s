@@ -25,8 +25,8 @@
 
 ; ── Imports: log.s ─────────────────────────────────────────
         .import io_is_blank, io_is_tab  ; cse_io.s
-        .import log_open, log_close
-        .import log_err, log_warn, log_info
+        .import log_open, log_open_puts, log_close
+        .import log_line, log_err, log_warn, log_info
         .import prg_line, free_line
         .import info_line, info_line_head, info_line_tail
         .import puts_imm
@@ -628,15 +628,6 @@ lens_at_y:
 @port:  sec
         rts
 
-; dot_range — `;?range`: a write into the ROM banks (repl.md § Banks),
-; refused before any byte; the `.` re-entry's width request dropped.
-dot_range:
-        lda #0
-        sta asm_rel16
-        lda #<str_range
-        ldx #>str_range
-        jmp log_err
-
 ; ───────────────────────────────────────────────────────────
 ; put_bank — the flat prefix `H.` of an address, if it is flat.
 ; In: X = SPC_CUR or SPC_RP.  Prints the bank word's digits (one to
@@ -1053,8 +1044,9 @@ cmd_map:
 ; map_row — "; map  AAAA-BBBB H.AAAA kind" for the run in map_*.
 map_row:
         ldy #LOG_INFO
-        jsr log_open
-        puts str_map
+        lda #<str_map
+        ldx #>str_map
+        jsr log_open_puts
         lda map_start
         asl
         asl
@@ -1376,9 +1368,6 @@ confirm_yn:
 ; query_user (see warn_if_* helpers).
 ; ───────────────────────────────────────────────────────────
 query_user:
-        pha                     ; save caller's stem ptr lo
-        txa                     ; across log_open (clobbers A/X)
-        pha
         ; No leading newline: caller is responsible for cursor row.
         ; After warn_if_*, log_close has already advanced cursor to
         ; a fresh row; for direct calls from handler entry, the
@@ -1386,11 +1375,7 @@ query_user:
         ; a newline here would leave a blank row between the warning
         ; and the query prompt.
         ldy #LOG_WARN
-        jsr log_open
-        pla                     ; hi
-        tax
-        pla                     ; lo
-        jsr io_puts
+        jsr log_open_puts       ; ";!<stem>"
         puts str_qynq           ; shared "? y/n " trailer
         jsr confirm_yn
         beq @yes
@@ -1696,6 +1681,41 @@ _syntax_err:
         ldx #>str_syntax
         jmp log_err
 
+; ── `;?range` / `;!range` — the shared tails (a `jmp` or a `jsr`).
+; m65 dot_range: a write into the ROM banks (repl.md § Banks), refused
+; before any byte; the `.` re-entry's width request dropped.
+.ifdef PLATFORM_M65
+dot_range:
+        lda #0
+        sta asm_rel16
+        beq _range_err          ; always
+.endif
+_range_warn:
+        ldy #LOG_WARN
+        .byte $2C               ; BIT abs: skips the ldy below
+_range_err:
+        ldy #LOG_ERR
+        lda #<str_range
+        ldx #>str_range
+        jmp log_line
+
+; `;?no ctx`: t / o / c without a session to step or resume
+no_ctx_err:
+        lda #<str_no_ctx
+        ldx #>str_no_ctx
+        jmp log_err
+
+; ── expr_err_line — the `;?expr <detail>` row for the last expression
+; error (expr_error_str).  Clobbers A, X, Y.
+expr_err_line:
+        ldy #LOG_ERR
+        lda #<str_expr
+        ldx #>str_expr
+        jsr log_open_puts
+        jsr expr_error_str
+        jsr io_puts
+        jmp log_close
+
 ; ═══════════════════════════════════════════════════════════
 ; try_expr_or_err — try_expr + on-success EOI garbage check
 ;
@@ -1786,12 +1806,7 @@ try_addr_or_err:
         sec
         rts
 @error:
-        ldy #LOG_ERR
-        jsr log_open        ; ";?"
-        puts str_expr
-        jsr expr_error_str
-        jsr io_puts             ; "undef main" etc.
-        jsr log_close
+        jsr expr_err_line       ; ";?expr undef" etc.
         lda #1                  ; Z=0: error, not empty
         clc
         rts
@@ -1975,8 +1990,9 @@ try_addr_or_err:
 ; ───────────────────────────────────────────────────────────
 .proc show_block_size
         ldy #LOG_INFO
-        jsr log_open
-        puts str_blk_eq
+        lda #<str_blk_eq
+        ldx #>str_blk_eq
+        jsr log_open_puts
         lda block_size
         ldx block_size+1
         jsr io_puthex4
@@ -1991,8 +2007,9 @@ try_addr_or_err:
         adc #'1'
         pha
         ldy #LOG_INFO
-        jsr log_open
-        puts str_bp_pfx
+        lda #<str_bp_pfx
+        ldx #>str_bp_pfx
+        jsr log_open_puts
         pla
         jmp io_putc
 .endproc
@@ -2029,8 +2046,9 @@ try_addr_or_err:
 ; ───────────────────────────────────────────────────────────
 .proc show_theme_colors
         ldy #LOG_INFO
-        jsr log_open
-        puts str_color
+        lda #<str_color
+        ldx #>str_color
+        jsr log_open_puts
         lda theme_border
         jsr _hex_val_to_char
         jsr io_putc
@@ -2954,20 +2972,7 @@ mem_row:
         beq @syn_err
         cmp #2
         beq @cpu_err
-        jsr expr_error_str      ; A/X = error string
-        ; Stack-park the pointer — puts_imm below clobbers rp_tmp,
-        ; and rp_tmp2 is only 1 byte wide (see query_user).
-        pha                     ; lo
-        txa
-        pha                     ; hi
-        ldy #LOG_ERR
-        jsr log_open
-        puts str_expr
-        pla                     ; hi
-        tax
-        pla                     ; lo
-        jsr io_puts
-        jmp log_close
+        jmp expr_err_line
 @syn_err:
         jmp _syntax_err
 @cpu_err:
@@ -3289,9 +3294,7 @@ mem_row:
         jsr dest_ok
         bcs @range
         jmp transfer
-@range: lda #<str_range
-        ldx #>str_range
-        jmp log_err
+@range: jmp _range_err
 @syntax:
         jmp _syntax_err
 @r:     rts
@@ -3923,7 +3926,7 @@ pre_userland_run:
         cmp #DBG_BRK
         bcs @do_step
         cmp #DBG_RTS
-        beq @no_ctx
+        jeq no_ctx_err
         ; DBG_NONE — cold preview path
 .ifdef PLATFORM_M65
         jsr start_bank          ; a flat address: a far start's preview —
@@ -3941,10 +3944,6 @@ pre_userland_run:
         lda #1
         sta cold_preview_done
 @ret:   rts
-@no_ctx:
-        lda #<str_no_ctx
-        ldx #>str_no_ctx
-        jmp log_err
 @do_step:
 
         ; step_state = STEP_OVER if is_next else STEP_INTO.
@@ -4089,9 +4088,7 @@ pre_userland_run:
         ; the offending region or `r pc:XXXX` to relocate.
         ; Undo the step set-up above (step_state, disabled bp).
         jsr step_cleanup
-        lda #<str_range
-        ldx #>str_range
-        jmp log_warn
+        jmp _range_warn
 .endproc
 
 ; ── set_run_mode — run_user_pending for a step / `c` ──────────────────
@@ -4143,7 +4140,7 @@ set_run_mode:
 :       bit rp_flat
         bpl @set                ; a CPU address: expr_val's low word
         jsr bp_flat_arg         ; lens_ptr := it; C=1 not user memory
-        jcs @bp_range
+        jcs _range_err
         ldx #3                  ; rp_ptr := the flat address
 @fc:    lda lens_ptr,x
         sta rp_ptr,x
@@ -4166,7 +4163,7 @@ set_run_mode:
         lda expr_val
         ldx expr_val+1
         jsr bp_range_check
-        jcs @bp_range
+        jcs _range_err
         lda expr_val
         ldx expr_val+1
         jsr dbg_bp_set         ; returns slot in A ($FF=full)
@@ -4190,7 +4187,7 @@ set_run_mode:
         lda expr_val
         ldx expr_val+1
         jsr io_puthex4
-        jmp log_close   
+        jmp log_close
 .endif
 
 @list_all:
@@ -4264,21 +4261,16 @@ set_run_mode:
         pla
         jsr bp_open_slot
         puts str_deleted
-        jmp log_close   
+        jmp log_close
 
 @bad_slot:
         lda #<str_bad_val
         ldx #>str_bad_val
-        jmp log_err   
+        jmp log_err
 
 @full:  lda #<str_full
         ldx #>str_full
-        jmp log_err   
-
-@bp_range:
-        lda #<str_range
-        ldx #>str_range
-        jmp log_err   
+        jmp log_err
 
 @done:  jmp io_clear_eol
 .endproc
@@ -4736,8 +4728,9 @@ TAB_MASK_WL = TAB_WIDTH - 1
         bcc @ok
         ; Print ";!long LNN" (1-based line number)
         ldy #LOG_WARN
-        jsr log_open
-        puts str_long
+        lda #<str_long
+        ldx #>str_long
+        jsr log_open_puts
         lda wl_line
         clc
         adc #1
@@ -4937,13 +4930,8 @@ parse_ls_args:
 ;   In: A/X = verb string ptr.  Uses rp_next_lo for name.
 ; ═══════════════════════════════════════════════════════════
 print_op_name:
-        sta rp_tmp
-        stx rp_tmp+1
         ldy #LOG_INFO
-        jsr log_open
-        lda rp_tmp
-        ldx rp_tmp+1
-        jsr io_puts
+        jsr log_open_puts
         lda #$22
         jsr io_putc
         lda rp_next_lo
@@ -5135,7 +5123,7 @@ prg_ok_done:
         ; size must be > 0
         lda rp_next_hi
         ora rp_next_hi+1
-        beq @range_err
+        jeq _range_err
 
         ; disk_save_prg(name, addr, size)
         lda rp_next_lo
@@ -5162,11 +5150,6 @@ prg_ok_done:
         jmp prg_ok_done
 @save_err:
         jmp io_err_save         ; tail-jumps to disk_done
-
-@range_err:
-        lda #<str_range
-        ldx #>str_range
-        jmp log_err   
 .endproc
 
 .ifdef PLATFORM_C64                     ; m65: info_m65_rows
@@ -5636,7 +5619,7 @@ cmd_info = cmd_info_cold
 @unknown:
         lda #<str_cmd
         ldx #>str_cmd
-        jmp log_err   
+        jmp log_err
 
 ; ── Handlers ──────────────────────────────────────────────
 @h_dot: jmp cmd_dot
@@ -5871,8 +5854,9 @@ cmd_info = cmd_info_cold
         sta asm_cpu
 @u_show:
         ldy #LOG_INFO
-        jsr log_open
-        puts str_cpu            ; "cpu:"
+        lda #<str_cpu
+        ldx #>str_cpu
+        jsr log_open_puts       ; "; cpu:"
         ldx #0
 @u_ent: lda cpu_names,x         ; asm_cpu value, $FF = end
         bmi @u_end
@@ -5914,10 +5898,9 @@ cmd_info = cmd_info_cold
 @a_cancel:
         jmp nl_clear
 @a_run:
-        ldy #LOG_INFO
-        jsr log_open        ; "; "
-        puts str_asm_ing        ; "asm..."
-        jsr log_close           ; close line, advance to next row
+        lda #<str_asm_ing
+        ldx #>str_asm_ing
+        jsr log_info            ; "; asm..."
 .ifdef PLATFORM_M65
         jsr a_bank              ; the default origin's bank
 .endif
@@ -5931,11 +5914,9 @@ cmd_info = cmd_info_cold
         ; success — segments already printed during pass 1
         lda #0
         sta dbg_reason
-        ; Print "; ok" on its own line
-        ldy #' '                ; LOG_INFO
-        jsr log_open
-        puts str_ok
-        jsr log_close
+        lda #<str_ok
+        ldx #>str_ok
+        jsr log_info            ; "; ok" on its own line
         ; Print executable save command (handles its own newline)
         jsr seg_print_save
         ; sym_lookup("main") — ZP interface
@@ -5967,7 +5948,7 @@ cmd_info = cmd_info_cold
 .endif
         sta rp_save             ; rc
         cmp #2
-        jcs @calc_err
+        jcs expr_err_line
 
         ; Single-expression command — reject trailing garbage
         ; (Escape Analysis class-wide, via shared helper).
@@ -6058,15 +6039,8 @@ cmd_info = cmd_info_cold
         jsr calc_chars
 
 @calc_done:
-        jmp log_close   
+        jmp log_close
 
-@calc_err:
-        ldy #LOG_ERR
-        jsr log_open
-        puts str_expr
-        jsr expr_error_str
-        jsr io_puts
-        jmp log_close   
 @h_quit:; Q (PETSCII $D1) — quit (warn + confirm)
         jsr warn_if_unsaved
         lda #<str_quit
@@ -6167,11 +6141,8 @@ cmd_info = cmd_info_cold
         ; DBG_RTS (terminal — ran off the top) are rejected.
         lda dbg_reason
         cmp #DBG_BRK
-        bcs @c_has_ctx
-        lda #<str_no_ctx
-        ldx #>str_no_ctx
-        jmp log_err
-@c_has_ctx:
+        jcc no_ctx_err
+
         ; delete hit breakpoint before continuing
         lda dbg_bp_hit
         cmp #$FF
@@ -6273,8 +6244,9 @@ kernel_stack_budget = 64
         cmp #kernel_stack_budget
         bcs @stk_ok
         ldy #LOG_WARN
-        jsr log_open
-        puts str_stk_warn
+        lda #<str_stk_warn
+        ldx #>str_stk_warn
+        jsr log_open_puts
         lda reg_sp
         ldx #0
         jsr io_putdec
@@ -6287,9 +6259,7 @@ kernel_stack_budget = 64
         ; was refused by the range gate (main.s @chain_oor): the
         ; session stays at the instruction it would have run.
         bpl @in_range
-        lda #<str_range
-        ldx #>str_range
-        jsr log_warn
+        jsr _range_warn
 @in_range:
         jsr step_cleanup
 

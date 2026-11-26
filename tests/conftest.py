@@ -790,6 +790,7 @@ class LogSymbols:
         # log.s entry points
         self.log_open        = s["log_open"]
         self.log_close       = s["log_close"]
+        self.log_open_puts   = s["log_open_puts"]
         self.log_line        = s["log_line"]
         self.log_err         = s["log_err"]
         self.log_warn        = s["log_warn"]

@@ -36,15 +36,25 @@ stop at the first `;?` row, whichever command printed it.
 **Out:** clears to end of line, then advances to the next row
 **Clobbers:** A, X, Y, `_io_scr`, newline's clobbers
 
+### log_open_puts
+**In:**  Y = level char, A/X = content string pointer
+**Out:** `;<level><content>` on a fresh row (auto-newlines when entered
+mid-line, as `log_open`); the cursor after the content — the row stays
+open for the caller to add to and close (`log_close`)
+**Clobbers:** as `log_open`, plus `_io_tmp`
+
+Composes `log_open` + `io_puts(content)`; the content pointer waits on
+the 6502 stack across `log_open`, so `rp_tmp` is kept.  The shared head
+of a row whose first words are a string: repl.s's `;?expr …`, `; bp N`,
+`; b=…`, the `y/n` queries, the break panel's tag.
+
 ### log_line
 **In:**  Y = level char, A/X = content string pointer
 **Out:** complete `;<level><content>` line, cleared to end of line,
 then newline
 **Clobbers:** as `log_open` + `log_close`, plus `_io_tmp`
 
-Composes `log_open` + `io_puts(content)` + `log_close`; the content
-pointer waits on the 6502 stack across `log_open`, so `rp_tmp` is
-kept.
+`log_open_puts` + `log_close`; `rp_tmp` is kept.
 
 ### log_err / log_warn / log_info
 **In:**  A/X = content string pointer
@@ -148,15 +158,16 @@ individual function:
 |---|---|---|---|
 | `log_open` | yes | no (leaves cursor after `;X`) | auto-advance if `IO_CX` != 0 |
 | `log_close` | n/a (called mid-line) | yes | `io_clear_eol + newline` |
-| `log_line` / `log_err` / `log_warn` / `log_info` | yes | yes | log_open + content + log_close |
+| `log_open_puts` | yes | no (leaves cursor after the content) | `log_open` |
+| `log_line` / `log_err` / `log_warn` / `log_info` | yes | yes | log_open_puts + log_close |
 | `info_line_head` | yes | no (leaves cursor mid-line) | `log_open` (`LOG_INFO`) |
 | `info_line_tail` | n/a | yes | the highlight, then `log_close` |
 | `info_line` / `seg_line` / `prg_line` / `free_line` | yes | yes | info_line_head + content + info_line_tail |
 | `puts_imm` | n/a (inline text) | n/a (inline text) | outside the contract |
 
-The ten line-starting entry points are pinned by
+The eleven line-starting entry points are pinned by
 `tests/unit/test_log.py::TestEnterAnywhereContract` — a parametrised
-sweep over nine of them — and `TestInfoLine` for `info_line`, per
+sweep over ten of them — and `TestInfoLine` for `info_line`, per
 [testing.md § Principles](../testing.md#principles) 8 (contractual
 coverage is exhaustive, not illustrative).  The
 line-enders' exit-at-col-0 guarantees are pinned by
