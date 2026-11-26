@@ -39,12 +39,13 @@
         .export info_bank
 .endif
 
-        .import io_putc, io_puts, io_puthex4, io_putdec_pd, io_repc
+        .import io_putc, io_puts, io_puthex4, io_putdec_pd
         .import io_clear_eol, newline
-        .import scr_lo, scr_hi
+        .import _io_scr_setup
+        .importzp _io_scr
         .importzp rp_tmp, rp_ptr, rp_ptr2
-        .importzp rp_addr, rp_cnt, rp_save, rp_save2
-        .importzp rp_next_lo, _info_mode
+        .importzp rp_addr, rp_cnt, rp_save2
+        .importzp _info_mode
 .ifdef PLATFORM_C64
         .importzp fk_chain
 .else
@@ -118,12 +119,6 @@ log_open:
         pla
         jmp io_putc
 
-; ── log_close — close an open log line ───────────────────
-; Clears to end of line, then advances to next row.
-log_close:
-        jsr io_clear_eol
-        jmp newline
-
 ; ═══════════════════════════════════════════════════════════
 ; puts_imm — print an inline RODATA string pointer.
 ;
@@ -141,29 +136,22 @@ log_close:
 ;   rp_tmp2, which is only 1 byte wide.
 ; ═══════════════════════════════════════════════════════════
 puts_imm:
-        pla
+        pla                     ; rp_tmp = the jsr's last byte: the
+        sta rp_tmp              ;   .word follows it
         clc
-        adc #1
-        sta rp_tmp
+        adc #2
         tay
         pla
-        adc #0
         sta rp_tmp+1
-        tax
-        tya
-        clc
-        adc #1
-        tay
-        txa
         adc #0
-        pha
+        pha                     ; the return address past the .word
         tya
         pha
-        ldy #1
+        ldy #2
         lda (rp_tmp),y
-        tax
+        tax                     ; str hi
         dey
-        lda (rp_tmp),y
+        lda (rp_tmp),y          ; str lo
         jmp io_puts
 
 ; ═══════════════════════════════════════════════════════════
@@ -172,8 +160,8 @@ puts_imm:
 ;   info_line       complete "; TAG  AAAA-BBBB desc" line
 ;                     rp_save2=inv, rp_ptr2=tag, rp_addr=lo,
 ;                     rp_cnt=hi, rp_ptr=desc
-;   info_line_head  prefix "; TAG  AAAA-BBBB " + screen-row snapshot
-;   info_line_tail  pad + optional highlight + newline
+;   info_line_head  prefix "; TAG  AAAA-BBBB "
+;   info_line_tail  optional highlight + pad + newline (log_close)
 ;   free_line       "; TAG  AAAA-BBBB NNNNNb free"  (cmd_info rows,
 ;                     highlight flag from _info_mode)
 ;   prg_line        "; prg  AAAA-BBBB NNNNNb"       (exclusive end
@@ -193,41 +181,20 @@ info_line:
         jmp info_line_tail
 
 info_line_head:
-        ; Auto-advance to fresh row if mid-line (mirrors log_open).
-        lda IO_CX
-        beq :+
-        jsr newline
-:       ; save screen addr for invert pass later
-        ldx IO_CY
-        lda scr_lo,x
-        sta rp_next_lo
-        lda scr_hi,x
-        sta rp_next_lo+1
-
-        lda #';'
-        jsr io_putc
-        lda #' '
-        jsr io_putc
+        ldy #LOG_INFO           ; "; " on a fresh row (auto-advance
+        jsr log_open            ;   if mid-line)
 
         ; print tag
         lda rp_ptr2
         ldx rp_ptr2+1
         jsr io_puts
 
-        ; pad tag to 5 cols (4 chars + 1 space separator)
-        ldy #0
-@tlen:  FAR_LDA rp_ptr2
-        beq @tpad
-        iny
-        cpy #4
-        bcc @tlen
-@tpad:  tya
-        eor #$FF
-        clc
-        adc #5+1                ; X = 5 - len
-        tax
-        lda #' '
-        jsr io_repc
+        ; pad the tag to column 7: at least one space
+@tpad:  lda #' '
+        jsr io_putc
+        lda IO_CX
+        cmp #7
+        bcc @tpad
 
 .ifdef PLATFORM_M65
         lda info_bank           ; the range's bank: "b." (a digit)
@@ -261,8 +228,7 @@ prg_line:
         lda #<str_tag_prg
         sta rp_ptr2
         lda #>str_tag_prg
-        sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE
+        sta rp_ptr2+1           ; (read by io_puts only: no bank)
         lda #0
         sta rp_save2
         ; convert exclusive end → inclusive
@@ -277,44 +243,27 @@ seg_line:
         ; fall through to info_line_tail
 
 info_line_tail:
-        ; save col position
-        lda IO_CX
-        sta rp_save
-
-        ; copy screen pointer to ZP rp_ptr for indirect access
-        lda rp_next_lo
-        sta rp_ptr
-        lda rp_next_lo+1
-        sta rp_ptr+1
-        FAR_BANK_SCREEN rp_ptr
-
-        ; inv or normal pad
         lda rp_save2
-        beq @normal_pad
+        beq log_close           ; no highlight: pad and newline
 
-        ; inv: set bit 7 on the range only (AAAA-BBBB, m65 b.AAAA-BBBB)
+        ; inv: set bit 7 on the range only (AAAA-BBBB, m65 b.AAAA-BBBB),
+        ; on the cursor's row — the head's (nothing between moves it)
+        jsr _io_scr_setup
         ldy #7
 @inv_lp:
-        cpy #INFO_INV_END
-        bcs @inv_done
-        FAR_LDA rp_ptr
+        FAR_LDA _io_scr
         ora #$80
-        FAR_STA rp_ptr
+        FAR_STA _io_scr
         iny
-        bne @inv_lp
-@inv_done:
+        cpy #INFO_INV_END
+        bcc @inv_lp
+        ; fall through: pad and newline (the cursor is past the range)
 
-@normal_pad:
-        ; fill rest with $20 (space)
-        ldy rp_save
-@npad:  cpy WIDTH
-        bcs @done
-        lda #$20
-        FAR_STA rp_ptr
-        iny
-        bne @npad
-
-@done:  jmp newline
+; ── log_close — close an open log line ───────────────────
+; Clears to end of line, then advances to next row.
+log_close:
+        jsr io_clear_eol
+        jmp newline
 
 ; ── _range_core — info_line_head + right-aligned size + 'b' ──
 _range_core:

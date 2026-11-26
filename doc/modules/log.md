@@ -77,8 +77,8 @@ line at a fresh row, padded with spaces to the width (`WIDTH`), then
 newline.
 `NNNNN` is the inclusive size, right-aligned in five columns; on m65
 a whole bank (`0000`–`FFFF`, a size that wraps 16 bits) is `65536`.
-**Clobbers:** A, X, Y, `rp_ptr`, `rp_save`, `rp_next_lo`,
-`_io_tmp`, `_io_scr`, newline's clobbers; `prg_line` also `rp_ptr2`,
+**Clobbers:** A, X, Y, `_io_tmp`, `_io_scr`, newline's clobbers;
+`prg_line` also `rp_ptr2`,
 `rp_save2` and `rp_cnt` (decremented); `free_line` also `rp_save2`
 and `rp_tmp` (`puts`; on m65 a whole-bank size prints through `puts`
 too, on every entry).  `rp_addr` is not modified.
@@ -96,12 +96,13 @@ for `info_line_tail`)
 **Out:** `"; TAG  AAAA-BBBB <desc>"` at a fresh row, optionally
 highlighted (reverse) on the `AAAA-BBBB` columns (7–15), padded to the
 width (`WIDTH`) + newline.  `info_line_head` prints the prefix up to
-and including the space after `BBBB` and leaves the row's screen
-address in `rp_next_lo`; `info_line_tail` pads to the width,
-highlights and newlines, through `rp_ptr` with the screen's bank
-(`FAR_BANK_SCREEN`).
-**Clobbers:** A, X, Y, `rp_save`, `rp_next_lo`, `rp_ptr`, `_io_tmp`,
-`_io_scr`, newline's clobbers
+and including the space after `BBBB` — `; ` through `log_open`, the
+tag padded to column 7 (at least one space); `info_line_tail`
+highlights the range on the cursor's row (re-derived from `IO_CY`
+through `_io_scr_setup`: nothing between head and tail leaves the
+row), then pads and newlines through `log_close`.  The tag is read by
+`io_puts` only, so `rp_ptr2` needs no bank on m65.
+**Clobbers:** A, X, Y, `_io_tmp`, `_io_scr`, newline's clobbers
 
 Used by `cmd_info` for multi-line memory-map displays.
 
@@ -115,9 +116,9 @@ assembler's segment and PRG rows read `0.aaaa-bbbb` — except while
 **State:** m65 only: `info_bank` (BSS, 1 byte, exported).
 
 **Depends on:** cse_io (`io_putc`, `io_puts`, `io_putdec_pd`,
-`io_puthex4`, `io_repc`, `io_clear_eol`, `scr_lo`, `scr_hi`), screen
+`io_puthex4`, `io_clear_eol`, `_io_scr_setup`, `_io_scr`), screen
 (`newline`), zp (`rp_tmp`, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
-`rp_save`, `rp_save2`, `rp_next_lo`, `_info_mode`, `fk_chain`),
+`rp_save2`, `_info_mode`, `fk_chain`),
 strings (`str_free_suf`, `str_tag_prg`)
 
 ## Design
@@ -146,8 +147,8 @@ individual function:
 | `log_open` | yes | no (leaves cursor after `;X`) | auto-advance if `IO_CX` != 0 |
 | `log_close` | n/a (called mid-line) | yes | `io_clear_eol + newline` |
 | `log_line` / `log_err` / `log_warn` / `log_info` | yes | yes | log_open + content + log_close |
-| `info_line_head` | yes | no (leaves cursor mid-line) | auto-advance if `IO_CX` != 0 |
-| `info_line_tail` | n/a | yes | pad to `WIDTH` + `newline` |
+| `info_line_head` | yes | no (leaves cursor mid-line) | `log_open` (`LOG_INFO`) |
+| `info_line_tail` | n/a | yes | the highlight, then `log_close` |
 | `info_line` / `seg_line` / `prg_line` / `free_line` | yes | yes | info_line_head + content + info_line_tail |
 | `puts_imm` | n/a (inline text) | n/a (inline text) | outside the contract |
 

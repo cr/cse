@@ -232,9 +232,7 @@ _asm_saved_sp:          .res 1          ; saved SP for asm_error recovery
 ;     general 16-bit address/count scratch;
 ;   - log.s's range-line formatters (seg_line / prg_line / free_line /
 ;     info_line_head / info_line_tail / _range_core) as the calling
-;     convention for "range start / range end / highlight flag";
-;   - log.s's range-line internals (rp_next_lo = saved screen row
-;     pointer for the highlight pass).
+;     convention for "range start / range end / highlight flag".
 ;
 ; Hosting here keeps asm_src and log free of a back-edge to repl, and
 ; ZP addressing makes each of the ~190 access sites 1 byte shorter
@@ -245,7 +243,7 @@ rp_addr:        .res 2          ; working address / range start
 rp_cnt:         .res 2          ; loop counter / range end
 rp_save:        .res 1          ; general scratch byte
 rp_save2:       .res 1          ; secondary scratch / highlight flag
-rp_next_lo:     .res 2          ; 16-bit scratch (save/load ptr, range row ptr)
+rp_next_lo:     .res 2          ; 16-bit scratch (repl.s: the save/load name ptr)
 _info_mode:     .res 1          ; cmd_info / free_line mode flag
 
 ; ── screen ─────────────────────────────────────────────────────────── $78

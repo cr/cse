@@ -98,7 +98,7 @@ Total 6 bytes; on m65 113.
 
 | Name | Size | Contents | Consumers |
 |------|------|---------|-----------|
-| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, log.s, disk.s, main.s, repl.s and (m65) help.s. |
+| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, disk.s, main.s, repl.s and (m65) help.s. |
 | `scr_hi[25]` | 25 | High bytes of same | **Exported** — same importers as `scr_lo`. |
 | `dec_pow_lo[5]` | 5 | Powers of 10, high to low: <10000, <1000, <100, <10, <1 (the index is `dec_buf`'s digit position) | **Exported**, no importer; only `io_utoa` uses them. |
 | `dec_pow_hi[5]` | 5 | Powers of 10: >10000, >1000, >100, >10, >1 | **Exported** — as `dec_pow_lo`. |
@@ -210,6 +210,7 @@ digits, advances CUR_COL by 4 (clamped at 39).
 **Clobbers:** X, Y, `_io_tmp`, `_io_scr`
 
 **Behavior:** Call `io_putc(A)` X times.  If X=0, returns immediately.
+No product module imports it (log.s's tag pad is a loop to column 7).
 
 ### io_utoa
 
@@ -337,8 +338,9 @@ re-initialises it.
 Populates the `_io_scr` ZP pointer with the screen-RAM address of
 the current row.  The leading underscore marks it as a shared
 internal helper rather than a user-facing API entry point — it is
-exported because screen.s (`cursor_show`) uses it instead of
-duplicating the two-byte load.  The io_putc / io_puthex* /
+exported because screen.s (`cursor_show`) and log.s
+(`info_line_tail`'s highlight) use it instead of duplicating the
+two-byte load.  The io_putc / io_puthex* /
 io_clear_eol family calls it before every write.
 
 ### Cursor Position

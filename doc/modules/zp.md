@@ -84,7 +84,7 @@ above keep their order there, and the far pointers among them widen:
   — 16 pointers, 32 bytes more than on c64.
 - **Their banks.**  A screen pointer takes `FAR_BANK_SCREEN`
   (`scr_bank`) — also `rp_ptr` where it walks a screen row
-  (`read_line`, `main_loop`'s DEL / INS, log.s's `info_line_tail`) —
+  (`read_line`, `main_loop`'s DEL / INS) —
   a source pointer `BANK_SRC`, the screen save's `BANK_CSE`; `_io_tmp`
   is `BANK_CSE` in `io_puts` (a string in CSE's view).  The gap
   buffer's
@@ -105,17 +105,18 @@ above keep their order there, and the far pointers among them widen:
     `bp_to_flat`; a slot's own flat address, all four bytes, for the
     breakpoint table's targets (`patch_all`, `unpatch_all`:
     [breakpoints.md § unpatch_all](breakpoints.md#unpatch_all)); the
-    screen in `read_line`, `main_loop`'s INS / DEL and log.s's row
-    tails (`FAR_BANK_SCREEN`).  A user set never precedes a further
+    screen in `read_line` and `main_loop`'s INS / DEL
+    (`FAR_BANK_SCREEN`).  A user set never precedes a further
     read of the line within one command.
   - `rp_ptr2` — a user address (`FAR_USER`) in `step_next_pc`; the
     command's address (`FAR_CUR`, [repl.md § Banks](repl.md#banks-m65))
     in `zp_stage_prep_addr`, `at_rp`, `cmd_dot` and `cmd_mem`; bank 3
     for CSE's strings and tables (`parse_filename`, `get_filename`'s
     `cur_project_name` — zp.s's BSS on m65 —, `cmd_info_cold`'s row
-    tags, `lens_stage`'s `zp_stage_buf`, the segment and `prg` log
-    lines).  `exec_line`'s `jmp (BP_ABS(rp_ptr2))` is a 16-bit jump
-    and needs none.
+    tags, `lens_stage`'s `zp_stage_buf`, the segment log line).
+    log.s reads a range line's tag only through `io_puts`, which sets
+    its own bank, so `prg_line` sets none.  `exec_line`'s
+    `jmp (BP_ABS(rp_ptr2))` is a 16-bit jump and needs none.
   - `asm_out` — the command's address for a write (`FAR_CUR_W`) in
     `dot_assemble`; bank 3 for the assembler's `_insn_out` and
     `_asm_sink` (`_asm_emit`, `process_line`).
