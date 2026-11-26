@@ -67,9 +67,10 @@ mapped out by accident.
 pointer), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1),
 `_dasm_mode` (1).
 
-**RODATA (17 bytes; 25 on m65; + 8 where `DASM_SUBSET_CPU`):**
+**RODATA (17 bytes; 29 on m65; + 8 where `DASM_SUBSET_CPU`):**
 `_sfx_str` (11; m65 17) and `_sfx_off` (6; m65 8) — the operand
-suffixes (§ Design, *Mode formatting*); `_bit_tab` (8) — the bit
+suffixes (§ Design, *Mode formatting*); on m65 `_dasm_paren` (4) —
+`( ) [ ]` for `_dasm_open` / `_dasm_close`; `_bit_tab` (8) — the bit
 mask of an opcode within its `dasm_view_bm` byte.
 
 **BSS:** `dasm_buf` (24) — output buffer for the disassembled
