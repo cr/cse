@@ -42,15 +42,16 @@ c64 only; emitted by the `CCALL` macro (platform.inc) before the cold
 routine's `jsr` (§ Banking protocol, *Cold code*).
 **In:** `kernal_out`
 **Out:** with `kernal_out` = 0: `$01 &= ~2` (`$36` → `$34`: all RAM,
-the I/O hidden too) and `kernal_out` = 2; otherwise (a batch holds the
-KERNAL out) nothing changes.
+the I/O hidden too; through `kernal_bank_out`) and `kernal_out` = 2;
+otherwise (a batch holds the KERNAL out) nothing changes.
 **Clobbers:** nothing — A, X, Y preserved; N/Z.
 
 ### cold_leave
 c64 only; emitted by `CCALL` after the cold routine's `jsr`.
 **In:** `kernal_out`
-**Out:** with `kernal_out` = 2: `kernal_out` = 0 and `$01 |= 2` (the
-KERNAL and the I/O visible again); otherwise nothing changes.
+**Out:** with `kernal_out` = 2: `kernal_out` = 0, then `$01 |= 2`
+through `kernal_bank_in` (the KERNAL and the I/O visible again);
+otherwise nothing changes.
 **Clobbers:** nothing — A, X, Y and P preserved (a cold routine's C
 reaches its caller).
 
@@ -109,13 +110,13 @@ Caller: `repl.s` (`i` map).
 ### cse_zp_end
 **In:** none
 **Out:** A = first free ZP byte — `<__ZP_LAST__`, which ld65 defines as
-the first address past the ZEROPAGE segment; X = 0
-**Clobbers:** A, X
+the first address past the ZEROPAGE segment
+**Clobbers:** A
 
-Caller: `main.s` cold init (fills the free ZP with `$FF` from there
-up to `ZP_FILL_END` − 1, compared before each store: none on c64,
-where CSE's ZP is full and `__ZP_LAST__` = `$80`, so the user's `$80`
-is never written; m65 up to the stub).
+Caller: `main.s` cold init on m65 (fills the free part of CSE's base
+page with `$FF` from there up to the stub, `ZP_FILL_END` − 1,
+compared before each store).  On c64 CSE's ZP is full (`__ZP_LAST__`
+= `$80`), cold init has no free-ZP fill, and only the tests call it.
 
 ### far_user, far_user_w (m65 only)
 **In:** X = a far pointer's base-page offset; the pointer's offset

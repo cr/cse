@@ -134,9 +134,7 @@ cold_enter:
         pha
         lda kernal_out
         bne @r                  ; a batch holds the KERNAL out already
-        lda CPU_PORT
-        and #$FD                ; RAM under the KERNAL: the cold code
-        sta CPU_PORT
+        jsr kernal_bank_out     ; (kernal_out = 0: it banks) the cold code
         lda #2
         sta kernal_out          ; ours: the bank helpers stand still
 @r:     pla
@@ -150,9 +148,7 @@ cold_leave:
         bne @r                  ; not ours: the batch keeps its banking
         lda #0
         sta kernal_out
-        lda CPU_PORT
-        ora #$02
-        sta CPU_PORT
+        jsr kernal_bank_in      ; (kernal_out = 0: it banks)
 @r:     pla
         plp
         rts
@@ -181,11 +177,10 @@ cse_end:
         rts
 
 ; ═════════════════════════════════════════════════════════════
-; cse_zp_end — return first free ZP byte in A
+; cse_zp_end — return first free ZP byte in A (X untouched)
 ; ═════════════════════════════════════════════════════════════
 cse_zp_end:
         lda #<__ZP_LAST__       ; ld65: first byte past ZEROPAGE
-        ldx #0
         rts
 
 .ifdef PLATFORM_M65
@@ -262,9 +257,7 @@ fu_go:  sta fu_w
         lsr
         bpl @sh                 ; always
 @tst:   lsr
-        bcs :+
-        jmp @unmapped
-:
+        bcc @unmapped
         ; MAP: megabyte << 20 + ((offset << 8) + address) mod 1 M
         lda 1,x
         clc
