@@ -24,9 +24,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # build → (release PRG, byte budget)
 BUDGET = {
-    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 20_164),
-    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      20_432),
-    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  28_428),
+    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 20_124),
+    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      20_392),
+    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  28_377),
 }
 
 
@@ -53,7 +53,7 @@ def test_release_prg_within_budget(release_built, build):
 # workspace is $0800 up to it.  A ratchet: a commit that wins a page
 # raises the floor; lowering it is a commit of its own.
 RUNTIME_FLOOR = {
-    "c64-6502": (ROOT / "build/release/6502/cse.map", 0x8B00),
+    "c64-6502": (ROOT / "build/release/6502/cse.map", 0x8C00),
     "c64-6510": (ROOT / "build/release/6510/cse.map", 0x8C00),
 }
 

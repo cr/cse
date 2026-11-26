@@ -87,9 +87,7 @@ shared scratch pointers get theirs in the routine that points them —
 `gb_ensure_room`'s copy
 and the clipboard routines, and `read_ptr` in `ed_read_rewind`
 (`BANK_SRC`); `ed_read_line`'s
-destination and `ed_insert_string`'s text are in CSE's view
-(`BANK_CSE`, the latter again after each `gb_insert`, whose growth
-borrows `save_ptr`).  editor.s points `ed_scr`, `ed_tmp` and
+destination is in CSE's view (`BANK_CSE`).  editor.s points `ed_scr`, `ed_tmp` and
 `save_ptr` at the screen with `FAR_BANK_SCREEN`.  The byte accesses go
 through `FAR_LDA` / `FAR_STA`
 ([platform_layer.md § Far memory](../platform_layer.md#far-memory)),
@@ -175,7 +173,7 @@ runs `gb_init`; otherwise no-op.
 **Clobbers:** A.
 
 Lazy init guard.  Called by `ed_read_rewind` (with it editor.s's
-`ed_save_source`), `ed_insert_string`, editor.s's `enter_editor`,
+`ed_save_source`), editor.s's `enter_editor`,
 `main.s` cold init
 and `repl.s` (`s` of a SEQ file), so first use does a full init and
 later use is a cheap check.
@@ -273,19 +271,6 @@ bytes past `gap_lo` are read and land in the new gap — moves
 calls `update_workend`.
 **Clobbers:** A; when it grows also X, Y, `ed_scr`, `read_ptr`
 (= save_ptr) and symtab ZP.
-
-### ed_insert_string
-**Test-only export.**  No production code calls it (the editor's
-keystrokes and `load_insert` call `gb_insert` directly); it stays
-exported for the gap_buffer and editor tests to seed buffer content.
-**In:** A/X = NUL-terminated PETSCII string pointer
-**Out:** string inserted at cursor (bytes fed into `gb_insert`).
-It ignores `gb_insert`'s carry: once the buffer is full the rest of
-the string is dropped and the call returns normally — the caller
-gets no indication.  A production caller would have to check the
-carry per byte instead.
-**Clobbers:** A, X, Y, `read_ptr` (= save_ptr, the text pointer),
-and everything `gb_insert` clobbers.
 
 ### ed_read_rewind
 **In:** none
@@ -395,13 +380,13 @@ Full Tier U coverage via `tests/unit/test_gap_buffer.py` (68 tests):
 
 | Test class | Coverage |
 |---|---|
-| `TestGapBufferInsert` (5) | `ed_insert_string`, `gb_insert`, `ed_total_lines` bump on CR, `ed_dirty` flag. |
+| `TestGapBufferInsert` (5) | `gb_insert` (the tests seed the buffer through it, byte by byte, as typed keys do), `ed_total_lines` bump on CR, `ed_dirty` flag. |
 | `TestEdReadLine` (15) | `ed_read_rewind`, `ed_read_byte`, `ed_read_line` (3 cases), the dropped-characters flag (38/39/40/60 characters, CR- and EOF-ended: 8) + 4 position-pinning cases (exact delta for CR-terminated, empty-line, no-CR-last-line, post-EOF idempotency). |
 | `TestGbBackspace` (5) | `gb_backspace` content shortening, gap_lo decrement (ancillary state), CR-deletion decrements `ed_total_lines`, no-op at buf_base. |
 | `TestGbCursorMove` (6) | `gb_cursor_left` / `gb_cursor_right` content preservation, round-trip, gap_lo/gap_hi co-movement, no-op at buffer ends. |
 | `TestGbHome` (4) | `gb_home` single-line → buf_base, multi-line → just past CR, `ed_tmp` kept, already-at-start no-op. |
 | `TestGbEnsureRoom` (3) | First insert triggers growth, content preserved across multiple growth rounds, BUF_FLOOR returns C=0. |
-| `TestEdInsertStringFull` (1) | `ed_insert_string` on a full buffer drops the rest of the string, nothing written past the gap. |
+| `TestGbInsertFull` (1) | `gb_insert` on a full buffer: C = 0, the byte discarded, nothing written past the gap. |
 | `TestGbInitLeaf` (1) | `gb_init` does not reach the symbol table (`$0000`–`$0007` untouched with `_st_heap` = 0). |
 | `TestWorkspaceSymbols` (3) | `define_ws_syms` registers `workstart = $0800`, `workend = clip_base - 1`, and `update_workend` tracks growth. |
 | `TestBufferBoundsState` (6) | `clip_base` set by `gb_init`, moving with the growth; `check_buf_end` below, at and past `BUF_END` (4). |
@@ -444,12 +429,10 @@ which is gap-byte movement), `enter_editor`, `leave_editor`,
 ## Caveats
 
 - **`save_ptr` / `read_ptr` aliasing.**  `save_ptr` is a
-  compile-time alias for `read_ptr`; `ed_insert_string` (its text
-  pointer), `gb_ensure_room` (the source pointer of the pre-gap block
-  copy) and the reader all use it, and they are never live at the
-  same time.  `ed_insert_string` pushes / pops its text pointer
-  around each `gb_insert`, because a growth with pre-gap content
-  overwrites it (`TestGbEnsureRoom::test_growth_preserves_content`).
-  A read in progress does not survive an insert that grows the buffer.
+  compile-time alias for `read_ptr`; `gb_ensure_room` (the source
+  pointer of the pre-gap block copy) and the reader both use it, and
+  they are never live at the same time: a read in progress does not
+  survive an insert that grows the buffer
+  (`TestGbEnsureRoom::test_growth_preserves_content`).
 - Growth is in 256-byte steps; the block copy of the pre-gap text is
   the most expensive operation in the module.

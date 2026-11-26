@@ -24,11 +24,7 @@ def make_emu(cse_prg):
 
 def insert_text(emu, text):
     """Insert a PETSCII string into the editor gap buffer."""
-    buf = 0x3000
-    for i, ch in enumerate(text):
-        emu.memory[buf + i] = ch if isinstance(ch, int) else ord(ch)
-    emu.memory[buf + len(text)] = 0
-    emu.jsr(emu.sym("ed_insert_string"), a=buf & 0xFF, x=(buf >> 8) & 0xFF)
+    emu.insert_text(text)
 
 
 def read_back(emu):
@@ -52,7 +48,7 @@ def total_lines(emu):
 # ── Gap buffer: insert + read back ─────────────────────────────────────────
 #
 # The insert/read-back tests are in tests/unit/test_gap_buffer.py.  They
-# exercise pure gap-buffer primitives (ed_insert_string, ed_read_byte, ed_total_lines,
+# exercise pure gap-buffer primitives (gb_insert, ed_read_byte, ed_total_lines,
 # ed_dirty) that now live in gap_buffer.s (L3) and bundle-test at
 # Tier U against real zp + strings + mem + symtab — no C64Emu, no
 # full PRG.  Same coverage, ~50x faster per test.  See

@@ -89,9 +89,7 @@ def editor_text(e):
 
 
 def insert_text(e, text):
-    buf = 0x3000
-    e.memory[buf:buf + len(text) + 1] = list(text) + [0]
-    e.jsr(e.sym("ed_insert_string"), a=buf & 0xFF, x=buf >> 8)
+    e.insert_text(text)
 
 
 def rows(e, first=SCREEN_ROW):

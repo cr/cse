@@ -563,8 +563,10 @@ where listed under *Behaviour* below.
 ### Status
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
-code review after them (§ Code review) and its cold-init ZP fix (PRGs
-6510 20 432 B, 6502 20 164 B, m65 28 428 B; workspace 33 792 / 33 536 B); open: A3
+code review after them (§ Code review) and its cold-init ZP fix, the
+CDD amendments it motivated and the Maintenance round that landed them
+(PRGs 6510 20 392 B, 6502 20 124 B, m65 28 377 B; workspace 33 792 B
+on both C64 builds); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the CDD Maintenance
 round the milestone calls for, the merge of `dev` into `main` and the

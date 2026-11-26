@@ -28,8 +28,6 @@ EXEMPT = {
     "kc_": "the m65 KERNAL-call thunks: KCALL / KJMP build the name "
            "with .ident (platform.inc); test_platform_audit fails on an "
            "unused one",
-    "ed_insert_string": "PENDING: retired by the commit after the "
-                        "amendments land (A14's first finding)",
     "stub_nmi_target": "a slot of the stub's three-entry target table, "
                        "written through stub_brk_target,x (main.s); the "
                        "tests name the slot",

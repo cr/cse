@@ -18,7 +18,6 @@ Public surface of gap_buffer.s:
   gb_insert, gb_backspace                       — single-byte edit
   gb_cursor_left, gb_cursor_right, gb_home      — cursor movement
   gb_ensure_room                                — buffer-growth
-  ed_insert_string                              — string insert wrapper
   ed_read_rewind, ed_read_byte, ed_read_line    — sequential reader
   ed_total_lines, clip_base                     — BSS state
   check_buf_end                                 — scan terminator
@@ -35,7 +34,6 @@ from conftest import make_cpu, push_rts_sentinel, step_until_pc
 # ── Helpers ──────────────────────────────────────────────────
 
 _LINE_BUF  = 0x3100   # scratch buffer for ed_read_line output
-_TEXT_BUF  = 0x3000   # scratch for ed_insert_string inputs
 
 
 def _jsr(cpu, mem, addr, a=0, x=0, y=0):
@@ -48,12 +46,12 @@ def _jsr(cpu, mem, addr, a=0, x=0, y=0):
 
 
 def _insert_text(cpu, mem, gb_syms, text):
-    """Insert a PETSCII string into the gap buffer via ed_insert_string."""
-    for i, ch in enumerate(text):
-        mem[_TEXT_BUF + i] = ch if isinstance(ch, int) else ord(ch)
-    mem[_TEXT_BUF + len(text)] = 0
-    _jsr(cpu, mem, gb_syms.ed_insert_string,
-         a=_TEXT_BUF & 0xFF, x=(_TEXT_BUF >> 8) & 0xFF)
+    """Seed the gap buffer through gb_insert, byte by byte — the
+    product's own insert path (typed keys, load_insert)."""
+    _jsr(cpu, mem, gb_syms.ed_ensure_init)
+    for ch in text:
+        _jsr(cpu, mem, gb_syms.gb_insert,
+             a=ch if isinstance(ch, int) else ord(ch))
 
 
 def _read_back(cpu, mem, gb_syms):
@@ -89,7 +87,7 @@ def _read_one_line(cpu, mem, gb_syms):
 # ── Gap buffer: insert + read back ─────────────────────────────────────────
 
 class TestGapBufferInsert:
-    """ed_insert_string writes to the gap buffer; ed_read_byte reads it back.
+    """gb_insert writes to the gap buffer; ed_read_byte reads it back.
 
     Migrated from tests/integration/test_editor.py::TestGapBufferInsert at
     the 2026-04-20 editor/gap_buffer split.
@@ -106,7 +104,7 @@ class TestGapBufferInsert:
         assert _read_back(cpu, mem, gb_syms) == b"HELLO WORLD"
 
     def test_insert_with_newline(self, gb_syms):
-        """ed_insert_string inserts CR raw (no auto-indent — that's editor.s)."""
+        """gb_insert inserts CR raw (no auto-indent — that's editor.s)."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"LINE1\rLINE2")
         assert _read_back(cpu, mem, gb_syms) == b"LINE1\rLINE2"
@@ -512,14 +510,13 @@ class TestGbEnsureRoom:
         """Inserting enough bytes to trigger multiple growth rounds
         must preserve the content (the pre-gap block-copy during
         growth must not corrupt bytes).  Uses printable ASCII only
-        to avoid NUL terminators in _insert_text and CR-line-count
-        side-effects."""
+        to avoid CR-line-count side-effects."""
         cpu, mem = make_cpu(gb_syms)
         # 300 bytes > $100 forces at least two growth rounds.
         # 3 × 95 printable = 285 > $100 — at least two growth rounds.
         payload = bytes(range(0x20, 0x7F)) * 3
         assert len(payload) > 0x100
-        assert 0 not in payload and 0x0D not in payload
+        assert 0x0D not in payload
         _insert_text(cpu, mem, gb_syms, payload)
         assert _read_back(cpu, mem, gb_syms) == payload
 
@@ -545,15 +542,13 @@ class TestGbEnsureRoom:
         assert _buf_base(mem, gb_syms) == floor
 
 
-# ── ed_insert_string: test-only export, carry ignored ─────────────────────
+# ── gb_insert on a full buffer ──────────────────────────────────────────
 
-class TestEdInsertStringFull:
-    """gap_buffer.md § ed_insert_string: a test-only seeding helper that
-    ignores gb_insert's carry — on a full buffer the rest of the string
-    is dropped and the call returns normally, nothing written past the
-    gap."""
+class TestGbInsertFull:
+    """gap_buffer.md § gb_insert: on a full buffer the byte is discarded,
+    C = 0, nothing written past the gap and the buffer not moved."""
 
-    def test_full_buffer_drops_the_rest_of_the_string(self, gb_syms):
+    def test_full_buffer_refuses_the_byte(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
         _jsr(cpu, mem, gb_syms.ed_ensure_init)
         floor = gb_syms.BUF_FLOOR
@@ -561,7 +556,10 @@ class TestEdInsertStringFull:
         for sym, val in ((gb_syms.buf_base, floor), (gb_syms.s["clip_base"], floor),
                          (gb_syms.gap_lo, floor + 2), (gb_syms.gap_hi, floor + 3)):
             mem[sym], mem[sym + 1] = val & 0xFF, val >> 8
-        _insert_text(cpu, mem, gb_syms, b"XYZ")
+        _jsr(cpu, mem, gb_syms.gb_insert, a=0x58)          # X fills the gap
+        assert cpu.p & 0x01
+        _jsr(cpu, mem, gb_syms.gb_insert, a=0x59)          # Y: no room
+        assert cpu.p & 0x01 == 0
         assert mem[gb_syms.gap_lo] | (mem[gb_syms.gap_lo + 1] << 8) == floor + 3
         assert bytes(mem[floor:floor + 4]) == b"ABX\r"
         assert _buf_base(mem, gb_syms) == floor

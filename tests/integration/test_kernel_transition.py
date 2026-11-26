@@ -1931,12 +1931,8 @@ class TestRestoreDuringAssembly:
         s, e = session, session.e
         src = "".join(" LDA #$%02X\r STA $D020\r" % i for i in range(40))
         src += "MAIN RTS\r"
-        buf = 0x7000
-        for i, ch in enumerate(src):
-            e.memory[buf + i] = ord(ch)
-        e.memory[buf + len(src)] = 0
         pc, sp = e._cpu.pc, e._cpu.sp
-        e.jsr(e.sym("ed_insert_string"), a=buf & 0xFF, x=buf >> 8)
+        e.insert_text(src)
         e._cpu.pc, e._cpu.sp = pc, sp
         s.start("a")
         for _ in range(3_000_000):
@@ -2222,11 +2218,10 @@ class TestDbgInitOutputs:
 # ── query_user outcomes: every y/n gate, typed through main_loop ──
 
 def _insert_source(s, text):
-    buf = 0x7000
-    for i, ch in enumerate(text):
-        s.e.memory[buf + i] = ord(ch)
-    s.e.memory[buf + len(text)] = 0
-    s.call("ed_insert_string", a=buf & 0xFF, x=buf >> 8)
+    e = s.e
+    pc, sp = e._cpu.pc, e._cpu.sp
+    e.insert_text(text)
+    e._cpu.pc, e._cpu.sp = pc, sp
 
 
 def _brk_session(s):

@@ -60,7 +60,7 @@ where the builds differ:
 | Screen | 40 × 25 | 80 × 25, 40 × 25 or 80 × 50 |
 | CPU modes | 6502, and 6510 with the illegal opcodes | 6502, 4510, 45GS02 |
 | Addresses | 16-bit | 16-bit, and flat 28-bit ones (`4.2000`) for every bank |
-| Workspace | `$0800` up to your source text: 29 K, shared with the source | `$2000`–`$bfff`: 40 K, plus banks 1, 4 and 5 |
+| Workspace | `$0800` up to your source text: 33 K, shared with the source | `$2000`–`$bfff`: 40 K, plus banks 1, 4 and 5 |
 | Source text | in the same 64 K, below CSE | 32 K in a bank of its own |
 | Source line | 39 columns | 79 columns |
 | On-screen help | — | the HELP key |

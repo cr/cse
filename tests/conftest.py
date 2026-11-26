@@ -878,7 +878,6 @@ class GapBufferSymbols:
         self.gb_cursor_right    = s["gb_cursor_right"]
         self.gb_home            = s["gb_home"]
         self.gb_ensure_room     = s["gb_ensure_room"]
-        self.ed_insert_string   = s["ed_insert_string"]
         self.ed_read_rewind     = s["ed_read_rewind"]
         self.ed_read_byte       = s["ed_read_byte"]
         self.ed_read_line       = s["ed_read_line"]

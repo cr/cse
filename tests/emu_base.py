@@ -508,6 +508,19 @@ class EmuBase:
         """Move the cursor through the KERNAL's PLOT (carry clear)."""
         self.jsr(self.PLOT, carry=False, x=row, y=col)
 
+    def insert_text(self, data):
+        """Seed the editor's gap buffer at the cursor with `data` (bytes or
+        a list of PETSCII codes) through the product's own insert path:
+        `ed_ensure_init`, then `gb_insert` per byte, as typed keys and
+        `load_insert` do.  Returns the number of bytes `gb_insert`
+        refused (C = 0: the buffer full)."""
+        self.jsr(self.sym("ed_ensure_init"))
+        gb_insert, refused = self.sym("gb_insert"), 0
+        for b in data:
+            self.jsr(gb_insert, a=b if isinstance(b, int) else ord(b))
+            refused += not self.carry
+        return refused
+
     def init_cse(self, *, editor=False):
         """Run CSE's cold-init routines by symbol; call after
         load_prg().  `sym_clear` is mandatory: update_workend (editor

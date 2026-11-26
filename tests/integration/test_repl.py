@@ -1470,11 +1470,7 @@ class TestInfoFullMode:
     def test_full_map_with_source(self, rsyms):
         cpu = make_cpu(rsyms)
         cpu.jsr(cpu.sym("ed_ensure_init"))
-        buf = 0x7000
-        for i, ch in enumerate(b" rts\r"):
-            cpu.memory[buf + i] = ch
-        cpu.memory[buf + 5] = 0
-        cpu.jsr(cpu.sym("ed_insert_string"), a=buf & 0xFF, x=buf >> 8)
+        cpu.insert_text(b" rts\r")
         rows = self._rows(cpu, rsyms)
         self._assert_covers(rows)
         assert "src" in [t for t, _, _ in rows]
@@ -1836,9 +1832,7 @@ class TestWarnLongLines:
         # line 1: 10 columns; line 2: tab (8) + 32 = 40; line 3: 39
         src = (b"A" * 10 + b"\r" + b"\xa0" + b"B" * 32 + b"\r"
                + b"C" * 39 + b"\r")
-        for i, b in enumerate(src + b"\0"):
-            cpu.memory[0x0340 + i] = b       # cassette buffer: free
-        cpu.jsr(cpu.sym("ed_insert_string"), a=0x40, x=0x03)
+        cpu.insert_text(src)
         start, size = self._code_range(cpu, rsyms)
         before = bytes(cpu.memory[start + i] for i in range(size))
         for i in range(COLS * ROWS):

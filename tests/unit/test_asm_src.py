@@ -1484,13 +1484,9 @@ def _c64_assemble(cse_prg, source):
     emu = C64Emu()
     emu.load_prg(*cse_prg)
     emu.init_cse(editor=True)
-    data = [0x0D if ch == "\n" else
-            (ord(ch) - 0x20 if "a" <= ch <= "z" else ord(ch))
-            for ch in source] + [0]
-    buf = 0x3000
-    emu.memory[buf:buf + len(data)] = data
-    emu.jsr(emu.sym("ed_insert_string"), a=buf & 0xFF, x=buf >> 8,
-            max_cycles=5_000_000)
+    emu.insert_text([0x0D if ch == "\n" else
+                     (ord(ch) - 0x20 if "a" <= ch <= "z" else ord(ch))
+                     for ch in source])
     emu.jsr(emu.sym("asm_assemble"), a=0x00, x=0x08, max_cycles=20_000_000)
     return emu, emu.a | (emu.x << 8)
 

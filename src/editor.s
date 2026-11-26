@@ -18,7 +18,7 @@
         .export ed_save_source, ed_load_source
         .export ed_save_bytes, ed_save_lines
 
-        ; Gap-buffer symbols (ed_insert_string, ed_read_*,
+        ; Gap-buffer symbols (ed_read_*,
         ; ed_ensure_init, ed_total_lines, clip_base,
         ; define_ws_syms) are gap_buffer.s (L3) exports; consumers
         ; (main.s, repl.s, asm_src.s) import them from there.

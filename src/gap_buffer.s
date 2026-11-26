@@ -16,8 +16,6 @@
 ;   * gb_insert / gb_backspace / gb_cursor_right / gb_cursor_left /
 ;     gb_home / gb_ensure_room: the six primitives that manipulate
 ;     the gap; gb_at_base, the cursor-at-the-start test.
-;   * ed_insert_string: test-only export — insert a NUL-terminated
-;     string at the cursor; ignores gb_insert's carry (gap_buffer.md).
 ;   * ed_read_rewind / ed_read_byte / ed_read_line: sequential
 ;     reader (transparent gap skip, EOF reporting).
 ;   * gb_clip_copy / gb_delete / gb_clip_put / gb_clip_drop / gb_rev:
@@ -46,7 +44,6 @@
         .export gb_ensure_room, gb_at_base
         .export gb_clip_copy, gb_delete, gb_clip_put, gb_clip_drop, gb_rev
         .export clip_base, cb_len
-        .export ed_insert_string
         .export ed_read_rewind, ed_read_byte, ed_read_line
         .export check_buf_end
         .export ed_total_lines
@@ -142,7 +139,7 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 .endproc
 
 ; ── ed_ensure_init — lazy init guard ─────────────────────────
-; Called by the sequential reader, ed_insert_string, and editor.s's
+; Called by the sequential reader and editor.s's
 ; enter_editor to ensure the buffer is initialised on first use.
 ; Gap-state only (calls gb_init) — the L4 rendering state is
 ; BSS-zero at cold boot and doesn't need touching on lazy init.
@@ -630,48 +627,6 @@ _back_n:
         ldy #0
         FAR_LDA gap_lo
         FAR_STA gap_hi
-@done:  rts
-.endproc
-
-; ══════════════════════════════════════════════════════════
-; ══════════════════════════════════════════════════════════
-; ── ed_insert_string — insert PETSCII string at cursor ────────
-; Input: A/X = text pointer
-;
-; Protects the text pointer across each gb_insert call: gb_insert
-; may trigger gb_ensure_room, which uses save_ptr as scratch during
-; its pre-gap block-copy.  For inputs ≤ 256 bytes the first growth
-; has pre_size = 0 and skips the copy entirely, so save_ptr is
-; untouched — which is why this stack-save dance only matters for
-; > 256-byte strings.  Test-only: no production caller (keystrokes
-; and load_insert call gb_insert directly).  gb_insert's carry is
-; ignored — on a full buffer the rest of the string is dropped.
-; Pinned by TestGbEnsureRoom::test_growth_preserves_content.
-.proc ed_insert_string
-        sta save_ptr            ; reuse save_ptr as text pointer
-        stx save_ptr+1
-        jsr ed_ensure_init
-@loop:
-        FAR_BANK save_ptr, BANK_CSE     ; the text, in CSE's view (again
-                                        ; after gb_insert's growth used it)
-        ldy #0
-        FAR_LDA save_ptr
-        beq @done               ; NUL terminator
-        tax                     ; byte to insert → X (gb_insert takes A)
-        lda save_ptr+1
-        pha
-        lda save_ptr
-        pha                     ; stash text ptr on stack
-        txa
-        jsr gb_insert
-        pla
-        sta save_ptr
-        pla
-        sta save_ptr+1          ; restore text ptr
-        inc save_ptr
-        bne @loop
-        inc save_ptr+1
-        jmp @loop
 @done:  rts
 .endproc
 
