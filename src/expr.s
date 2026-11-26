@@ -25,8 +25,9 @@
 ;   7 = error: range (m65: outside -$FFFF..$FFFF for expr_eval; never
 ;       from expr_eval32)
 ;
-; m65: values are 32 bits, expr_wide 3 = FAR; the literals, the flat
-; literal H.AAAA and the range rules are expr.md § 32-bit values.
+; A value is EX_BYTES wide: 2 bytes on the c64, 4 on m65 (expr.md §
+; 32-bit values: expr_wide 3 = FAR, the flat literal H.AAAA, the range
+; rules).  One engine serves both: the operators loop over EX_BYTES.
 ;
 ; Width rule:
 ;   - $XX (1-2 hex digits) → narrow
@@ -44,6 +45,8 @@
         .export expr_error_str
         .export last_err                ; asm_line sets 3 (overflow) on a $FFFF wrap
         .export expr_fwd                ; bit 7: undefined read; other bits: sym_fwd read
+        .export expr_skip_ws, expr_adv, expr_add_y      ; asm_src's line scanner
+        .export fold_char_a, is_ident                   ; asm_src's names
 .ifdef PLATFORM_M65
         .export expr_eval32             ; 32 bits, no range check (expr.md § 32-bit values)
         .export expr_bank               ; the bank a 16-bit consumer also takes
@@ -72,6 +75,14 @@ EXPR_FAR     = 3                ; m65 expr_wide: bit 1 FAR (FAR implies ABS)
 
 EXPR_MAX_DEPTH = 10             ; nested factor levels: each '(' or unary prefix
 
+.ifdef PLATFORM_M65
+EX_BYTES     = 4                ; a value's bytes
+ERR_LAST     = ERR_RANGE
+.else
+EX_BYTES     = 2
+ERR_LAST     = ERR_DIVZERO
+.endif
+
 ; ── ZP imports ─────────────────────────────────────────────
 .importzp expr_ptr, expr_val, expr_wide
 .importzp asm_pc
@@ -86,11 +97,11 @@ EXPR_MAX_DEPTH = 10             ; nested factor levels: each '(' or unary prefix
 last_err:    .res 1
 _ex_depth:   .res 1              ; parse_factor nesting depth (reset per eval)
 expr_fwd:    .res 1              ; bit 7: undefined read; other bits: sym_fwd read
+_mul_tmp:    .res EX_BYTES       ; multiply: shifted operand; divide: trial
+_div_rem:    .res EX_BYTES       ; divide: remainder
 .ifdef PLATFORM_M65
 _ex_tmp:     .res 4              ; the left operand; parse_decimal's x10
 _ex_digits:  .res 1              ; digit counter
-_mul_tmp:    .res 4              ; multiply: shifted operand; divide: trial
-_div_rem:    .res 4              ; divide: remainder
 _ex_far:     .res 1              ; bit 7: this evaluation takes 32 bits
 expr_bank:   .res 2              ; a top word the range check also passes
 _ex_sp:      .res 1              ; the operand stack's top (bytes)
@@ -101,9 +112,6 @@ _ex_sp:      .res 1              ; the operand stack's top (bytes)
 EX_ENTRY     = 6
 EX_STK_SIZE  = 3 * (EXPR_MAX_DEPTH + 1) * EX_ENTRY
 _ex_stk:     .res EX_STK_SIZE
-.else
-_mul_tmp:    .res 2              ; multiply: shifted operand copy
-_div_rem:    .res 2              ; divide: remainder
 .endif
 
         .segment "CODE"
@@ -114,23 +122,68 @@ _div_rem:    .res 2              ; divide: remainder
         lda (expr_ptr),y
 .endmacro
 
-.macro ADV_PTR
+; v <<= 1 over EX_BYTES bytes; C = the bit shifted out
+.macro EX_ASL v
+        asl v
+  .repeat ::EX_BYTES-1, i
+        rol v+1+i
+  .endrep
+.endmacro
+
+; v = v << 1 | C over EX_BYTES bytes; C = the bit shifted out
+.macro EX_ROL v
+  .repeat ::EX_BYTES, i
+        rol v+i
+  .endrep
+.endmacro
+
+; v >>= 1 over EX_BYTES bytes; C = the bit shifted out
+.macro EX_LSR v
+        lsr v+EX_BYTES-1
+  .repeat ::EX_BYTES-1, i
+        ror v+EX_BYTES-2-i
+  .endrep
+.endmacro
+
+; A := the OR of v's bytes above the low one (Z: all zero)
+.macro EX_HIGH v
+        lda v+1
+  .repeat ::EX_BYTES-2, i
+        ora v+2+i
+  .endrep
+.endmacro
+
+; ── expr_skip_ws (skip_sp) ─────────────────────────────────
+; expr_ptr past white space ($20/$A0/$09).  Out: A = the character
+; there, Y = 0, Z = 0 (also at a NUL).  Exported for asm_src's line
+; scanner.
+:       inc expr_ptr
+        bne skip_sp
+        inc expr_ptr+1
+expr_skip_ws:
+skip_sp:
+        PEEK_CHAR
+        jsr io_is_blank         ; space, $A0, $09
+        beq :-
+        rts
+
+; ── expr_adv — expr_ptr += 1.  Keeps A, X, Y.
+expr_adv:
+_ex_adv_ptr:
         inc expr_ptr
         bne :+
         inc expr_ptr+1
-:
-.endmacro
+:       rts
 
-; ── skip_sp ────────────────────────────────────────────────
-; Skip whitespace ($20/$A0/$09) at expr_ptr.
-.proc skip_sp
-@lp:    PEEK_CHAR
-        jsr io_is_blank         ; space, $A0, $09
-        bne @done
-@eat:   jsr _ex_adv_ptr
-        jmp @lp
-@done:  rts
-.endproc
+; ── expr_add_y — expr_ptr += Y.  Clobbers A.
+expr_add_y:
+        tya
+        clc
+        adc expr_ptr
+        sta expr_ptr
+        bcc :+
+        inc expr_ptr+1
+:       rts
 
 ; ═══════════════════════════════════════════════════════════
 ; expr_eval — entry point
@@ -169,7 +222,6 @@ expr_eval32:
 ; expr_eval_nb is the public alias for callers already banked out
 ; (mode_parse inside asm_line).
 ; Returns A = 0 (ZP), 1 (ABS), or 2+ (error).
-.ifdef PLATFORM_M65
 ; m65: a value outside -$FFFF..$FFFF is ERR_RANGE unless expr_eval32
 ; asked for 32 bits; a value inside keeps its low word for the 16-bit
 ; consumer (-1 is $FFFF, as on the c64).  The opt-in ends here.
@@ -179,13 +231,15 @@ expr_eval_nb:
         sta expr_wide            ; start narrow
         sta _ex_depth
         sta expr_fwd
+.ifdef PLATFORM_M65
         sta _ex_sp               ; the operand stack: empty
-        jsr skip_sp
-        jsr parse_expr
+.endif
+        jsr parse_expr           ; (the factor skips leading blanks)
         bcs @out                 ; A = the error
         lda #ERR_UNDEFINED       ; soft error: parsed through an
-        bit expr_fwd             ; undefined symbol
-        bmi @out
+        bit expr_fwd             ; undefined symbol (expr_ptr is past
+        bmi @out                 ; the whole expression)
+.ifdef PLATFORM_M65
         bit _ex_far
         bmi @ok                  ; 32 bits asked for
         lda expr_val+2
@@ -206,68 +260,24 @@ expr_eval_nb:
         bne @ok                  ; -$FFFF .. -1
 @range: lda #ERR_RANGE
         bne @out
+.endif
 @ok:    lda expr_wide
         ora expr_val+1
         beq @out                 ; A = RC_ZP: narrow, <= $FF
         lda #RC_ABS
 @out:   sta last_err
+.ifdef PLATFORM_M65
         ldx #0
         stx _ex_far              ; the opt-in lasts one evaluation
-        rts
-.endproc
-.else
-expr_eval_nb:
-.proc _expr_eval_inner
-        lda #0
-        sta expr_wide            ; start narrow
-        sta _ex_depth
-        sta expr_fwd
-        jsr skip_sp
-        jsr parse_expr
-        bcs @err
-        bit expr_fwd             ; parsed through an undefined symbol?
-        bpl :+
-        lda #ERR_UNDEFINED       ; soft error: expr_ptr is past the
-        bne @err                 ; whole expression (always)
-:       ; Success: determine return code from wide flag
-        lda expr_val+1
-        bne @abs                 ; result > $FF → ABS
-        lda expr_wide
-        bne @abs                 ; forced wide → ABS
-        lda #RC_ZP
-        sta last_err
-        rts
-@abs:   lda #RC_ABS
-        sta last_err
-        rts
-@err:   ; A already has error code (2+)
-        sta last_err
-        rts
-.endproc
 .endif
-
-; ── Shared helpers for binary-op parsers ──────────────────
-; _ex_adv_ptr: advance expr_ptr by 1
-_ex_adv_ptr:
-        inc expr_ptr
-        bne :+
-        inc expr_ptr+1
-:       rts
-
-.ifdef PLATFORM_M65
-; _ex_op_setup — common binary operator preamble: past the operator
-; character (a two-character one's first is passed by its caller),
-; then white space.
-_ex_op_setup:
-        jsr _ex_adv_ptr
-        jmp skip_sp
+        rts
+.endproc
 
 ; ═══════════════════════════════════════════════════════════
-; m65: the binary operators in 32 bits (expr.md § 32-bit values).
-; A pending left operand waits on the operand stack (_ex_stk, BSS),
-; not the hardware stack: the operator, its width, its 4 bytes.  An
-; error returns at once; _expr_eval_inner empties the stack for the
-; next evaluation.
+; The binary operators.  parse_expr / parse_add / parse_mul hand the
+; operator Y at expr_ptr to _ex_binop, which keeps the left operand
+; while it parses the right one a level tighter, then enters the
+; operator through _ex_op_lo / _ex_op_hi (RTS dispatch).
 ; ═══════════════════════════════════════════════════════════
 OP_AND = 0                      ; parse_expr's: the right operand a parse_add
 OP_OR  = 1
@@ -352,11 +362,21 @@ OP_SHR = 8
 @done:  rts
 .endproc
 
-; ── _ex_binop — the operator Y at expr_ptr: push the left operand,
-;    parse the right one a level tighter, pop the left into _ex_tmp,
-;    merge the widths and run the operator (it returns to our caller:
-;    expr_val the result, C=0; or C=1, A = the error) ──────────
+; _ex_right — the right operand of the operator Y, a level tighter
+_ex_right:
+        cpy #OP_ADD
+        bcc parse_add
+        cpy #OP_MUL
+        bcc parse_mul
+        jmp parse_factor
+
+; ── _ex_binop — the operator Y at expr_ptr: keep the left operand
+;    (c64: on the hardware stack; m65: on the operand stack _ex_stk),
+;    parse the right one a level tighter, take the left back into
+;    _ex_tmp, merge the widths and run the operator (it returns to our
+;    caller: expr_val the result, C=0; or C=1, A = the error) ──────
 .proc _ex_binop
+.ifdef PLATFORM_M65
         ldx _ex_sp
         cpx #EX_STK_SIZE        ; never at the depth limit; a guard
         bcc :+
@@ -377,22 +397,23 @@ OP_SHR = 8
         txa
         adc #EX_ENTRY           ; C=0 from the cpx
         sta _ex_sp
+.else
+        lda expr_wide
+        pha                     ; the left operand's width
+        lda expr_val+1
+        pha
+        lda expr_val
+        pha
+        tya
+        pha                     ; the operator
+.endif
         cpy #OP_SHL
         bcc :+
         jsr _ex_adv_ptr         ; << >>: two characters
-:       jsr _ex_op_setup
-        ldx _ex_sp
-        lda _ex_stk-EX_ENTRY,x  ; the operator again
-        cmp #OP_ADD
-        bcs :+
-        jsr parse_add
-        jmp @got
-:       cmp #OP_MUL
-        bcs :+
-        jsr parse_mul
-        jmp @got
-:       jsr parse_factor
-@got:   bcs @r                  ; the error in A
+:       jsr _ex_adv_ptr         ; (the right operand's factor skips
+        jsr _ex_right           ;   the blanks after the operator)
+.ifdef PLATFORM_M65
+        bcs @r                  ; the error in A
         lda _ex_sp
         sec
         sbc #EX_ENTRY
@@ -406,101 +427,84 @@ OP_SHR = 8
         sta _ex_tmp+2
         lda _ex_stk+5,x
         sta _ex_tmp+3
+        ldy _ex_stk,x           ; the operator
         lda _ex_stk+1,x         ; the left operand's width
+.else
+        tax                     ; the error, if C=1
+        pla
+        tay                     ; the operator
+        pla
+        sta _ex_tmp
+        pla
+        sta _ex_tmp+1
+        pla                     ; the left operand's width
+        bcs @err
+.endif
         ora expr_wide
         sta expr_wide
-        ldy _ex_stk,x
         lda _ex_op_hi,y
         pha
         lda _ex_op_lo,y
         pha
 @r:     rts                     ; → the operator
+.ifndef PLATFORM_M65
+@err:   txa
+        rts
+.endif
+
 .endproc
 
 ; The operators: _ex_tmp (left) op expr_val (right) → expr_val, then
 ; the result's class into expr_wide (_ex_class: C=0).
 .proc _ex_ops
-and4:   ldx #3
-:       lda _ex_tmp,x
-        and expr_val,x
-        sta expr_val,x
-        dex
-        bpl :-
+add:    jsr _ex_add
         jmp _ex_class
-or4:    ldx #3
-:       lda _ex_tmp,x
-        ora expr_val,x
-        sta expr_val,x
-        dex
-        bpl :-
-        jmp _ex_class
-xor4:   ldx #3
-:       lda _ex_tmp,x
-        eor expr_val,x
-        sta expr_val,x
-        dex
-        bpl :-
-        jmp _ex_class
-add4:   jsr _ex_add4
-        jmp _ex_class
-sub4:   ldx #0
+sub:    ldx #0
         sec
 :       lda _ex_tmp,x
         sbc expr_val,x
         sta expr_val,x
         inx
         txa                     ; (no compare: C is the borrow)
-        eor #4
+        eor #EX_BYTES
         bne :-
         jmp _ex_class
 
-; ── multiply: shift-and-add over 32 bits; the result wraps ──
-mul4:   ldx #3
+; ── multiply: shift-and-add; the result wraps ──
+mul:    ldx #EX_BYTES-1
 :       lda expr_val,x
         sta _mul_tmp,x          ; the right operand, shifted right
         lda #0
         sta expr_val,x          ; the product
         dex
         bpl :-
-        ldy #32
-@ml:    lsr _mul_tmp+3
-        ror _mul_tmp+2
-        ror _mul_tmp+1
-        ror _mul_tmp
+        ldy #EX_BYTES*8
+@ml:    EX_LSR _mul_tmp
         bcc :+
-        jsr _ex_add4            ; + the left operand, shifted left
-:       asl _ex_tmp
-        rol _ex_tmp+1
-        rol _ex_tmp+2
-        rol _ex_tmp+3
+        jsr _ex_add             ; + the left operand, shifted left
+:       EX_ASL _ex_tmp
         dey
         bne @ml
         jmp _ex_class
 
-; ── divide: unsigned 32 / 32, shift-and-subtract; the remainder
-;    never needs a 33rd bit (it stays below the divisor) ──
-div4:   lda expr_val
-        ora expr_val+1
-        ora expr_val+2
-        ora expr_val+3
+; ── divide: unsigned, shift-and-subtract; the remainder never needs
+;    one more bit (it stays below the divisor) ──
+div:    lda expr_val
+  .repeat ::EX_BYTES-1, i
+        ora expr_val+1+i
+  .endrep
         bne :+
         lda #ERR_DIVZERO
         sec
         rts
 :       lda #0
-        ldx #3
+        ldx #EX_BYTES-1
 :       sta _div_rem,x
         dex
         bpl :-
-        ldy #32
-@dl:    asl _ex_tmp             ; the dividend's top bit into the
-        rol _ex_tmp+1           ; remainder; bit 0 takes the quotient
-        rol _ex_tmp+2
-        rol _ex_tmp+3
-        rol _div_rem
-        rol _div_rem+1
-        rol _div_rem+2
-        rol _div_rem+3
+        ldy #EX_BYTES*8
+@dl:    EX_ASL _ex_tmp          ; the dividend's top bit into the
+        EX_ROL _div_rem         ; remainder; bit 0 takes the quotient
         ldx #0                  ; trial: remainder - divisor
         sec
 :       lda _div_rem,x
@@ -508,10 +512,10 @@ div4:   lda expr_val
         sta _mul_tmp,x
         inx
         txa
-        eor #4
+        eor #EX_BYTES
         bne :-
         bcc @ds                 ; remainder < divisor
-        ldx #3
+        ldx #EX_BYTES-1
 :       lda _mul_tmp,x
         sta _div_rem,x
         dex
@@ -519,28 +523,18 @@ div4:   lda expr_val
         inc _ex_tmp             ; a quotient bit
 @ds:    dey
         bne @dl
-        jmp _ex_tmp_val
+        beq _ex_tmp_val         ; always
 
-; ── shifts: a count of 32 or more shifts every bit out ──
-shl4:   jsr _ex_count
-        bcs _ex_tmp_val
-        txa
+; ── shifts: a count of EX_BYTES*8 or more shifts every bit out ──
+shl:    jsr _ex_count
         beq _ex_tmp_val
-:       asl _ex_tmp
-        rol _ex_tmp+1
-        rol _ex_tmp+2
-        rol _ex_tmp+3
+:       EX_ASL _ex_tmp
         dex
         bne :-
+        beq _ex_tmp_val         ; always
+shr:    jsr _ex_count
         beq _ex_tmp_val
-shr4:   jsr _ex_count
-        bcs _ex_tmp_val
-        txa
-        beq _ex_tmp_val
-:       lsr _ex_tmp+3
-        ror _ex_tmp+2
-        ror _ex_tmp+1
-        ror _ex_tmp
+:       EX_LSR _ex_tmp
         dex
         bne :-
         ; fall through
@@ -548,21 +542,49 @@ shr4:   jsr _ex_count
 
 ; _ex_tmp_val — expr_val := _ex_tmp, then _ex_class
 _ex_tmp_val:
-        ldx #3
+        ldx #EX_BYTES-1
 :       lda _ex_tmp,x
         sta expr_val,x
         dex
         bpl :-
+        bmi _ex_class           ; always
+
+; the bitwise operators
+_ex_and:
+        ldx #EX_BYTES-1
+:       lda _ex_tmp,x
+        and expr_val,x
+        sta expr_val,x
+        dex
+        bpl :-
+        bmi _ex_class           ; always
+_ex_or: ldx #EX_BYTES-1
+:       lda _ex_tmp,x
+        ora expr_val,x
+        sta expr_val,x
+        dex
+        bpl :-
+        bmi _ex_class           ; always
+_ex_xor:
+        ldx #EX_BYTES-1
+:       lda _ex_tmp,x
+        eor expr_val,x
+        sta expr_val,x
+        dex
+        bpl :-
         ; fall through
-; _ex_class — OR the class of expr_val into expr_wide: FAR above
-; $FFFF, ABS above $FF.  C=0.
+; _ex_class — OR the class of expr_val into expr_wide: ABS above $FF
+; (m65: FAR above $FFFF).  C=0.
 _ex_class:
+.ifdef PLATFORM_M65
         lda expr_val+2
         ora expr_val+3
         beq @n
         lda #EXPR_FAR
         bne @or
-@n:     lda expr_val+1
+@n:
+.endif
+        lda expr_val+1
         beq @r
         lda #1
 @or:    ora expr_wide
@@ -570,8 +592,8 @@ _ex_class:
 @r:     clc
         rts
 
-; _ex_add4 — expr_val += _ex_tmp; C = the carry out.  Clobbers A, X.
-_ex_add4:
+; _ex_add — expr_val += _ex_tmp; C = the carry out.  Clobbers A, X.
+_ex_add:
         ldx #0
         clc
 :       lda expr_val,x
@@ -579,33 +601,27 @@ _ex_add4:
         sta expr_val,x
         inx
         txa
-        eor #4
+        eor #EX_BYTES
         bne :-
         rts
 
-; _ex_count — the shift count expr_val: X = it if below 32 (C=0); else
-; _ex_tmp := 0, C=1 (every bit shifts out).
+; _ex_count — the shift count expr_val, capped at EX_BYTES*8 (as many
+; shifts clear every bit): X = it, Z = no shift.
 _ex_count:
         ldx expr_val
-        lda expr_val+1
-        ora expr_val+2
-        ora expr_val+3
-        bne @out
-        cpx #32
+        EX_HIGH expr_val
+        bne @all
+        cpx #EX_BYTES*8
         bcc @r
-@out:   lda #0
-        sta _ex_tmp
-        sta _ex_tmp+1
-        sta _ex_tmp+2
-        sta _ex_tmp+3
-        sec
-@r:     rts
+@all:   ldx #EX_BYTES*8
+@r:     txa
+        rts
 
 ; _ex_zero — expr_val := 0, _ex_digits := 0.  Clobbers A, X.
 _ex_zero:
         lda #0
         sta _ex_digits
-        ldx #3
+        ldx #EX_BYTES-1
 :       sta expr_val,x
         dex
         bpl :-
@@ -613,703 +629,238 @@ _ex_zero:
 
 .segment "RODATA"
 _ex_op_lo:
-        .byte <(_ex_ops::and4-1), <(_ex_ops::or4-1), <(_ex_ops::xor4-1)
-        .byte <(_ex_ops::add4-1), <(_ex_ops::sub4-1), <(_ex_ops::mul4-1)
-        .byte <(_ex_ops::div4-1), <(_ex_ops::shl4-1), <(_ex_ops::shr4-1)
+        .byte <(_ex_and-1), <(_ex_or-1), <(_ex_xor-1)
+        .byte <(_ex_ops::add-1), <(_ex_ops::sub-1), <(_ex_ops::mul-1)
+        .byte <(_ex_ops::div-1), <(_ex_ops::shl-1), <(_ex_ops::shr-1)
 _ex_op_hi:
-        .byte >(_ex_ops::and4-1), >(_ex_ops::or4-1), >(_ex_ops::xor4-1)
-        .byte >(_ex_ops::add4-1), >(_ex_ops::sub4-1), >(_ex_ops::mul4-1)
-        .byte >(_ex_ops::div4-1), >(_ex_ops::shl4-1), >(_ex_ops::shr4-1)
+        .byte >(_ex_and-1), >(_ex_or-1), >(_ex_xor-1)
+        .byte >(_ex_ops::add-1), >(_ex_ops::sub-1), >(_ex_ops::mul-1)
+        .byte >(_ex_ops::div-1), >(_ex_ops::shl-1), >(_ex_ops::shr-1)
 .segment "CODE"
 
-.else
-; _ex_pop_err: discard stacked left operand + width, propagate error in A (C=1)
-_ex_pop_err:
-        tax
-        pla
-        pla
-        pla
-        txa
-        sec
-        rts
-
-; _ex_merge_wide: merge the left operand's width (in A, pulled from the
-; stack by the caller) + detect a 16-bit result
-_ex_merge_wide:
-        ora expr_wide
-        sta expr_wide
-        lda expr_val+1
-        beq :+
-        lda #1
-        sta expr_wide
-:       rts
-
-; _ex_op_setup — common binary operator preamble
-;   Advances past operator char(s), skips whitespace.
-;   Caller then pushes expr_wide, expr_val hi, expr_val lo.
-;   Call sites: jsr _ex_op_setup  (single-char operator)
-;              jsr _ex_op_setup_2adv  (two-char operator like << >>)
-_ex_op_setup_2adv:
-        jsr _ex_adv_ptr
-_ex_op_setup:
-        jsr _ex_adv_ptr
-        jmp skip_sp
-
-; ═══════════════════════════════════════════════════════════
-; parse_expr — add_term (('&' | '£' | '^') add_term)*
-; ═══════════════════════════════════════════════════════════
-.proc parse_expr
-        jsr parse_add
-        bcs @done
-
-@op:    jsr skip_sp
-        PEEK_CHAR
-        cmp #'&'
-        beq @and
-        cmp #$5C                ; £ = OR (pound sign)
-        beq @or
-        cmp #'^'
-        beq @xor
-        clc
-@done:  rts
-
-@and:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_add
-        bcs @bool_err
-        pla
-        and expr_val
-        sta expr_val
-        pla
-        and expr_val+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@or:    jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_add
-        bcs @bool_err
-        pla
-        ora expr_val
-        sta expr_val
-        pla
-        ora expr_val+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@xor:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_add
-        bcs @bool_err
-        pla
-        eor expr_val
-        sta expr_val
-        pla
-        eor expr_val+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@bool_err:
-        jmp _ex_pop_err
-@merge_wide:
-        jmp _ex_merge_wide
-.endproc
-
-; ═══════════════════════════════════════════════════════════
-; parse_add — mul_term (('+' | '-') mul_term)*
-; ═══════════════════════════════════════════════════════════
-.proc parse_add
-        jsr parse_mul
-        bcs @done
-
-@op:    jsr skip_sp
-        PEEK_CHAR
-        cmp #'+'
-        beq @add
-        cmp #'-'
-        beq @sub
-        clc
-@done:  rts
-
-@add:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_mul
-        bcs @add_err
-        ; add
-        pla
-        clc
-        adc expr_val
-        sta expr_val
-        pla
-        adc expr_val+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@sub:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_mul
-        bcs @add_err
-        ; left - right
-        pla
-        sec
-        sbc expr_val
-        sta expr_val
-        pla
-        sbc expr_val+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@add_err:
-        jmp _ex_pop_err
-@merge_wide:
-        jmp _ex_merge_wide
-.endproc
-
-; ═══════════════════════════════════════════════════════════
-; parse_mul — factor (('*' | '/' | '<<' | '>>') factor)*
-;   Note: '*' alone (no operator context) = PC in parse_factor.
-;   Here '*' is binary multiply (between two values).
-; ═══════════════════════════════════════════════════════════
-.proc parse_mul
-        jsr parse_factor
-        bcs @done
-
-@op:    jsr skip_sp
-        PEEK_CHAR
-        cmp #'*'
-        beq @mul
-        cmp #'/'
-        bne @chk_shl
-        ldy #1                  ; '//' starts a comment: not a divide
-        cmp (expr_ptr),y
-        bne @div
-        beq @done_clc
-@chk_shl:
-        cmp #'<'
-        bne @chk_shr
-        ; peek next char — << or just < (end of expr)?
-        ldy #1
-        lda (expr_ptr),y
-        cmp #'<'
-        bne @done_clc           ; single < = not our operator
-        jmp @shl
-@chk_shr:
-        cmp #'>'
-        bne @done_clc
-        ldy #1
-        lda (expr_ptr),y
-        cmp #'>'
-        bne @done_clc
-        jmp @shr
-
-@done_clc:
-        clc
-@done:  rts
-
-; ── multiply ──────────────────────────────────────────
-@mul:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_factor
-        bcs @mul_err
-        ; 16-bit multiply: left (stack) × right (expr_val)
-        ; Result in expr_val. Uses _ex_tmp as accumulator.
-        pla
-        sta _ex_tmp             ; left lo
-        pla
-        sta _ex_tmp+1           ; left hi
-        jsr @do_mul16
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-; ── divide ────────────────────────────────────────────
-@div:   jsr _ex_op_setup
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_factor
-        bcs @mul_err
-        ; Check divisor == 0
-        lda expr_val
-        ora expr_val+1
-        beq @divzero
-        ; 16-bit divide: left (stack) / right (expr_val)
-        pla
-        sta _ex_tmp             ; left lo = dividend
-        pla
-        sta _ex_tmp+1           ; left hi
-        jsr @do_div16
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-@mul_err:
-        jmp _ex_pop_err
-@divzero:
-        pla
-        pla
-        pla
-        lda #ERR_DIVZERO
-        sec
-        rts
-
-; ── shift left ────────────────────────────────────────
-@shl:   jsr _ex_op_setup_2adv           ; skip << + save
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_factor
-        bcs @mul_err
-        ; Left shift: left << right (16-bit count; >= 16 → 0)
-        pla
-        sta _ex_tmp
-        pla
-        sta _ex_tmp+1
-        jsr @shift_count        ; X = count 0..15, or C=1: all out
-        bcs @shl_done
-        txa
-        beq @shl_done
-@shl_loop:
-        asl _ex_tmp
-        rol _ex_tmp+1
-        dex
-        bne @shl_loop
-@shl_done:
-        lda _ex_tmp
-        sta expr_val
-        lda _ex_tmp+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-; ── shift right ───────────────────────────────────────
-@shr:   jsr _ex_op_setup_2adv           ; skip >> + save
-        lda expr_wide           ; left operand's width, stacked (nests)
-        pha
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        jsr parse_factor
-        bcs @mul_err
-        pla
-        sta _ex_tmp
-        pla
-        sta _ex_tmp+1
-        jsr @shift_count        ; X = count 0..15, or C=1: all out
-        bcs @shr_done
-        txa
-        beq @shr_done
-@shr_loop:
-        lsr _ex_tmp+1
-        ror _ex_tmp
-        dex
-        bne @shr_loop
-@shr_done:
-        lda _ex_tmp
-        sta expr_val
-        lda _ex_tmp+1
-        sta expr_val+1
-        pla                     ; left operand's width
-        jsr @merge_wide
-        jmp @op
-
-; ── shift count: X = expr_val if < 16 (C=0); else zero the operand,
-;    C=1 (every bit shifts out — expr.md § Caveats) ───────
-@shift_count:
-        ldx expr_val
-        lda expr_val+1
-        bne @all_out
-        cpx #16
-        bcc @cnt_ok
-@all_out:
-        lda #0
-        sta _ex_tmp
-        sta _ex_tmp+1
-        sec
-@cnt_ok:
-        rts
-
-; ── 16-bit multiply: _ex_tmp × expr_val → expr_val ───
-; Shift-and-add: shift right operand (expr_val), add left (_ex_tmp)
-; when bit is set. Result accumulates in place.
-@do_mul16:
-        lda expr_val
-        sta _mul_tmp               ; right operand (shifted)
-        lda expr_val+1
-        sta _mul_tmp+1
-        lda #0
-        sta expr_val            ; accumulator = 0
-        sta expr_val+1
-        ldx #16
-@m_loop:
-        lsr _mul_tmp+1               ; shift right operand right
-        ror _mul_tmp
-        bcc @m_skip
-        lda expr_val            ; add left operand
-        clc
-        adc _ex_tmp
-        sta expr_val
-        lda expr_val+1
-        adc _ex_tmp+1
-        sta expr_val+1
-@m_skip:
-        asl _ex_tmp             ; shift left operand left
-        rol _ex_tmp+1
-        dex
-        bne @m_loop
-        rts
-
-; ── 16-bit divide: _ex_tmp / expr_val → expr_val ─────
-; Unsigned 16/16 → 16 quotient. Remainder discarded.
-@do_div16:
-        ; dividend in _ex_tmp, divisor in expr_val
-        ; Algorithm: shift-subtract, 16 iterations
-        lda #0
-        sta _div_rem               ; remainder = 0
-        sta _div_rem+1
-        ldx #16
-@d_loop:
-        ; shift dividend left, MSB into remainder
-        asl _ex_tmp
-        rol _ex_tmp+1
-        rol _div_rem
-        rol _div_rem+1
-        ; try subtract divisor from remainder
-        lda _div_rem
-        sec
-        sbc expr_val
-        tay
-        lda _div_rem+1
-        sbc expr_val+1
-        bcc @d_skip             ; remainder < divisor
-        ; fit: store remainder, set quotient bit
-        sta _div_rem+1
-        sty _div_rem
-        inc _ex_tmp             ; set bit 0 of quotient
-@d_skip:
-        dex
-        bne @d_loop
-        ; quotient in _ex_tmp
-        lda _ex_tmp
-        sta expr_val
-        lda _ex_tmp+1
-        sta expr_val+1
-        rts
-
-@merge_wide:
-        jmp _ex_merge_wide
-.endproc
-
-.endif
-
-; ═══════════════════════════════════════════════════════════
-; parse_factor — single value or unary operator
-;   Depth guard: every '(' and unary prefix recurses through here,
-;   so counting entries bounds the recursion (and its stack use) at
-;   EXPR_MAX_DEPTH levels; one more returns ERR_OVERFLOW.  `dec`
-;   keeps the body's A and C.
-; ═══════════════════════════════════════════════════════════
-parse_factor:
-        inc _ex_depth
-        lda _ex_depth
-        cmp #EXPR_MAX_DEPTH+2   ; levels above the innermost value
-        bcs @deep
-        jsr _parse_factor_body
-        dec _ex_depth
-        rts
-@deep:  lda #ERR_OVERFLOW        ; C=1 from the cmp
-        rts
-
-.proc _parse_factor_body
-        jsr skip_sp
-        PEEK_CHAR
-
-        cmp #'$'
-        beq @hex
-        cmp #'%'
-        beq @binary
-        cmp #'*'
-        beq @star
-        cmp #'"'
-        bne :+
-        jmp @chars
-:       cmp #'<'
-        beq @lo_byte
-        cmp #'>'
-        beq @hi_byte
-        cmp #'('
-        bne :+
-        jmp @paren
-:       cmp #'!'                ; NOT (complement)
-        bne :+
-        jmp @complement
-:       cmp #'-'                ; unary minus (negate)
-        bne :+
-        jmp @negate
-:
-
-        ; bare decimal (0-9)
-        cmp #'0'
-        bcc @chk_label
-        cmp #'9'+1
-        bcc @decimal_bare
-
-        ; label (a-z, or shifted-uppercase $C1-$DA folded in-place)
-@chk_label:
-        ; Fold shifted uppercase $C1-$DA → $41-$5A in-place (mirrors @lscan).
-        ; Without this, a symbol whose first char is SHIFT+letter on the C64
-        ; (PETSCII $C1-$DA) is rejected as "expected expression".
-        cmp #$C1
-        bcc @cnoshift
-        cmp #$DB
-        bcs @cnoshift
-        sec
-        sbc #$80
-        ldy #0
-        sta (expr_ptr),y        ; fold in-place so sym_lookup sees $41-$5A
-@cnoshift:
-        cmp #$41
-        bcc @err_expected
-        cmp #$5B
-        bcc @to_label           ; (a `.name` local arrives scoped: never here)
-
-@err_expected:
+; _ex_lit_done — a literal's end: no digit is exp val; else its class
+_ex_lit_done:
+        lda _ex_digits
+        bne _ex_class_j
+_ex_expected:
         lda #ERR_EXPECTED
         sec
         rts
+_ex_class_j:
+        jmp _ex_class
 
-@to_label:
-        jmp @label
-
-; ── $hex ───────────────────────────────────────────────
-@hex:   jsr _ex_adv_ptr
-        jmp parse_hex
-
-; ── bare decimal ───────────────────────────────────────
-@decimal_bare:
-        jmp parse_decimal
-
-; ── %binary ────────────────────────────────────────────
-@binary:
+.ifndef PLATFORM_M65
+_ex_ovfl_adv:                   ; the c64 takes the offending digit
         jsr _ex_adv_ptr
-        jmp parse_binary
+.endif
+_ex_ovfl:
+        lda #ERR_OVERFLOW
+        sec
+        rts
 
+; ═══════════════════════════════════════════════════════════
+; parse_binary — after %: up to 16 digits (m65 32).  Width by value.
+; The c64 takes a 17th digit, then answers ovfl; m65 refuses a 33rd.
+; ═══════════════════════════════════════════════════════════
+.proc parse_binary
+        jsr _ex_zero
+@loop:  jsr _ex_adv_ptr         ; past the %, then each digit
+        PEEK_CHAR
+        cmp #'0'
+        beq @bit
+        cmp #'1'
+        bne _ex_lit_done
+@bit:
+.ifdef PLATFORM_M65
+        ldx _ex_digits
+        cpx #32
+        bcs _ex_ovfl            ; a 33rd digit
+.endif
+        lsr                     ; '0' / '1': bit 0 into C
+        EX_ROL expr_val         ; (c64: C = a 1 shifted out)
+        bcs _ex_ovfl
+        inc _ex_digits
+.ifndef PLATFORM_M65
+        lda _ex_digits
+        cmp #17
+        bcs _ex_ovfl_adv        ; a 17th digit
+.endif
+        bne @loop               ; always
+.endproc
+
+; ═══════════════════════════════════════════════════════════
+; The literals.  parse_hex — after $: 1-4 hex digits (m65 1-8: 3-4
+; wide, 5-8 FAR); 3+ digits are wide.  The c64 takes a fifth digit,
+; then answers ovfl; m65 refuses a ninth.
+; ═══════════════════════════════════════════════════════════
+.proc parse_hex
+        jsr _ex_zero
+@loop:  jsr _ex_adv_ptr         ; past the $, then each digit
+        PEEK_CHAR
+        jsr hex_nybble
+        bcs @done
+.ifdef PLATFORM_M65
+        ldx _ex_digits
+        cpx #8
+        bcs _ex_ovfl            ; a ninth digit
+.endif
+        ldx #4
+:       EX_ASL expr_val
+        dex
+        bne :-
+        ora expr_val
+        sta expr_val
+        inc _ex_digits
+.ifndef PLATFORM_M65
+        lda _ex_digits
+        cmp #5
+        bcs _ex_ovfl_adv        ; a fifth digit
+.endif
+        bne @loop               ; always
+@done:  lda _ex_digits
+        beq _ex_expected
+        cmp #3
+        bcc @narrow
+        ldx #1
+.ifdef PLATFORM_M65
+        cmp #5
+        bcc :+
+        ldx #EXPR_FAR
+:
+.endif
+        txa
+        ora expr_wide
+        sta expr_wide
+@narrow:
+        clc
+        rts
+.endproc
+
+.proc _parse_factor_body
+        jsr skip_sp             ; A = the character, Y = 0
+        cmp #'$'
+        beq parse_hex
+        cmp #'%'
+        beq parse_binary
+        cmp #'('
+        beq @paren
+        cmp #'<'
+        beq @lo_byte
+        cmp #'>'
+        beq @hi_byte
+        cmp #'!'                ; NOT (complement)
+        beq @complement
+        cmp #'-'                ; unary minus (negate)
+        beq @negate
+        cmp #'*'
+        beq @star
+        cmp #'0'
+        bcc @nondigit
+        cmp #'9'+1
+        bcs @chk_label
+        jmp parse_decimal
+@nondigit:
+        cmp #'"'
+        bne @chk_label
+        jmp @chars
 ; ── * (program counter) ───────────────────────────────
 @star:  jsr _ex_adv_ptr
+        jsr _ex_zero            ; (m65: the upper word 0, flat)
         lda asm_pc
         sta expr_val
         lda asm_pc+1
         sta expr_val+1
-.ifdef PLATFORM_M65
-        lda #0                  ; the low word (flat: upper word 0)
-        sta expr_val+2
-        sta expr_val+3
-.endif
-        ; wide if PC > $FF
-        lda asm_pc+1
-        beq @star_zp
-        lda #1
-        sta expr_wide
-@star_zp:
-        clc
-        rts
+        jmp _ex_class           ; wide if PC > $FF
 
-; ── < (lo byte) — clears wide ────────────────────────
-@lo_byte:
-        jsr _ex_adv_ptr
-        jsr parse_factor
+; ── > (hi byte), < (lo byte) — narrow ────────────────
+@hi_byte:
+        jsr parse_factor_adv
         bcs @ret
+        lda expr_val+1
+        sta expr_val
+        bcc @narrow             ; always
+@lo_byte:
+        jsr parse_factor_adv
+        bcs @ret
+@narrow:
         lda #0
         sta expr_val+1
 .ifdef PLATFORM_M65
         sta expr_val+2
         sta expr_val+3
 .endif
-        sta expr_wide            ; < always produces ZP
+        sta expr_wide           ; < and > always produce ZP
         clc
 @ret:   rts
 
-; ── > (hi byte) — clears wide ────────────────────────
-@hi_byte:
+; ── ( expr ) ──────────────────────────────────────────
+@paren: jsr _ex_adv_ptr
+        jsr parse_expr          ; (its factor skips the blanks)
+        bcs @ret
+        jsr skip_sp
+        cmp #')'
+        bne @err_paren
         jsr _ex_adv_ptr
-        jsr parse_factor
-        bcs @ret2
-        lda expr_val+1
-        sta expr_val
-        lda #0
-        sta expr_val+1
-.ifdef PLATFORM_M65
-        sta expr_val+2
-        sta expr_val+3
-.endif
-        sta expr_wide            ; > always produces ZP
         clc
-@ret2:  rts
+        rts
+@err_paren:
+        lda #ERR_PAREN
+        sec
+        rts
 
 ; ── ! (complement / NOT) ──────────────────────────────
 @complement:
-        jsr _ex_adv_ptr
-        jsr parse_factor
-        bcs @ret2               ; error: keep C=1 and the code in A
-.ifdef PLATFORM_M65
-        ldx #3
+        jsr parse_factor_adv
+        bcs @ret                ; error: keep C=1 and the code in A
+        ldx #EX_BYTES-1
 :       lda expr_val,x
         eor #$FF
         sta expr_val,x
         dex
         bpl :-
         jmp _ex_class
-.else
-        lda expr_val
-        eor #$FF
-        sta expr_val
-        lda expr_val+1
-        eor #$FF
-        sta expr_val+1
-        ; wide if result > $FF
-        lda expr_val+1
-        beq @ret3
-        lda #1
-        sta expr_wide
-@ret3:  clc
-        rts
-.endif
 
-; ── - (negate / unary minus) ──────────────────────────
+; ── - (negate / unary minus): 0 - the value ──────────
 @negate:
-        jsr _ex_adv_ptr
-        jsr parse_factor
-        bcs @ret2               ; error: keep C=1 and the code in A
-.ifdef PLATFORM_M65
-        ldx #0                  ; 0 - the value, over 4 bytes
+        jsr parse_factor_adv
+        bcs @ret                ; error: keep C=1 and the code in A
+        ldx #0
         sec
 :       lda #0
         sbc expr_val,x
         sta expr_val,x
         inx
         txa
-        eor #4
+        eor #EX_BYTES
         bne :-
         jmp _ex_class
-.endif
-        ; two's complement: EOR $FF, then INC16
-        lda expr_val
-        eor #$FF
-        clc
-        adc #1
-        sta expr_val
-        lda expr_val+1
-        eor #$FF
-        adc #0
-        sta expr_val+1
-        ; wide if result > $FF
-        lda expr_val+1
-        beq @ret3b
-        lda #1
-        sta expr_wide
-@ret3b: clc
-        rts
 
-; ── ( expr ) ──────────────────────────────────────────
-@paren: jsr _ex_adv_ptr
-        jsr skip_sp
-        jsr parse_expr
-        bcs @ret4
-        jsr skip_sp
-        PEEK_CHAR
-        cmp #')'
-        bne @err_paren
-        jsr _ex_adv_ptr
-        clc
-@ret4:  rts
-
-@err_paren:
-        lda #ERR_PAREN
-        sec
-        rts
+        ; a label: a letter (a shifted one $C1-$DA folded in place, as
+        ; in the rest of the name; a `.name` local arrives scoped)
+@chk_label:
+        jsr fold_char_a
+        cmp #$41
+        bcc @err_expected
+        cmp #$5B
+        bcs @err_expected
+        sta (expr_ptr),y        ; Y = 0
+        bcc @label              ; always
+@err_expected:
+        jmp _ex_expected
 
 ; ── label ─────────────────────────────────────────────
-@label:
-        lda expr_ptr
+@label: lda expr_ptr
         sta sym_name
         lda expr_ptr+1
         sta sym_name+1
 @lscan: jsr _ex_adv_ptr
         PEEK_CHAR
-        ; Fold shifted uppercase $C1-$DA → $41-$5A in-place
-        cmp #$C1
-        bcc @lnoshift
-        cmp #$DB
-        bcs @lnoshift
-        sec
-        sbc #$80
-        ldy #0
-        sta (expr_ptr),y        ; fold in-place
-@lnoshift:
-        cmp #$41
-        bcc @lchk_dig
-        cmp #$5B
-        bcc @lscan
-@lchk_dig:
-        cmp #'0'
-        bcc @lchk_other
-        cmp #'9'+1
-        bcc @lscan
-@lchk_other:
-        cmp #'.'
-        beq @lscan
-        ; End of identifier — NUL-terminate, lookup, restore
-        PEEK_CHAR
-        pha
-        lda #0
+        jsr is_ident            ; letters (folded), digits, '.'
+        bcs @lend
+        sta (expr_ptr),y        ; a shifted letter folded in place
+        bcc @lscan              ; always
+@lend:  pha                     ; End of identifier — NUL-terminate,
+        lda #0                  ; lookup, restore
         sta (expr_ptr),y
         jsr sym_lookup
         pla
@@ -1344,16 +895,10 @@ parse_factor:
         rts
 .endif
 
-@err_undef:                      ; undefined: read as 0 (wide), note it,
-        lda #$80                 ; and parse on (expr.md § Undefined symbols)
+@err_undef:                     ; undefined: read as 0 (wide), note it,
+        lda #$80                ; and parse on (expr.md § Undefined symbols)
         sta expr_fwd
-        lda #0
-        sta expr_val
-        sta expr_val+1
-.ifdef PLATFORM_M65
-        sta expr_val+2
-        sta expr_val+3
-.endif
+        jsr _ex_zero
         lda #1
         sta expr_wide
         clc
@@ -1362,16 +907,10 @@ parse_factor:
 ; their PETSCII codes, the first the low byte; one is ZP, two ABS, four
 ; FAR (c64: ovfl).  The first character after the quote is always one,
 ; so `"""` is the quote itself.  _ex_digits counts them.
-.ifdef PLATFORM_M65
-@chars: jsr _ex_zero
-.else
-@chars: lda #0                  ; expr_val and the count
-        sta expr_val
-        sta expr_val+1
-        sta _ex_digits
-.endif
-        jsr _ex_adv_ptr         ; past the opening quote
-@ch:    PEEK_CHAR
+@chars: jsr _ex_zero            ; expr_val and the count
+@ch_adv:
+        jsr _ex_adv_ptr         ; past the opening quote, a character
+        PEEK_CHAR
         beq @ch_bad             ; the line ended: no closing quote
         ldx _ex_digits
         beq @ch_take            ; the first is always a character
@@ -1387,8 +926,7 @@ parse_factor:
         sta expr_val,x
 @ch_count:
         inc _ex_digits
-        jsr _ex_adv_ptr
-        jmp @ch
+        bne @ch_adv             ; always
 @ch_close:
         jsr _ex_adv_ptr         ; past the closing quote
         dex                     ; X = count - 1: 0, 1, (2: three), 3
@@ -1400,8 +938,7 @@ parse_factor:
         ldx #EXPR_FAR           ; four: FAR
 .else
         lda #ERR_OVERFLOW       ; four: 32 bits, the c64's are 16
-        sec
-        rts
+        rts                     ; (C=1 from the cpx)
 .endif
 @ch_abs:
         txa                     ; c64: X = 1 here; m65: 1 or EXPR_FAR
@@ -1410,64 +947,23 @@ parse_factor:
 @ch_ok: clc
         rts
 @ch_bad:
-        lda #ERR_EXPECTED
-        sec
-        rts
+        jmp _ex_expected
 
 .endproc
 
-.ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════
-; m65: the literals in 32 bits (expr.md § 32-bit values).
-; parse_hex — 1-8 hex digits: 3-4 wide, 5-8 FAR; a ninth is ovfl.
-; ═══════════════════════════════════════════════════════════
-.proc parse_hex
-        jsr _ex_zero
-@loop:  PEEK_CHAR
-        jsr hex_nybble
-        bcs @done
-        ldx _ex_digits
-        cpx #8
-        bcs @ovfl               ; a ninth digit
-        ldx #4
-:       asl expr_val
-        rol expr_val+1
-        rol expr_val+2
-        rol expr_val+3
-        dex
-        bne :-
-        ora expr_val
-        sta expr_val
-        jsr _ex_adv_ptr
-        inc _ex_digits
-        bne @loop               ; always
-@ovfl:  lda #ERR_OVERFLOW       ; C=1 from the cpx
-        rts
-@done:  lda _ex_digits
-        beq _ex_no_digits
-        cmp #3
-        bcc @narrow
-        ldx #1
-        cmp #5
-        bcc :+
-        ldx #EXPR_FAR
-:       txa
-        ora expr_wide
-        sta expr_wide
-@narrow:
-        clc
-        rts
-.endproc
-
-; ═══════════════════════════════════════════════════════════
-; parse_decimal — bare digits, up to $FFFFFFFF.  Width by value.
-; A flat literal H.AAAA first (_ex_flat), as it begins with a digit.
+; parse_decimal — bare digits (the first one at expr_ptr), up to $FFFF
+; (m65 $FFFFFFFF).  Width by value.  m65: a flat literal H.AAAA first
+; (_ex_flat), as it begins with a digit.
 ; ═══════════════════════════════════════════════════════════
 .proc parse_decimal
+.ifdef PLATFORM_M65
         jsr _ex_flat
         bcs :+
         rts                     ; C=0: a flat literal
-:       jsr _ex_zero
+:
+.endif
+        jsr _ex_zero
 @loop:  PEEK_CHAR
         cmp #'0'
         bcc @done
@@ -1475,7 +971,7 @@ parse_factor:
         bcs @done
         and #$0F                ; the digit
         pha
-        ldx #3                  ; val = val * 10 = (val * 4 + val) * 2
+        ldx #EX_BYTES-1         ; val = val * 10 = (val * 4 + val) * 2
 :       lda expr_val,x
         sta _ex_tmp,x
         dex
@@ -1484,7 +980,7 @@ parse_factor:
         bcs @ovfl_pla
         jsr @shl1
         bcs @ovfl_pla
-        jsr _ex_add4
+        jsr _ex_add
         bcs @ovfl_pla
         jsr @shl1
         bcs @ovfl_pla
@@ -1492,63 +988,43 @@ parse_factor:
         adc expr_val            ; C=0
         sta expr_val
         bcc @next
-        inc expr_val+1
+  .repeat ::EX_BYTES-1, i
+        inc expr_val+1+i
         bne @next
-        inc expr_val+2
-        bne @next
-        inc expr_val+3
-        beq @ovfl               ; carried out of bit 31
-@next:  jsr _ex_adv_ptr
-        inc _ex_digits
-        jmp @loop
+  .endrep
+        beq @ovfl               ; carried out of the top bit
 @ovfl_pla:
         pla
-@ovfl:  lda #ERR_OVERFLOW
-        sec
-        rts
-@done:  lda _ex_digits
-        beq _ex_no_digits
-        jmp _ex_class
-@shl1:  asl expr_val
-        rol expr_val+1
-        rol expr_val+2
-        rol expr_val+3
+@ovfl:  jmp _ex_ovfl
+@next:  jsr _ex_adv_ptr
+        jmp @loop
+@done:  jmp _ex_class
+@shl1:  EX_ASL expr_val
         rts
 .endproc
 
-_ex_no_digits:
-        lda #ERR_EXPECTED
-        sec
-        rts
-
 ; ═══════════════════════════════════════════════════════════
-; parse_binary — after %: up to 32 digits.  Width by value.
+; parse_factor — single value or unary operator
+;   Depth guard: every '(' and unary prefix recurses through here,
+;   so counting entries bounds the recursion (and its stack use) at
+;   EXPR_MAX_DEPTH levels; one more returns ERR_OVERFLOW.  `dec`
+;   keeps the body's A and C.  parse_factor_adv first steps past a
+;   prefix character.
 ; ═══════════════════════════════════════════════════════════
-.proc parse_binary
-        jsr _ex_zero
-@loop:  PEEK_CHAR
-        cmp #'0'
-        beq @bit
-        cmp #'1'
-        bne @done
-@bit:   ldx _ex_digits
-        cpx #32
-        bcs @ovfl               ; a 33rd digit
-        lsr                     ; '0' / '1': bit 0 into C
-        rol expr_val
-        rol expr_val+1
-        rol expr_val+2
-        rol expr_val+3
+parse_factor_adv:
         jsr _ex_adv_ptr
-        inc _ex_digits
-        bne @loop               ; always
-@ovfl:  lda #ERR_OVERFLOW       ; C=1 from the cpx
+parse_factor:
+        inc _ex_depth
+        lda _ex_depth
+        cmp #EXPR_MAX_DEPTH+2   ; levels above the innermost value
+        bcs @deep
+        jsr _parse_factor_body
+        dec _ex_depth
         rts
-@done:  lda _ex_digits
-        beq _ex_no_digits
-        jmp _ex_class
-.endproc
+@deep:  lda #ERR_OVERFLOW        ; C=1 from the cmp
+        rts
 
+.ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════
 ; _ex_flat — a flat literal at expr_ptr (repl.md § Banks): one to four
 ; hex digits valued up to $FFF (the bank word), a dot, exactly four
@@ -1598,13 +1074,8 @@ _ex_no_digits:
         lda (expr_ptr),y
         jsr hex_nybble
         bcc @no                 ; a fifth offset digit
-        tya                     ; past the literal
-        clc
-        adc expr_ptr
-        sta expr_ptr
-        bcc :+
-        inc expr_ptr+1
-:       lda #EXPR_FAR
+        jsr expr_add_y          ; past the literal
+        lda #EXPR_FAR
         ora expr_wide
         sta expr_wide
         clc
@@ -1612,208 +1083,57 @@ _ex_no_digits:
 @no:    sec
         rts
 .endproc
-
-.else
-; ═══════════════════════════════════════════════════════════
-; parse_hex — 1-4 hex digits. Sets wide if 3+ digits.
-; ═══════════════════════════════════════════════════════════
-.proc parse_hex
-        lda #0
-        sta expr_val
-        sta expr_val+1
-        sta _ex_digits
-
-@loop:  PEEK_CHAR
-        jsr hex_nybble
-        bcs @done
-        pha
-        asl expr_val
-        rol expr_val+1
-        asl expr_val
-        rol expr_val+1
-        asl expr_val
-        rol expr_val+1
-        asl expr_val
-        rol expr_val+1
-        pla
-        ora expr_val
-        sta expr_val
-        jsr _ex_adv_ptr
-        inc _ex_digits
-        lda _ex_digits
-        cmp #5
-        bcc @loop
-        lda #ERR_OVERFLOW
-        sec
-        rts
-
-@done:  lda _ex_digits
-        beq @no_digits
-        ; Set wide if 3+ digits
-        cmp #3
-        bcc @narrow
-        lda #1
-        ora expr_wide
-        sta expr_wide
-@narrow:
-        clc
-        rts
-@no_digits:
-        lda #ERR_EXPECTED
-        sec
-        rts
-.endproc
-
-; ═══════════════════════════════════════════════════════════
-; parse_decimal — bare digits. Wide if result > $FF.
-; ═══════════════════════════════════════════════════════════
-.proc parse_decimal
-        lda #0
-        sta expr_val
-        sta expr_val+1
-        sta _ex_digits
-
-@loop:  PEEK_CHAR
-        cmp #'0'
-        bcc @done
-        cmp #'9'+1
-        bcs @done
-        sec
-        sbc #'0'
-        pha
-        ; val = val * 10
-        lda expr_val
-        sta _ex_tmp
-        lda expr_val+1
-        sta _ex_tmp+1
-        asl expr_val
-        rol expr_val+1
-        bcs @overflow
-        asl expr_val
-        rol expr_val+1
-        bcs @overflow
-        lda expr_val
-        clc
-        adc _ex_tmp
-        sta expr_val
-        lda expr_val+1
-        adc _ex_tmp+1
-        bcs @overflow
-        sta expr_val+1
-        asl expr_val
-        rol expr_val+1
-        bcs @overflow
-        ; val += digit
-        pla
-        clc
-        adc expr_val
-        sta expr_val
-        lda expr_val+1
-        adc #0
-        sta expr_val+1
-        bcs @overflow2
-
-        jsr _ex_adv_ptr
-        inc _ex_digits
-        jmp @loop
-
-@overflow:
-        pla
-@overflow2:
-        lda #ERR_OVERFLOW
-        sec
-        rts
-
-@done:  lda _ex_digits
-        beq @no_digits
-        ; wide if result > $FF
-        lda expr_val+1
-        beq :+
-        lda #1
-        ora expr_wide
-        sta expr_wide
-:       clc
-        rts
-@no_digits:
-        lda #ERR_EXPECTED
-        sec
-        rts
-.endproc
-
-; ═══════════════════════════════════════════════════════════
-; parse_binary — after %. Wide if result > $FF.
-; ═══════════════════════════════════════════════════════════
-.proc parse_binary
-        lda #0
-        sta expr_val
-        sta expr_val+1
-        sta _ex_digits
-
-@loop:  PEEK_CHAR
-        cmp #'0'
-        beq @bit
-        cmp #'1'
-        beq @bit
-        jmp @done
-
-@bit:   sec
-        sbc #'0'
-        asl expr_val
-        rol expr_val+1
-        bcs @overflow_chk
-        ora expr_val
-        sta expr_val
-        jsr _ex_adv_ptr
-        inc _ex_digits
-        lda _ex_digits
-        cmp #17
-        bcc @loop
-@overflow_chk:
-        lda #ERR_OVERFLOW
-        sec
-        rts
-
-@done:  lda _ex_digits
-        beq @no_digits
-        lda expr_val+1
-        beq :+
-        lda #1
-        ora expr_wide
-        sta expr_wide
-:       clc
-        rts
-@no_digits:
-        lda #ERR_EXPECTED
-        sec
-        rts
-.endproc
-
 .endif
 
 ; ═══════════════════════════════════════════════════════════
-; hex_nybble — A = char → 0-15 (C=0) or C=1 if not hex
+; hex_nybble — A = char → 0-15 (C=0) or C=1 if not hex: 0-9 and a-f
+; as typed unshifted ($41-$46, or ASCII $61-$66)
 ; ═══════════════════════════════════════════════════════════
 .proc hex_nybble
-        cmp #$30                ; '0'
-        bcc @bad
         cmp #$3A                ; '9'+1
-        bcc @digit
+        bcs @letter
+        sbc #$2F                ; C=0: A - '0'; below '0' wraps high
+        cmp #10                 ; C=0: a digit
+        rts
+@letter:
         ora #$20                ; fold uppercase $41-$46 → $61-$66
-        cmp #$61                ; 'a'
-        bcc @bad
-        cmp #$67                ; 'f'+1
-        bcs @bad
-        sec
-        sbc #$61-10             ; 'a'-10
-        clc
-        rts
-@digit: sec
-        sbc #$30                ; '0'
-        clc
-        rts
-@bad:   sec
-        rts
+        sbc #$61                ; C=1: A - 'a'
+        cmp #6
+        bcs @r                  ; not a-f
+        adc #10                 ; C=0
+@r:     rts
 .endproc
+
+; ═══════════════════════════════════════════════════════════
+; fold_char_a — fold PETSCII shifted uppercase $C1-$DA to plain
+; uppercase $41-$5A.  In/out: A; keeps X, Y.
+; is_ident — C=0 iff A (folded, returned in A) is an identifier
+; character: a letter, a digit or '.'.  Keeps X, Y.
+; ═══════════════════════════════════════════════════════════
+fold_char_a:
+        cmp #$C1
+        bcc @r
+        cmp #$DB
+        bcs @r
+        sbc #$7F                ; C=0: A - $80
+@r:     rts
+
+is_ident:
+        jsr fold_char_a
+        cmp #$41
+        bcc @chkd
+        cmp #$5B
+        bcc @yes
+@chkd:  cmp #$30
+        bcc @chkp
+        cmp #$3A
+        bcc @yes
+@chkp:  cmp #$2E
+        beq @yes
+        sec
+        rts
+@yes:   clc
+        rts
 
 .ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════
@@ -1834,11 +1154,7 @@ _ex_no_digits:
 ; ═══════════════════════════════════════════════════════════
 .proc expr_error_str
         ldx last_err
-.ifdef PLATFORM_M65
-        cpx #ERR_RANGE+1        ; 0-7 valid error codes
-.else
-        cpx #7                  ; 0-6 valid error codes
-.endif
+        cpx #ERR_LAST+1         ; the valid codes
         bcc :+
         ldx #0
 :       lda err_str_lo,x
@@ -1848,4 +1164,3 @@ _ex_no_digits:
         pla
         rts
 .endproc
-

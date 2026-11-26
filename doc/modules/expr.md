@@ -32,9 +32,10 @@ gave the then-undefined symbol.
 `_ex_depth`, `_mul_tmp`, `_div_rem`, on m65 `_ex_sp`, `_ex_stk`,
 `_ex_far` (BSS); `sym_name`, and through `sym_lookup` `sym_val`,
 `sym_wide`, `sym_fwd` and symtab's ZP scratch.  **Writes
-the input text:** a shifted letter ($C1–$DA) inside a label is folded
-to $41–$5A in place, and the byte after each label is NUL'd for the
-lookup and then restored.
+the input text:** each label character is written back folded — a
+shifted letter ($C1–$DA) becomes $41–$5A in place, every other byte
+is rewritten unchanged — and the byte after each label is NUL'd for
+the lookup and then restored.
 
 `expr_eval` owns its KERNAL banking — callers don't manage it.  It
 brackets the evaluation with `kernal_bank_out` / `kernal_bank_in`
@@ -86,6 +87,21 @@ strings.s).  A `last_err` of 7 or more reads as 0 (empty string)
 — on m65 8 or more.
 **Clobbers:** A, X
 
+### The scanner helpers
+
+Exported for asm_src's line scanner, which reads a source line through
+`expr_ptr` (asm_src.md § Design); `fold_char_a` and `is_ident` live
+here because the label scanner uses them and the asm_core test bundle
+links expr.s without asm_src.s.
+
+| Routine | In | Out | Clobbers |
+|---|---|---|---|
+| `expr_skip_ws` | `expr_ptr` | `expr_ptr` past white space ($20, $A0, $09); A = the character there, Y = 0, Z = 0 (also at a NUL) | A, Y |
+| `expr_adv` | `expr_ptr` | `expr_ptr` + 1 | — |
+| `expr_add_y` | `expr_ptr`, Y | `expr_ptr` + Y | A |
+| `fold_char_a` | A | A: $C1–$DA folded to $41–$5A, else unchanged | flags |
+| `is_ident` | A | A folded (`fold_char_a`); C = 0 iff it is a letter $41–$5A, a digit or `.` | flags |
+
 ### last_err
 Exported BSS byte: the last return code (`expr_eval` writes it on
 every exit).  `asm_line` also stores 3 into it when an immediate
@@ -95,8 +111,9 @@ would run past `$FFFF`, so `expr_error_str` names those errors `ovfl`
 
 ### Memory
 
-**ZP (3 bytes):** `_ex_tmp` (2), `_ex_digits` (1).  The left
-operand's width lives on the stack.  m65: none — both are expr.s's
+**ZP (3 bytes):** `_ex_tmp` (2), `_ex_digits` (1).  A pending left
+operand lives on the hardware stack ([§ Width propagation](#width-propagation)).
+m65: none — both are expr.s's
 BSS, `_ex_tmp` 4 bytes ([zp.md § The m65 base page](zp.md#the-m65-base-page)).
 
 **BSS (7 bytes):** `last_err` (1, exported), `_ex_depth` (1, nesting
@@ -107,9 +124,8 @@ m65: 218 bytes — `_ex_tmp` (4), `_ex_digits` (1), `_mul_tmp` and
 stack `_ex_stk` (198,
 [§ 32-bit values](#32-bit-values-m65)).
 
-**RODATA:** none on the c64; on m65 18 bytes, `_ex_op_lo` /
-`_ex_op_hi` (9 each) — `_ex_binop`'s dispatch to the 32-bit
-operators.
+**RODATA (18 bytes):** `_ex_op_lo` / `_ex_op_hi` (9 each) —
+`_ex_binop`'s dispatch to the operators.
 
 **Depends on:** cse_io (`io_is_blank`), symtab (`sym_lookup`,
 `sym_fwd`), mem (`kernal_bank_out` / `kernal_bank_in` for the
@@ -133,6 +149,29 @@ factor     = '$'hex | '%'bin | decimal | '*' | label        [parse_factor]
            | '(' expr ')'
 ```
 
+### The operator engine
+
+One engine serves both platforms: a value is `EX_BYTES` wide (2 on the
+c64, 4 on m65) and every operator loops over its bytes.
+`parse_expr`, `parse_add` and `parse_mul` only recognise their
+operators; each hands the operator's index (in Y) to `_ex_binop`, which
+keeps the left operand — its value, its width and the operator — while
+it parses the right operand a level tighter (`_ex_right`: `parse_add`,
+`parse_mul` or `parse_factor`), takes the left operand back into
+`_ex_tmp`, ORs its width into `expr_wide`, and enters the operator
+through `_ex_op_lo` / `_ex_op_hi` (RTS dispatch).  The operator leaves
+the result in `expr_val`, ORs the result's class into `expr_wide`
+(`_ex_class`: ABS above $FF, on m65 FAR above $FFFF) and returns C = 0
+to the parser's loop — or C = 1 with the error in A (`/` by zero).
+The c64 keeps a pending left operand on the hardware stack (4 bytes:
+width, value, operator), m65 on its operand stack
+([§ 32-bit values](#32-bit-values-m65)).
+
+The literal parsers share `_ex_zero` (value and digit count 0),
+`_ex_lit_done` (no digit: `exp val`; else the value's class) and the
+overflow tail.  `*`, `!`, `-` and the decimal and binary literals take
+their width from `_ex_class` too.
+
 ### 32-bit values (m65)
 
 On m65 a value is 32 bits: `expr_val` is 4 bytes (base
@@ -151,7 +190,7 @@ expression level (one each in `parse_expr`, `parse_add`,
 bytes); a guard answers `ovfl` past them.  An error returns at once,
 leaving the stack to the next evaluation's reset.  The m65 evaluator
 therefore pushes only return addresses: its hardware-stack use is
-below the c64's 3 bytes a pending operand
+below the c64's 4 bytes a pending operand
 ([memory_design.md § Kernel stack budget](../memory_design.md#kernel-stack-budget)).
 
 | Factor (m65) | Value | Width |
@@ -227,7 +266,8 @@ Operators:
 Each binary operator pushes its left operand's width onto the
 hardware stack (m65: the operand stack, [§ 32-bit
 values](#32-bit-values-m65)) with the left operand's value while the
-right operand is parsed, and ORs it back in afterwards, so a nested `<`/`>` or a
+right operand is parsed, and ORs it back in afterwards
+([§ The operator engine](#the-operator-engine)), so a nested `<`/`>` or a
 nested operator never erases an outer operand's width:
 `$0000+(<$12+1)` is ABS.
 
@@ -241,7 +281,8 @@ programmer wrote a 4-digit literal, signalling absolute intent.
 - `<` = lo byte, `>` = hi byte (unary prefix)
 
 **Label resolution:** sets `sym_name` to point into the expression
-text, NUL-terminates it at the end of the identifier, calls
+text, scans the name with `is_ident` (writing each character back
+folded), NUL-terminates it at the end of the identifier, calls
 `sym_lookup`, and restores the original byte.
 
 ## Undefined symbols

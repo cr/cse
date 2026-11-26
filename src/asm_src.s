@@ -32,7 +32,7 @@
         .import         info_bank                           ; log.s
 .endif
         .import         sym_define, sym_clear, sym_stamp    ; symtab.s
-        .import         expr_fwd                            ; expr.s
+        .import         expr_fwd, fold_char_a, is_ident     ; expr.s
 SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp)
         .import         kernal_bank_out, kernal_bank_in     ; mem.s
         .importzp       kernal_out                          ; zp.s
@@ -183,38 +183,6 @@ _bank_out_tmp:
         inc _as_ptr+1
         jmp @lp
 :       rts
-.endproc
-
-; ── fold_char_a ────────────────────────────────────────────────────────────
-; Fold PETSCII shifted uppercase $C1-$DA to plain uppercase $41-$5A.  In/out: A.
-.proc fold_char_a
-        cmp #$C1
-        bcc :+
-        cmp #$DB
-        bcs :+
-        sec
-        sbc #$80
-:       rts
-.endproc
-
-; ── is_ident ───────────────────────────────────────────────────────────────
-; C=0 if A (after folding) is a valid identifier char (alpha/digit/dot).
-.proc is_ident
-        jsr fold_char_a
-        cmp #$41
-        bcc @chkd
-        cmp #$5B
-        bcc @yes
-@chkd:  cmp #$30
-        bcc @chkp
-        cmp #$3A
-        bcc @yes
-@chkp:  cmp #$2E
-        beq @yes
-        sec
-        rts
-@yes:   clc
-        rts
 .endproc
 
 ; ── set_expr_off ───────────────────────────────────────────────────────────

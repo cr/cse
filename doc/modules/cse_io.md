@@ -478,9 +478,9 @@ two sources:
 Code that needs case-insensitive comparison or display folds it:
 
 - `fold_char` in `symtab.s` — folds the letters $C1–$DA → $41–$5A
-- Label scanner in `expr.s` — folds $C1–$DA in place
-- `fold_block` / `fold_char_a` in `asm_src.s` — fold $C1–$DA in label
-  and `.const` names
+- `fold_char_a` / `is_ident` in `expr.s` — the label scanner folds
+  $C1–$DA in place; `fold_block` in `asm_src.s` folds label and
+  `.const` names with them
 - `_asm_rd_upper` in `asm_line.s` — folds the mnemonic key with
   `AND #$5F`
 - `_hex_val` in `repl.s` — accepts $C1–$C6 for hex A–F

@@ -384,7 +384,7 @@ a break may occur.  The 64 bytes hold the BRK frame (6 bytes: 3 CPU,
 call chain, and the REPL commands typed at a break (`m`, `.`, `d`,
 `r`, stepping), with margin.  Measured from `reg_sp`, the break and
 the commands typed at it (`r`, `@`, `m`, `d`, `.`, `?`, `t`, `b`) take
-31 bytes on c64 and 32 on m65, the deepest an expression (`?`):
+36 bytes on c64 and 32 on m65, the deepest an expression (`?`):
 `TestKernelStackBudget` (test_kernel_transition.py) and
 `test_break_path_stays_within_64_bytes` (test_m65_repl.py) gate the 64.
 

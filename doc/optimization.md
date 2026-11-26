@@ -313,14 +313,15 @@ subroutine end up *under* the return address.  Either keep the
 pushes at the call site (as shown), or use a trampoline that
 swaps the return address around the pushed values.
 
-A secondary entry point (`_ex_op_setup_2adv`, c64) handles
-two-character operators like `<<` and `>>` that need two
-`_ex_adv_ptr` calls; the m65's `_ex_ops` passes the first character
-itself and enters `_ex_op_setup`.
+The step after it takes the whole operator path into one routine: the
+precedence levels only recognise their operator and pass its index to
+a shared `_ex_binop`, which keeps the left operand (pushed with the
+operator, so the caveat is met inside the routine), parses the right
+operand and enters the operator through an RTS-dispatch table.
 
-Used in: `expr.s` (c64) — 9 operators (`& £ ^ + - * / << >>`) across
-3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`); on m65
-the one operator path of the 32-bit `_ex_ops`.
+Used in: `expr.s` — 9 operators (`& £ ^ + - * / << >>`) across
+3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`), one
+`_ex_binop` on both platforms (expr.md § The operator engine).
 
 ## 17. Extract repeated ZP-to-ZP pointer copies as helpers
 
