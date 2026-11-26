@@ -248,12 +248,15 @@ FK_F2 = * - fk_keys + 1
         sta COLD_ZP,x
         dex
         bpl @save_zp
-        ; The ZP cells in the old holes hold BASIC's bytes; the two read
-        ; before any write start at 0 (main_key and run_user_pending are
-        ; written first: main_loop, reset_globals).
-        inx                     ; X = 0
-        stx warm_guard
-        stx stop_cooldown
+        ; CSE's ZP held BASIC's bytes (CHRGET at $73-$8A, the FP work
+        ; area): every cell starts at 0, as BSS does (the m65 loader
+        ; clears CSE's base page the same way).
+        lda #0
+        ldx #$7D
+@zero_zp:
+        sta $02,x               ; $7F down to $02
+        dex
+        bpl @zero_zp
 
         lda CPU_PORT
         and #$FE

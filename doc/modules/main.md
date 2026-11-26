@@ -14,7 +14,8 @@
 for `main.s`; it is exercised at Tier I on the production PRG in
 [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py):
 vectors (`TestSetupInterrupts`), cold init (`TestColdInitHandoff`,
-`TestColdInitTerminalState`, `TestBootsCleanly`), the BRK/NMI
+`TestColdInitTerminalState`, `TestBootsCleanly`, `TestColdInitZeroPage`:
+BASIC's bytes planted in the ZP), the BRK/NMI
 dispatch and its classification (`TestBreakpointHit`,
 `TestNmiUserland`, `TestNmiKernelMode`, `TestRestoreAloneInUserland`,
 `TestBrkKernelFault`, `TestStepChain`, `TestTagClassification`,
@@ -263,8 +264,8 @@ m65 zp.s's BSS — `esc_armed` alone in CSE's base page.
 
 | Cell | c64 | Purpose |
 |---|---|---|
-| `warm_guard` | `$0F` | `cse_recover` re-entry guard; 0 from cold init (`_main` step 2). |
-| `stop_cooldown` | `$13` | RUN/STOP edge filter (§ Keyboard), also set by repl.s's `hygiene_after_userland`; 0 from cold init (`_main` step 2). |
+| `warm_guard` | `$0F` | `cse_recover` re-entry guard; 0 from cold init (`_main` step 2, as all of CSE's ZP). |
+| `stop_cooldown` | `$13` | RUN/STOP edge filter (§ Keyboard), also set by repl.s's `hygiene_after_userland`; 0 from cold init (`_main` step 2, as all of CSE's ZP). |
 | `main_key` | `$2C` | the key `main_loop` is dispatching. |
 | `run_user_pending` | `$36` | `MODE_NONE` (0) / `MODE_JUMP` (1) / `MODE_RESUME` (2), from `src/run_state.inc`: set by repl.s's `j`/`g`/`c`/`t`/`o`, dispatched by `main_loop` after `exec_line` returns; 0 from `reset_globals`. |
 | `esc_armed` | — | (m65 only, base page) the REPL's last key was ESC: a following 4, 5 or 8 switches the screen mode. |
@@ -304,8 +305,9 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
    $80 (disable C= + SHIFT charset toggle).
 2. **Save $01-$7F to `COLD_ZP`** (RAM under the KERNAL) so
    `cse_exit_to_basic` can restore BASIC's ZP and CPU port; then
-   `warm_guard` and `stop_cooldown` = 0 — CSE's ZP holds BASIC's
-   bytes, and these two are read before anything writes them.
+   `$02–$7F` = 0 — CSE's ZP held BASIC's bytes (CHRGET's code at
+   `$73–$8A`, the FP work area), and every cell starts at 0 as BSS
+   does (the m65 loader clears CSE's base page the same way).
 3. **Unmap BASIC ROM** (`$01 &= ~1` → $36).  CSE owns $A000-$BFFF
    from this point.
 4. **`setup_interrupts`** — patch all four vectors.  Must happen

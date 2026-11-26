@@ -558,8 +558,8 @@ where listed under *Behaviour* below.
 ### Status
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
-code review after them (§ Code review: PRGs 6510 20 428 B, 6502
-20 160 B, m65 28 428 B; workspace 33 792 / 33 536 B); open: A3
+code review after them (§ Code review) and its cold-init ZP fix (PRGs
+6510 20 432 B, 6502 20 164 B, m65 28 428 B; workspace 33 792 / 33 536 B); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the CDD Maintenance
 round the milestone calls for, the merge of `dev` into `main` and the
@@ -603,7 +603,7 @@ The queue, in order.
   generators and the harnesses, in eight rounds; the TODO pass's
   sightings were closed by the fixes cycle before it.  Its deferred
   items are listed there; the cold-init zero-page bug it turned up is
-  in § Bugs › C64.
+  fixed (§ Records › Fixed bugs).
 
 ## Bugs
 
@@ -616,17 +616,7 @@ marked.
 
 ### C64
 
-- [ ] **Cold init leaves BASIC's bytes in CSE's zero page.**  _main
-  saves `$01–$7F` to `COLD_ZP` but clears only `warm_guard` and
-  `stop_cooldown`; every other C64 ZP cell starts with what BASIC left
-  there, and the loader zeroes BSS only.  After `RUN` the cells at
-  `$7C–$7E` hold CHRGET's code: at the first prompt `ed_prompt` = $C9,
-  `fk_chain` = $3A, `ed_quote` = $B0; `in_userland`, `warm_cont`,
-  `kernal_out` (`$57–$5A`) hold the FP work area's bytes.
-  Reproduced in C64Emu (CHRGET and a non-zero `$57–$60` planted before
-  `_main`, read at `main_loop_top`); the tests start from zeroed RAM,
-  so none saw it.  Fix: zero `$02–$7F` after the save (≈ +4 B over the
-  two stores it replaces), with a test that plants BASIC's bytes.
+(None open.)
 
 ### m65
 
@@ -5023,6 +5013,24 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the v1.1 code review) **Cold init left
+  BASIC's bytes in CSE's C64 zero page.**  `_main` saved `$01–$7F` to
+  `COLD_ZP` but cleared only `warm_guard` and `stop_cooldown`; the
+  loader zeroes BSS only.  After `RUN`, CHRGET's code at `$73–$8A`
+  gave `ed_prompt` = $C9, `fk_chain` = $3A, `ed_quote` = $B0 at the
+  first prompt, and `in_userland`, `warm_cont`, `kernal_out` held the
+  FP work area's bytes (`$57–$60`) — with a non-zero `kernal_out`
+  cold init reached KCODE with the KERNAL in.  The m65 was never
+  affected (its loader clears CSE's base page).  Fix: `$02–$7F` = 0
+  after the save (main.md § Layer 1, step 2), +4 B on both C64 builds
+  (budget raised in its own commit).  Tests: test_kernel_transition.py
+  `TestColdInitZeroPage` (a boot with BASIC's bytes planted reaches
+  the prompt with a zeroed-RAM boot's ZP; `COLD_ZP` keeps BASIC's).
+  *Escape.*  Every C64Emu test boots from zeroed RAM, so no test saw a
+  ZP cell's first value; the cells that moved into ZP over time (v1.1:
+  `ed_prompt`, `fk_chain`, `ed_quote`, `ed_undo`; the code review:
+  main.s's four) each assumed BSS's zero.
 
 - [x] (fixed 2026-11-25, the v1.1 doc review) **An instruction
   operand's quoted `;` cut the line** (`lda #";"` → `exp val`), and a

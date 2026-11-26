@@ -379,6 +379,51 @@ class TestBootsCleanly:
         )
 
 
+class TestColdInitZeroPage:
+    """`_main` step 2 (main.md § Layer 1): after the `COLD_ZP` save,
+    CSE's ZP `$02–$7F` starts at 0 whatever BASIC left there.  After
+    `RUN`, CHRGET's code sits at `$73–$8A` (`ed_prompt`, `fk_chain`,
+    `ed_quote` at `$7C–$7E` read $C9 / $3A / $B0) and the FP work area
+    at `$57–$60` (`in_userland`, `warm_cont`, `kernal_out`); the other
+    tests start from zeroed RAM and never see it.  A boot with BASIC's
+    bytes planted must reach the first prompt with the same ZP as a
+    boot from zeroed RAM, on every C64 build."""
+
+    # CHRGET / CHRGOT as BASIC's cold start copies them to $73
+    CHRGET = bytes.fromhex("E67AD002E67BAD0002C93AB00AC920F0EF38E93038E9D060")
+
+    def _boot(self, cse_prg_per_cpu, planted):
+        prg, map_path = cse_prg_per_cpu
+        e = C64Emu()
+        e.load_prg(prg, map_path)
+        if planted:
+            for a in range(0x02, 0x80):
+                e.memory[a] = 0xA5
+            for i, b in enumerate(self.CHRGET[:0x80 - 0x73]):
+                e.memory[0x73 + i] = b
+        e.run_until(e.sym("main_loop_top"), start_at=e.sym("_main"),
+                    max_cycles=2_000_000)
+        return e
+
+    def test_basic_bytes_do_not_survive_cold_init(self, cse_prg_per_cpu):
+        clean = self._boot(cse_prg_per_cpu, planted=False)
+        dirty = self._boot(cse_prg_per_cpu, planted=True)
+        for name in ("in_userland", "warm_cont", "kernal_out",
+                     "ed_prompt", "fk_chain", "ed_quote", "ed_undo"):
+            assert dirty.memory[dirty.sym(name)] == 0, name
+        diff = [f"${a:02X}: ${dirty.memory[a]:02X} != ${clean.memory[a]:02X}"
+                for a in range(0x02, 0x80)
+                if dirty.memory[a] != clean.memory[a]]
+        assert not diff, "ZP differs from a zeroed-RAM boot: " + ", ".join(diff)
+
+    def test_cold_zp_keeps_basics_bytes(self, cse_prg_per_cpu):
+        """The save still takes BASIC's bytes, for cse_exit_to_basic."""
+        dirty = self._boot(cse_prg_per_cpu, planted=True)
+        cold = 0xEF00                            # COLD_ZP: $01..$7F, under the KERNAL
+        assert dirty._ram[cold + 0x7C - 1] == 0xC9
+        assert dirty._ram[cold + 0x57 - 1] == 0xA5
+
+
 # ── 3. return_to_userland → clean RTS ────────────────────────────────
 
 class TestReturnToUser:
