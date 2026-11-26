@@ -844,9 +844,6 @@ _ex_ovfl:
         cmp #$5B
         bcs @err_expected
         sta (expr_ptr),y        ; Y = 0
-        bcc @label              ; always
-@err_expected:
-        jmp _ex_expected
 
 ; ── label ─────────────────────────────────────────────
 @label: lda expr_ptr
@@ -903,6 +900,9 @@ _ex_ovfl:
         sta expr_wide
         clc
         rts
+@err_expected:
+        jmp _ex_expected
+
 ; ── "c" "cc" "cccc" — characters (assembler_syntax.md § Numeric formats):
 ; their PETSCII codes, the first the low byte; one is ZP, two ABS, four
 ; FAR (c64: ovfl).  The first character after the quote is always one,
@@ -911,13 +911,13 @@ _ex_ovfl:
 @ch_adv:
         jsr _ex_adv_ptr         ; past the opening quote, a character
         PEEK_CHAR
-        beq @ch_bad             ; the line ended: no closing quote
+        beq @err_expected       ; the line ended: no closing quote
         ldx _ex_digits
         beq @ch_take            ; the first is always a character
         cmp #'"'
         beq @ch_close
         cpx #4
-        bcs @ch_bad             ; a fifth
+        bcs @err_expected       ; a fifth
 @ch_take:
 .ifndef PLATFORM_M65
         cpx #2                  ; c64: two bytes of expr_val; the
@@ -932,7 +932,7 @@ _ex_ovfl:
         dex                     ; X = count - 1: 0, 1, (2: three), 3
         beq @ch_ok              ; one: ZP
         cpx #2
-        beq @ch_bad             ; three
+        beq @err_expected       ; three
         bcc @ch_abs             ; two: ABS
 .ifdef PLATFORM_M65
         ldx #EXPR_FAR           ; four: FAR
@@ -946,8 +946,6 @@ _ex_ovfl:
         sta expr_wide
 @ch_ok: clc
         rts
-@ch_bad:
-        jmp _ex_expected
 
 .endproc
 

@@ -105,73 +105,6 @@ _dir_errs:      .res 1          ; asm_errors (low) before a directive
 
         .include "log.inc"      ; LOG_ERR / LOG_WARN / LOG_INFO
 
-; ── The error tails ────────────────────────────────────────────────────────
-; Each loads its message and enters emit_error: reached by jmp (a tail
-; call — emit_error's rts returns to the handler's caller) or by jsr
-; (returns to the handler).  A message's high byte is never 0.
-_bad_insn_err:                  ; bad insn: a syntax error, an unknown directive
-        lda #<s_bad_insn
-        ldx #>s_bad_insn
-        bne emit_error
-_exp_quot_err:                  ; exp ": a string directive without its quote
-        lda #<s_exp_quot
-        ldx #>s_exp_quot
-        bne emit_error
-_exp_name_err:                  ; exp id: a missing or malformed name
-        lda #<s_exp_name
-        ldx #>s_exp_name
-        bne emit_error
-_too_long_err:                  ; too long: a label over MAX_LABEL, an
-        lda #<s_too_long        ;   instruction text over INSN_MAX
-        ldx #>s_too_long
-        bne emit_error
-_fwd_ref_err:                   ; fwd ref
-        lda #<s_fwd_ref
-        ldx #>s_fwd_ref
-        bne emit_error
-_sym_full_err:                  ; sym full
-        lda #<s_sym_full
-        ldx #>s_sym_full
-        bne emit_error
-_bad_val_err:                   ; bad val: a directive's value
-        lda #<s_bad_val
-        ldx #>s_bad_val
-        ; fall through
-
-; ── emit_error ─────────────────────────────────────────────────────────────
-; Print error on pass 1 and increment error count.
-;   In: A/X = PETSCII message pointer
-emit_error:
-        ldy asm_pass
-        beq _log_rts            ; pass 0: silent, not counted
-        inc asm_errors
-        bne :+
-        inc asm_errors+1
-:       ldy #LOG_ERR
-; _log_msg — the line `;?N: msg` (Y = LOG_ERR) or `;!N: msg` (LOG_WARN),
-; N the line number.  In: Y = the tag, A/X = msg.  The KERNAL is banked
-; in for the print through $01 directly — kernal_bank_in is a no-op
-; while kernal_out = 1 — and out again after (the $FFFE RAM vector
-; handles an IRQ meanwhile).  m65: no banking.
-_log_msg:
-        pha                     ; msg lo
-        txa
-        pha                     ; msg hi
-        BANK_FORCE_IN
-        jsr log_open            ; ";?" / ";!"
-        lda _line_num
-        ldx _line_num+1
-        jsr io_putdec
-        puts s_err_sep          ; ": "
-        pla
-        tax                     ; msg hi
-        pla                     ; msg lo
-        jsr io_puts
-        jsr log_close           ; clear_eol
-        BANK_FORCE_OUT
-_log_rts:
-        rts
-
 ; ── _emit_byte ────────────────────────────────────────────────────────────
 ; Emit byte in A to (asm_pc) on pass 1; advance asm_pc+asm_size always.
 ; The single gate for every output byte: only the workspace,
@@ -552,9 +485,8 @@ name_lookup:
 ; `.cpu NAME` (assembler_syntax.md § .cpu): a member of the build's set.
 set_cpu:
         jsr cpu_lookup
-        bcc :+
-        jmp _bad_val_err
-:       sta asm_cpu
+        bcs _bad_val_err
+        sta asm_cpu
         jmp expr_add_y          ; past the name (the line's end check follows)
 
 ; ── process_directive ──────────────────────────────────────────────────────
@@ -566,15 +498,81 @@ set_cpu:
 process_directive:
         ldx #_dir_names-cpu_names
         jsr name_lookup
-        bcc :+
-        jmp _bad_insn_err       ; unknown directive
-:       jsr expr_add_y          ; past the name
+        bcs _bad_insn_err       ; unknown directive
+        jsr expr_add_y          ; past the name
         jsr expr_skip_ws        ; to the arguments
         ldx asm_tmp             ; the directive's index
         lda _dir_hi,x
         pha
         lda _dir_lo,x
         pha
+        rts
+
+; ── The error tails ────────────────────────────────────────────────────────
+; Each loads its message and enters emit_error: reached by jmp (a tail
+; call — emit_error's rts returns to the handler's caller) or by jsr
+; (returns to the handler).  A message's high byte is never 0.
+_bad_insn_err:                  ; bad insn: a syntax error, an unknown directive
+        lda #<s_bad_insn
+        ldx #>s_bad_insn
+        bne emit_error
+_exp_quot_err:                  ; exp ": a string directive without its quote
+        lda #<s_exp_quot
+        ldx #>s_exp_quot
+        bne emit_error
+_exp_name_err:                  ; exp id: a missing or malformed name
+        lda #<s_exp_name
+        ldx #>s_exp_name
+        bne emit_error
+_too_long_err:                  ; too long: a label over MAX_LABEL, an
+        lda #<s_too_long        ;   instruction text over INSN_MAX
+        ldx #>s_too_long
+        bne emit_error
+_bad_val_err:                   ; bad val: a directive's value
+        lda #<s_bad_val
+        ldx #>s_bad_val
+        bne emit_error
+_fwd_ref_err:                   ; fwd ref
+        lda #<s_fwd_ref
+        ldx #>s_fwd_ref
+        bne emit_error
+_sym_full_err:                  ; sym full
+        lda #<s_sym_full
+        ldx #>s_sym_full
+        ; fall through
+
+; ── emit_error ─────────────────────────────────────────────────────────────
+; Print error on pass 1 and increment error count.
+;   In: A/X = PETSCII message pointer
+emit_error:
+        ldy asm_pass
+        beq _log_rts            ; pass 0: silent, not counted
+        inc asm_errors
+        bne :+
+        inc asm_errors+1
+:       ldy #LOG_ERR
+; _log_msg — the line `;?N: msg` (Y = LOG_ERR) or `;!N: msg` (LOG_WARN),
+; N the line number.  In: Y = the tag, A/X = msg.  The KERNAL is banked
+; in for the print through $01 directly — kernal_bank_in is a no-op
+; while kernal_out = 1 — and out again after (the $FFFE RAM vector
+; handles an IRQ meanwhile).  m65: no banking.
+_log_msg:
+        pha                     ; msg lo
+        txa
+        pha                     ; msg hi
+        BANK_FORCE_IN
+        jsr log_open            ; ";?" / ";!"
+        lda _line_num
+        ldx _line_num+1
+        jsr io_putdec
+        puts s_err_sep          ; ": "
+        pla
+        tax                     ; msg hi
+        pla                     ; msg lo
+        jsr io_puts
+        jsr log_close           ; clear_eol
+        BANK_FORCE_OUT
+_log_rts:
         rts
 
 ; ── .const name expr ───────────────────────────────────────────────────────
@@ -595,11 +593,10 @@ process_directive:
         iny
         bne @scan
 @end:   tya
-        beq @noname
+        beq _exp_name_err
         lda (expr_ptr),y        ; name ends the line → no value
-        bne :+                  ; (and nothing past the NUL to read)
-        jmp _bad_val_err
-:       jsr fold_block          ; fold (sym_name)[0..Y-1]; Y preserved
+        beq _bad_val_err        ; (and nothing past the NUL to read)
+        jsr fold_block          ; fold (sym_name)[0..Y-1]; Y preserved
         lda #0
         sta (expr_ptr),y        ; NUL-terminate
         iny
@@ -612,9 +609,8 @@ process_directive:
         jsr expr_eval
 .endif
         cmp #2
-        bcc :+
-        jmp _bad_val_err
-:       lda asm_tmp             ; the name again
+        bcs _bad_val_err
+        lda asm_tmp             ; the name again
         sta sym_name
         lda asm_tmp2
         sta sym_name+1
