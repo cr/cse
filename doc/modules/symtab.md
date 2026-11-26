@@ -188,9 +188,9 @@ that is supposed to do the bank operation short-circuits because
 the flag is already set.  See `asm_src.s::asm_assemble`.
 
 `compute_hash` (and its `fold_char`) reads only the name string at
-`sym_name`, which is in main RAM; `sym_define` and `sym_lookup` call
-it *before* the bank-out.  `names_equal` reads the stored name in the
-heap and runs after it.
+`sym_name`, which is in main RAM; `sym_probe` calls it *before* the
+bank-out.  `names_equal` reads the stored name in the heap and runs
+after it.
 
 `heap_copy_name` writes to the heap while the KERNAL is banked
 out by `sym_define`.  The write itself doesn't need the bank-out,
@@ -219,10 +219,13 @@ Linear probing on collision (up to 256 probes, wraparound detection).
 
 ### Case folding
 
-Folding happens during hash computation and name comparison, not
-during storage.  Names are stored verbatim as received.  `fold_char`
-maps a shifted letter ($C1–$DA) to the unshifted one ($41–$5A); every
-other byte passes through unchanged.
+Names are stored folded: `heap_copy_name` folds each byte as it copies,
+so the compare folds only the name being looked up (`names_equal`, one
+`fold_char` a byte), and the hash folds as it reads.  `fold_char` maps
+a shifted letter ($C1–$DA) to the unshifted one ($41–$5A, `and #$7F`);
+every other byte passes through unchanged.  Nothing reads a stored
+name back for display (a message names a symbol from the source line),
+so the folded spelling is never seen.
 
 This means `screen` typed with SHIFT ($D3 $C3 …) and without
 ($53 $43 …) resolve to the same symbol.
@@ -251,13 +254,15 @@ The scope byte's bits 5-0 are reserved but unused.
 
 ### Probing
 
-`sym_define`: compute hash, probe from `h & $FF`.  For each slot:
-if empty (name_ptr=0) → new entry (check heap space).  If hash
-matches and name matches (case-insensitive) → update value.
-Otherwise → next slot.  If probe wraps to start → C=1 (full).
+One probe, `sym_probe`, serves both entries: compute the hash, bank
+out, probe from `h & $FF`.  For each slot: empty (name_ptr=0) → stop,
+C=1 Z=1; hash and name match (case-insensitive) → stop, C=0 with
+`_st_ptr` on the entry; otherwise the next slot.  Wrapping to the
+start index → C=1 Z=0 (the table is full).
 
-`sym_lookup`: same probe sequence.  Empty slot → C=1 (not found).
-Wraparound to start index → C=1 (not found, table full).
+`sym_define`: found → update value and scope; an empty slot → new
+entry (check heap space); full → C=1.  `sym_lookup`: found → read the
+entry; empty slot or full → C=1 (not found).
 
 ### Callers of `sym_define`
 
@@ -278,8 +283,6 @@ Direct callers:
   8-byte entries) — about 9 ms at 1 MHz.
   No banking is required (pure writer), so interrupts stay enabled
   during the loop.
-- `names_equal` uses a stack peek trick (`tsx; cmp $0101,x`) to
-  compare without popping.  Works because the 6502 stack is at $0100.
 - `heap_copy_name` copies until NUL.  The caller must ensure
   `sym_name` points to a properly NUL-terminated string.
 - Banking overhead: the guard is `lda $01 / pha / jsr kernal_bank_out`

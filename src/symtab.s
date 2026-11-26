@@ -10,8 +10,9 @@
 ;              bit 6 = pass stamp (sym_stamp at the define; sym_fwd)
 ;              bits 5-0 = reserved
 ;
-; Names: PETSCII NUL-terminated strings copied into a heap on define.
-; Compared case-insensitively (shifted letters $C1-$DA fold to $41-$5A).
+; Names: PETSCII NUL-terminated strings copied into a heap on define,
+; folded (shifted letters $C1-$DA stored as $41-$5A), so a lookup folds
+; only its own name: compared case-insensitively.
 ; The heap persists until sym_clear — survives editing between assemblies.
 ;
 ; Interface (all via ZP):
@@ -102,17 +103,13 @@ sym_table    = SYM_TABLE
 @loop:  lda (sym_name),y
         beq @done
         jsr fold_char
-        pha
-        lda _st_hash
-        asl
-        asl
+        clc
+        adc _st_hash            ; char + h
+        asl _st_hash
+        asl _st_hash            ; h × 4
         clc
         adc _st_hash
-        sta _st_hash
-        pla
-        clc
-        adc _st_hash
-        sta _st_hash
+        sta _st_hash            ; h × 5 + char
         iny
         bne @loop
 @done:  rts                     ; hash 0 is valid — no forcing
@@ -127,8 +124,7 @@ sym_table    = SYM_TABLE
         bcc @done
         cmp #$DB
         bcs @done
-        sec
-        sbc #$80
+        and #$7F
 @done:  rts
 .endproc
 
@@ -193,8 +189,9 @@ sym_table    = SYM_TABLE
 
 ; ═════════════════════════════════════════════════════════
 ; names_equal — compare (sym_name) with entry's name_ptr
-;   Case-insensitive.  Returns Z=1 if equal.
-;   Clobbers A, Y, _st_nptr.
+;   Case-insensitive: the stored name is folded, (sym_name) is folded
+;   here.  Returns Z=1 if equal.
+;   Clobbers A, X, Y, _st_nptr.
 ; ═════════════════════════════════════════════════════════
 .proc names_equal
         ldy #3
@@ -204,29 +201,19 @@ sym_table    = SYM_TABLE
         lda (_st_ptr),y
         sta _st_nptr+1
         ldy #0
-@loop:  lda (_st_nptr),y
+@loop:  lda (sym_name),y
         jsr fold_char
-        pha
-        lda (sym_name),y
-        jsr fold_char
-        tsx
-        cmp $0101,x
-        bne @diff_pop
-        pla
-        lda (sym_name),y
-        beq @equal
+        cmp (_st_nptr),y
+        bne @rts                ; Z=0: differ
+        tax
+        beq @rts                ; Z=1: both ended
         iny
-        bne @loop
-@equal: lda #0
-        rts
-@diff_pop:
-        pla
-        lda #1
-        rts
+        bne @loop               ; (256 equal bytes: Z=1, equal)
+@rts:   rts
 .endproc
 
 ; ═════════════════════════════════════════════════════════
-; heap_copy_name — copy string at (sym_name) into heap
+; heap_copy_name — copy string at (sym_name) into heap, folded
 ;   Measures the name first: if name + NUL would end past
 ;   SYM_HEAP_END, returns C=1 having written nothing and left
 ;   _st_heap unchanged.  Otherwise copies it, returns its heap
@@ -263,7 +250,9 @@ sym_table    = SYM_TABLE
         sta _st_heap+1
         ldy #0
 @copy:  lda (sym_name),y
+        jsr fold_char
         sta (_st_nptr),y
+        tax
         beq @done               ; copied the NUL
         iny
         bne @copy
@@ -275,42 +264,55 @@ sym_table    = SYM_TABLE
 .endproc
 
 ; ═════════════════════════════════════════════════════════
+; sym_probe — hash (sym_name), bank the KERNAL out, probe linearly from
+;   the hash's slot to the name's entry or an empty slot.
+;   Out: _st_ptr = the slot; C=0 found (the name's entry);
+;        C=1 Z=1 an empty slot (not found); C=1 Z=0 the table is full
+;        (the probe wrapped).  Clobbers A, X, Y, _st_nptr.
+;   The caller has pushed its banking (BANK_PUSH) and pops it on exit.
+; ═════════════════════════════════════════════════════════
+.proc sym_probe
+        jsr compute_hash
+        lda _st_hash
+        sta _st_idx             ; SYM_MASK=$FF: no masking needed for 8-bit ZP
+        jsr kernal_bank_out
+@probe: jsr entry_ptr
+        jsr is_empty
+        beq @empty
+        ldy #0                  ; occupied: the hash, then the name
+        lda (_st_ptr),y
+        cmp _st_hash
+        bne @next
+        jsr names_equal
+        bne @next
+        clc                     ; found
+        rts
+@next:  inc _st_idx             ; wraps 255→0 naturally (8-bit ZP)
+        lda _st_idx
+        cmp _st_hash
+        bne @probe              ; haven't wrapped → keep probing
+        lda #1                  ; full: C=1 (equal), Z=0
+        rts
+@empty: sec                     ; Z=1
+        rts
+.endproc
+
+; ═════════════════════════════════════════════════════════
 ; sym_define
 ;   In:  sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0/1),
 ;        sym_stamp (the pass stamp, stored in the scope byte)
 ;   Out: C=1 if table full or heap overflow
 ; ═════════════════════════════════════════════════════════
 .proc sym_define
-        jsr compute_hash
-
-        lda _st_hash
-        sta _st_idx             ; SYM_MASK=$FF: no masking needed for 8-bit ZP
-
         BANK_PUSH               ; nesting guard: keep the caller's banking
                                 ; (restored on every exit, never bank_in)
-        jsr kernal_bank_out
+        jsr sym_probe
+        bcc @store_val          ; same name: update value + scope
+        bne @exit               ; table full (C=1)
 
-        ; Probe loop: linear probe, stop on empty or name match.
-        ; Probe-wrap detection (@next) catches a fully populated table.
-@probe: jsr entry_ptr
-        jsr is_empty
-        beq @empty
-
-        ; Slot occupied — check hash then name
-        ldy #0
-        lda (_st_ptr),y
-        cmp _st_hash
-        bne @next
-        jsr names_equal
-        bne @next
-
-        ; Same name — update value + scope (don't re-copy name)
-        jmp @store_val
-
-@empty:
-        ; Empty slot found — copy name to heap (heap overflow → @full)
+        ; Empty slot found — copy name to heap (heap overflow: C=1)
         jsr heap_copy_name
-        bcs @full
+        bcs @exit
 
         ; Store hash byte
         lda _st_hash
@@ -350,15 +352,6 @@ sym_table    = SYM_TABLE
         sta (_st_ptr),y
 
         clc
-        bcc @exit               ; always
-
-@next:
-        inc _st_idx             ; wraps 255→0 naturally (8-bit ZP)
-        lda _st_idx
-        cmp _st_hash
-        bne @probe              ; haven't wrapped → keep probing
-
-@full:  sec
 @exit:  BANK_POP                ; caller's banking (C kept)
         rts
 .endproc
@@ -370,27 +363,9 @@ sym_table    = SYM_TABLE
 ;        entry's stamp <> sym_stamp), C=0 found, C=1 not found
 ; ═════════════════════════════════════════════════════════
 .proc sym_lookup
-        jsr compute_hash
-
-        lda _st_hash
-        sta _st_idx             ; SYM_MASK=$FF: no masking needed for 8-bit ZP
-
         BANK_PUSH               ; nesting guard (see sym_define)
-        jsr kernal_bank_out
-
-@probe: jsr entry_ptr
-        jsr is_empty
-        beq @notfound
-
-        ; Check hash
-        ldy #0
-        lda (_st_ptr),y
-        cmp _st_hash
-        bne @next
-
-        ; Check name
-        jsr names_equal
-        bne @next
+        jsr sym_probe
+        bcs @exit               ; not found (an empty slot, or full)
 
         ; Found — read value
         ldy #1
@@ -421,16 +396,6 @@ sym_table    = SYM_TABLE
         sta sym_wide
 
         clc
-        bcc @exit               ; always
-
-@next:
-        inc _st_idx             ; wraps 255→0 naturally (8-bit ZP)
-        lda _st_idx
-        cmp _st_hash
-        bne @probe              ; haven't wrapped → keep probing
-
-@notfound:
-        sec
 @exit:  BANK_POP                ; caller's banking (C kept)
         rts
 .endproc
