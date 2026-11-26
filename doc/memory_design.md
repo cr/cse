@@ -299,7 +299,7 @@ tenants: the editor's clipboard, line- and block-move keys
 (`ed_clip_key` and its helpers, editor.md), its find / go-to prompt,
 page, top and end keys (`ed_prompt_key`, the search, editor.md § Find
 and go-to), the gap buffer's clipboard routines (gap_buffer.md), and
-the memory map's body, `cmd_info_cold`, with its `info_tbl_*` rows
+the memory map's body, `cmd_info_cold`, with its `info_map` rows
 (repl.md § cmd_info), behind the resident entry `cmd_info`, the
 hunt / fill / transfer commands `h`, `f`, `T` (`cold_cmd`, behind
 `exec_line`'s resident `@h_cold`), and the undo, C=+Z (in

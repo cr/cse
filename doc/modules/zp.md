@@ -113,10 +113,10 @@ above keep their order there, and the far pointers among them widen:
     command's address (`FAR_CUR`, [repl.md § Banks](repl.md#banks-m65))
     in `zp_stage_prep_addr`, `at_rp`, `cmd_dot` and `cmd_mem`; bank 3
     for CSE's strings and tables (`parse_filename`, `get_filename`'s
-    `cur_project_name` — zp.s's BSS on m65 —, `cmd_info_cold`'s row
-    tags, `lens_stage`'s `zp_stage_buf`, the segment log line).
+    `cur_project_name` — zp.s's BSS on m65 —, `lens_stage`'s
+    `zp_stage_buf`, the segment log line).
     log.s reads a range line's tag only through `io_puts`, which sets
-    its own bank, so `prg_line` sets none.
+    its own bank, so `prg_line` and `cmd_info_cold`'s rows set none.
   - `asm_out` — the command's address for a write (`FAR_CUR_W`) in
     `dot_assemble`; bank 3 for the assembler's `_insn_out` and
     `_asm_sink` (`_asm_emit`, `process_line`).

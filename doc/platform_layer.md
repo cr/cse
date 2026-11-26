@@ -722,10 +722,9 @@ path's status.
 
 The rows of the `i` command ([repl.md](modules/repl.md)) are a data
 block per platform (`.ifdef`), each stating that platform's map in
-[memory_design.md](memory_design.md)'s terms: the fixed rows
-(`info_tbl_*`) and the bounds of the fixed free holes (`INFO_ZP_*`,
-`INFO_LOW1_*`, `INFO_LOW2_*`).  `cmd_info`'s sequence of fixed and
-dynamic rows is the c64 map's.  On m65 the rows are
+[memory_design.md](memory_design.md)'s terms: the fixed rows, free
+holes among them (`info_map`, one writer `info_rows` for both).
+`cmd_info`'s sequence of fixed and dynamic rows is the c64 map's.  On m65 the rows are
 [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode)'s
 bank table — the user's regions (base page 0's `$0A–$8F` and
 `$FB–$FF`, `0.1600–0.1EFF`, the program region with `workstart` /

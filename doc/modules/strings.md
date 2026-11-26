@@ -138,10 +138,10 @@ ones share storage via offset aliases (`label = host + N`).
 
 ### What is NOT here
 
-- **Info tables** (`info_tbl_h1` … `info_tbl_tail`, `INFO_TBL_*_ROWS`)
-  are in `repl.s` because the row-count constants are computed from
-  segment arithmetic (`(* - label) / 8`) and cannot be
-  exported/imported in ca65.
+- **The info table** (`info_map`, `INFO_HEAD`, `INFO_END`) is in
+  `repl.s` because its offset constants are computed from segment
+  arithmetic (`* - info_map`) and cannot be exported/imported in
+  ca65.
 - **Non-string RODATA** (cse_io.s's decimal power tables, asm_src.s's
   `cpu_names`, etc.) stays in its owning module.
 

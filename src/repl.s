@@ -294,55 +294,36 @@ REG_LABEL_LAST = 6
 REG_LABEL_LAST = 4
 .endif
 
-; ── info tables: 8 bytes per row: tag(2) lo(2) hi(2) desc(2) ──
-; These stay in repl.s because INFO_TBL_*_ROWS are compile-time
-; constants computed from segment arithmetic (can't be imported).
-; One data block per platform (doc/platform_layer.md § Info map):
-; the fixed rows and the bounds of the fixed free holes.
-
+; ── The rows of `i` (repl.md § `i`): one table per platform
+; (doc/platform_layer.md § Info map), INFO_ROW bytes a row: tag(2)
+; lo(2) hi(2) desc(2; 0 = a free row, its size computed), on m65 also
+; the bank(1).  info_rows writes them; cmd_info_cold adds the computed
+; rows between.  INFO_HEAD: the rows before them, INFO_END: the end.
 .ifdef PLATFORM_C64
-INFO_ZP_LO      = $02           ; zp   0002-007f  free (the user ZP)
-INFO_ZP_HI      = $7F
-INFO_LOW1_LO    = $02A7         ; low  02a7-02ff  free
-INFO_LOW1_HI    = $02FF
-INFO_LOW2_LO    = $0334         ; low  0334-03ff  free
-INFO_LOW2_HI    = $03FF
-
-.segment "KCODE"                ; under the KERNAL: cmd_info_cold reads them
-info_tbl_h1:
-        .addr str_tag_cpu,  $0000, $0001, str_ioport         ; cpu  0000-0001
-INFO_TBL_H1_ROWS = (* - info_tbl_h1) / 8
-
-info_tbl_h2:
-        .addr str_tag_sys,  $0080, $00FF, str_kernal       ; sys  0080-00ff  kernal zp
-        .addr str_tag_stk,  $0100, $01FF, str_stack           ; stk  0100-01ff  6502 stack
-INFO_TBL_H2_ROWS = (* - info_tbl_h2) / 8
-
-info_tbl_lo:
-        .addr str_tag_sys,  $0200, $02A6, str_kernal         ; sys  0200-02a6  kernal
-INFO_TBL_LO_ROWS = (* - info_tbl_lo) / 8
-
-info_tbl_lo2:
-        .addr str_tag_sys,  $0300, $0333, str_kernal         ; sys  0300-0333  kernal
-INFO_TBL_LO2_ROWS = (* - info_tbl_lo2) / 8
-
-info_tbl_h3:
-        .addr str_tag_scr,  $0400, $07FF, str_screen          ; scr  0400-07ff  screen+sprites
-INFO_TBL_H3_ROWS = (* - info_tbl_h3) / 8
-
-info_tbl_tail:
-        .addr str_tag_io,   $D000, $DFFF, str_io            ; io   d000-dfff  io
-        .addr str_tag_cse,  $E000, $FFFF, str_banked         ; cse  e000-ffff  banked
-INFO_TBL_TAIL_ROWS = (* - info_tbl_tail) / 8
+INFO_ROW        = 8
+.segment "KCODE"                ; under the KERNAL: cmd_info_cold reads it
+info_map:
+        .addr str_tag_cpu,  $0000, $0001, str_ioport
+        .addr str_tag_zp,   $0002, $007F, 0             ; the user ZP
+        .addr str_tag_sys,  $0080, $00FF, str_kernal
+        .addr str_tag_stk,  $0100, $01FF, str_stack
+        .addr str_tag_sys,  $0200, $02A6, str_kernal
+        .addr str_tag_low,  $02A7, $02FF, 0
+        .addr str_tag_sys,  $0300, $0333, str_kernal
+        .addr str_tag_low,  $0334, $03FF, 0
+        .addr str_tag_scr,  $0400, $07FF, str_screen
+INFO_HEAD = * - info_map        ; then work, src and the runtime's cse
+        .addr str_tag_io,   $D000, $DFFF, str_io
+        .addr str_tag_cse,  $E000, $FFFF, str_banked
+INFO_END = * - info_map
 .segment "RODATA"
 .else
 ; m65: memory_design.md § Memory Map — m65's bank table, each row with
-; its bank.  9 bytes per row: tag(2) lo(2) hi(2) desc(2; 0 = a free
-; row, its size computed) bank(1).  Part A is banks 0 and 1, part B
-; the rest; the bank-4 row is left out in 80 × 50, whose screen is
-; there (4.0800-4.179F).
-INFO_M65_ROW    = 9
-info_m65:
+; its bank.  The head is banks 0 and 1, the rest follows the src row;
+; the bank-4 row is left out in 80 × 50, whose screen is there
+; (4.0800-4.179F).
+INFO_ROW        = 9
+info_map:
         .addr str_tag_zp,   $000A,   $008F,   0         ; BASIC 65's base page
         .byte BANK_USER
         .addr str_tag_zp,   $00FB,   $00FF,   0         ; the free top of it
@@ -355,18 +336,18 @@ info_m65:
         .byte BANK_USER
         .addr str_tag_ext,  $2000,   $F6FF,   0         ; above the DOS buffers
         .byte 1
-INFO_M65_A = * - info_m65
+INFO_HEAD = * - info_map
         .addr str_tag_cse,  $2000,   $7FFF,   str_code  ; CODE + RODATA
         .byte BANK_CSE
         .addr str_tag_cse,  $8000,   $BFFF,   str_data  ; KDATA, BSS, homes
         .byte BANK_CSE
-INFO_M65_BANK4 = * - info_m65
+INFO_BANK4 = * - info_map
         .addr str_tag_ext,  $0000,   $FFFF,   0
         .byte 4
-INFO_M65_BANK5 = * - info_m65
+INFO_BANK5 = * - info_map
         .addr str_tag_ext,  $0000,   $FFFF,   0
         .byte 5
-INFO_M65_END = * - info_m65
+INFO_END = * - info_map
 .endif
 
 ; ── CODE ───────────────────────────────────────────────────
@@ -4938,65 +4919,6 @@ prg_ok_done:
         jmp io_err_save         ; tail-jumps to disk_done
 .endproc
 
-.ifdef PLATFORM_C64                     ; m65: info_m65_rows
-; ───────────────────────────────────────────────────────────
-; info_emit_rows — emit N rows from info table
-;   A/X = table ptr, Y = row count
-;   Each row: tag(2), lo(2), hi(2), desc(2) = 8 bytes
-;   No-op when _info_mode != 0 (splash mode skips all tables).
-; ───────────────────────────────────────────────────────────
-.proc info_emit_rows
-        sta rp_next_hi
-        stx rp_next_hi+1
-        sty rp_opc              ; row counter
-        lda _info_mode
-        bne @exit               ; splash mode: skip
-@lp:    lda rp_next_hi
-        sta rp_ptr
-        lda rp_next_hi+1
-        sta rp_ptr+1
-        ldy #0
-        FAR_LDA rp_ptr
-        sta rp_ptr2
-        iny
-        FAR_LDA rp_ptr
-        sta rp_ptr2+1
-        iny
-        FAR_LDA rp_ptr
-        sta rp_addr
-        iny
-        FAR_LDA rp_ptr
-        sta rp_addr+1
-        iny
-        FAR_LDA rp_ptr
-        sta rp_cnt
-        iny
-        FAR_LDA rp_ptr
-        sta rp_cnt+1
-        iny
-        FAR_LDA rp_ptr
-        pha                     ; desc lo
-        iny
-        FAR_LDA rp_ptr
-        pha                     ; desc hi
-        lda rp_next_hi
-        clc
-        adc #8
-        sta rp_next_hi
-        bcc :+
-        inc rp_next_hi+1
-:       pla
-        sta rp_ptr+1            ; desc hi
-        pla
-        sta rp_ptr              ; desc lo
-        lda #0
-        sta rp_save2
-        jsr info_line
-        dec rp_opc
-        bne @lp
-@exit:  rts
-.endproc
-.endif
 
 ; ── cmd_info — memory map display ─────────────────────────
 ; In:  C=0 full mode (i command), C=1 splash mode (free only)
@@ -5024,86 +4946,14 @@ cmd_info_full:                  ; `i`: C=0, the full map
 .endif
 .proc cmd_info_cold
         ; capture carry → _info_mode (zp.s; 0=full, 1=splash),
-        ; read by info_emit_rows and log.s's info_line family.
+        ; read by info_rows and log.s's info_line family.
         lda #0
         adc #0
         sta _info_mode
+        ldx #0                          ; the head: c64 cpu-scr, m65 banks
+        ldy #INFO_HEAD                  ;   0 and 1
+        jsr info_rows
 .ifdef PLATFORM_C64
-
-        ; ── cpu ──
-        lda #<info_tbl_h1
-        ldx #>info_tbl_h1
-        ldy #INFO_TBL_H1_ROWS
-        jsr info_emit_rows
-
-        ; ── zp 0002-007f  free ──
-        lda #<str_tag_zp
-        sta rp_ptr2
-        lda #>str_tag_zp
-        sta rp_ptr2+1
-        lda #0
-        sta rp_addr+1
-        sta rp_cnt+1
-        lda #INFO_ZP_LO
-        sta rp_addr
-        lda #INFO_ZP_HI
-        sta rp_cnt
-        jsr free_line
-
-        ; ── sys(kernal zp), stk ──
-        lda #<info_tbl_h2
-        ldx #>info_tbl_h2
-        ldy #INFO_TBL_H2_ROWS
-        jsr info_emit_rows
-
-        ; ── sys 0200-02a6  kernal ──
-        lda #<info_tbl_lo
-        ldx #>info_tbl_lo
-        ldy #INFO_TBL_LO_ROWS
-        jsr info_emit_rows
-
-        ; ── low 02a7-02ff  free ──
-        lda #<str_tag_low
-        sta rp_ptr2
-        lda #>str_tag_low
-        sta rp_ptr2+1
-        lda #<INFO_LOW1_LO
-        sta rp_addr
-        lda #>INFO_LOW1_LO
-        sta rp_addr+1
-        lda #<INFO_LOW1_HI
-        sta rp_cnt
-        lda #>INFO_LOW1_HI
-        sta rp_cnt+1
-        jsr free_line
-
-        ; ── sys 0300-0333  kernal ──
-        lda #<info_tbl_lo2
-        ldx #>info_tbl_lo2
-        ldy #INFO_TBL_LO2_ROWS
-        jsr info_emit_rows
-
-        ; ── low 0334-03ff  free ──
-        lda #<str_tag_low
-        sta rp_ptr2
-        lda #>str_tag_low
-        sta rp_ptr2+1
-        lda #<INFO_LOW2_LO
-        sta rp_addr
-        lda #>INFO_LOW2_LO
-        sta rp_addr+1
-        lda #<INFO_LOW2_HI
-        sta rp_cnt
-        lda #>INFO_LOW2_HI
-        sta rp_cnt+1
-        jsr free_line
-
-        ; ── scr ──
-        lda #<info_tbl_h3
-        ldx #>info_tbl_h3
-        ldy #INFO_TBL_H3_ROWS
-        jsr info_emit_rows
-
         ; ── Dynamic: free workspace ──
         ; Free = $0800 to clip_base-1 (up to the clipboard and the source)
         lda #<str_tag_work
@@ -5122,11 +4972,6 @@ cmd_info_full:                  ; `i`: C=0, the full map
         sbc #0
         sta rp_cnt+1
         jsr free_line
-.else
-        FAR_BANK rp_ptr2, BANK_CSE      ; the tags are RODATA
-        ldx #0
-        ldy #INFO_M65_A
-        jsr info_m65_rows               ; banks 0 and 1
 .endif
 
         ; ── sections below are full-mode only ──
@@ -5200,64 +5045,64 @@ cmd_info_full:                  ; `i`: C=0, the full map
         lda #>str_cse_rt
         sta rp_ptr+1
         jsr info_line
-
-        ; ── Tail: io, kern ──
-        lda #<info_tbl_tail
-        ldx #>info_tbl_tail
-        ldy #INFO_TBL_TAIL_ROWS
-        jsr info_emit_rows
 .else
 @rows_b:
-        ldx #INFO_M65_A
-        ldy #INFO_M65_END
+.endif
+        ; ── The tail: c64 io, kern; m65 banks 2-5 ──
+        ldx #INFO_HEAD
+        ldy #INFO_END
+.ifdef PLATFORM_M65
         lda scr_height
         cmp #50
         bcc :+
-        ldy #INFO_M65_BANK4             ; 80 × 50: bank 4 holds the screen,
-        jsr info_m65_rows               ;   so up to bank 3, then bank 5
-        ldx #INFO_M65_BANK5
-        ldy #INFO_M65_END
-:       jsr info_m65_rows
+        ldy #INFO_BANK4                 ; 80 × 50: bank 4 holds the screen,
+        jsr info_rows                   ;   so up to bank 3, then bank 5
+        ldx #INFO_BANK5
+        ldy #INFO_END
+:
+.endif
+        jsr info_rows
+.ifdef PLATFORM_M65
         lda #0
         sta info_bank                   ; the other range rows: bank 0
 .endif
 
 @done:  jmp io_clear_eol
 .endproc
-.segment "CODE"
 
-.ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════
-; info_m65_rows — cmd_info's rows of info_m65 from offset X up to
-; offset Y: a free row (desc 0) by free_line, the others by info_line
-; in full mode only.  rp_ptr2's bank is BANK_CSE.
-; Clobbers: A, X, Y, rp_opc, the info_line cells, info_bank.
+; info_rows — cmd_info's rows of info_map from offset X up to offset
+; Y: a free row (desc 0) by free_line, the others by info_line in
+; full mode only (_info_mode = 0).  Cold code, beside its table.
+; Clobbers: A, X, Y, rp_opc, the info_line cells; m65 info_bank.
 ; ═══════════════════════════════════════════════════════════
-.proc info_m65_rows
+.proc info_rows
         sty rp_opc              ; the end
 @lp:    cpx rp_opc
         bcs @rts
-        lda info_m65+0,x
+        lda info_map+0,x
         sta rp_ptr2
-        lda info_m65+1,x
+        lda info_map+1,x
         sta rp_ptr2+1
-        lda info_m65+2,x
+        lda info_map+2,x
         sta rp_addr
-        lda info_m65+3,x
+        lda info_map+3,x
         sta rp_addr+1
-        lda info_m65+4,x
+        lda info_map+4,x
         sta rp_cnt
-        lda info_m65+5,x
+        lda info_map+5,x
         sta rp_cnt+1
-        lda info_m65+6,x
+        lda info_map+6,x
         sta rp_ptr
-        lda info_m65+8,x
+.ifdef PLATFORM_M65
+        lda info_map+8,x
         sta info_bank
+.endif
         txa
         clc
-        adc #INFO_M65_ROW
+        adc #INFO_ROW
         pha                     ; the next row
-        lda info_m65+7,x
+        lda info_map+7,x
         sta rp_ptr+1
         beq @free               ; desc 0: a free row
         lda _info_mode
@@ -5271,7 +5116,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         bne @lp                 ; always (offset > 0)
 @rts:   rts
 .endproc
-.endif
+.segment "CODE"
 
 
 ; ═══════════════════════════════════════════════════════════

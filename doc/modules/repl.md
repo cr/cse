@@ -89,14 +89,15 @@ rows (zp, the two low fragments, work; m65: the bank table's free
 rows — the two `zp` stretches, low, work and the `ext` banks).  On
 m65 `info_bank` is 0 again on return.
 **Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
-`rp_save2`, `rp_next_hi`, `rp_opc`; with source loaded also
+`rp_save2`, `rp_opc`; with source loaded also
 `ed_save_lines` / `ed_save_bytes`.
 
 The body is cold code, `cmd_info_cold`, in the
 KCODE segment.  On the C64 `cmd_info` is a resident entry that runs it
 with the KERNAL banked out (`cold_enter` / `cold_leave`, which pass C
 through; [memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)),
-and the C64's `info_tbl_*` rows live in KCODE beside it.  The one
+and the C64's `info_map` rows and their writer `info_rows` live in
+KCODE beside it.  The one
 KERNAL call on the body's path is PLOT, in `io_sync` under the row
 writers' `newline`, and `io_sync` banks the KERNAL in for it itself
 (cse_io.md § io_sync); the rest (the log.s row writers,
@@ -216,7 +217,7 @@ bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
 | `_arg_count` | 1 | Numeric argument count from the last `l`/`s` parse (0–2) |
 | `line_buf` | 42 (m65 82) | Screen line capture buffer: the widest row, its NUL and a spare |
 | `rp_next_hi` | 2 | 16-bit scratch pair (`rp_next_lo` is in zp.s) |
-| `rp_opc` | 1 | Command character / scratch (`emit_mem` columns, `info_emit_rows` count) |
+| `rp_opc` | 1 | Command character / scratch (`emit_mem` columns, `info_rows`'s end) |
 | `rp_dis_bp` | 1 | `cmd_step`: disabled breakpoint slot × `SLOT_SIZE` (4, m65 6; $FF = none) |
 | `rp_hexbuf` | 3 (m65 5; `INSN_MAX`) | `cmd_dot` hex byte parse: up to `INSN_MAX` pairs, the longest instruction |
 | `cold_preview_done` | 1 | Cold-preview marker |
@@ -1111,9 +1112,11 @@ The work row spans $0800 to `clip_base - 1`; the `src` row is the
 source text and the clipboard below it (`clip_base`..`BUF_END - 1`,
 with `ed_total_lines`); the
 first `cse` row runs from `cse_start` (the runtime start) to
-`cse_end - 1`.  The `zp`, `low` and `work` rows are computed in
-`cmd_info_cold`; the fixed rows come from the `info_tbl_*` tables in
-repl.s (on the C64 in KCODE, beside the body).  The banked row is
+`cse_end - 1`.  The `work`, `src` and first `cse` rows are computed
+in `cmd_info_cold`; the others are the rows of the `info_map` table
+(8 bytes a row: tag, lo, hi, desc — 0 for a free row, whose size is
+computed), written by `info_rows` — the head up to `scr`, then after
+the computed rows the tail (on the C64 in KCODE, beside the body).  The banked row is
 all of the RAM under the KERNAL ROM, `$E000`–`$FFFF`: the symbol
 table, the name heap, the other KBSS blocks, KDATA, KCODE and the
 vector shadows
@@ -1139,9 +1142,9 @@ bank table, in bank order, each range written `b.aaaa-bbbb`:
     ; ext  4.0000-ffff 65536b free       not in 80 x 50 (its screen)
     ; ext  5.0000-ffff 65536b free
 
-The fixed rows are the `info_m65` table (9 bytes a row: tag, lo, hi,
-desc — 0 for a free row, whose size is computed — and the bank),
-written by `info_m65_rows`; a whole bank's size is `65536b`.  The
+The fixed rows are the m65's `info_map` table (9 bytes a row: the
+c64's 8 and the bank), written by the same `info_rows`; a whole
+bank's size is `65536b`.  The
 `src` row is the shared dynamic row with `info_bank` = `BANK_SRC`.
 The map is not a cover of the 28-bit space: the KERNAL's cells (base
 page `$00–$09` and `$90–$FA`, `0.0200–0.15FF`) and the KERNAL's and
