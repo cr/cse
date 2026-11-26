@@ -1325,7 +1325,10 @@ an `m` row with a three-digit prefix, is 75 columns.
 Takes 1, 2 or 3 adjacent hex digits — the last one, two or three of
 border, background, foreground, one loop over screen.s's three theme
 bytes (in that order, asserted) — and applies them at once
-(`restore_colors`: border, background, colour RAM); anything after
+(`restore_colors`: border, background, colour RAM; on m65 also the
+highlighting palette, [screen.md § The highlighting
+palette](screen.md#the-highlighting-palette-m65) — the rows already
+coloured keep their colours until they are drawn again); anything after
 the digits other than spaces / `;` is `;?syntax` and changes nothing.
 Every form ends with `; color: BGF` (border, background, foreground).
 Tests: `TestColorApply`, `TestColorCommand`.

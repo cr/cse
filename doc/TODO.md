@@ -568,6 +568,10 @@ where listed under *Behaviour* below.
 
 ### Phase H — syntax highlighting (m65; operator, 2026-11-26)
 
+**Done 2026-11-26:** m65 28 390 → 29 038 B (+648 over five phases and
+the palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
+throughout; the records per phase below.
+
 Colour in the m65 editor's source and in the disassembler's rows; the
 C64 builds unchanged (byte-identical: everything under `.ifdef
 PLATFORM_M65`).  Operator: "file and start".  The four choices of the
@@ -668,6 +672,14 @@ commit, the feature commit); estimates are the m65 PRG's:
 - **H5 — the manual, a Tier X check** that colours 0–15 render in the
   three modes (the colour RAM's top nibble is VIC-III attributes in
   CSE's modes, so a class colour stays below 16), the record.
+  **H5 done 2026-11-26**: the README's MEGA65 section (*Syntax
+  highlighting*); repl.md § `C` (the palette recomputed);
+  tests/emulator/test_m65_hilite.py — the same keys in xmega65 and
+  M65Emu (`d`, then a source line in the editor) leave the same colour
+  RAM cell for cell on both ROMs, every colour below 16.  `make
+  size-trend` fires on the phase (hilite.s new, 269 B; screen.s
+  540 → 853 B, +58 %): a Code Review round of the m65 colour code joins
+  the v1.1 milestone gate (§ Next).
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
@@ -676,11 +688,12 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 
 ### Status
 
-**Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
-code review after them (§ Code review) and its cold-init ZP fix, the
-CDD amendments it motivated, the Maintenance round that landed them and
-the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B, m65
-28 424 B; workspace 33 792 B on both C64 builds); open: A3
+**Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G, H done, and
+the code review after them (§ Code review) and its cold-init ZP fix,
+the CDD amendments it motivated, the Maintenance round that landed them
+and the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B,
+m65 29 072 B; workspace 33 792 B on both C64 builds); open: the Code
+Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`
 into `main` and the
@@ -696,6 +709,12 @@ would cost workspace beyond its estimate comes back for a decision.
 ## Next
 
 The queue, in order.
+
+- [ ] **Code Review round: the m65 colour code** (Phase H; the size
+  trend's trigger, README § CDD Code Review): hilite.s (new, 269 B) and
+  screen.s's colour plumbing (540 → 853 B) — the lexer's per-cell
+  path, the save and scroll DMA helpers, `scr_dma`'s option list.  Then
+  `make size-baseline`.  Part of the v1.1 milestone gate.
 
 - [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
   and commands (§ v1.1 — plan › Status) — on a real MEGA65 it can

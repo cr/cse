@@ -8,6 +8,7 @@
 |------|------|
 | [`src/hilite.s`](../../src/hilite.s) | implementation |
 | [`tests/integration/test_m65_hilite.py`](../../tests/integration/test_m65_hilite.py) | test contract |
+| [`tests/emulator/test_m65_hilite.py`](../../tests/emulator/test_m65_hilite.py) | test contract (Tier X) — the same keys in xmega65 and M65Emu leave the same colour RAM (`d`, a source line in the editor); every colour below 16 |
 
 ## Purpose
 
