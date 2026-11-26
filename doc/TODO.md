@@ -658,6 +658,13 @@ commit, the feature commit); estimates are the m65 PRG's:
 - **H4 — the disassembler's rows (~25 B).**  `emit_dot` (`d`, the `.`
   echo, the break and step panels) prints the address and the bytes in
   their classes' colours and runs `hl_row` from the mnemonic.
+  **H4 done 2026-11-26** (repl.md § emit_dot, Depends-on).
+  **Measured:** m65 29 011 → 29 038 B (+27); estimate ~25 B, within the
+  bound.  C64 PRGs byte-identical.  Test: test_m65_hilite.py
+  `test_the_disassemblers_rows_are_coloured` (every mode: the address,
+  the bytes, the instruction by the grammar; `io_colour` back to the
+  foreground; failed before).  The break and step panels print through
+  `emit_dot` and are coloured with it.
 - **H5 — the manual, a Tier X check** that colours 0–15 render in the
   three modes (the colour RAM's top nibble is VIC-III attributes in
   CSE's modes, so a class colour stays below 16), the record.

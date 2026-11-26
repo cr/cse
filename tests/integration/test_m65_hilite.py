@@ -145,3 +145,36 @@ def test_the_scrolls_keep_the_colours_with_the_rows(s):
     check_rows(s, range(rows))
     s.keys(b"\x91" * (rows + 2))                   # back up: scrolls down
     check_rows(s, range(rows))
+
+
+ADDR, BYTES = 6, 7
+MNEMONIC_COL = 24                              # repl.md § emit_dot (m65)
+
+
+def check_dot_row(s, r):
+    """repl.md § emit_dot: `AAAA:.` in the address class, the byte
+    columns in the bytes class, the instruction by the grammar from the
+    mnemonic's column."""
+    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(8)]
+    got = colours(s, r)
+    assert got[:6] == [pal[ADDR]] * 6, f"row {r}: the address"
+    assert got[6:MNEMONIC_COL] == [pal[BYTES]] * (MNEMONIC_COL - 6), f"row {r}: the bytes"
+    want = [pal[c] for c in classes(row(s, r), MNEMONIC_COL)]
+    assert got[MNEMONIC_COL:] == want, f"row {r}: the instruction"
+
+
+@pytest.mark.parametrize("name", list(MODES))
+def test_the_disassemblers_rows_are_coloured(s, name):
+    in_mode(s, name)
+    s.type(". lda #$01")
+    s.type(". sta $d020,x")
+    s.type(". jmp ($2000)")
+    s.type("@ $2000")
+    s.type("d")
+    rows = [r for r in range(s.height)
+            if bytes(c & 0x7F for c in row(s, r)[:6]) == b"\x32\x30\x30\x30\x3a\x2e"]
+    assert rows, "no 2000:. row"
+    first = rows[-1]
+    for r in range(first, first + 3):
+        check_dot_row(s, r)
+    assert s.v("io_colour") == s.v("theme_fg")

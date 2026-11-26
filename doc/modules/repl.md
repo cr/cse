@@ -235,7 +235,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 `asm_rel16`), asm_err (`asm_err_code`, `asm_pass`), dasm
 (`dasm_insn_pre`, `_dasm_in`, `dasm_buf`), expr (`expr_eval`,
 `expr_error_str`; m65 `expr_eval32`, `expr_bank`, `last_err`), symtab
-(`sym_lookup`), breakpoints (`dbg_bp_set`, `dbg_bp_del`,
+(`sym_lookup`), hilite (m65 `hl_row`), breakpoints (`dbg_bp_set`, `dbg_bp_del`,
 `dbg_bp_clear`, `dbg_step_clear`, `bp_table`, `dbg_bp_hit`; m65
 `dbg_bp_set_flat`), debugger (`brk_pc`, `brk_stub`, `step_next_pc`,
 `arm_step_bp`, `step_state`, `step_remaining`, `step_next_lo`,
@@ -1370,7 +1370,12 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   instruction length in A.  On m65 five byte columns, in every screen
   mode: the mnemonic at
   column 24, a row 38 columns at most (`lda ($12,sp),y`), so it fits
-  40 columns.
+  40 columns.  On m65 the row is coloured
+  ([hilite.md](hilite.md)): `AAAA:.` in the palette's address class,
+  the byte columns in its bytes class (both through `io_colour`, put
+  back to `theme_fg` before the instruction), then `hl_row` from the
+  mnemonic's column — the mnemonic, its operand's numbers and the rest.
+  `d`, the `.` echo and the break and step panels all print through it.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full
   row; A is capped at the row: 8 on c64, on m65 the width's 8 or 16

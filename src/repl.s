@@ -55,6 +55,13 @@
         .import newline, restore_colors, reset_screen, vic_reset
         .import kernal_screen_reset
         .import theme_border, theme_bg, theme_fg
+.ifdef PLATFORM_M65
+        .import hl_pal                  ; screen.s (§ The highlighting palette)
+        .import hl_row                  ; hilite.s
+        .importzp io_colour             ; zp.s
+HL_ADDR  = 6                    ; the palette's address and bytes classes
+HL_BYTES = 7
+.endif
 
 ; _hex_val, _hex_val_to_char are local (below)
 
@@ -2260,8 +2267,16 @@ zp_stage_prep_addr:                     ; convenience entry: load
 .endif
         pha                     ; save olen for later use
 
+.ifdef PLATFORM_M65
+        lda hl_pal + HL_ADDR    ; the row's colours (hilite.md): the address
+        sta io_colour
+.endif
         lda #'.'
         jsr io_addr_cmd
+.ifdef PLATFORM_M65
+        lda hl_pal + HL_BYTES   ;   the byte columns
+        sta io_colour
+.endif
         lda #' '
         jsr io_putc
 
@@ -2274,8 +2289,21 @@ zp_stage_prep_addr:                     ; convenience entry: load
         jsr emit_hex_cols
 
         puts str_2sp
+.ifdef PLATFORM_M65
+        lda theme_fg            ;   then the instruction, by the grammar
+        sta io_colour           ;   from the mnemonic's column
+        lda IO_CX
+        pha
+.endif
         puts dasm_buf
         jsr io_clear_eol
+.ifdef PLATFORM_M65
+        pla
+        tay
+        ldx IO_CY
+        lda WIDTH
+        jsr hl_row
+.endif
 
         pla                     ; return olen
         rts
