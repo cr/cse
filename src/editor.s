@@ -2361,7 +2361,12 @@ _goto:  lda cb_sl
         jsr ed_render_rows
         jmp @edited_repos
 @enter_scroll:
-        jsr ed_scroll_up
+        jsr ed_scroll_up        ; the rows up, the new bottom row drawn
+        ldy ED_LAST             ; and the row above it: the split line's
+        tya                     ;   first half (the scroll only copied
+        tax                     ;   the line as it was)
+        dex
+        jsr ed_render_range     ; rows X .. Y-1
         jmp @edited_repos
 
         ; ── CH_INS — insert space at cursor, cursor stays ──

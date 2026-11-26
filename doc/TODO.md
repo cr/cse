@@ -651,17 +651,6 @@ marked.
 
 ### Both platforms
 
-- [ ] **RETURN on the editor's bottom row leaves the row above
-  stale.**  With the cursor on the last source row (not at the end of
-  the text), RETURN splits the line and scrolls the view
-  (`@enter_scroll` → `ed_scroll_up`), which renders only the new
-  bottom row: the row above keeps showing the whole pre-split line
-  instead of its first half (or an empty line at column 0).  The buffer
-  is right; the screen is wrong until the next redraw.  Predates the
-  code review.  `editor_seq.py` checks the buffer and the view's
-  numbers, not the rows, so the model test misses it.  Reproduced on
-  C64Emu (2026-11-26 sweep, edge lens: an editor fuzzer, 3 of 5 cases);
-  editor.s is shared, m65 not run.
 - [ ] **`.const` takes any character after the name as the
   separator.**  `.const x+5` and `.const x;5` define x = 5 silently
   instead of `bad val`; assembler_syntax.md gives `.const name
@@ -5096,6 +5085,21 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **RETURN on the
+  editor's bottom row left the row above stale.**  `@enter_scroll` ran
+  `ed_scroll_up`, which copies the rows up and draws only the new bottom
+  row, so the row above kept the whole pre-split line instead of its
+  first half (or an empty line at col 0) until the next redraw; the
+  buffer was right.  Since the editor's port.  Fix: the row above is
+  drawn after the scroll (`ed_render_range`, rows `ED_LAST` − 1 ..
+  `ED_LAST`); editor.md's keystroke table states both halves.  +8 B on
+  both C64 builds, +9 B m65.  Tests: editor_clip.py
+  `return_on_the_bottom_row`, from test_editor.py and
+  test_m65_source_editor.py (every mode, col 3 and col 0; the col 3
+  cases failed before).  *Escape.*  `editor_seq.py`'s model checks the
+  buffer and the view's numbers, not the rows (C6, pending, adds the
+  render).
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **C64: `Q` left every
   key repeating in BASIC.**  Cold init sets `KEY_REPEAT` (`$028A`) to

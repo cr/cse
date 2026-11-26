@@ -957,6 +957,11 @@ def test_a_refused_insert_keeps_the_undo(cse_prg):
     editor_clip.refused_insert_keeps_the_undo(C64Ed(cse_prg), 39)
 
 
+@pytest.mark.parametrize("col", [3, 0])
+def test_return_on_the_bottom_row_draws_both_halves(cse_prg, col):
+    editor_clip.return_on_the_bottom_row(C64Ed(cse_prg), 22, 40, col)
+
+
 # ── random key sequences against a line model (editor_seq.py, shared
 # with m65; testing.md Principle 22) ─────────────────────────────────
 

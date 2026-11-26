@@ -249,6 +249,13 @@ def test_a_refused_insert_keeps_the_undo(s, name, cap):
     editor_clip.refused_insert_keeps_the_undo(M65Ed(s, name, cap), cap)
 
 
+@pytest.mark.parametrize("col", [3, 0])
+@pytest.mark.parametrize("name,rows", [("80x25", 22), ("40x25", 22), ("80x50", 47)])
+def test_return_on_the_bottom_row_draws_both_halves(s, name, rows, col):
+    width = MODES[name][1]
+    editor_clip.return_on_the_bottom_row(M65Ed(s, name, width - 1), rows, width, col)
+
+
 def test_leaving_the_editor_keeps_the_undo(s):
     """editor.md § Clipboard and line moves, Undo: nothing to undo after
     the start; leaving the editor and coming back keeps it."""

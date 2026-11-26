@@ -315,6 +315,19 @@ def refused_insert_keeps_the_undo(ed, cap):
     assert ed.buffer() == text
 
 
+def return_on_the_bottom_row(ed, rows, width, col):
+    """editor.md § Keystroke dispatch, RETURN: on the bottom row the view
+    scrolls and both halves of the split line are drawn — the row above
+    the cursor shows the first half ("LIN" at col 3, an empty line at
+    col 0), not the line before the split (it did: the scroll drew only
+    the new bottom row)."""
+    text = b"\r".join(b"LINE%d" % i for i in range(rows + 8))
+    ed.load(text)
+    ed.press(bytes([DOWN] * (rows - 1) + [RIGHT] * col + [RETURN]))
+    assert ed.word("ed_top_line") == 1
+    assert ed.row(rows - 2) == screen_line(b"LINE"[:col], width)
+
+
 def screen_line(line, width):
     """The screen codes a short line of capitals, digits and tabs renders as."""
     out, col = [], 0
