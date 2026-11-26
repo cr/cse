@@ -140,9 +140,20 @@ sel_m0:         .res 2          ;   and ed_mark1 (the same order)
 ; ── RODATA ───────────────────────────────────────────────────
 .segment "RODATA"
 
-; Hex digit table for status bar (screen codes, OR'd with $80 for reverse)
-st_hx:  .byte $30,$31,$32,$33,$34,$35,$36,$37
-        .byte $38,$39,$01,$02,$03,$04,$05,$06
+; The status bar's fixed field from col 19, reversed screen codes:
+; `free:` and workstart, `-` (c64: then ed_status_free's workend, cols
+; 29-32; m65: workend fixed, PROG_HI, so in the table too)
+.define HEXSC(n) ($80 | (((n) < 10) * ($30 + (n)) + ((n) >= 10) * ((n) - 9)))
+st_free:
+        .byte $86, $92, $85, $85, $BA   ; free:
+        .byte HEXSC((WORKSTART >> 12) & 15), HEXSC((WORKSTART >> 8) & 15)
+        .byte HEXSC((WORKSTART >> 4) & 15), HEXSC(WORKSTART & 15)
+        .byte $AD                       ; -
+.ifdef PLATFORM_M65
+        .byte HEXSC((PROG_HI >> 12) & 15), HEXSC((PROG_HI >> 8) & 15)
+        .byte HEXSC((PROG_HI >> 4) & 15), HEXSC(PROG_HI & 15)
+.endif
+ST_FREE_N = * - st_free
 
 ; The keys the mark survives (the first 10: _mark_policy) and, from the
 ; 6th, the C= (MEGA) keys + B X C K J V F G U D T E Z in ed_clip_key's
@@ -457,50 +468,6 @@ _line_back:                     ; ed_scr back to its line's start
         inc ed_scr+1
 @r:     rts
 
-; ── st_hex4 — write 4 reversed hex digits to screen ──────────
-; Input: ed_scr = screen destination, ed_tmp = 16-bit value
-; Clobbers: A, X, Y
-.proc st_hex4
-        lda ed_tmp+1
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda st_hx,x
-        ora #$80
-        ldy #0
-        FAR_STA ed_scr
-
-        lda ed_tmp+1
-        and #$0F
-        tax
-        lda st_hx,x
-        ora #$80
-        iny
-        FAR_STA ed_scr
-
-        lda ed_tmp
-        lsr
-        lsr
-        lsr
-        lsr
-        tax
-        lda st_hx,x
-        ora #$80
-        iny
-        FAR_STA ed_scr
-
-        lda ed_tmp
-        and #$0F
-        tax
-        lda st_hx,x
-        ora #$80
-        iny
-        FAR_STA ed_scr
-        rts
-.endproc
-
 ; ── div10 — divide 16-bit value by 10 ────────────────────────
 ; Input: ed_tmp = dividend (16-bit)
 ; Output: ed_tmp = quotient, A = remainder
@@ -604,19 +571,11 @@ _line_back:                     ; ed_scr back to its line's start
 @ldone: rts
 .endproc
 
-; ── ed_status_free — update upper free address (cols 29-32; m65:
-; from the right edge, and fixed: PROG_HI) ───────────────────────
+.ifdef PLATFORM_C64                     ; m65: workend fixed, in st_free
+; ── ed_status_free — the upper free address, workend = clip_base - 1
+; (below the text and its clipboard), in cols 29-32 of the status row
+; at ed_scr; falls into st_hex4.  Clobbers A, X, Y, ed_tmp.
 .proc ed_status_free
-.ifdef PLATFORM_C64
-        ldx ED_STATUS_ROW
-        lda scr_lo,x
-        clc
-        adc #29
-        sta ed_scr
-        lda scr_hi,x
-        adc #0
-        sta ed_scr+1
-        ; val = clip_base - 1 (workend: below the text and its clipboard)
         lda clip_base
         sec
         sbc #1
@@ -624,21 +583,36 @@ _line_back:                     ; ed_scr back to its line's start
         lda clip_base+1
         sbc #0
         sta ed_tmp+1
-.else
-        jsr _ed_status_right
-        lda ed_scr
-        clc
-        adc #29
-        sta ed_scr
-        bcc :+
-        inc ed_scr+1
-:       lda #<PROG_HI           ; workend: the program region's, fixed
-        sta ed_tmp
-        lda #>PROG_HI
-        sta ed_tmp+1
-.endif
-        jmp st_hex4
+        ldy #29
+.endproc                                ; fall through
+
+; ── st_hex4 — ed_tmp as 4 reversed hex digits at (ed_scr),Y .. Y+3
+; Clobbers: A, X, Y (Y + 4 on return)
+.proc st_hex4
+        ldx #1                  ; the high byte first
+@byte:  lda ed_tmp,x
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr @dig
+        lda ed_tmp,x
+        and #$0F
+        jsr @dig
+        dex
+        bpl @byte
+        rts
+@dig:   cmp #10                 ; 0-9: $30-$39; a-f: $01-$06
+        bcs @af
+        ora #$30
+        .byte $2C               ; (bit abs: skips the sbc)
+@af:    sbc #9                  ; (C=1)
+        ora #$80                ; reversed
+        FAR_STA ed_scr
+        iny
+        rts
 .endproc
+.endif
 
 ; ── ed_render_status — full status bar rebuild ────────────────
 .proc ed_render_status
@@ -653,15 +627,12 @@ _line_back:                     ; ed_scr back to its line's start
         dey
         bpl @fill
 
-        ; Dirty flag (col 0)
-        lda ed_dirty
+        lda ed_dirty            ; col 0: '*' when dirty (else the fill's)
         beq @clean
         lda #($2A | $80)        ; '*' reversed
-        jmp @dirty_done
-@clean: lda #$A0
-@dirty_done:
-        ldy #0
+        iny                     ; Y = 0 (the fill ends at $FF)
         FAR_STA ed_scr
+@clean:
 
         lda ed_quote            ; F3: quote mode — an inverted `q`
         beq @keys_on            ;   in col 18 (editor.md § Screen
@@ -720,51 +691,16 @@ _line_back:                     ; ed_scr back to its line's start
         jsr _ed_status_right    ; the fields below anchored right
 .endif
 
-        ; "free:" label (cols 19-23)
-        ldy #19
-        lda #($06 | $80)        ; 'f' reversed screencode
+        ; the fixed field: free:WWWW- (m65: and workend) from col 19
+        ldy #19 + ST_FREE_N - 1
+@free:  lda st_free - 19,y
         FAR_STA ed_scr
-        iny
-        lda #($12 | $80)        ; 'r'
-        FAR_STA ed_scr
-        iny
-        lda #($05 | $80)        ; 'e'
-        FAR_STA ed_scr
-        iny
-        lda #($05 | $80)        ; 'e'
-        FAR_STA ed_scr
-        iny
-        lda #($3A | $80)        ; ':'
-        FAR_STA ed_scr
-
-        ; Lower free address (cols 24-27)
-        lda ed_scr
-        pha
-        lda ed_scr+1
-        pha
-        lda #<WORKSTART             ; workstart (lower free bound)
-        ldx #>WORKSTART
-        sta ed_tmp
-        stx ed_tmp+1
-        pla
-        sta ed_scr+1
-        pla
-        clc
-        adc #24
-        sta ed_scr
-        lda ed_scr+1
-        adc #0
-        sta ed_scr+1
-        jsr st_hex4
-
-        ; '-' (col 28)
-        ; ed_scr is now at col 24, need col 28 = +4
-        lda #($2D | $80)        ; '-' reversed
-        ldy #4
-        FAR_STA ed_scr
-
-        ; Upper free + cursor pos via partial updaters
-        jsr ed_status_free
+        dey
+        cpy #19
+        bcs @free
+.ifdef PLATFORM_C64
+        jsr ed_status_free      ; cols 29-32 (ed_scr the status row)
+.endif
         jmp ed_status_pos       ; tail call
 
         .segment "BSS"      ; CODE stays read-only
@@ -1228,13 +1164,11 @@ tail:                           ; ed_scroll_down's too
         .segment "CODE"
 .endproc
 
-; ── ed_mark_edited — set dirty flag, update status ────────────
+; ── ed_mark_edited — draw the dirty marker, update status ─────
 ; Draws the dirty marker on every edit: gb_insert / gb_backspace set
 ; ed_dirty before this runs, and not every edit path re-renders the
 ; status bar (ed_scroll_up does not).
 .proc ed_mark_edited
-        lda #1
-        sta ed_dirty
         ldx ED_STATUS_ROW
         jsr _ed_scr_row
         lda #($2A | $80)        ; '*' reversed, col 0

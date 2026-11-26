@@ -259,10 +259,13 @@ prompt field end at col 17 — and the same column on m65.  Drawn by
 The status bar is rebuilt in full (`ed_render_status`) by every
 redraw that goes through `ed_render` / `ed_render_rows` — mode
 entry and most edits.  Cursor moves update only cols 33–39
-(`ed_status_pos`).  Every edit ends in `ed_mark_edited`, which sets
-`ed_dirty`, draws the reversed `*` in col 0 and refreshes cols 29–32
+(`ed_status_pos`).  Every edit ends in `ed_mark_edited`, which
+draws the reversed `*` in col 0 (the edit's `gb_insert` /
+`gb_backspace` has set `ed_dirty`) and refreshes cols 29–32
 (`ed_status_free`) and the position — so the marker appears on edits
 that scroll instead of re-rendering (RETURN on the bottom row).
+Cols 19–28 (`free:`, `workstart`, `-`) are a constant field, one
+table (`st_free`) copied by `ed_render_status`.
 
 **The prompt field.**  While a prompt is open,
 cols 1–17 (the project name's) show its keyword and the text typed
@@ -536,8 +539,8 @@ row-by-row copies on far pointers, `ED_LAST` rows of `WIDTH` bytes;
 the one-DMA-job scroll is screen.s's `scroll_up`, the REPL's.
 The status bar's right fields are written through `_ed_status_right`
 (the row's address + width − 40, so the c64 columns 19–39 serve);
-`free:` shows `PROG_LO`–`PROG_HI` and is not redrawn by
-`ed_mark_edited`, since it never changes.  Tests:
+`free:` shows `PROG_LO`–`PROG_HI`, the whole field in `st_free`, and
+is not redrawn by `ed_mark_edited`, since it never changes.  Tests:
 `tests/integration/test_m65_source_editor.py`.  A source with lines
 over 39 columns assembles on m65 and is truncated, with the warning,
 by the C64 build.
