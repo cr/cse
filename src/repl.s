@@ -106,7 +106,7 @@
 ; ── Imports: debugger step modes (match debugger.s values) ───
 STEP_NONE = 0
 STEP_INTO = 1
-STEP_OVER = 2
+STEP_OVER = 2                   ; STEP_INTO + 1 (cmd_step)
 
 ; ── Exports: post-run cleanup (called from main_loop_top) ────
         .export post_run_cleanup
@@ -1588,10 +1588,9 @@ parse_hex2_ptr1:
 ; doc/modules/repl.md § Single-expression command contract.
 ;
 ; Stack contract: the caller must be exactly one jsr deep from
-; exec_line's invocation point — i.e. dispatched directly via
-; exec_line's `jmp (rp_ptr2)` or via a tail-jmp trampoline that
-; preserves the same stack shape (e.g. `lda #0 / jmp cmd_step`
-; from @h_t).  The pla/pla discards ONE return address and relies
+; exec_line's invocation point — i.e. a handler entered by exec_line's
+; RTS dispatch (cmd_step through its cmd_step_into / cmd_step_over
+; entries alike).  The pla/pla discards ONE return address and relies
 ; on log_err's RTS popping exec_line's caller.  A NESTED sub-proc
 ; (caller of caller of exec_line) MUST NOT call this helper —
 ; would discard the wrong frame.
@@ -1901,30 +1900,6 @@ try_addr_or_err:
         bcc @done
         inc brk_pc+1
 @done:  rts
-.endproc
-
-; ───────────────────────────────────────────────────────────
-; expr_or_blocksize — expr_val := expression or block_size if empty/zero
-;   Returns with expr_val populated.  On an expression error (already
-;   printed) it does not return: it drops its caller's frame (the
-;   `+`/`-` handler, one jsr deep from exec_line — the pop-trick of
-;   _require_eoi_or_err) so the command does nothing.
-; ───────────────────────────────────────────────────────────
-.proc expr_or_blocksize
-        jsr try_expr
-        bcc @none
-        lda expr_val
-        ora expr_val+1
-        bne @r
-@blk:   lda block_size
-        sta expr_val
-        lda block_size+1
-        sta expr_val+1
-@r:     rts
-@none:  beq @blk                ; empty → block_size
-        pla                     ; error: abandon the + / - handler
-        pla
-        rts
 .endproc
 
 ; ───────────────────────────────────────────────────────────
@@ -2749,8 +2724,6 @@ mem_row:
 .proc cmd_dot
         jsr load_curaddr
 
-        jsr skip_sp_ptr1
-
         ; Parse up to INSN_MAX hex byte pairs (the longest instruction)
         lda #0
         sta rp_cnt              ; nbytes
@@ -2908,8 +2881,7 @@ mem_row:
         ; cmd_disasm takes no inline args; reject garbage at entry
         ; (pop-trick).  Addressed form `1000:d` sets cur_addr via
         ; exec_line before this proc runs — rp_ptr on entry points
-        ; at what follows the `d` key.
-        jsr skip_sp_ptr1
+        ; at what follows the `d` key and its blanks.
         ldy #0
         jsr _require_eoi_or_err
 
@@ -2968,8 +2940,6 @@ mem_row:
 ; ═══════════════════════════════════════════════════════════
 .proc cmd_mem
         jsr load_curaddr
-
-        jsr skip_sp_ptr1
 
 .ifdef PLATFORM_M65
         ; The first word (repl.md § Banks): four hex digits a CPU
@@ -3770,8 +3740,14 @@ pre_userland_run:
 ; with ";?syntax" before any state is written).  Default count 1;
 ; an expression error (try_expr Z=0) returns at once, like `j`.
 ;
-; In: rp_ptr = args, A = is_next (0=into, 1=over)
+; In: rp_ptr = args, A = is_next (0=into, 1=over); the dispatch's
+; entries cmd_step_into (t) and cmd_step_over (o) set it.
 ; ═══════════════════════════════════════════════════════════
+cmd_step_over:
+        lda #1
+        .byte $2C               ; BIT abs: skips the lda below
+cmd_step_into:
+        lda #0
 .proc cmd_step
         sta rp_save2            ; is_next (0=into, 1=over)
 
@@ -3834,23 +3810,18 @@ pre_userland_run:
 @ret:   rts
 @do_step:
 
-        ; step_state = STEP_OVER if is_next else STEP_INTO.
-        lda rp_save2
-        beq @into
-        lda #STEP_OVER
-        .byte $2C               ; BIT abs — skip next 2 bytes
-@into:  lda #STEP_INTO
-        sta step_state
-
+        ; step_state = STEP_INTO + is_next (STEP_OVER for `o`).
         ; User BRK skip: o (STEP_OVER) advances past a user BRK
         ; opcode at brk_pc (advances brk_pc by 2 — past BRK +
         ; signature byte).  t (STEP_INTO) does NOT skip — the user
         ; specifically wants to "hang" at user BRK to interrupt
         ; the return-step workflow for inspection.  See
         ; brk_skip_user docstring + debugger.md § user BRK workflow.
-        lda step_state
-        cmp #STEP_OVER
-        bne @no_brk_skip
+        ldx rp_save2
+        inx
+        stx step_state
+        dex
+        beq @no_brk_skip
         jsr brk_skip_user
 @no_brk_skip:
 
@@ -4001,8 +3972,6 @@ set_run_mode:
 ;   rp_ptr = args
 ; ═══════════════════════════════════════════════════════════
 .proc cmd_brk
-        jsr skip_sp_ptr1
-
         ldy #0
         FAR_LDA rp_ptr
         bne :+
@@ -4421,7 +4390,6 @@ inc_ptr1:
 ;   A=0 if no name (error). A=1 if name found.
 ; ═══════════════════════════════════════════════════════════
 .proc parse_filename
-        jsr skip_sp_ptr1
         ldy #0
         FAR_LDA rp_ptr
         cmp #$22                ; quote char
@@ -4464,7 +4432,7 @@ inc_ptr1:
         ;   bottom → [main_loop ret][cmd_l/s ret][parse_ls_args ret]
         ;            [get_filename ret] ← top
         ; Pop the top three frames; log_err's rts pops main_loop's ret.
-        ; cmd_load / cmd_write are dispatched via @h_l / @h_s as `jmp`
+        ; cmd_load / cmd_write are the dispatch's handlers themselves
         ; (no extra frame), so the stack shape matches every time.
 @unterm:
         pla                     ; discard get_filename ret lo
@@ -5106,6 +5074,8 @@ prg_ok_done:
 ; resident entry that runs it with the KERNAL banked out (cold_enter
 ; and cold_leave pass C through); m65, cmd_info is the body.
 .ifdef PLATFORM_C64
+cmd_info_full:                  ; `i`: C=0, the full map
+        clc
 .proc cmd_info
         jsr cold_enter
         jsr cmd_info_cold
@@ -5116,6 +5086,10 @@ cmd_info = cmd_info_cold
 .endif
 
 .segment "KCODE"
+.ifdef PLATFORM_M65
+cmd_info_full:                  ; `i`: C=0, the full map
+        clc
+.endif
 .proc cmd_info_cold
         ; capture carry → _info_mode (zp.s; 0=full, 1=splash),
         ; read by info_emit_rows and log.s's info_line family.
@@ -5424,18 +5398,35 @@ cmd_info = cmd_info_cold
 .endif
         jsr inc_ptr1            ; past the ':'
 @no_prefix:
-        jsr skip_sp_ptr1
-
-        ; read command char
-        ldy #0
-        FAR_LDA rp_ptr
-        sta rp_opc              ; save cmd char
-
-        ; ── Empty / semicolon ──
+        jsr skip_peek_ptr1      ; the command char
+        sta rp_opc
         beq @empty
         cmp #';'
-        beq @semicolon
-        jmp @have_cmd
+        beq @clear_last
+        jsr inc_ptr1            ; past the command letter
+        jsr skip_sp_ptr1        ; and the blanks after it
+
+@dispatch:
+        ; ── Table-driven dispatch ──
+        ldy #0
+@scan:  lda @cmd_chars,y
+        beq @unknown
+        cmp rp_opc
+        beq @found
+        iny
+        bne @scan
+@found: cpy #@cmd_rep - @cmd_chars ; . d m t o: RETURN repeats them
+        bcs :+
+        sta last_cmd
+:       lda @cmd_hi,y           ; RTS dispatch: the handler's address - 1
+        pha
+        lda @cmd_lo,y
+        pha
+        rts
+@unknown:
+        lda #<str_cmd
+        ldx #>str_cmd
+        jmp log_err
 
 @empty:
         ; empty line: if last_cmd, repeat it
@@ -5450,68 +5441,13 @@ cmd_info = cmd_info_cold
         jsr io_clear_eol
         jmp @dispatch
 
-@semicolon:
-@clear_last:
+@clear_last:                    ; a `;` line, or nothing to repeat
         lda #0
         sta last_cmd
         jmp nl_clear
 
-@have_cmd:
-        jsr inc_ptr1            ; past the command letter
-        ; skip optional space after command
-        ldy #0
-        FAR_LDA rp_ptr
-        jsr io_is_blank         ; space, $A0, $09
-        bne @save_repeat
-        inc rp_ptr
-        bne @save_repeat
-        inc rp_ptr+1
-
-@save_repeat:
-        ; save for repeat (paging + step commands): m d . t o
-        ldx #4
-@sr_lp: lda @rep_chars,x
-        cmp rp_opc
-        beq @set_repeat
-        dex
-        bpl @sr_lp
-        bmi @dispatch           ; not in list
-@rep_chars: .byte '.', 'd', 'm', 't', 'o'
-@set_repeat:
-        lda rp_opc
-        sta last_cmd
-
-@dispatch:
-        ; ── Table-driven dispatch ──
-        ldy #0
-@scan:  lda @cmd_chars,y
-        beq @unknown
-        cmp rp_opc
-        beq @found
-        iny
-        bne @scan
-@found: lda @cmd_lo,y
-        sta rp_ptr2
-        lda @cmd_hi,y
-        sta rp_ptr2+1
-        jmp (BP_ABS(rp_ptr2))
-@unknown:
-        lda #<str_cmd
-        ldx #>str_cmd
-        jmp log_err
-
 ; ── Handlers ──────────────────────────────────────────────
-@h_dot: jmp cmd_dot
-@h_d:   jmp cmd_disasm
-@h_m:   jmp cmd_mem
-@h_b:   jmp cmd_brk
-@h_r:   jmp cmd_reg
-@h_l:   jmp cmd_load
-@h_s:   jmp cmd_write
-@h_i:   clc                     ; C=0 = full mode
-        jmp cmd_info
 .ifdef PLATFORM_M65
-@h_map: jmp cmd_map
 @h_cold = cold_cmd              ; h f T, in the open
 .else
 @h_cold:                        ; h f T: cold code (cold_cmd)
@@ -5543,10 +5479,22 @@ cmd_info = cmd_info_cold
 @at_done:
         jmp nl_clear
 
-@h_plus:; + — advance address
-        jsr expr_or_blocksize
-        ldy #0
-        jsr _require_eoi_or_err ; reject trailing garbage (pop-trick)
+@h_pm:  ; + / - — advance / retreat the address by the expression,
+        ; block_size when it is empty or 0; an error (printed) or
+        ; trailing garbage (pop-trick) changes nothing
+        jsr try_expr_or_err
+        bcc @pm_none
+        lda expr_val
+        ora expr_val+1
+        bne @pm_go
+@pm_blk:
+        lda block_size
+        sta expr_val
+        lda block_size+1
+        sta expr_val+1
+@pm_go: lda rp_opc
+        cmp #'-'
+        beq @minus
         lda cur_addr
         clc
         adc expr_val
@@ -5564,13 +5512,11 @@ cmd_info = cmd_info_cold
 @plus_done:
 .endif
         jmp nl_clear
+@pm_none:
+        beq @pm_blk             ; empty: block_size
+        rts                     ; an error: nothing
 
-@h_minus:
-        ; - — retreat address
-        jsr expr_or_blocksize
-        ldy #0
-        jsr _require_eoi_or_err ; reject trailing garbage (pop-trick)
-        lda cur_addr
+@minus: lda cur_addr
         sec
         sbc expr_val
         sta cur_addr
@@ -5631,14 +5577,6 @@ cmd_info = cmd_info_cold
         jsr sym_set_curaddr
         jmp cmd_jmp
 
-@h_t:   ; t — step into
-        lda #0
-        jmp cmd_step
-
-@h_o:   ; o — step over
-        lda #1
-        jmp cmd_step
-
 @h_k:   ; k — delete source (warn + confirm)
         jsr warn_if_unsaved
         lda #<str_del_src
@@ -5664,7 +5602,7 @@ cmd_info = cmd_info_cold
         jmp io_clear_eol
 
 @h_col: ; C (PETSCII $C3) — color
-        jsr skip_sp_ptr1
+        ldy #0
 @C_count:                       ; Y = the hex digits, at most 3
         jsr is_hex_at_ptr1
         bcs @C_eoi
@@ -5692,8 +5630,7 @@ cmd_info = cmd_info_cold
         jmp io_clear_eol
 
 @h_u:   ; u — cpu mode: a member of the build's CPU set, or just the list
-        jsr skip_peek_ptr1      ; rp_ptr at the word (CSE's own line_buf)
-        lda rp_ptr
+        lda rp_ptr              ; rp_ptr at the word (CSE's own line_buf)
         sta expr_ptr
         lda rp_ptr+1
         sta expr_ptr+1
@@ -6011,9 +5948,13 @@ cmd_info = cmd_info_cold
         .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2, error, "C: the theme bytes in a row"
 
 ; ── Command dispatch table (parallel arrays) ──
+; The handlers' addresses - 1 (the RTS dispatch); the keys before
+; @cmd_rep are the repeatable ones (repl.md § Repeat).
 @cmd_chars:
-        .byte '.', 'd', 'm', 'b', 'r', 'l', 's', 'i'
-        .byte '@', '+', '-', 'j', 'g', 't', 'o', 'k'
+        .byte '.', 'd', 'm', 't', 'o'
+@cmd_rep:
+        .byte 'b', 'r', 'l', 's', 'i'
+        .byte '@', '+', '-', 'j', 'g', 'k'
         .byte $C2, $C3, 'u', 'a', '?', $D1, '$', 'x'
         .byte 'c', $D2, 'h', 'f', $D4   ; h f T: cold_cmd
 .ifdef PLATFORM_M65
@@ -6021,21 +5962,32 @@ cmd_info = cmd_info_cold
 .endif
         .byte 0                 ; sentinel
 @cmd_lo:
-        .byte <@h_dot, <@h_d, <@h_m, <@h_b, <@h_r, <@h_l, <@h_s, <@h_i
-        .byte <@h_at, <@h_plus, <@h_minus, <@h_j, <@h_g, <@h_t, <@h_o, <@h_k
-        .byte <@h_blk, <@h_col, <@h_u, <@h_a, <@h_calc, <@h_quit, <@h_dir, <@h_x
-        .byte <@h_c, <@h_reset, <@h_cold, <@h_cold, <@h_cold
+        .byte <(cmd_dot-1), <(cmd_disasm-1), <(cmd_mem-1)
+        .byte <(cmd_step_into-1), <(cmd_step_over-1)
+        .byte <(cmd_brk-1), <(cmd_reg-1), <(cmd_load-1), <(cmd_write-1)
+        .byte <(cmd_info_full-1)
+        .byte <(@h_at-1), <(@h_pm-1), <(@h_pm-1), <(@h_j-1), <(@h_g-1)
+        .byte <(@h_k-1)
+        .byte <(@h_blk-1), <(@h_col-1), <(@h_u-1), <(@h_a-1), <(@h_calc-1)
+        .byte <(@h_quit-1), <(@h_dir-1), <(@h_x-1)
+        .byte <(@h_c-1), <(@h_reset-1), <(@h_cold-1), <(@h_cold-1), <(@h_cold-1)
 .ifdef PLATFORM_M65
-        .byte <@h_map
+        .byte <(cmd_map-1)
 .endif
 @cmd_hi:
-        .byte >@h_dot, >@h_d, >@h_m, >@h_b, >@h_r, >@h_l, >@h_s, >@h_i
-        .byte >@h_at, >@h_plus, >@h_minus, >@h_j, >@h_g, >@h_t, >@h_o, >@h_k
-        .byte >@h_blk, >@h_col, >@h_u, >@h_a, >@h_calc, >@h_quit, >@h_dir, >@h_x
-        .byte >@h_c, >@h_reset, >@h_cold, >@h_cold, >@h_cold
+        .byte >(cmd_dot-1), >(cmd_disasm-1), >(cmd_mem-1)
+        .byte >(cmd_step_into-1), >(cmd_step_over-1)
+        .byte >(cmd_brk-1), >(cmd_reg-1), >(cmd_load-1), >(cmd_write-1)
+        .byte >(cmd_info_full-1)
+        .byte >(@h_at-1), >(@h_pm-1), >(@h_pm-1), >(@h_j-1), >(@h_g-1)
+        .byte >(@h_k-1)
+        .byte >(@h_blk-1), >(@h_col-1), >(@h_u-1), >(@h_a-1), >(@h_calc-1)
+        .byte >(@h_quit-1), >(@h_dir-1), >(@h_x-1)
+        .byte >(@h_c-1), >(@h_reset-1), >(@h_cold-1), >(@h_cold-1), >(@h_cold-1)
 .ifdef PLATFORM_M65
-        .byte >@h_map
+        .byte >(cmd_map-1)
 .endif
+        .assert @cmd_lo - @cmd_chars = @cmd_hi - @cmd_lo + 1, error, "the dispatch rows aligned"
 .endproc
 
 ; ── step_cleanup — end a step: no step state, step slots zeroed, the

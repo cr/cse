@@ -278,9 +278,9 @@ waits for the next key.  `exec_line`:
      it with no arguments; else advances to a clean row.
    - `;`: clears `last_cmd`, advances to a clean row (a comment
      line is a no-op).
-4. Skips the command character and one following space, records a
-   repeatable command in `last_cmd`, and dispatches through the
-   command table ([§ Command dispatch](#command-dispatch)).
+4. Skips the command character and the blanks after it, and
+   dispatches through the command table, recording a repeatable
+   command in `last_cmd` ([§ Command dispatch](#command-dispatch)).
 
 ### Command dispatch
 
@@ -292,29 +292,36 @@ exec_line`:
   ($41–$5A, written `'a'` in the source); SHIFTed keys are $C1–$DA
   (`B` = $C2, `C` = $C3, `Q` = $D1, `R` = $D2, `T` = $D4; on m65 also
   `M` = $CD).
-- `@cmd_lo` / `@cmd_hi` — the handler addresses, `@h_…` labels in
-  the same proc (`@h_d`, `@h_dot`, `@h_blk` for `B`, …).
+- `@cmd_lo` / `@cmd_hi` — the handler's address − 1: a `cmd_…` proc
+  itself (`cmd_dot`, `cmd_disasm`, `cmd_mem`, `cmd_brk`, `cmd_reg`,
+  `cmd_load`, `cmd_write`; m65 `cmd_map`), an entry that sets its
+  argument and falls into one (`cmd_step_into` / `cmd_step_over`
+  set `cmd_step`'s A, chained by `.byte $2C`; `cmd_info_full` is a
+  `clc` before `cmd_info`), or an `@h_…` body in the same proc
+  (`@h_blk` for `B`, `@h_pm` for both `+` and `-`, …).
 
-`exec_line` scans `@cmd_chars` for the command byte, loads the
-handler address into `rp_ptr2` and `jmp (rp_ptr2)`; no match is
-`;?cmd`.  A handler is either a `jmp` to a `cmd_…` proc or the
-command body inline.
+`exec_line` scans `@cmd_chars` for the command byte, pushes the
+handler's address − 1 and `rts`es to it (the RTS dispatch: the handler
+runs at exec_line's level, no frame of its own); no match is
+`;?cmd`.  The keys before `@cmd_rep` — `.` `d` `m` `t` `o` — are the
+repeatable ones ([§ Repeat](#repeat)).
 
 **Adding a command:** add the key byte to `@cmd_chars` and the
-handler's `<`/`>` bytes at the same index of `@cmd_lo` / `@cmd_hi`
-(the three rows must stay aligned), write `@h_<key>` (or a `jmp` to a
-`cmd_…` proc), add the key to [§ Free / reserved keys](#free--reserved-keys)
-and to the user manual.
+handler's `<(…-1)` / `>(…-1)` bytes at the same index of `@cmd_lo` /
+`@cmd_hi` (the three rows must stay aligned — asserted), write the
+handler (an `@h_<key>` body or a `cmd_…` proc), add the key to
+[§ Free / reserved keys](#free--reserved-keys) and to the user manual.
 
 **Handler entry contract.**
-- `rp_ptr` points past the command character and at most one space:
-  at the first argument byte, a space, `;` or NUL.  Handlers that
-  accept more spaces skip them themselves (`skip_sp_ptr1`,
-  `skip_peek_ptr1`).
+- `rp_ptr` points past the command character and the blanks after
+  it (`skip_sp_ptr1`: space, $A0, tab): at the first argument byte,
+  `;` or NUL.  A handler skips the blanks between its arguments
+  itself (`skip_sp_ptr1`, `skip_peek_ptr1`, `try_expr`).
 - `cur_addr` already holds the `AAAA:` prefix value.
 - The stack is exactly as `main_loop`'s `jsr exec_line` left it:
-  the handler runs at exec_line's level (entered by `jmp`, no frame
-  of its own), so its final `rts` returns to `main_loop`.  The
+  the handler runs at exec_line's level (entered by the RTS
+  dispatch, no frame of its own), so its final `rts` returns to
+  `main_loop`.  The
   pop-trick helpers below depend on this.
 
 **Shared parse helpers.**
@@ -328,13 +335,12 @@ and to the user manual.
   `_require_eoi_or_err` on the rest of the line.  Same C/Z results;
   trailing garbage never returns (pop-trick).
 - `_require_eoi_or_err` — Y = offset from `rp_ptr`; accepts only
-  spaces ($20 / $A0) then NUL or `;`.  On anything else it pops its
+  blanks (space, $A0, tab: `io_is_blank`) then NUL or `;`.  On anything else it pops its
   caller's return address and jumps to `log_err` (`;?syntax`), whose
   `rts` returns to `main_loop`: the handler body stops at the check.
   **One-jsr-deep rule:** call it (or `try_expr_or_err`) only from the
   handler itself — one `jsr` below exec_line's level.  From a nested
-  subroutine it would drop the wrong frame.  `expr_or_blocksize`
-  (`+`/`-`) uses the same pop-trick for its error path, and
+  subroutine it would drop the wrong frame.
   `parse_filename`'s unterminated-quote path drops three frames
   (`get_filename`, `parse_ls_args`, `cmd_load`/`cmd_write`).
 - `_syntax_err` — the shared `;?syntax` tail (`jmp` or `jsr`).
@@ -342,7 +348,8 @@ and to the user manual.
 ### Repeat
 
 `last_cmd` holds the last *repeatable* command: `.`, `d`, `m`, `t`,
-`o` (`@rep_chars`, scanned with `ldx #4`).  Other commands leave it
+`o` (the keys before `@cmd_rep` in the dispatch table).  Other
+commands leave it
 unchanged; a `;` line, an empty line with nothing to repeat, and a
 step that ends the session (`DBG_RTS`) clear it.  RETURN on an empty
 prompt runs `last_cmd` at the current `cur_addr` with no arguments:

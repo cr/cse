@@ -852,17 +852,16 @@ optimization-doc section that catalogues each use):** the caller
 must be exactly one `jsr` deep from the desired escape point.  In
 CSE, "the desired escape point" is `main_loop`'s call to
 `exec_line` — so all callers must be top-of-handler-chain
-(dispatched directly via `exec_line`'s `jmp (rp_ptr2)` or
-equivalent).  A nested sub-proc cannot use the trick — the
+(entered by `exec_line`'s RTS dispatch, which leaves no frame).  A nested sub-proc cannot use the trick — the
 pla/pla would discard the wrong frame.
 
 Used in: `repl.s` — `_require_eoi_or_err` is the trailing-garbage
 check after expression parsing.  Direct callers: `@h_col`,
-`@h_calc`, `@h_plus`, `@h_minus`, `cmd_mem` (two sites: `@dump`,
-`@ed_done`), `cmd_disasm`, `cmd_brk` (two sites: `@clear_all`,
-`@delete_one`).  Indirect callers via `try_expr_or_err`
-(which tail-jumps to `_require_eoi_or_err` on success — the `jmp`
-preserves the same stack shape as a direct call): `@h_at`, `@h_j`,
+`@h_calc`, `cmd_mem` (two sites: `@dump`, `@ed_done`), `cmd_disasm`,
+`cmd_brk` (two sites: `@clear_all`, `@delete_one`).  Indirect
+callers via `try_expr_or_err` (which tail-jumps to
+`_require_eoi_or_err` on success — the `jmp` preserves the same
+stack shape as a direct call): `@h_at`, `@h_j`, `@h_pm` (`+` / `-`),
 `@h_blk`, `cmd_step`, `cmd_brk`.  All top-of-handler-chain.
 
 The `try_expr_or_err` wrapper exists because the pattern
