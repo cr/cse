@@ -307,13 +307,13 @@ def _m65_exports(map_path):
     return out
 
 
-def test_m65_base_page_has_13_free_bytes(cse_m65_release_prg):
-    """zp.md § The m65 base page: at least 13 bytes free between the
+def test_m65_base_page_has_15_free_bytes(cse_m65_release_prg):
+    """zp.md § The m65 base page: at least 15 bytes free between the
     last base-page cell and the stub."""
     _, map_path = cse_m65_release_prg
     last = _m65_exports(map_path)["__ZP_LAST__"][0]
     assert _stub_page_offset() == 0xA8
-    assert _stub_page_offset() - last >= 13, f"__ZP_LAST__ = ${last:02X}"
+    assert _stub_page_offset() - last >= 15, f"__ZP_LAST__ = ${last:02X}"
 
 
 def test_m65_project_name_is_not_in_the_base_page(cse_m65_release_prg):

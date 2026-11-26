@@ -11,7 +11,8 @@
 ;               directive's handler reads its arguments from it
 ;   _as_wsize — word size (1/2/4) for emit_data_bytes; .res/.align's
 ;               fill byte
-;   _as_ptr   — .res/.align: the complement of the fill count (_fill)
+;   asm_tmp/asm_tmp2 — .res/.align: the complement of the fill count
+;               (_fill; expr_eval and _emit_byte leave them alone)
 
         .setcpu         "6502"
         .include "platform.inc"
@@ -57,7 +58,7 @@ SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp
         .importzp       expr_ptr, expr_val, expr_wide
         .importzp       sym_name, sym_val, sym_wide
 
-        .importzp _as_ptr, _as_wsize
+        .importzp _as_wsize
 
 ; ── Imports: strings.s ──────────────────────────────────────
         .import s_err_sep, s_bad_val, s_exp_name, s_sym_full
@@ -357,17 +358,17 @@ emit_align:
 :       lda asm_pc
         clc
         sbc #0                  ; x = pc - 1
-        sta _as_ptr
+        sta asm_tmp
         lda asm_pc+1
         sbc #0
-        sta _as_ptr+1
+        sta asm_tmp2
         bcc @pad                ; pc = 0: x = -1, no pad
-@mod:   lda _as_ptr             ; x -= b until it borrows
+@mod:   lda asm_tmp             ; x -= b until it borrows
         sbc expr_val
-        sta _as_ptr
-        lda _as_ptr+1
+        sta asm_tmp
+        lda asm_tmp2
         sbc expr_val+1
-        sta _as_ptr+1
+        sta asm_tmp2
         bcs @mod
 @pad:   lda #0                  ; the pad is $00
         sta _as_wsize
@@ -379,10 +380,10 @@ emit_reserve:
         jsr _eval_strict        ; the count
         lda expr_val
         eor #$FF
-        sta _as_ptr             ; ~count: _fill counts it up to 0
+        sta asm_tmp             ; ~count: _fill counts it up to 0
         lda expr_val+1
         eor #$FF
-        sta _as_ptr+1
+        sta asm_tmp2
         lda #0
         sta _as_wsize           ; fill = 0 (default)
         jsr expr_skip_ws
@@ -392,12 +393,12 @@ emit_reserve:
         jsr _eval_strict        ; the fill
         lda expr_val
         sta _as_wsize           ; fill byte
-; _fill — emit _as_wsize while _as_ptr, counted up, stays below 0
-; (_as_ptr = the complement of the count)
+; _fill — emit _as_wsize while asm_tmp/asm_tmp2, counted up, stays
+; below 0 (the complement of the count)
 _fill:
-@lp:    inc _as_ptr
+@lp:    inc asm_tmp
         bne :+
-        inc _as_ptr+1
+        inc asm_tmp2
         beq @r
 :       lda _as_wsize
         jsr _emit_byte

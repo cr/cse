@@ -114,8 +114,10 @@ expr_wide:      .res 1          ; 0=ZP-eligible, 1=force ABS
 .endif
 
 ; ── asm_src.s: source assembler scratch ───────────────────────────────── $21
-        .exportzp _as_ptr, _as_wsize
-_as_ptr:        .res 2          ; active parse pointer into current line
+        .exportzp _as_wsize
+.ifdef PLATFORM_C64
+                .res 2          ; $21-$22 unallocated (was _as_ptr; held so later addresses stay put)
+.endif
 _as_wsize:      .res 1          ; word size or general byte scratch
 
 ; ── mn_classify: mnemonic classifier inputs ──────────────────────────── $24

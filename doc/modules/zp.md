@@ -17,7 +17,7 @@ contains a `.segment "ZEROPAGE"` section.
 This document owns the ZP allocation table and the cross-module flag
 table below; other documents point here instead of restating them.
 
-### Exported symbols ($02–$7F: 121 bytes exported, 5 unallocated)
+### Exported symbols ($02–$7F: 119 bytes exported, 7 unallocated)
 
 "Section" is the zp.s block the bytes are listed under; "Used by" is
 every module that `.importzp`s at least one of the block's variables
@@ -28,7 +28,8 @@ every module that `.importzp`s at least one of the block's variables
 | $02–$07 | runtime scratch | `rp_ptr` (2), `rp_ptr2` (2), `rp_tmp` (1), `rp_tmp2` (1) | `rp_ptr`: repl, main, debugger, breakpoints, log, help (m65); `rp_ptr2`: repl, debugger, log, asm_src; `rp_tmp`: repl, log; `rp_tmp2`: repl |
 | $08 | asm_line error recovery | `_asm_saved_sp` (1) (m65: zp.s's BSS) | written by asm_line (`asm_line` entry), read by asm_err (`asm_error` longjmp) |
 | $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), main's `warm_guard` (1, $0F), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), main's `stop_cooldown` (1, $13), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`asm_cpu`, `warm_guard`, `stop_cooldown`), repl (also `stop_cooldown`) |
-| $21–$23 | asm_src | `_as_ptr` (2), `_as_wsize` (1) | asm_src |
+| $21–$22 | — | unallocated (2) — `_as_ptr` until `.res` / `.align` counted in `asm_tmp` / `asm_tmp2` | — |
+| $23 | asm_src | `_as_wsize` (1) | asm_src |
 | $24–$26 | mnemonic classifier inputs | `mn_c1` (1), `mn_c2` (1), `mn_c3` (1) | written by asm_line, read by mn7 / mn6 |
 | $27 | mn7 / mn6 | `mn7_h_tmp` / `mn6_h_tmp` (1, aliased — only one classifier is linked) | mn7 or mn6 |
 | $28–$2B | addr_mode | `asm_ptr` (2), `asm_opr` (2) | addr_mode, asm_line |
@@ -51,7 +52,7 @@ every module that `.importzp`s at least one of the block's variables
 | $7E | editor | `ed_quote` (1) — F3: quote mode on (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
 | $7F | editor | `ed_undo` (1) — the last block operation C=+Z can undo, 0 / 1 none (editor.md § Clipboard and line moves, Undo); m65 zp.s's BSS | editor, gap_buffer (`gb_insert`, `gb_backspace`, `gb_init` end it) |
 
-Unallocated holes: $3F–$40, $43 and $7A–$7B — held so every later
+Unallocated holes: $21–$22, $3F–$40, $43 and $7A–$7B — held so every later
 address stays put; a new ZP cell takes one (main.s's four 1-byte cells
 took the holes at $0F, $13, $2C and $36).  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
@@ -138,7 +139,7 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 25 bytes of its own; its last byte is `$9A`, 13 bytes below the
+and 25 bytes of its own; its last byte is `$98`, 15 bytes below the
 stub (`$A8`).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -164,8 +165,8 @@ stub (`$A8`).  In order:
   `main_loop`, [main.md § Keyboard](main.md#keyboard)).
 - **Then the C64's cells**, in the table's order, with these
   differences:
-  - **No holes.**  The cells the C64 holds unallocated (`$43`,
-    `$7A`–`$7B` there) do not exist; every later cell follows the one
+  - **No holes.**  The cells the C64 holds unallocated (`$21`–`$22`,
+    `$43`, `$7A`–`$7B` there) do not exist; every later cell follows the one
     before it.
   - **Pointers first.**  What stays is what needs the page: the far
     pointers and the cells used with base-page addressing modes.
@@ -190,7 +191,7 @@ stub (`$A8`).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **13 bytes are free** below the stub: the segment ends below `$A8`,
+- **15 bytes are free** below the stub: the segment ends below `$A8`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change, and the C64 PRGs

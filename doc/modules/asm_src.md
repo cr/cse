@@ -100,7 +100,7 @@ scanner helpers `expr_skip_ws`, `expr_adv`, `expr_add_y`,
 `dec_buf`), screen
 (`newline`), strings (`str_tag_org`, `str_range`, `str_cpu_err`,
 `err_overflow`, the `s_*` messages), zp (`kernal_out`, `asm_*`,
-`expr_*`, `sym_*`, `_as_ptr`, `_as_wsize`,
+`expr_*`, `sym_*`, `_as_wsize`,
 `cur_project_name` (BSS on m65), `rp_addr`, `rp_cnt`, `rp_save2`,
 `rp_ptr2`).
 
@@ -185,7 +185,8 @@ and `.align`, whose pass-0 size depends on the value, through
 (nothing laid out; the return goes to the handler's caller) — rc 5
 (undefined) through `_vocal_fwd_err`, any other through `_bad_val_err`.
 `.res` and `.align` lay out their bytes through one `_fill` loop
-(`_as_wsize` the byte, `_as_ptr` the complement of the count); `.align`'s
+(`_as_wsize` the byte, `asm_tmp`/`asm_tmp2` the complement of the
+count — `expr_eval` and `_emit_byte` leave them alone); `.align`'s
 count is `(−pc) mod b`, the complement of the first `pc − 1 − k·b`
 below 0.
 **Clobbers:** as `emit_error`.
@@ -349,9 +350,10 @@ to `_dir_lo` and `_dir_hi` at the same position.  Each directive's
 syntax and per-pass behaviour is
 [assembler_syntax.md § Directives](../assembler_syntax.md#directives).
 
-**ZP locals:** `_as_ptr` (2B, `.res`/`.align`: the complement of the
-count `_fill` counts up), `_as_wsize` (1B, `.db`/`.dw`/`.dd` word size
-1/2/4; `.res`/`.align`'s fill byte).  The line pointer is `expr_ptr`.
+**ZP locals:** `_as_wsize` (1B, `.db`/`.dw`/`.dd` word size
+1/2/4; `.res`/`.align`'s fill byte); `.res`/`.align` count in the
+shared scratch `asm_tmp`/`asm_tmp2` (the complement of the count
+`_fill` counts up).  The line pointer is `expr_ptr`.
 
 **BSS:**
 
