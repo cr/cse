@@ -14,6 +14,8 @@
 .ifdef PLATFORM_M65
         .export screen_mode_set, screen_save, screen_restore
         .export screen_stash, screen_unstash
+        .export colour_fill
+        .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
         .import io_geometry, io_kbd_flush
 .endif
         .import io_sync
@@ -60,17 +62,19 @@ theme_bg:     .res 1
 theme_fg:     .res 1
 
 .ifdef PLATFORM_M65
-; The display's DMA job (F018B with the destination's megabyte): one
-; at a time — a fill or a copy of the screen, a fill of the colour RAM.
+; The display's DMA job (F018B with both megabytes): one at a time — a
+; fill or a copy of the screen or of the colour RAM.
 scr_job:
-sj_opt:   .res 4                ; DMA_OPT_F018B, DMA_OPT_DST_MB, MB, end
+sj_opt:   .res 6                ; DMA_OPT_F018B, DMA_OPT_SRC_MB, MB,
+                                ;   DMA_OPT_DST_MB, MB, end
 sj_cmd:   .res 1
 sj_count: .res 2
 sj_src:   .res 3                ; a fill's byte in sj_src
 sj_dst:   .res 3
 sj_sub:   .res 1
 sj_mod:   .res 2
-sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index
+sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
+                                ;   the saves' colour-buffer page
 
         .segment "RODATA"
 ; theme colour index -> the PETSCII code BSOUT takes for it
@@ -156,8 +160,11 @@ KSR_LEN = * - ksr_seq
         ldx theme_fg
         lda pet_colour,x        ; the KERNAL's text colour: a colour code
         KCALL CHROUT            ;   through BSOUT (A1)
-        lda theme_fg            ; the colour RAM: width x height cells from
-        sta sj_src              ;   offset 0 (the modes' colour pointer)
+        lda theme_fg            ; the terminal's colour (cse_io.md)
+        sta io_colour
+; colour_fill — the colour RAM's width x height cells from offset 0 (the
+; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y.
+fill:   sta sj_src
         lda #0
         sta sj_dst
         sta sj_dst+1
@@ -172,20 +179,28 @@ KSR_LEN = * - ksr_seq
         jmp scr_dma
 .endif
 .endproc
+.ifdef PLATFORM_M65
+colour_fill = restore_colors::fill      ; (exported: the editor's, help's)
+.endif
 
 .ifdef PLATFORM_M65
 ; ── scr_dma — run scr_job (m65) ──────────────────────────────────────
 ; In: X = the command (DMA_FILL / DMA_COPY), Y = the destination's
-; megabyte; sj_count, sj_src, sj_dst set.  The source's megabyte is 0
-; (a new list starts with both 0); the options' end, sj_sub and sj_mod
-; are 0 too — BSS, and nothing writes them.  Clobbers A.
+; megabyte, and at scr_dma_mb A = the source's (scr_dma: 0); sj_count,
+; sj_src, sj_dst set.  The options' end, sj_sub and sj_mod are 0 — BSS,
+; and nothing writes them.  Clobbers A.
 scr_dma:
+        lda #0
+scr_dma_mb:
+        sta sj_opt+2
         stx sj_cmd
-        sty sj_opt+2
+        sty sj_opt+4
         lda #DMA_OPT_F018B
         sta sj_opt
-        lda #DMA_OPT_DST_MB
+        lda #DMA_OPT_SRC_MB
         sta sj_opt+1
+        lda #DMA_OPT_DST_MB
+        sta sj_opt+3
         lda #BANK_CSE           ; the job is BSS: the data window, bank 3
         sta DMA_LIST_BANK
         lda #>scr_job
@@ -229,21 +244,58 @@ fill_rows_from:
         jmp scr_dma
 
 ; ── screen_save / screen_restore — the screen (width x height, the
-; mode's bank) to / from REPL_SCREEN (3.B000) by one DMA copy (m65;
-; platform_layer.md § Screen save); screen_stash / screen_unstash the
-; same to / from the directory buffer DIR_BUF (2.D000: the help
-; popup's, help.md § Saving the screen).  Clobbers A, X, Y.
+; mode's bank) to / from REPL_SCREEN (3.B000) and its colour RAM to /
+; from REPL_COLOUR (2.F000), one DMA copy each (m65; platform_layer.md
+; § Screen save); screen_stash / screen_unstash the same to / from the
+; directory buffer: the screen at DIR_BUF (2.D000), the colour at
+; HELP_COLOUR (2.E000) (the help popup's, help.md § Saving the screen).
+; Clobbers A, X, Y.
         .assert <REPL_SCREEN = 0 && <DIR_BUF = 0, error, "_scr_buf: page-aligned buffers"
+        .assert <HELP_COLOUR = 0 && <REPL_COLOUR = 0, error, "_col_buf: page-aligned buffers"
 screen_stash:
+        ldx #>HELP_COLOUR
         ldy #DIR_BANK
         lda #>DIR_BUF
         bne _scr_save           ; always
 screen_save:
+        ldx #>REPL_COLOUR
         ldy #BANK_CSE
         lda #>REPL_SCREEN
 _scr_save:
         jsr _scr_buf            ; sj_src = the buffer, sj_dst = the screen
-        ldx #2                  ; swap: the screen is the source
+        jsr _sj_swap            ; the screen is the source
+        jsr _scr_copy
+        jsr _col_buf
+        jsr _sj_swap            ; the colour RAM is the source
+        lda #COLOUR_RAM_MB      ; (the source's megabyte)
+        ldy #0
+        beq _dma_copy           ; always
+screen_unstash:
+        ldx #>HELP_COLOUR
+        ldy #DIR_BANK
+        lda #>DIR_BUF
+        bne _scr_restore        ; always
+screen_restore:
+        ldx #>REPL_COLOUR
+        ldy #BANK_CSE
+        lda #>REPL_SCREEN
+_scr_restore:
+        jsr _scr_buf
+        jsr _scr_copy
+        jsr _col_buf
+        lda #0
+        ldy #COLOUR_RAM_MB      ; (the destination's megabyte)
+_dma_copy:
+        ldx #DMA_COPY
+        jmp scr_dma_mb
+_scr_copy:
+        ldx #DMA_COPY
+        ldy #0
+        jmp scr_dma
+
+; ── _sj_swap — sj_src and sj_dst exchanged.  Clobbers A, X, Y.
+_sj_swap:
+        ldx #2
 @sw:    lda sj_src,x
         ldy sj_dst,x
         sta sj_dst,x
@@ -251,30 +303,35 @@ _scr_save:
         sta sj_src,x
         dex
         bpl @sw
-        bmi _scr_copy           ; always
-screen_unstash:
-        ldy #DIR_BANK
-        lda #>DIR_BUF
-        bne _scr_restore        ; always
-screen_restore:
-        ldy #BANK_CSE
-        lda #>REPL_SCREEN
-_scr_restore:
-        jsr _scr_buf
-_scr_copy:
-        ldx #DMA_COPY
-        ldy #0
-        jmp scr_dma
+        rts
 
 ; ── _scr_buf — sj_src := the buffer A.00 in bank Y; sj_dst := the
-; screen, sj_count := its size (rows_from 0).  Clobbers A, X.
+; screen, sj_count := its size (rows_from 0); sj_tmp := X, the colour
+; buffer's page.  Clobbers A, X.
 _scr_buf:
+        stx sj_tmp
         sta sj_src+1
         sty sj_src+2
         lda #0
         sta sj_src
         tax
         jmp rows_from
+
+; ── _col_buf — sj_src := the colour buffer sj_tmp.00 in DIR_BANK;
+; sj_dst := the colour RAM's first cell; sj_count kept (the screen's
+; size).  Clobbers A.
+_col_buf:
+        lda sj_tmp
+        sta sj_src+1
+        lda #DIR_BANK
+        sta sj_src+2
+        lda #0
+        sta sj_src
+        sta sj_dst
+        sta sj_dst+1
+        lda #COLOUR_RAM_BANK
+        sta sj_dst+2
+        rts
 .endif
 
 ; ═════════════════════════════════════════════════════════
@@ -485,6 +542,38 @@ screen_mode_set:
         ldx #DMA_COPY
         ldy #0
         jsr scr_dma             ; ascending: the overlap is safe
+        ; the colour rows the same way: row 1's colour cells (the width
+        ; on) to row 0's, the screen copy's count
+        lda scr_width
+        sta sj_src
+        lda #0
+        sta sj_src+1
+        sta sj_dst
+        sta sj_dst+1
+        lda #COLOUR_RAM_BANK
+        sta sj_src+2
+        sta sj_dst+2
+        lda #COLOUR_RAM_MB      ; both megabytes
+        tay
+        ldx #DMA_COPY
+        jsr scr_dma_mb
+        ; the new row's colour cells: io_colour
+        lda scr_size
+        sec
+        sbc scr_width
+        sta sj_dst
+        lda scr_size+1
+        sbc #0
+        sta sj_dst+1
+        lda scr_width
+        sta sj_count
+        lda #0
+        sta sj_count+1
+        lda io_colour
+        sta sj_src
+        ldx #DMA_FILL
+        ldy #COLOUR_RAM_MB
+        jsr scr_dma
         ldx LAST_ROW
         lda #$20
         jmp fill_rows_from

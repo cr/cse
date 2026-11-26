@@ -37,10 +37,28 @@ editor's window); `scr_width`, `scr_height`, `scr_last_col`,
 (height − 4), `scr_size` (width × height), `scr_bank` and the tables
 `scr_lo` / `scr_hi` (one entry per row, stride the width) set from
 `SCRORG` (X / Y are the right column and bottom row) and `$D062` (the
-bank).  `scr_width` and `scr_last_col` are base-page cells (zp.s),
-the rest BSS here.  **Clobbers:** A, X, Y, Z, `_io_tmp`.  Called by
+bank); `_io_col`'s upper bytes (the colour RAM's `$FF8` bank and
+megabyte, § Colour on m65).  `scr_width` and `scr_last_col` are
+base-page cells (zp.s), the rest BSS here.  **Clobbers:** A, X, Y, Z, `_io_tmp`.  Called by
 `io_init` and `screen_mode_set`.  On c64 there is no routine: the geometry is
 constants and the tables are RODATA.
+
+### Colour on m65
+
+Every cell CSE's terminal writes gets a colour too, so text never shows
+a colour a cell held before.  `io_putc`, `io_puthex2`'s two digits and
+`io_clear_eol`'s spaces store `io_colour` (a base-page cell, zp.s) into
+the cell's colour RAM byte, through `_io_col`: a far pointer to
+`$FF80000` + the row's offset from the screen's start (the colour RAM
+of every mode starts at offset 0, as `restore_colors` fills it).
+`_io_scr_setup` sets `_io_col`'s offset with `_io_scr` (the cursor's
+row); `io_geometry` its upper bytes.  `io_colour` is the theme's
+foreground (`restore_colors` sets it) unless a caller sets another for
+a field and puts it back (the disassembler's rows, Phase H4).  The
+cursor and the range inversions flip bit 7 of the screen code and leave
+the colour; DEL and INS shift the screen codes of the REPL row and not
+its colours (a caveat: RETURN rewrites the row).  On c64 the colour RAM
+is static (`restore_colors` fills it, nothing else writes it).
 
 ### io_kbhit / io_getc on m65
 `io_kbhit`: a key waiting in the one-key lookahead `io_key` (CSE's
@@ -71,6 +89,8 @@ Allocated in zp.s ([zp.md](zp.md)).
 |------|------|---------|
 | `_io_tmp` | 2 | Scratch: string pointer (`io_puts`), dividend (`io_utoa`), repeat counter (`io_repc`) |
 | `_io_scr` | 2 (m65: 4, far) | Screen row pointer, re-derived by `_io_scr_setup` before every use (screen.s reuses it as `scroll_up`'s destination pointer); on m65 its bank is the screen's (`FAR_BANK_SCREEN`) |
+| `_io_col` | m65 only: 4, far | The colour RAM byte of `_io_scr`'s row: set by `_io_scr_setup` (the offset) and `io_geometry` (the bank and megabyte) — § Colour on m65 |
+| `io_colour` | m65 only: 1 | The colour the terminal writes with each cell; `restore_colors` sets it to `theme_fg` |
 
 ### BSS Variables
 
@@ -157,6 +177,8 @@ SHIFT+SPACE as `$A0`.
 - Y = the new CUR_COL and `_io_scr` = the row (m65: with the
   screen's bank) — disk.s's `@putc_inv` sets bit 7 of the cell just
   written through them
+- m65: the cell's colour RAM byte = `io_colour` (through `_io_col`,
+  § Colour on m65)
 
 **Does NOT:**
 - Write to color RAM

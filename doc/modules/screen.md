@@ -37,10 +37,18 @@ back to the build default.
 text colour `$0286` (the colour CHROUT writes) = `theme_fg`; all 1024
 bytes of colour RAM from $D800 filled with `theme_fg`.  m65: border
 and background the same; the text colour as the colour code for
-`theme_fg` through `BSOUT`; the mode's `scr_size` bytes of colour RAM
-filled with `theme_fg` by one DMA job.
+`theme_fg` through `BSOUT`; `io_colour` = `theme_fg`
+([cse_io.md § Colour on m65](cse_io.md#colour-on-m65)); the mode's
+`scr_size` bytes of colour RAM filled with `theme_fg` by one DMA job
+(`colour_fill`, below).
 **Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
 clobbers)
+
+**`colour_fill`** (m65): **In:** A = a colour.  **Out:** the mode's
+`scr_size` bytes of colour RAM = A, one DMA job.  **Clobbers:** A, X,
+Y, the DMA job.  `restore_colors`' tail; entering the editor and
+opening the help popup call it too (their screens start in the
+foreground colour).
 
 Writing `$0286` keeps user code that prints with `jsr $FFD2` in the
 theme colour instead of whatever colour BASIC left behind.
@@ -153,7 +161,8 @@ only handles the mode registers.
 **Out:** screen RAM scrolled up one row, the last row cleared with
 spaces.  The cursor cells are untouched: `newline`, its one caller,
 keeps the cursor on the last row.  m65: one DMA copy of the rows and
-one DMA fill.
+one DMA fill, and the same for the colour RAM (the rows' colours move
+with them, the new row gets `io_colour`).
 **Clobbers:** A, X, Y, `scr_src`, `_io_scr` (m65: A, X, Y, the DMA
 job; no ZP)
 
@@ -191,7 +200,8 @@ never happens while the editor runs (its saved screen is the mode's).
 ### screen_save / screen_restore (m65)
 **In:** none
 **Out:** the screen's `scr_size` bytes copied to (`screen_save`) or
-from (`screen_restore`) `REPL_SCREEN` (`3.B000`) by one DMA copy
+from (`screen_restore`) `REPL_SCREEN` (`3.B000`), and its colour RAM's
+to or from `REPL_COLOUR` (`2.F000`), by one DMA copy each
 ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
 **Clobbers:** A, X, Y, the DMA job
 
@@ -201,8 +211,9 @@ exit.  The c64 editor copies with its own `copy_1000`
 
 ### screen_stash / screen_unstash (m65)
 **In:** none
-**Out:** the same copy as `screen_save` / `screen_restore`, to / from
-the directory buffer `DIR_BUF` (`2.D000`) instead.
+**Out:** the same copies as `screen_save` / `screen_restore`, to / from
+the directory buffer instead: the screen at `DIR_BUF` (`2.D000`), the
+colour at `HELP_COLOUR` (`2.E000`).
 **Clobbers:** A, X, Y, the DMA job
 
 The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
@@ -214,16 +225,17 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 20 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 22 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
 (TODO.md § R5), where RODATA lives in ROM.  m65: the theme, the
-display's DMA job `scr_job` (16: `sj_opt` 4, `sj_cmd` 1, `sj_count`
+display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
+both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
-time) and `sj_tmp` (1, `vic_reset`'s table offset and the loops'
-index).
+time) and `sj_tmp` (1, `vic_reset`'s table offset, the loops' index
+and the saves' colour-buffer page).
 
 **RODATA (m65 only, 100 bytes):** `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
@@ -281,9 +293,12 @@ Makefile maps names through `_THEME_MAP` and passes
 
 Pure 6502 assembly.
 
-**Color RAM is static.**  `restore_colors` fills it; `scroll_up`
-only scrolls screen RAM.  This avoids a second memmove and is correct
-because CSE uses a single text color (`theme_fg`).
+**Color RAM.**  On c64 it is static: `restore_colors` fills it and
+`scroll_up` only scrolls screen RAM (CSE writes one text colour,
+`theme_fg`).  On m65 every cell the terminal writes gets a colour
+([cse_io.md § Colour on m65](cse_io.md#colour-on-m65)), so `scroll_up`
+moves the colour rows with the screen's, and the screen saves carry
+the colour RAM with the screen.
 
 On c64 `scroll_up` uses SEI/CLI around the screen RAM copy to prevent
 the VIC from reading partially scrolled data (cosmetic: avoids 1-frame

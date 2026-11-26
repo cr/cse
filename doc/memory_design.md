@@ -549,7 +549,9 @@ pointers ([platform_layer.md § Far memory](platform_layer.md#far-memory)).
     2.C000–2.CFFF  the interface ROM                            the KERNAL
     2.D000–2.FFFF  the directory buffer (`$`; 12 K, a full      CSE
                    D81 directory takes under 10 K); the screen
-                   under the help window
+                   under the help window (2.D000), its colour
+                   (2.E000), the REPL's colour under the editor
+                   (2.F000)
     3.0000–3.1FFF  the monitor                                  the ROM
     3.2000–3.9EFF  CODE, RODATA, KDATA, KCODE, BSS              CSE
     3.9F00–3.BFFF  symbol table and heap,                       CSE

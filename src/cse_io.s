@@ -31,6 +31,9 @@ CSE_IO_S = 1                    ; platform.inc: the BSS geometry is defined here
         .export dec_pow_lo, dec_pow_hi
 
         .importzp _io_tmp, _io_scr
+.ifdef PLATFORM_M65
+        .importzp _io_col, io_colour    ; zp.s (§ Colour on m65)
+.endif
 
 ; ── BSS ─────────────────────────────────────────────────────
 .segment "BSS"
@@ -126,6 +129,10 @@ io_geometry:
         inx
         cpx scr_height
         bcc @row
+        lda #<(COLOUR_FLAT >> 16) ; _io_col's upper bytes: the colour RAM
+        sta _io_col+2
+        lda #<(COLOUR_FLAT >> 24)
+        sta _io_col+3
         lda _io_tmp             ; size = the end - the base
         sec
         sbc scr_lo
@@ -144,8 +151,17 @@ _io_scr_setup:
         ldx IO_CY
         lda scr_lo,x
         sta _io_scr
+.ifdef PLATFORM_M65
+        sec                     ; the row's offset from the screen's start:
+        sbc scr_lo              ;   its first colour RAM cell
+        sta _io_col
+.endif
         lda scr_hi,x
         sta _io_scr+1
+.ifdef PLATFORM_M65
+        sbc scr_hi              ; (C from the low byte's sbc)
+        sta _io_col+1
+.endif
         FAR_BANK_SCREEN _io_scr
         rts
 
@@ -261,6 +277,10 @@ io_putc:
         tya
         ldy IO_CX
         FAR_STA _io_scr
+.ifdef PLATFORM_M65
+        lda io_colour           ; the cell's colour (Z = Y still)
+        M45_FAR_STA _io_col
+.endif
         iny
         ; fall through to _col_clamp
 
@@ -337,6 +357,10 @@ _hex_digit:
         sbc #$39                ; a–f: borrows (C = 0), so the adc
 :       adc #$30                ;   makes n − 9; 0–9: n + $30
         FAR_STA _io_scr
+.ifdef PLATFORM_M65
+        lda io_colour           ; the cell's colour (Z = Y still)
+        M45_FAR_STA _io_col
+.endif
         iny
         rts
 
@@ -423,10 +447,19 @@ io_utoa:
 io_clear_eol:
         jsr _io_scr_setup
         ldy IO_CX
+.ifdef PLATFORM_C64
         lda #$20                ; space screen code
+.endif
 @loop:  cpy WIDTH
         bcs @done
+.ifdef PLATFORM_M65
+        lda #$20                ; space screen code
+.endif
         FAR_STA _io_scr
+.ifdef PLATFORM_M65
+        lda io_colour           ; and its colour (Z = Y still)
+        M45_FAR_STA _io_col
+.endif
         iny
         bne @loop               ; always (Y < 256)
 @done:  rts

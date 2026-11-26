@@ -537,7 +537,8 @@ cursor's line the top of the view (as the DEL join's top adjustment).
 The source is not changed.
 
 **The m65 bodies.**  The screen save is screen.s's `screen_save` /
-`screen_restore` (one DMA copy of the mode's width × height); the
+`screen_restore` (one DMA copy of the mode's width × height, and one of
+its colour RAM), then `colour_fill` with `theme_fg` on entry; the
 context rows are copied from the save by the far byte loop; the
 source rows are not cleared first (`ed_render` writes every one).
 The row scrolls (`ed_scroll_up` / `ed_scroll_down`) stay the c64
@@ -822,7 +823,9 @@ REPL's business (`l` / `s`), not the editor's.
   ([memory_design.md § Source Code Storage](../memory_design.md#source-code-storage));
   the status bar's `free:` field and the REPL's `i` command show
   what is left.
-- Screen save/restore copies screen RAM only (c64 1000 B; m65 the
-  mode's width × height); colour RAM is never touched by the editor.
+- Screen save/restore copies screen RAM (c64 1000 B; m65 the mode's
+  width × height); on m65 the colour RAM too, and the editor's screen
+  starts in the foreground colour (`colour_fill`) — on c64 the colour
+  RAM is never touched by the editor.
 - `BUF_END` is a constant, not a variable: the link-time
   `__CODE_RUN__` on c64, `$C000` in the source bank on m65.

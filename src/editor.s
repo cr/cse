@@ -38,7 +38,7 @@
         .import io_sync, io_blip
         .import pet_to_scr              ; cse_io.s: the rows, the prompt field
 .ifdef PLATFORM_M65
-        .import screen_save, screen_restore
+        .import screen_save, screen_restore, colour_fill, theme_fg
 .endif
 .ifdef PLATFORM_C64
         .import cold_enter, cold_leave  ; CCALL (mem.s)
@@ -2540,6 +2540,8 @@ _goto:  lda cb_sl
         bpl @ctx
 .else
         jsr screen_save         ; the mode's width x height to REPL_SCREEN
+        lda theme_fg            ;   (and its colour); the editor's screen
+        jsr colour_fill         ;   starts in the foreground colour
 .endif
 
         ; Init gap buffer if needed

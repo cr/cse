@@ -18,7 +18,7 @@
 
         .import help_text                               ; help_text.s
         .importzp HELP_LINES                            ;   (a count: < 256)
-        .import screen_stash, screen_unstash            ; screen.s
+        .import screen_stash, screen_unstash, colour_fill, theme_fg ; screen.s
         .import io_getc, io_blip, scr_lo, scr_hi, scr_height, scr_bank
         .importzp scr_width, _io_scr, rp_ptr
 
@@ -51,7 +51,9 @@ help_row:       .res WIDE       ; one window row, built before it is written
 ; Out: the screen as before; C = 1 when RUN/STOP closed it.
 ; Clobbers: A, X, Y, _io_scr, rp_ptr, the DMA job, DIR_BUF.
 help_popup:
-        jsr screen_stash        ; the screen to DIR_BUF
+        jsr screen_stash        ; the screen (and its colour) to DIR_BUF
+        lda theme_fg            ; the window in the foreground colour
+        jsr colour_fill
         lda scr_width
         sec
         sbc #WIDE

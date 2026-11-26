@@ -131,6 +131,23 @@ def test_help_opens_the_window_and_closes_to_the_same_screen(s, mode):
     assert s.v("state") == ST_REPL
 
 
+@pytest.mark.parametrize("mode", ["80x25", "40x25", "80x50"])
+def test_help_keeps_the_screens_colour(s, mode):
+    """help.md § Saving the screen: the colour RAM is saved with the
+    screen; the window is drawn in the foreground colour; closing puts
+    every cell's colour back (cse_io.md § Colour on m65)."""
+    in_mode(s, mode)
+    s.type("? 1")
+    m, n = s.e.memory, s.width * s.height
+    for k in range(n):
+        m.write_flat(0xFF80000 + k, k % 15)
+    press(s, HELP)
+    fg = s.v("theme_fg")
+    assert all(m.read_flat(0xFF80000 + k) == fg for k in range(n))
+    s.keys(bytes([HELP]))
+    assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]
+
+
 @pytest.mark.parametrize("close", [HELP, ESC, STOP])
 def test_help_esc_and_stop_close(s, close):
     before = screen(s)

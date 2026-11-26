@@ -138,7 +138,7 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 25 bytes of its own; its last byte is `$98`, 15 bytes below the
+and 30 bytes of its own; its last byte is `$9D`, 10 bytes below the
 stub (`$A8`).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -156,6 +156,9 @@ stub (`$A8`).  In order:
   `IO_CX` / `IO_CY`) and `io_key` (the key lookahead); the geometry's
   hot cells `scr_width` and `scr_last_col` — the rest of the geometry
   is cse_io's BSS ([platform_layer.md § Display](../platform_layer.md#display)).
+- **The terminal's colour:** `_io_col` (4 bytes, a far pointer into
+  the colour RAM) and `io_colour` (the colour each cell gets) —
+  [cse_io.md § Colour on m65](cse_io.md#colour-on-m65).
 - **The monitor's CPU lens**, `lens_ptr` (4 bytes, a far pointer):
   one CPU address at a time through the program's bank state
   ([mem.md § far_user](mem.md#far_user-far_user_w-m65-only),
@@ -190,7 +193,7 @@ stub (`$A8`).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **15 bytes are free** below the stub: the segment ends below `$A8`,
+- **10 bytes are free** below the stub: the segment ends below `$A8`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change, and the C64 PRGs

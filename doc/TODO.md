@@ -603,6 +603,23 @@ commit, the feature commit); estimates are the m65 PRG's:
   the colour; entering the editor and opening help fill the colour RAM
   with the foreground.  Everything is the foreground still: nothing
   visible changes, and the tests prove that colour moves with its text.
+  **H1 done 2026-11-26** (cse_io.md § Colour on m65; screen.md
+  `colour_fill`, `scroll_up`, the saves; zp.md; platform_layer.md
+  § Display, § Screen save; editor.md, help.md; memory_design.md's
+  bank 2).  **Measured:** m65 28 390 → 28 590 B (+200: screen.o +154 —
+  the scroll's colour copy and new-row fill, the saves' second copy and
+  the shared swap, the DMA job's source megabyte —, cse_io.o +34,
+  editor and help +6 each; BSS +2, base page +5, 15 → 10 free).
+  Estimate 90–130 B: **missed beyond the bound** (the estimate left out
+  the new row's colour fill and the saves' restructuring).  The shape
+  was reviewed before the commit: a shared screen-to-colour address
+  helper saves ~3 B, dropping the new row's fill ~30 B but leaves a
+  stale colour under the cursor; kept as is.  C64 PRGs byte-identical.
+  Tests: test_m65_display.py's four colour tests (every mode: the
+  writers, `colour_fill` / `restore_colors`, `scroll_up`, both saves),
+  test_m65_help.py `test_help_keeps_the_screens_colour`,
+  test_m65_source_editor.py `test_the_editor_keeps_the_repls_colour`
+  (all failed before); test_platform_audit's base-page floor 15 → 10.
 - **H2 — the palette (~80 B; BSS 7 B).**  `hl_pal`, recomputed by
   `theme_init` and the REPL's `C`.
 - **H3 — the lexer and the editor (~250–300 B).**  `hl_row` (a new

@@ -628,10 +628,10 @@ cse_io.s's geometry, and two macros.
 | Name | c64 | m65 |
 |---|---|---|
 | `vic_reset` | VIC-II registers to CSE's text mode | the current mode's VIC-IV register set, as the KERNAL leaves it after `ESC 4` / `5` / `8` (recorded per ROM: a RODATA table per mode), the hot registers first; sprites off; then `$0E` through `BSOUT`, because `$D018`'s hot write reset the character pointer to the upper-case set.  The screen's content kept — a program's `BSOUT` output stays visible, as on c64.  `$D01A` is the KERNAL's (its raster IRQ), not 0 |
-| `restore_colors` | border, background, `CHRCOLOR`, a 1 K fill of `$D800–$DBFF` | border and background as on c64; the text colour as a colour code through `BSOUT`; the colour RAM of the current mode — width × height bytes from the colour-RAM offset the VIC-IV names — filled by one DMA job |
+| `restore_colors` | border, background, `CHRCOLOR`, a 1 K fill of `$D800–$DBFF` | border and background as on c64; the text colour as a colour code through `BSOUT`; `io_colour` = `theme_fg`; the colour RAM of the current mode — width × height bytes from the colour-RAM offset the VIC-IV names — filled by one DMA job (`colour_fill`) |
 | `kernal_screen_reset` | the KERNAL's screen-editor cells re-seeded, `$C6` = 0 | `ESC O`, `HOME HOME`, `IO_KBD_FLUSH` (A1; below) — then the caller's `io_sync`, on both |
 | `reset_screen` | colours, clear, home | the same: the screen's width × height bytes in the mode's bank filled by one DMA job, then home |
-| `scroll_up`, `newline`, `cursor_show` / `hide` | through `scr_lo`/`scr_hi` | the same, through far pointers with the screen's bank; `scroll_up` moves the rows with one DMA copy and one fill |
+| `scroll_up`, `newline`, `cursor_show` / `hide` | through `scr_lo`/`scr_hi` | the same, through far pointers with the screen's bank; `scroll_up` moves the rows with one DMA copy and one fill, and the colour RAM's rows the same way |
 | `PLAT_HYGIENE` (repl's `hygiene_after_userland`) | `$CC ← 1`, `$0291 ← $80`, SID voices 1–3 gated off | SID voices 1–3 gated off; `SYSFLAGS` bit 5 (function-key macros off) and bit 7 (Mega + Shift locked) set for CSE — the program's `SYSFLAGS` is part of its bank state ([§ User transitions](#user-transitions)) |
 | `screen_mode_set` (screen.s) | — (one mode) | `ESC 4` / `5` / `8` through `BSOUT` (the KERNAL switches), then `io_geometry`, `vic_reset` and `reset_screen` (the colours, the clear, the cursor home) |
 | `io_geometry` (cse_io.s) | — (constants) | `HOME HOME`, then `SCRORG`: A / Z the screen's address, X + 1 the width, Y + 1 the height (A1: X / Y are the right column and bottom row); the bank from `$D062`; then `scr_lo` / `scr_hi` filled for that width and height |
@@ -701,12 +701,17 @@ sized for 80 × 50 (4000 bytes), saved and restored by one DMA copy of
 the current mode's width × height bytes between the screen's bank and
 `3.B000` (screen.s's `screen_save` / `screen_restore`).  A mode
 change while the editor runs is refused (the saved screen is the
-mode's).  The colour RAM is not saved on either platform:
-`restore_colors` repaints it.
+mode's).  On c64 the colour RAM is not saved: it holds one colour, and
+`restore_colors` repaints it.  On m65 every cell has its own colour
+([cse_io.md § Colour on m65](modules/cse_io.md#colour-on-m65)), so the
+save carries the colour RAM's width × height bytes too, by a second
+DMA copy, to `REPL_COLOUR` (`2.F000`); the editor's screen starts in
+the foreground colour (`colour_fill`).
 
 On m65 the help popup saves the screen under its window
-the same way into the directory buffer `2.D000` (`screen_stash` /
-`screen_unstash`), in the REPL and in the editor alike.
+the same way into the directory buffer — the screen at `2.D000`, its
+colour at `HELP_COLOUR` (`2.E000`) (`screen_stash` / `screen_unstash`),
+in the REPL and in the editor alike.
 
 ### Disk bank
 

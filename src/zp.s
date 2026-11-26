@@ -49,6 +49,14 @@ io_key:         .res 1          ; io_kbhit's lookahead (0: none)
 scr_width:      .res 1
 scr_last_col:   .res 1          ; width - 1
 
+; ── the terminal's colour (m65; cse_io.md § Colour on m65) ──
+; Every cell the terminal writes gets io_colour, through _io_col: the
+; colour RAM byte of _io_scr's row (_io_scr_setup the offset, io_geometry
+; the upper bytes).
+        .exportzp _io_col, io_colour
+_io_col:        .res 4          ; a far pointer (FAR_SIZE) into the colour RAM
+io_colour:      .res 1          ; the colour each written cell gets
+
 ; ── the monitor's CPU lens (m65; mem.md § far_user, repl.md § Banks) ──
 ; One CPU address at a time through the program's bank state: the REPL's
 ; per-byte staging and pokes, `M`'s pages, the edit guard.

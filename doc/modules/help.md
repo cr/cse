@@ -108,7 +108,9 @@ The screen under the window is saved whole — the mode's `scr_size`
 bytes, at most 80 × 50 = 4000 — into the **directory buffer**
 `2.D000–2.FFFF`, CSE's 12 K reserve, which `$` fills only while it
 lists ([disk.md § On m65](disk.md#on-m65)), and copied back on close, each by
-one DMA copy (screen.s's `screen_stash` / `screen_unstash`).
+one DMA copy (screen.s's `screen_stash` / `screen_unstash`); its colour
+RAM likewise to `HELP_COLOUR` (`2.E000`), and the window is drawn in
+the foreground colour (`colour_fill` after the save).
 `REPL_SCREEN` (`3.B000`) is not used: it holds the REPL's screen
 while the editor runs.  RUN/STOP+RESTORE while the
 window is open is `cse_refresh`, as anywhere else: the REPL is redrawn

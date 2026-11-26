@@ -181,7 +181,9 @@ VIC4_SCREEN_BANK = $D062            ; the screen pointer's bank (4 in 80 x 50)
 VIC_BASE        = $D000             ; the VIC-IV registers (vic_reset's table)
 COLOUR_RAM_BANK = $08               ; colour RAM: FF8.0000 — bank $08 of
 COLOUR_RAM_MB   = $FF               ;   megabyte $FF (the modes' offset is 0, A1)
+DMA_OPT_SRC_MB  = $80               ; DMA option: the source's megabyte
 DMA_OPT_DST_MB  = $81               ; DMA option: the destination's megabyte
+COLOUR_FLAT     = $FF80000          ; the colour RAM as a flat address (_io_col)
 SYSFLAGS_CSE    = $A0               ; bit 5 raw function keys, bit 7 Mega+Shift
                                     ;   locked: CSE's, while it reads keys
 
@@ -274,6 +276,13 @@ REPL_SCREEN     = $B000             ; the REPL screen save, 80 x 50
 ; user's memory (a full D81 directory is under 10 K; disk.md § On m65)
 DIR_BUF         = $D000
 DIR_BANK        = BANK_SRC
+; the colour RAM saved with the screen (cse_io.md § Colour on m65), 80 x 50
+; each, page-aligned in the directory buffer's bank: the help popup's
+; beside its screen at DIR_BUF, the REPL's while the editor runs
+HELP_COLOUR     = $E000
+REPL_COLOUR     = $F000
+        .assert DIR_BUF + 80 * 50 <= HELP_COLOUR && HELP_COLOUR + 80 * 50 <= REPL_COLOUR, error, "colour buffers overlap"
+        .assert REPL_COLOUR + 80 * 50 <= $10000, error, "REPL_COLOUR overflows the bank"
 
 SCREEN_WIDTH_MAX = 80               ; the widest mode (line_buf)
 MEM_ROW_MAX     = 16                ; an `m` row: 16 bytes in 80 columns (8 in 40),

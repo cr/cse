@@ -227,3 +227,84 @@ def test_the_default_theme_is_cloudy(emu):
     m = emu.memory
     assert (m[emu.cell("theme_border")], m[emu.cell("theme_bg")],
             m[emu.cell("theme_fg")]) == (0xF, 0xC, 0x1)
+
+
+# ── colour per cell (cse_io.md § Colour on m65; Phase H1) ──────────
+
+def colours(emu, name):
+    _, width, height, _ = MODES[name]
+    return bytes(emu.memory.read_flat(COLOUR + k) for k in range(width * height))
+
+
+def fill_colours(emu, name, pattern):
+    _, width, height, _ = MODES[name]
+    for k in range(width * height):
+        emu.memory.write_flat(COLOUR + k, pattern(k))
+
+
+def at(emu, name, row, col):
+    m = emu.memory
+    m[emu.cell("io_cx")], m[emu.cell("io_cy")] = col, row
+    return row * MODES[name][1] + col
+
+
+@pytest.mark.parametrize("name", list(MODES))
+def test_the_terminal_writes_io_colour_with_each_cell(emu, name):
+    """io_putc, io_puthex2's digits and io_clear_eol's spaces store
+    io_colour into the cell's colour RAM byte; nothing else changes."""
+    set_mode(emu, name)
+    width = MODES[name][1]
+    m = emu.memory
+    fill_colours(emu, name, lambda k: 0x0E)
+    m[emu.cell("io_colour")] = 0x05
+    k = at(emu, name, 3, 5)
+    call(emu, "io_putc", a=0x41)
+    call(emu, "io_puthex2", a=0x3C)
+    got = colours(emu, name)
+    assert got[k:k + 3] == bytes([5, 5, 5])
+    assert got[k - 1] == 0x0E and got[k + 3] == 0x0E
+    k = at(emu, name, 7, width - 4)
+    call(emu, "io_clear_eol")
+    got = colours(emu, name)
+    assert got[k:k + 4] == bytes([5] * 4) and got[k - 1] == 0x0E
+
+
+@pytest.mark.parametrize("name", list(MODES))
+def test_colour_fill_and_restore_colors_set_the_colour(emu, name):
+    set_mode(emu, name)
+    m = emu.memory
+    call(emu, "colour_fill", a=0x03)
+    assert set(colours(emu, name)) == {0x03}
+    m[emu.cell("theme_fg")], m[emu.cell("io_colour")] = 0x07, 0x02
+    call(emu, "restore_colors")
+    assert m[emu.cell("io_colour")] == 0x07
+
+
+@pytest.mark.parametrize("name", list(MODES))
+def test_scroll_up_moves_the_colour_rows(emu, name):
+    """The rows' colours move with their text; the new row gets
+    io_colour."""
+    set_mode(emu, name)
+    _, width, height, _ = MODES[name]
+    m = emu.memory
+    fill_colours(emu, name, lambda k: 1 + (k // width) % 14)    # row r: 1 + r % 14
+    m[emu.cell("io_colour")] = 0x0F
+    call(emu, "scroll_up")
+    got = colours(emu, name)
+    for row in range(height - 1):
+        assert set(got[row * width:(row + 1) * width]) == {1 + (row + 1) % 14}, row
+    assert set(got[(height - 1) * width:]) == {0x0F}
+
+
+@pytest.mark.parametrize("save,restore", [("screen_save", "screen_restore"),
+                                          ("screen_stash", "screen_unstash")])
+@pytest.mark.parametrize("name", list(MODES))
+def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
+    set_mode(emu, name)
+    pattern = lambda k: k % 15                                   # noqa: E731
+    fill_colours(emu, name, pattern)
+    call(emu, save)
+    call(emu, "colour_fill", a=0x01)
+    call(emu, restore)
+    _, width, height, _ = MODES[name]
+    assert colours(emu, name) == bytes(pattern(k) for k in range(width * height))
