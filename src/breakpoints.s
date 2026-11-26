@@ -117,6 +117,21 @@ bp_tmp:        .res 1          ; dbg_bp_del: slot × 2
   .endif
 .endmacro
 
+; SLOT_EQ_X: Z = 1 when slot X's address is rp_ptr's (m65: all four
+; bytes, through slot_eq).  Clobbers A.
+.macro SLOT_EQ_X
+  .ifdef PLATFORM_M65
+        jsr slot_eq
+  .else
+        lda bp_table,x
+        cmp rp_ptr
+        bne :+
+        lda bp_table+1,x
+        cmp rp_ptr+1
+:
+  .endif
+.endmacro
+
 ; ── CODE ───────────────────────────────────────────────────────────────
 .segment "CODE"
 
@@ -243,20 +258,8 @@ dbg_bp_find_flat:
 .endif
         ldy #0
         ldx #0
-@loop:  lda bp_table,x
-        cmp rp_ptr
+@loop:  SLOT_EQ_X
         bne @next
-        lda bp_table+1,x
-        cmp rp_ptr+1
-        bne @next
-.ifdef PLATFORM_M65
-        lda bp_table+2,x
-        cmp rp_ptr+2
-        bne @next
-        lda bp_table+3,x
-        cmp rp_ptr+3
-        bne @next
-.endif
         tya
         clc
         rts
@@ -331,17 +334,7 @@ dbg_step_find:
         jsr bp_to_flat
         ldx #BP_SLOTS * SLOT_SIZE
         ldy #STEP_SLOTS
-@lp:    lda bp_table,x
-        cmp rp_ptr
-        bne @no
-        lda bp_table+1,x
-        cmp rp_ptr+1
-        bne @no
-        lda bp_table+2,x
-        cmp rp_ptr+2
-        bne @no
-        lda bp_table+3,x
-        cmp rp_ptr+3
+@lp:    SLOT_EQ_X
         bne @no
         clc
         rts
@@ -350,6 +343,22 @@ dbg_step_find:
         bne @lp
         sec
         rts
+
+; ── slot_eq — Z = 1 when slot X's flat address (4 bytes) is rp_ptr's.
+; Clobbers A.
+slot_eq:
+        lda bp_table,x
+        cmp rp_ptr
+        bne @r
+        lda bp_table+1,x
+        cmp rp_ptr+1
+        bne @r
+        lda bp_table+2,x
+        cmp rp_ptr+2
+        bne @r
+        lda bp_table+3,x
+        cmp rp_ptr+3
+@r:     rts
 
 ; ── step_bp_arm — arm step slot Y (0 or SLOT_SIZE) at the CPU address
 ; A/X: its physical byte under the program's bank state, enabled.

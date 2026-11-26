@@ -525,22 +525,19 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         rts
 .endproc
 
-; _dasm_open / _dasm_close — '(' / ')', or '[' / ']' under a far prefix
-_dasm_open:
-        lda _dasm_pfx
-        and #PFX_FAR
-        beq :+
-        lda #$5B                ; '['
-        jmp buf_putc
-:       lda #$28                ; '('
-        jmp buf_putc
+; _dasm_open / _dasm_close — '(' / ')', or '[' / ']' under a far prefix.
+; Keep X.
 _dasm_close:
+        ldy #1
+        .byte $2C               ; BIT abs: skip the ldy #0
+_dasm_open:
+        ldy #0
         lda _dasm_pfx
         and #PFX_FAR
         beq :+
-        lda #$5D                ; ']'
-        jmp buf_putc
-:       lda #$29                ; ')'
+        iny                     ; far: the brackets
+        iny
+:       lda _dasm_paren,y
         jmp buf_putc
 .endif
 
@@ -643,6 +640,10 @@ _sfx_off:
         .byte _SX_0, _SX_X, _SX_Y, _SX_P, _SX_XP, _SX_PY
 .ifdef MEGA_SUPPORT
         .byte 0, _SX_SP         ; 6: @paren_z's; 7: ",sp),y"
+.endif
+.ifdef MEGA_SUPPORT
+_dasm_paren:
+        .byte $28, $29, $5B, $5D        ; ( ) [ ]
 .endif
 
 .ifdef DASM_SUBSET_CPU
