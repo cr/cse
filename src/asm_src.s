@@ -784,7 +784,6 @@ _seg_log_close:
         sta rp_ptr2
         lda #>str_tag_org
         sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE
         lda _seg_pc
         sta rp_addr
         lda _seg_pc+1
