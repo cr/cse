@@ -182,6 +182,7 @@ ERR_RANGE = 7                   ; expr.s's rc 7
         .import info_bank
 .endif
         .import cpu_names, cpu_lookup   ; asm_src.s: the build's CPU set
+        .import asm_set_cpu
 
 ; ── Imports: runtime ZP ────────────────────────────────────
         .importzp rp_ptr, rp_ptr2, rp_tmp, rp_tmp2
@@ -5354,7 +5355,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         sta expr_ptr+1
         jsr cpu_lookup
         bcs @u_show             ; not a member: ignored
-        sta asm_cpu
+        jsr asm_set_cpu         ; asm_cpu and the REPL's CPU (asm_src.md)
 @u_show:
         ldy #LOG_INFO
         lda #<str_cpu

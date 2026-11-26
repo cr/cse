@@ -71,6 +71,7 @@
         .importzp _io_scr
         .import reset_screen, restore_colors, newline, theme_init
         .import disk_abort              ; disk.s (disk.md § disk_abort)
+        .import asm_set_cpu, asm_abort  ; asm_src.s (asm_src.md)
         .import cursor_show, cursor_hide
 .ifdef PLATFORM_M65
         .import io_cse_keys, screen_mode_set
@@ -102,7 +103,6 @@
         .import post_run_cleanup, hygiene_after_userland
         .import step_targets_check
         .import log_info                      ; log.s
-        .importzp asm_cpu
         .import cur_addr, block_size
 .ifdef PLATFORM_M65
         .import cur_flat
@@ -289,7 +289,7 @@ FK_F2 = * - fk_keys + 1
   DEFAULT_CPU = 1
 .endif
         lda #DEFAULT_CPU
-        sta asm_cpu
+        jsr asm_set_cpu         ; and the REPL's CPU asm_abort restores
 
         ; ── 10. Fill free ZP with $FF (m65: CSE's base page; c64:
         ;       none is free, zp.md) ──
@@ -1289,6 +1289,7 @@ refresh_body:
 .ifdef PLATFORM_M65
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
 .endif
+        jsr asm_abort           ; nor an abandoned assembly's .cpu
         jsr disk_abort          ; nor a transfer's channel or file
         jsr reset_screen
 ; prompt_row — the cursor to the last row, column 0, that row cleared

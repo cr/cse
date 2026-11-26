@@ -1558,3 +1558,23 @@ def test_the_editor_shows_at_and_brackets_as_the_repl(s):
            if [_cell_at(s, k, c) & 0x7F for c in range(4)]    # & $7F: the cursor
            == [0x00, 0x1B, 0x1D, 0x70]]
     assert top, "no row shows @[] and the C=+A graphic"
+
+
+def test_restore_mid_assembly_keeps_the_repls_cpu(s):
+    """RUN/STOP+RESTORE during `a` past a `.cpu 4510`: refresh_body's
+    asm_abort puts the REPL's 45gs02 back (asm_src.md § asm_set_cpu /
+    asm_abort)."""
+    e = s.e
+    assert s.v("asm_cpu") == 4
+    s.call("ed_ensure_init")
+    for ch in b"\xa0.CPU 4510\r" + b"\xa0NOP\r" * 600:
+        s.call("gb_insert", a=ch)
+    s.start("a")
+    for _ in range(4000):
+        e.run_steps(200)
+        if s.v("asm_cpu") == 3:
+            break
+    assert s.v("asm_cpu") == 3, "the .cpu line should have run"
+    e.press_stop(); e.press_restore(); e.run_steps(2000); e.release_stop()
+    s.idle()
+    assert s.v("asm_cpu") == 4

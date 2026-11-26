@@ -221,7 +221,9 @@ cleared); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
 go-to prompt does not outlive the editor's view —
 [editor.md § Find and go-to](editor.md#find-and-go-to)) and
 `fk_chain = 0` (a key chain ends,
-[§ Layer 4](#layer-4-main_loop-event-loop)), and `disk_abort`
+[§ Layer 4](#layer-4-main_loop-event-loop)), `asm_abort`
+([asm_src.md](asm_src.md#asm_set_cpu--asm_abort): an abandoned `a`'s
+`.cpu` does not reach the REPL) and `disk_abort`
 ([disk.md](disk.md#disk_abort)): an interrupted `l`, `s` or `$` leaves
 no channel or file open.
 **Clobbers:** A, X, Y.
@@ -289,7 +291,7 @@ The `dbg_reason` values come from `src/dbg_reason.inc`
 ([debugger.md § `dbg_reason` enum](debugger.md#dbg_reason-enum)).
 
 **Depends on:** repl, editor, gap_buffer, debugger, breakpoints,
-asm_line (`reg_p`, `reg_sp`), screen, cse_io, symtab, log, mem,
+asm_line (`reg_p`, `reg_sp`), asm_src (`asm_set_cpu`, `asm_abort`), screen, cse_io, symtab, log, mem,
 disk (`disk_abort`), strings, zp; on m65 expr (`expr_reset`) and help (`help_popup`)
 
 ## Design
@@ -326,7 +328,8 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
    table contact.
 8. **`define_ws_syms`** — register `workstart` and `workend`
    (`clip_base - 1`, so after step 7).
-9. **CPU-mode default** — `asm_cpu = DEFAULT_CPU`.
+9. **CPU-mode default** — `asm_set_cpu(DEFAULT_CPU)`: `asm_cpu` and the
+   REPL's CPU that `asm_abort` restores (asm_src.md).
 10. **Free-ZP fill** — absent on c64: CSE's ZP is full
     (`__ZP_LAST__` = `ZP_FILL_END` = `$80`, asserted at link time), so
     there is nothing to fill and the user's `$80` is never written.

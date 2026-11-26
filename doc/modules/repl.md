@@ -230,7 +230,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 | `wl_line` | 2 | `warn_long_lines`: 0-based line number |
 
 **Depends on:** asm_src (`asm_assemble`, `seg_print_save`,
-`cpu_names`, `cpu_lookup`; m65 `asm_def_bank`), asm_line (`asm_line`,
+`cpu_names`, `cpu_lookup`, `asm_set_cpu`; m65 `asm_def_bank`), asm_line (`asm_line`,
 `reg_a`/`reg_x`/`reg_y`/`reg_sp`/`reg_p`; m65 `reg_z`, `reg_b`,
 `asm_rel16`), asm_err (`asm_err_code`, `asm_pass`), dasm
 (`dasm_insn_pre`, `_dasm_in`, `dasm_buf`), expr (`expr_eval`,

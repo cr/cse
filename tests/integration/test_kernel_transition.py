@@ -1850,6 +1850,44 @@ class TestRestoreDuringDiskIO:
         assert ";?fail" not in s.screen()
 
 
+class TestRestoreKeepsTheReplsCpu:
+    """RUN/STOP+RESTORE during `a` past a `.cpu` line: refresh_body's
+    asm_abort puts the REPL's CPU back (asm_src.md § asm_set_cpu /
+    asm_abort, `.cpu` scope).  Before, `u` showed the source's CPU and
+    `.` and `d` used its set."""
+
+    SRC = b"\xa0.CPU 6510\r" + b"\xa0NOP\r" * 600
+
+    def test_restore_mid_assembly_keeps_the_repls_cpu(self, cse_prg):
+        s = Session(cse_prg)
+        e = s.e
+        assert s.v("asm_cpu") == 0                    # 6502, the 6510 build's default
+        pc, sp = e._cpu.pc, e._cpu.sp
+        e.insert_text(self.SRC)
+        e._cpu.pc, e._cpu.sp = pc, sp
+        s.start("a")
+        for _ in range(4000):
+            e.run_steps(200)
+            if s.v("asm_cpu") == 1:
+                break
+        assert s.v("asm_cpu") == 1, "the .cpu line should have run"
+        e.press_stop(); e.press_restore(); e.run_steps(300); e.release_stop()
+        s.idle()
+        assert s.v("asm_cpu") == 0
+        s.type("u")
+        assert "6502*" in s.screen()
+
+    def test_restore_at_the_prompt_keeps_us_cpu(self, cse_prg):
+        """Outside an assembly the restore is harmless: `u`'s choice
+        stands (asm_set_cpu keeps the REPL's CPU)."""
+        s = Session(cse_prg)
+        e = s.e
+        s.type("u 6510")
+        e.press_stop(); e.press_restore(); e.run_steps(300); e.release_stop()
+        s.idle()
+        assert s.v("asm_cpu") == 1
+
+
 class TestRefreshKeepsSession:
     """main.md § Layer 3: cse_refresh keeps the debug session — SP goes
     to reg_sp, so the user's stack (the brk_stub sentinel) survives

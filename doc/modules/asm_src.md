@@ -58,6 +58,16 @@ names (`_dir_names`) follow `cpu_names` in the same format, an entry's
 value its handler's index, and `process_directive` looks a word up in
 them through the same routine (`name_lookup`, the table's offset in X).
 
+### asm_set_cpu / asm_abort
+`asm_set_cpu` (**In:** A = an `asm_cpu` value; **Out:** `asm_cpu` and
+the REPL's CPU (`_cpu_save`) both A; **Clobbers:** nothing else) sets
+the CPU outside an assembly: cold init's `DEFAULT_CPU` and the REPL's
+`u`.  `asm_abort` (**In:** none; **Out:** `asm_cpu` = the REPL's CPU;
+**Clobbers:** A) ends an assembly a warm start abandons (main.md's
+`refresh_body`): a `.cpu` line already run does not outlive it.
+Outside an assembly `_cpu_save` always holds the REPL's CPU, so
+`asm_abort` is harmless there.
+
 ### seg_print_save
 Prints the executable save line `AAAA:s "NAME" $BBBB` for the
 assembled range — `AAAA` = `_min_pc`, `BBBB` = `_max_pc - 1`
@@ -254,7 +264,8 @@ vocal (`;?N: sym full`).
 **`.cpu` scope:** `asm_assemble` saves the caller's `asm_cpu`
 (`_cpu_save`); every pass starts with it, and it is restored when the
 assembly ends, so a `.cpu` line changes the CPU only for the lines
-after it, identically on both passes, and never leaks into the REPL.
+after it, identically on both passes, and never leaks into the REPL —
+not even from an assembly RUN/STOP+RESTORE abandons (`asm_abort`).
 
 **KERNAL banking** (c64; on m65 the bank helpers are no-ops):
 `asm_assemble` holds the KERNAL banked out across both passes.  Inside

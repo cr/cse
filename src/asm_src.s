@@ -18,7 +18,7 @@
         .include "platform.inc"
         .include "macros.inc"
 
-        .export         asm_assemble
+        .export         asm_assemble, asm_set_cpu, asm_abort
         .export         asm_org, asm_size, asm_errors
 .ifdef PLATFORM_M65
         .export         asm_def_bank
@@ -1249,6 +1249,19 @@ BASIC_REM = $8F
         ldx #>str_cpu_err
         jmp emit_error
 .endproc
+
+; ── asm_abort / asm_set_cpu ─────────────────────────────────────────────────
+; _cpu_save is the REPL's CPU outside an assembly.  asm_set_cpu (A) sets
+; it and asm_cpu: cold init's default, the REPL's `u`.  asm_abort puts
+; it back: main.s's refresh_body, for an assembly a warm start abandons
+; (a .cpu line already run must not reach the REPL).  Clobbers A
+; (asm_abort).
+asm_abort:
+        lda _cpu_save
+asm_set_cpu:
+        sta _cpu_save
+        sta asm_cpu
+        rts
 
 ; ── do_pass ────────────────────────────────────────────────────────────────
 ; Run one assembly pass over the editor source.

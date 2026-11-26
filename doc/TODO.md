@@ -676,18 +676,6 @@ marked.
   expression`, the name and the expression separated by blanks.
   Predates the code review.  Reproduced in the asm_src bundle
   (2026-11-26 sweep, edge lens).
-- [ ] **`.cpu` leaks into the REPL when an assembly is abandoned.**
-  `asm_assemble` restores `asm_cpu` from `_cpu_save` only at its
-  normal end; `refresh_body` and `cse_recover` never do, and
-  `DEFAULT_CPU` is applied at cold init only.  After RUN/STOP+RESTORE
-  during `a` past a `.cpu` line, `u` shows the source's CPU and `.`
-  and `d` use its set — against asm_src.md (`.cpu` "never leaks into
-  the REPL").  Reproduced on C64Emu (`; cpu: 6502 6510*` after the
-  abort, default 6502) and M65Emu (2026-11-26 sweep, lifecycle lens);
-  predates the code review.  Fix: the warm starts restore the REPL's
-  CPU (save it where `asm_assemble` does, or keep the REPL's CPU in a
-  cell `.cpu` never writes).
-
 ### Test gaps
 
 (None open.)
@@ -5124,6 +5112,22 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **`.cpu` leaked into
+  the REPL when an assembly was abandoned.**  `asm_assemble` put the
+  caller's CPU back only at its normal end, so RUN/STOP+RESTORE during
+  `a` past a `.cpu` line left the source's CPU active: `u` showed it,
+  `.` and `d` used its set (against asm_src.md's `.cpu` scope).  Fix:
+  asm_src.s keeps the REPL's CPU in `_cpu_save` outside an assembly —
+  `asm_set_cpu` sets both (cold init, `u`), `asm_abort` puts it back
+  (main.s's `refresh_body`).  +14 B on both C64 builds; m65 unchanged
+  (estimate +14).  Tests: test_kernel_transition.py
+  `TestRestoreKeepsTheReplsCpu` (the mid-assembly case failed before;
+  `u`'s choice survives a RESTORE at the prompt), test_m65_repl.py
+  `test_restore_mid_assembly_keeps_the_repls_cpu` (both ROMs; failed
+  before).  *Escape.*  The `.cpu` scope tests ran assemblies to their
+  end; the RESTORE-during-`a` test checked the KERNAL banking, not the
+  state the assembly changes (C7's reset table, pending).
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **RUN/STOP+RESTORE
   during disk I/O left the KERNAL's channel and the file open.**
