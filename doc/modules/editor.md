@@ -105,7 +105,7 @@ SEQ save or load (lines = CRs + 1), printed by the REPL's
 `update_workend`) is internal; `ed_new` and `ed_load_source` call
 it.  The gap-buffer entry points the REPL, `main.s` and the
 assembler use (`ed_ensure_init`, `ed_read_*`, `ed_total_lines`,
-`src_top` / `src_bot`, `define_ws_syms`) are gap_buffer.s exports
+`clip_base`, `define_ws_syms`) are gap_buffer.s exports
 — see [gap_buffer.md](gap_buffer.md).
 
 **Tab width:** `TAB_WIDTH` is a **build-time constant**
@@ -116,7 +116,7 @@ value stops the build with an `.error`.  There is no runtime tab
 setting.
 
 **Depends on:** gap_buffer (gb_init, ed_ensure_init, gb_insert,
-gb_backspace, gb_cursor_left, gb_cursor_right, gb_home,
+gb_backspace, gb_cursor_left, gb_cursor_right, gb_home, gb_at_base,
 gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len,
 check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
 io_blip, io_is_tab, pet_to_scr, scr_lo, scr_hi), mem (c64:
@@ -125,7 +125,9 @@ disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
 screen_restore), zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
 `BUF_END` / `BUF_FLOOR` from platform.inc: the linker's
-`__CODE_RUN__` / `__BUF_FLOOR__` on c64, constants on m65.
+`__CODE_RUN__` / `__BUF_FLOOR__` on c64, constants on m65; both
+page-aligned, so the `BUF_END` compares read the high byte only
+([gap_buffer.md § Buffer layout](gap_buffer.md#buffer-layout)).
 
 ### Zero-page variables
 

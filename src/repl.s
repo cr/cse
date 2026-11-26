@@ -144,7 +144,6 @@ ERR_RANGE = 7                   ; expr.s's rc 7
 
 ; ── Imports: memory info ───────────────────────────────────
         .import cse_start, cse_end
-        .import src_top, src_bot
 .ifdef PLATFORM_M65
         .import far_user, far_user_w, far_write_ok, lens_kind ; mem.s
         .import run_bank, seed_bank_state       ; debugger.s (far starts)
@@ -5366,40 +5365,34 @@ cmd_info = cmd_info_cold
         bne @rows_b                     ; splash: the rest's free rows
 .endif
 
-        ; ── Dynamic: source (skip if empty: src_bot == src_top) ──
-        lda src_bot
-        cmp src_top
-        bne @has_src
-        lda src_bot+1
-        cmp src_top+1
+        ; ── Dynamic: source clip_base..BUF_END-1 (skip if empty:
+        ; clip_base at the page-aligned BUF_END, gap_buffer.s) ──
+        lda clip_base+1
+        cmp #>BUF_END
         beq @no_src
-@has_src:
         lda #<str_tag_src
         sta rp_ptr2
         lda #>str_tag_src
         sta rp_ptr2+1
-        lda src_bot
+        lda clip_base
         sta rp_addr
-        lda src_bot+1
+        lda clip_base+1
         sta rp_addr+1
-        lda src_top
-        sec
-        sbc #1
+        lda #<(BUF_END - 1)
         sta rp_cnt
-        lda src_top+1
-        sbc #0
+        lda #>(BUF_END - 1)
         sta rp_cnt+1
         ; Stream "; src  AAAA-BBBB Nl Nb" directly
         lda ed_total_lines
         sta ed_save_lines
         lda ed_total_lines+1
         sta ed_save_lines+1
-        lda src_top
+        lda #<BUF_END
         sec
-        sbc src_bot
+        sbc clip_base
         sta ed_save_bytes
-        lda src_top+1
-        sbc src_bot+1
+        lda #>BUF_END
+        sbc clip_base+1
         sta ed_save_bytes+1
         lda #0
         sta rp_save2

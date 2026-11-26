@@ -19,7 +19,7 @@
         .export ed_save_bytes, ed_save_lines
 
         ; Gap-buffer symbols (ed_insert_string, ed_read_*,
-        ; ed_ensure_init, ed_total_lines, src_top, src_bot,
+        ; ed_ensure_init, ed_total_lines, clip_base,
         ; define_ws_syms) are gap_buffer.s (L3) exports; consumers
         ; (main.s, repl.s, asm_src.s) import them from there.
 
@@ -28,7 +28,7 @@
         .import gb_init
         .import ed_ensure_init
         .import gb_insert, gb_backspace
-        .import gb_cursor_left, gb_cursor_right, gb_home
+        .import gb_cursor_left, gb_cursor_right, gb_home, gb_at_base
         .import gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len
         .import check_buf_end
         .import ed_total_lines
@@ -60,7 +60,9 @@
 ; The rows (platform.inc's operand defines; m65 run-time cells):
 ; ED_ROWS source rows (0 .. ED_LAST), the status bar on ED_STATUS_ROW,
 ; the two context rows below it.
-; BUF_END (exclusive) and BUF_FLOOR: platform.inc's
+; BUF_END (exclusive) and BUF_FLOOR: platform.inc's, page-aligned
+; (gap_buffer.s asserts it): a buffer pointer is at BUF_END when its
+; high byte is
 
 ; ── Tab width (build-time constant) ──────────────────────────
 ; TAB_WIDTH is set via `-DTAB_WIDTH=N` in the Makefile (default 8,
@@ -134,8 +136,6 @@ sel_lo:         .res 2          ; the selected lines (_select): the first
 sel_hi:         .res 2          ;   and the last
 sel_l0:         .res 2          ; ed_handle_key: ed_cur_line at its start
 sel_m0:         .res 2          ;   and ed_mark1 (the same order)
-; src_top / src_bot live in gap_buffer.s (L3) — they describe the
-; buffer bounds and move with gb_ensure_room's allocation.
 
 ; ── RODATA ───────────────────────────────────────────────────
 .segment "RODATA"
@@ -1316,15 +1316,9 @@ _ed_cur_row:
 .proc advance_to_vcol
         sta @target
 @loop:
-        ; Check gap_hi < BUF_END
-        lda gap_hi+1
+        lda gap_hi+1            ; gap_hi at BUF_END → done
         cmp #>BUF_END
-        bcc @in_buf
-        bne @done
-        lda gap_hi
-        cmp #<BUF_END
         bcs @done
-@in_buf:
         ; Check *gap_hi != $0D
         ldy #0
         FAR_LDA gap_hi
@@ -1364,18 +1358,7 @@ _ed_cur_row:
         lda ed_cur_col
         sta @target
 
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
-
-        ; if gap_lo > buf_base → cursor_left (step over CR)
-        lda gap_lo
-        cmp buf_base
-        bne @do_left
-        lda gap_lo+1
-        cmp buf_base+1
-        beq @advance
-@do_left:
+        jsr gb_home             ; then left over the CR before (line > 0)
         jsr gb_cursor_left
         ; --ed_cur_line
         lda ed_cur_line
@@ -1386,8 +1369,6 @@ _ed_cur_row:
         jsr gb_home
         lda #0
         sta ed_cur_col
-
-@advance:
         lda @target
         jsr advance_to_vcol
         sec                     ; moved
@@ -1427,28 +1408,14 @@ _ed_cur_row:
 @skip:  ; while gap_hi < BUF_END && *gap_hi != $0D → cursor_right
         lda gap_hi+1
         cmp #>BUF_END
-        bcc @in_buf
-        bne @past_cr
-        lda gap_hi
-        cmp #<BUF_END
         bcs @past_cr
-@in_buf:
         ldy #0
         FAR_LDA gap_hi
         cmp #$0D
-        beq @found_cr
+        beq @step_cr
         jsr gb_cursor_right
         jmp @skip
-@found_cr:
-        ; Step over CR
-        lda gap_hi+1
-        cmp #>BUF_END
-        bcc @step_cr
-        bne @past_cr
-        lda gap_hi
-        cmp #<BUF_END
-        bcs @past_cr
-@step_cr:
+@step_cr:                       ; step over the CR
         jsr gb_cursor_right
         inc ed_cur_line
         bne :+
@@ -1661,11 +1628,8 @@ _mark_clear:
 @lp:    ldy #0
         lda gap_hi+1
         cmp #>BUF_END
-        bne :+
-        lda gap_hi
-        cmp #<BUF_END
         beq @r                  ; the text's end
-:       FAR_LDA gap_hi
+        FAR_LDA gap_hi
         cmp #$0D
         beq @r
         jsr gb_cursor_right
@@ -2386,9 +2350,6 @@ _goto:  lda cb_sl
 ; ── _next — cb_s to the next position: the end of the text (BUF_END)
 ; is one, and after it the start; the gap is stepped over.  Clobbers A.
 .proc _next
-        lda cb_s
-        cmp #<BUF_END
-        bne @inc
         lda cb_s+1
         cmp #>BUF_END
         bne @inc
@@ -2434,13 +2395,10 @@ _goto:  lda cb_sl
         sta ed_tmp
         lda gap_hi+1
         sta ed_tmp+1
-:       lda ed_tmp              ; at the end: no
-        cmp #<BUF_END
-        bne :+
-        lda ed_tmp+1
+:       lda ed_tmp+1            ; at the end: no
         cmp #>BUF_END
         beq @no
-:       ldy #0
+        ldy #0
         FAR_LDA ed_tmp
         cmp PR_TEXT,x
         bne @no
@@ -2523,16 +2481,8 @@ _goto:  lda cb_sl
         ; ── CH_CURS_LEFT ──────────────────────────
         cmp #CH_CURS_LEFT
         bne @not_left
-        ; if ed_cur_col > 0 && gap_lo > buf_base
-        lda ed_cur_col
-        jeq @reject             ; col 0 → left wall
-        lda gap_lo
-        cmp buf_base
-        bne @do_left
-        lda gap_lo+1
-        cmp buf_base+1
-        jeq @reject             ; at buf_base → start of buffer
-@do_left:
+        lda ed_cur_col          ; col 0 → left wall (col > 0: a byte
+        jeq @reject             ;   of the line before the cursor)
         jsr gb_cursor_left
         jsr visual_col
         sta ed_cur_col
@@ -2545,12 +2495,7 @@ _goto:  lda cb_sl
         ; if gap_hi < BUF_END && *gap_hi != $0D
         lda gap_hi+1
         cmp #>BUF_END
-        bcc @right_check
-        jne @reject             ; past EOF
-        lda gap_hi
-        cmp #<BUF_END
-        jcs @reject             ; past EOF
-@right_check:
+        jcs @reject             ; at EOF
         ldy #0
         FAR_LDA gap_hi
         cmp #$0D
@@ -2717,13 +2662,8 @@ _goto:  lda cb_sl
         ; Step 2: strip tabs ($A0, $09) left of cursor
 @strip_left:
         ; Peek gap_lo - 1
-        lda gap_lo
-        cmp buf_base
-        bne @peek_l
-        lda gap_lo+1
-        cmp buf_base+1
+        jsr gb_at_base
         beq @strip_right        ; at buf_base → nothing left
-@peek_l:
         lda gap_lo
         bne :+
         dec gap_lo+1
@@ -2741,12 +2681,7 @@ _goto:  lda cb_sl
 @strip_right:
         lda gap_hi+1
         cmp #>BUF_END
-        bcc @peek_r
-        bne @step3              ; past EOF
-        lda gap_hi
-        cmp #<BUF_END
         bcs @step3              ; at EOF
-@peek_r:
         ldy #0
         FAR_LDA gap_hi
         jsr io_is_tab
@@ -2760,13 +2695,8 @@ _goto:  lda cb_sl
         ; Step 3: if byte left of cursor is ':', strip leading $A0
 @step3:
         ; Peek byte left of cursor (gap_lo - 1)
-        lda gap_lo
-        cmp buf_base
-        bne @peek_colon
-        lda gap_lo+1
-        cmp buf_base+1
+        jsr gb_at_base
         beq @step4              ; at buf_base → no byte to check
-@peek_colon:
         lda gap_lo
         bne :+
         dec gap_lo+1
@@ -2903,12 +2833,7 @@ _goto:  lda cb_sl
         ; Only at EOL (gap_hi is EOF or $0D)
         lda gap_hi+1
         cmp #>BUF_END
-        bcc @peek_eol
-        bne @do_smart_colon
-        lda gap_hi
-        cmp #<BUF_END
         bcs @do_smart_colon
-@peek_eol:
         ldy #0
         FAR_LDA gap_hi
         cmp #$0D
@@ -3038,14 +2963,7 @@ _goto:  lda cb_sl
         ; gap_lo == buf_base holds even though loaded content fills
         ; [gap_hi, BUF_END).  See doc/modules/editor.md § Mode switching,
         ; enter_editor step 4.
-        lda gap_lo
-        cmp buf_base
-        bne @has_content
-        lda gap_lo+1
-        cmp buf_base+1
-        bne @has_content
-        lda gap_hi
-        cmp #<BUF_END
+        jsr gb_at_base
         bne @has_content
         lda gap_hi+1
         cmp #>BUF_END
@@ -3308,13 +3226,8 @@ _goto:  lda cb_sl
 
         ; Move cursor to start of buffer
 @rewind:
-        lda gap_lo
-        cmp buf_base
-        bne @do_left
-        lda gap_lo+1
-        cmp buf_base+1
+        jsr gb_at_base
         beq @at_start
-@do_left:
         jsr gb_cursor_left
         jmp @rewind
 

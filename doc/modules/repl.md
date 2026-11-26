@@ -240,7 +240,7 @@ bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
 `end_debug_body`), editor (`ed_save_source`, `ed_load_source`,
 `ed_new`, `ed_save_lines`, `ed_save_bytes`), gap_buffer
 (`ed_ensure_init`, `ed_total_lines`, `ed_read_rewind`,
-`ed_read_byte`, `src_top`, `src_bot`, `clip_base`), disk
+`ed_read_byte`, `clip_base`), disk
 (`list_directory`, `disk_load_prg`, `disk_save_prg`,
 `floppy_read_status`, `fl_buf`), mem (`cse_start`, `cse_end`; c64
 `userland_zp_buf`, `cold_enter`, `cold_leave`; m65 `far_user`,
@@ -1093,7 +1093,8 @@ same constant.
     ; cse  e000-ffff banked
 
 The work row spans $0800 to `clip_base - 1`; the `src` row is the
-source text (`src_bot`..`src_top - 1`, with `ed_total_lines`); the
+source text and the clipboard below it (`clip_base`..`BUF_END - 1`,
+with `ed_total_lines`); the
 first `cse` row runs from `cse_start` (the runtime start) to
 `cse_end - 1`.  The `zp`, `low` and `work` rows are computed in
 `cmd_info_cold`; the fixed rows come from the `info_tbl_*` tables in

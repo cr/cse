@@ -20,7 +20,7 @@ Public surface of gap_buffer.s:
   gb_ensure_room                                — buffer-growth
   ed_insert_string                              — string insert wrapper
   ed_read_rewind, ed_read_byte, ed_read_line    — sequential reader
-  ed_total_lines, src_top, src_bot              — BSS state
+  ed_total_lines, clip_base                     — BSS state
   check_buf_end                                 — scan terminator
 
 Partial-result contract (Principle 13) for ed_read_line and
@@ -464,6 +464,14 @@ class TestGbHome:
             f"expected ${expected:04X} (one past the CR)"
         assert _read_back(cpu, mem, gb_syms) == b"LINE1\rLINE2"
 
+    def test_home_keeps_ed_tmp(self, gb_syms):
+        """gb_home clobbers A and Y only: ed_tmp survives the walk."""
+        cpu, mem = make_cpu(gb_syms)
+        _insert_text(cpu, mem, gb_syms, b"LINE1\rLINE2")
+        _w(mem, gb_syms.s["ed_tmp"], 0xBEEF)
+        _jsr(cpu, mem, gb_syms.gb_home)
+        assert _word(mem, gb_syms.s["ed_tmp"]) == 0xBEEF
+
     def test_home_at_line_start_is_noop(self, gb_syms):
         """If gap_lo is already at buf_base, gb_home makes no change."""
         cpu, mem = make_cpu(gb_syms)
@@ -479,13 +487,13 @@ class TestGbHome:
 class TestGbEnsureRoom:
     """gb_ensure_room grows the buffer by 256 bytes when the gap is
     exhausted, by decrementing buf_base and shifting the pre-gap
-    content down.  src_bot tracks buf_base.  Returns C=0 at BUF_FLOOR.
+    content down.  clip_base tracks buf_base.  Returns C=0 at BUF_FLOOR.
     """
 
     def test_first_insert_triggers_growth(self, gb_syms):
         """After gb_init, gap is empty (gap_lo == gap_hi == BUF_END).
         First gb_insert must call gb_ensure_room, which drops buf_base
-        by $100 and updates src_bot to match."""
+        by $100 and moves clip_base (no clipboard) with it."""
         cpu, mem = make_cpu(gb_syms)
         _jsr(cpu, mem, gb_syms.ed_ensure_init)
         before_base = _buf_base(mem, gb_syms)
@@ -495,10 +503,10 @@ class TestGbEnsureRoom:
         after_base = _buf_base(mem, gb_syms)
         assert before_base - after_base == 0x100, \
             f"buf_base should drop by $100; got ${before_base - after_base:04X}"
-        # src_bot must track buf_base
-        src_bot = _word(mem, gb_syms.src_bot)
-        assert src_bot == after_base, \
-            f"src_bot (${src_bot:04X}) must equal buf_base (${after_base:04X})"
+        # clip_base (no clipboard) must track buf_base
+        clip = _word(mem, gb_syms.clip_base)
+        assert clip == after_base, \
+            f"clip_base (${clip:04X}) must equal buf_base (${after_base:04X})"
 
     def test_growth_preserves_content(self, gb_syms):
         """Inserting enough bytes to trigger multiple growth rounds
@@ -667,33 +675,32 @@ class TestWorkspaceSymbols:
             f"workend should shrink on growth: ${initial:04X} → ${after:04X}"
 
 
-# ── src_top / src_bot / check_buf_end — miscellaneous state ──────────────
+# ── clip_base / check_buf_end — miscellaneous state ──────────────────────
 
 class TestBufferBoundsState:
-    """src_top (upper bound, set once by gb_init) and src_bot (lower
-    bound, moves with gb_ensure_room).  check_buf_end is an internal
-    helper transitively pinned by ed_read_line's EOF tests; this
-    class ensures the bounds BSS symbols reflect the buffer state
-    observable by the `i` command (REPL info)."""
+    """The buffer's bounds as the `i` command reads them: clip_base
+    (the lower bound, moving with gb_ensure_room) up to the constant
+    BUF_END; check_buf_end, the scan terminator, against BUF_END."""
 
-    def test_src_top_set_by_init(self, gb_syms):
-        """gb_init sets src_top = BUF_END."""
+    def test_clip_base_set_by_init(self, gb_syms):
+        """gb_init sets clip_base = BUF_END (empty buffer)."""
         cpu, mem = make_cpu(gb_syms)
         _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        assert _word(mem, gb_syms.src_top) == gb_syms.BUF_END
+        assert _word(mem, gb_syms.clip_base) == gb_syms.BUF_END
 
-    def test_src_bot_set_by_init(self, gb_syms):
-        """gb_init sets src_bot = BUF_END (empty buffer)."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        assert _word(mem, gb_syms.src_bot) == gb_syms.BUF_END
-
-    def test_src_bot_tracks_buf_base_on_growth(self, gb_syms):
-        """src_bot is updated by gb_ensure_room to match the new
-        (lower) buf_base after growth."""
+    def test_clip_base_tracks_buf_base_on_growth(self, gb_syms):
+        """clip_base moves with buf_base on growth (no clipboard)."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"X")     # triggers growth
-        assert _word(mem, gb_syms.src_bot) == _buf_base(mem, gb_syms)
+        assert _word(mem, gb_syms.clip_base) == _buf_base(mem, gb_syms)
+
+    @pytest.mark.parametrize("off,past", [(-0x101, 0), (-1, 0), (0, 1), (1, 1)])
+    def test_check_buf_end(self, gb_syms, off, past):
+        """C=1 at or past BUF_END, C=0 below it."""
+        cpu, mem = make_cpu(gb_syms)
+        _w(mem, gb_syms.s["ed_scr"], gb_syms.BUF_END + off)
+        _jsr(cpu, mem, gb_syms.check_buf_end)
+        assert cpu.p & 1 == past
 
 
 # ── The clipboard below the text (gap_buffer.md § The clipboard below the

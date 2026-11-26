@@ -7,7 +7,7 @@
 | File | Role |
 |------|------|
 | [`src/gap_buffer.s`](../../src/gap_buffer.s) | implementation |
-| [`tests/unit/test_gap_buffer.py`](../../tests/unit/test_gap_buffer.py) | test contract — Tier-U bundled coverage (64 tests) |
+| [`tests/unit/test_gap_buffer.py`](../../tests/unit/test_gap_buffer.py) | test contract — Tier-U bundled coverage (68 tests) |
 
 The editor's Tier I tests, [`tests/integration/test_editor.py`](../../tests/integration/test_editor.py)
 (owned by [editor.md](editor.md)), exercise this module transitively.
@@ -49,15 +49,22 @@ KERNAL machinery because that lives at L4.
 - **`gap_hi`** — first byte after the gap.  Bytes `[gap_hi, BUF_END)`
   are post-cursor content.
 - **`BUF_END`** (c64: `__CODE_RUN__`) — ceiling, exclusive.  Fixed at
-  link time as the start of runtime code.  Defined once, in
+  link time as the start of runtime code, page-aligned by
+  `dev/compute_layout.py`.  Defined once, in
   platform.inc, with `BUF_FLOOR`; editor.s and gap_buffer.s both use
   it ([platform_layer.md § Constants](../platform_layer.md#constants)).
 - **`BUF_FLOOR`** (c64: `__BUF_FLOOR__`) — the lowest address the
   buffer may grow to, computed per build by `dev/compute_layout.py`
   (`$0800` + one ninth of the workspace, page-aligned down), so the
   source text and the assembled output growing up from `$0800` meet
-  at about the same time.  It must be page-aligned (the growth check
-  compares high bytes only).
+  at about the same time.
+- **Both bounds are page-aligned**, pinned by an `.assert` in
+  gap_buffer.s (on c64 checked at link time; the trial link's `CODE`
+  is page-aligned as the final one): a buffer pointer, never past
+  `BUF_END`, is at `BUF_END` when its high byte is, and the growth
+  check compares high bytes, so every `BUF_END` / `BUF_FLOOR` compare
+  here and in editor.s reads the high byte only.  `buf_base` moves by
+  whole pages from `BUF_END` and is page-aligned too.
 - **Cursor** — logically sits "in" the gap.  Moving right consumes
   the first byte of post-gap (copies it into the pre-gap side).
   Moving left does the reverse.
@@ -76,8 +83,8 @@ wherever they are set into the text (`FAR_BANK`): `gap_lo`, `gap_hi`,
 `buf_base` and `ed_top_ptr` live in the text, so `gb_init` sets their
 banks once and every other site rewrites their offsets only; the
 shared scratch pointers get theirs in the routine that points them —
-`ed_tmp` in `gb_home` (and editor.s's `find_line_start`,
-`prev_line_start`), `ed_scr` / `save_ptr` in `gb_ensure_room`'s copy
+`ed_tmp` in editor.s's `find_line_start` and `prev_line_start`,
+`ed_scr` / `save_ptr` in `gb_ensure_room`'s copy
 and the clipboard routines, and `read_ptr` in `ed_read_rewind`
 (`BANK_SRC`); `ed_read_line`'s
 destination and `ed_insert_string`'s text are in CSE's view
@@ -124,7 +131,8 @@ is the bottom of the buffer's region, **below the text**:
   of the user's workspace, so the workspace's upper bound is
   `clip_base` (`workend = clip_base − 1`, the emit gate, `b`, the
   status bar's `free:`), as the buffer's growth already takes it; on
-  m65 bytes of the source region.  `src_bot` is `clip_base`.
+  m65 bytes of the source region.  The REPL's `i` shows the region
+  from `clip_base` to `BUF_END − 1` as its `src` row.
 
 Lines are separated by `$0D` (CR); there is no terminator after the
 last line.  The workspace this buffer shares with the assembled
@@ -143,7 +151,7 @@ set is written "symtab ZP" below.
 **In:** none
 **Out:** empty buffer — `buf_base = gap_lo = gap_hi = BUF_END`,
 `clip_base = BUF_END` (no clipboard), `ed_top_ptr = BUF_END`,
-`src_top = src_bot = BUF_END`, `ed_total_lines = 1` (the implicit
+`ed_total_lines = 1` (the implicit
 empty line), `ed_dirty = 0`, `ed_undo = 0` (nothing to undo); on m65
 the four text pointers' banks set to `BANK_SRC`.
 **Clobbers:** A.
@@ -180,8 +188,8 @@ cursor (= `gap_lo`); `gap_lo` advances by 1.  Bumps
 stores the same 1 in `ed_undo`: an edit ends the block operations'
 undo ([editor.md § Clipboard and line moves](editor.md#clipboard-and-line-moves),
 *Undo*).
-**Clobbers:** A, Y, `ed_tmp`; when the buffer grows also X,
-`ed_scr`, `read_ptr` (= save_ptr) and symtab ZP.
+**Clobbers:** A, Y; when the buffer grows also X, `ed_scr`,
+`read_ptr` (= save_ptr) and symtab ZP.
 
 ### gb_backspace
 **In:** none
@@ -196,7 +204,15 @@ both untouched) if the cursor is at `buf_base`.
 **Out:** moves one byte in the given direction by shifting a byte
 across the gap.  No-op at the respective buffer end (`buf_base` /
 `BUF_END`).  Crosses CRs like any other byte; `ed_dirty` untouched.
+`gb_cursor_left` leaves A = the byte it crossed (now at `gap_hi`).
 **Clobbers:** A, Y.
+
+### gb_at_base
+**In:** none
+**Out:** Z=1 when the cursor is at the text's start (`gap_lo =
+buf_base`), Z=0 otherwise.  The test of `gb_backspace`,
+`gb_cursor_left`, `gb_home` and editor.s's.
+**Clobbers:** A.
 
 ### gb_clip_copy / gb_delete / gb_clip_put / gb_clip_drop / gb_rev
 
@@ -211,8 +227,7 @@ calls it.
   copied to `buf_base − n(+1)` … `buf_base` (the old one dropped), the
   text unchanged, `ed_dirty` untouched; C=0 — they would reach below
   `BUF_FLOOR`: nothing changed, the old clipboard kept.  On C=1
-  `src_bot` = `clip_base` and `workend` republished (on m65 the same
-  constant).
+  `workend` republished (on m65 the same constant).
 - **`gb_delete`** — In: `ed_tmp` = *n*.  The *n* bytes before the
   cursor deleted (`gap_lo −= n`), `ed_total_lines` less their CRs,
   `ed_dirty` set.  With `gb_clip_copy` it is the editor's cut.
@@ -220,8 +235,8 @@ calls it.
   cursor (`gb_insert` each: after them on return), the clipboard
   kept; C=0 — an empty clipboard, or the gap and the growth left
   cannot hold it: nothing changed.
-- **`gb_clip_drop`** — `clip_base = buf_base`, `src_bot` with it,
-  `workend` republished.  Called by `gb_ensure_room` when it cannot
+- **`gb_clip_drop`** — `clip_base = buf_base`, `workend`
+  republished.  Called by `gb_ensure_room` when it cannot
   grow.
 - **`gb_rev`** — In: `save_ptr` = a byte of the text before the gap,
   A/X = an end (exclusive) up to `gap_lo`.  The bytes between reversed
@@ -238,8 +253,9 @@ calls it.
 **In:** none
 **Out:** moves the cursor left until it lands at the start of the
 current logical line (either the byte after the previous CR or
-`buf_base`).  Loop of `gb_cursor_left` calls.
-**Clobbers:** A, Y, `ed_tmp`.
+`buf_base`).  Loop of `gb_cursor_left` calls until `buf_base` or a
+CR crossed, then `gb_cursor_right` back over that CR.
+**Clobbers:** A, Y.
 
 ### gb_ensure_room
 **In:** none
@@ -249,11 +265,12 @@ if the gap is empty and `clip_base − 256` would fall below
 `BUF_FLOOR` even without a clipboard.  The growth subtracts 256 from
 `clip_base` and `buf_base`, copies the clipboard and the pre-gap
 content down by 256 (`gap_lo` with them; `gap_hi` stays: the gap
-grows by 256 below), moves `ed_top_ptr` down with the text when it
-points into the pre-gap, sets `src_bot = clip_base` and calls
-`update_workend`.
-**Clobbers:** A, `ed_tmp`; when it grows also X, Y, `ed_scr`,
-`read_ptr` (= save_ptr) and symtab ZP.
+grows by 256 below) — in whole pages from `clip_base`, so up to 255
+bytes past `gap_lo` are read and land in the new gap — moves
+`ed_top_ptr` down with the text when it points into the pre-gap, and
+calls `update_workend`.
+**Clobbers:** A; when it grows also X, Y, `ed_scr`, `read_ptr`
+(= save_ptr) and symtab ZP.
 
 ### ed_insert_string
 **Test-only export.**  No production code calls it (the editor's
@@ -322,7 +339,7 @@ repeated reads into a stream walk.
 ### check_buf_end
 **In:** `ed_scr` = pointer to check.
 **Out:** C=1 if `ed_scr >= BUF_END` (past end); C=0 if still in
-buffer.
+buffer — `BUF_END` page-aligned, the high byte decides.
 **Clobbers:** A.
 
 Shared helper for `editor.s`'s rendering code.
@@ -351,12 +368,12 @@ every full editor reset.  It is **not** called by `gb_init` (see
 
 ### Memory
 
-**BSS (15 bytes):** `ed_total_lines` (2), `src_top` (2), `src_bot` (2);
-the clipboard's start `clip_base` (2); the copier's count `cb_cnt` (2)
-and CRs `cb_crs` (2); `gb_clip_put`'s length `cb_len` (2);
-`gb_clip_copy`'s added-CR flag `cb_cr` (1).  Exported: `ed_total_lines`
-(editor.s, repl.s), `src_top` / `src_bot` (repl.s), `clip_base`
-(editor.s, repl.s), `cb_len` (editor.s).
+**BSS (11 bytes):** `ed_total_lines` (2); the clipboard's start
+`clip_base` (2); the copier's count `cb_cnt` (2) and CRs `cb_crs` (2);
+`gb_clip_put`'s length `cb_len` (2); `gb_clip_copy`'s added-CR flag
+`cb_cr` (1).  Exported: `ed_total_lines` (editor.s, repl.s),
+`clip_base` (editor.s, repl.s: with `BUF_END`, the `i` command's
+`src` row), `cb_len` (editor.s).
 
 **ZP (from zp.s, allocation in [zp.md](zp.md)):** `gap_lo`, `gap_hi`,
 `buf_base`, `ed_top_ptr`, `read_ptr` (= save_ptr), `ed_tmp`, `ed_scr`,
@@ -371,7 +388,7 @@ constants on m65.
 
 ## Test contract
 
-Full Tier U coverage via `tests/unit/test_gap_buffer.py` (64 tests):
+Full Tier U coverage via `tests/unit/test_gap_buffer.py` (68 tests):
 
 | Test class | Coverage |
 |---|---|
@@ -379,12 +396,12 @@ Full Tier U coverage via `tests/unit/test_gap_buffer.py` (64 tests):
 | `TestEdReadLine` (15) | `ed_read_rewind`, `ed_read_byte`, `ed_read_line` (3 cases), the dropped-characters flag (38/39/40/60 characters, CR- and EOF-ended: 8) + 4 position-pinning cases (exact delta for CR-terminated, empty-line, no-CR-last-line, post-EOF idempotency). |
 | `TestGbBackspace` (5) | `gb_backspace` content shortening, gap_lo decrement (ancillary state), CR-deletion decrements `ed_total_lines`, no-op at buf_base. |
 | `TestGbCursorMove` (6) | `gb_cursor_left` / `gb_cursor_right` content preservation, round-trip, gap_lo/gap_hi co-movement, no-op at buffer ends. |
-| `TestGbHome` (3) | `gb_home` single-line → buf_base, multi-line → just past CR, already-at-start no-op. |
+| `TestGbHome` (4) | `gb_home` single-line → buf_base, multi-line → just past CR, `ed_tmp` kept, already-at-start no-op. |
 | `TestGbEnsureRoom` (3) | First insert triggers growth, content preserved across multiple growth rounds, BUF_FLOOR returns C=0. |
 | `TestEdInsertStringFull` (1) | `ed_insert_string` on a full buffer drops the rest of the string, nothing written past the gap. |
 | `TestGbInitLeaf` (1) | `gb_init` does not reach the symbol table (`$0000`–`$0007` untouched with `_st_heap` = 0). |
 | `TestWorkspaceSymbols` (3) | `define_ws_syms` registers `workstart = $0800`, `workend = clip_base - 1`, and `update_workend` tracks growth. |
-| `TestBufferBoundsState` (3) | `src_top` / `src_bot` BSS state reflects buffer bounds. |
+| `TestBufferBoundsState` (6) | `clip_base` set by `gb_init`, moving with the growth; `check_buf_end` below, at and past `BUF_END` (4). |
 | `TestClipboard` (14) | `gb_clip_copy` (the bytes before the cursor below `buf_base`, the text kept, dirty untouched; C=1 adds the CR; the old one dropped; refused below the floor, the old one kept), `gb_delete` (line count, dirty), `gb_clip_put` (twice, line count; empty and no-room refusals), the growth carrying it, cursor moves and deletes never touching it, the document wins (an insert drops it and grows; without one at the floor refused), the reader and line count never seeing it, `gb_clip_drop` / `gb_init`. |
 | `TestGbRev` (5) | `gb_rev` for 0, 1, 2, 7 and 300 bytes. |
 
@@ -399,11 +416,10 @@ and `__BUF_FLOOR__=$1500` via `ld65 -D` flags.
 
 ## Design
 
-**Why `ed_total_lines` / `src_top` / `src_bot` are here and not in
-`editor.s`.**  All three are gap-buffer state: `ed_total_lines` is
-bumped on CR insert/delete (inside gb_insert/gb_backspace); `src_top`
-is set at buffer init; `src_bot` is `clip_base`, moving with
-`gb_ensure_room`'s growth and the clipboard.  Their semantics index
+**Why `ed_total_lines` / `clip_base` are here and not in
+`editor.s`.**  Both are gap-buffer state: `ed_total_lines` is
+bumped on CR insert/delete (inside gb_insert/gb_backspace);
+`clip_base` moves with `gb_ensure_room`'s growth and the clipboard.  Their semantics index
 into the data structure this module owns, so they belong here — even
 though they're READ by L4 code (rendering + the REPL `i` command).  Same reasoning as
 `dbg_bp_hit` in breakpoints.s.

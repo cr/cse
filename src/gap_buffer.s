@@ -10,12 +10,12 @@
 ;
 ; Owns:
 ;   * BSS gap-buffer state: ed_total_lines (line counter, bumped on
-;     CR insert/delete), src_top / src_bot (buffer bounds for the
-;     `i` info command).
+;     CR insert/delete), clip_base (the clipboard's start, the `i`
+;     command's lower bound; BUF_END the upper).
 ;   * gb_init / ed_ensure_init: cold-init + lazy-init entry points.
 ;   * gb_insert / gb_backspace / gb_cursor_right / gb_cursor_left /
 ;     gb_home / gb_ensure_room: the six primitives that manipulate
-;     the gap.
+;     the gap; gb_at_base, the cursor-at-the-start test.
 ;   * ed_insert_string: test-only export — insert a NUL-terminated
 ;     string at the cursor; ignores gb_insert's carry (gap_buffer.md).
 ;   * ed_read_rewind / ed_read_byte / ed_read_line: sequential
@@ -43,14 +43,13 @@
         .export ed_ensure_init
         .export gb_insert, gb_backspace
         .export gb_cursor_left, gb_cursor_right, gb_home
-        .export gb_ensure_room
+        .export gb_ensure_room, gb_at_base
         .export gb_clip_copy, gb_delete, gb_clip_put, gb_clip_drop, gb_rev
         .export clip_base, cb_len
         .export ed_insert_string
         .export ed_read_rewind, ed_read_byte, ed_read_line
         .export check_buf_end
         .export ed_total_lines
-        .export src_top, src_bot
         .export define_ws_syms, update_workend
 
         ; ZP vars (declared in zp.s)
@@ -71,20 +70,30 @@
 
         ; The buffer's ceiling BUF_END (exclusive) and floor BUF_FLOOR
         ; are platform.inc's: the c64 runtime start and growth limit
-        ; (linker symbols), the m65 source region's offsets.
+        ; (linker symbols, page-aligned by compute_layout.py), the m65
+        ; source region's offsets.  Both page-aligned: a pointer in the
+        ; buffer is at or past BUF_END when its high byte is, and
+        ; buf_base moves by whole pages, so the compares here and in
+        ; editor.s read high bytes only.
+        .assert <BUF_END = 0, error, "BUF_END must be page-aligned"
+        .assert <BUF_FLOOR = 0, error, "BUF_FLOOR must be page-aligned"
 
 ; save_ptr aliases read_ptr — the sequential reader and the insert
 ; helpers share the same ZP word (they're never live simultaneously).
 save_ptr = read_ptr
 
+.macro SRC_BANKS                ; save_ptr and ed_scr into the source bank
+        FAR_BANK save_ptr, BANK_SRC
+        FAR_BANK ed_scr, BANK_SRC
+.endmacro
+
 ; ── BSS ──────────────────────────────────────────────────────────────
 .segment "BSS"
 
 ed_total_lines: .res 2          ; total line count in buffer
-src_top:        .res 2          ; buffer upper bound (for REPL i command)
-src_bot:        .res 2          ; buffer lower bound (for REPL i command)
 clip_base:      .res 2          ; the clipboard's start: [clip_base, buf_base),
-                                ;   below the text (gap_buffer.md)
+                                ;   below the text (gap_buffer.md); the REPL
+                                ;   i command's lower bound (BUF_END the upper)
 cb_cnt:         .res 2          ; _xfer / gb_clip_put: a byte count
 cb_crs:         .res 2          ; _xfer: the CRs it passed
 cb_len:         .res 2          ; gb_clip_put: the clipboard's length
@@ -104,16 +113,12 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
         sta buf_base
         sta clip_base
         sta ed_top_ptr
-        sta src_top
-        sta src_bot
         lda #>BUF_END
         sta gap_lo+1
         sta gap_hi+1
         sta buf_base+1
         sta clip_base+1
         sta ed_top_ptr+1
-        sta src_top+1
-        sta src_bot+1
 .ifdef PLATFORM_M65
         lda #BANK_SRC           ; the four live in the source region: their
         sta gap_lo+2            ; banks are set here only, every other site
@@ -180,8 +185,8 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 
 ; ── update_workend — redefine workend symbol from clip_base ───
 ; workend = clip_base - 1 (c64; m65: PROG_HI).  Called after any
-; clip_base change (ed_init, gb_ensure_room, the clipboard routines,
-; through _src_bot) and also falls-into from define_ws_syms above.
+; clip_base change (ed_init, gb_ensure_room, the clipboard routines)
+; and also falls-into from define_ws_syms above.
 .proc update_workend
 .ifdef PLATFORM_C64
         lda clip_base           ; below the text and its clipboard
@@ -212,71 +217,54 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 ; ── gb_ensure_room — grow buffer if gap exhausted ─────────────
 ; Returns: C=1 ok, C=0 fail (out of memory)
 .proc gb_ensure_room
-        ; Check gap_hi - gap_lo > 0
-        lda gap_hi
-        sec
-        sbc gap_lo
-        sta ed_tmp
-        lda gap_hi+1
-        sbc gap_lo+1
-        ora ed_tmp
-        beq :+                  ; gap == 0, need to grow
-        jmp @have_room          ; gap > 0
-:
+        lda gap_lo              ; a free byte in the gap?
+        cmp gap_hi
+        bne @have_room
+        lda gap_lo+1
+        cmp gap_hi+1
+        bne @have_room
 @grow:  ; Check clip_base - 256 >= BUF_FLOOR (the clipboard below the
         ; text moves down with it).  BUF_FLOOR is page-aligned, so the
         ; hi-byte check is sufficient
         lda clip_base+1
         cmp #>(BUF_FLOOR) + 1   ; clip_base.hi > BUF_FLOOR.hi?
-        jcc @no_room
-        ; pre_size = gap_lo - clip_base: the clipboard and the pre-gap text
+        bcc @no_room
+
+        ; ed_top_ptr in the pre-gap text [buf_base, gap_lo] moves down
+        ; with it (buf_base is page-aligned: its high byte compares)
+        lda ed_top_ptr+1
+        cmp buf_base+1
+        bcc @no_adjust          ; below the text
         lda gap_lo
-        sec
-        sbc clip_base
-        sta ed_tmp              ; pre_size lo
+        cmp ed_top_ptr
+        lda gap_lo+1
+        sbc ed_top_ptr+1
+        bcc @no_adjust          ; past gap_lo: the post-gap text
+        dec ed_top_ptr+1
+@no_adjust:
+        ; [clip_base, gap_lo) — the clipboard and the pre-gap text — down
+        ; a page, in whole pages from clip_base: ceil(n / 256) of them,
+        ; hi(n - 1) + 1 (0 for n = 0).  The bytes past gap_lo copied with
+        ; the last page are the post-gap text's, read, and land in the
+        ; new gap (gap_lo - 256 up to the old gap_lo = gap_hi).
+        lda gap_lo
+        clc
+        sbc clip_base           ; n - 1 (C=0: the extra 1)
         lda gap_lo+1
         sbc clip_base+1
-        sta ed_tmp+1            ; pre_size hi
-
-        ; both bases down a page
-        dec clip_base+1
-        dec buf_base+1
-
-        ; Copy pre-gap text from old_base to new_base (ascending copy)
-        ; pre_size in ed_tmp/ed_tmp+1
-        ; Source: buf_base + $0100 (the old buf_base)
-        ; Dest:   buf_base (the new buf_base)
-        lda ed_tmp
-        ora ed_tmp+1
-        beq @no_copy            ; pre_size = 0, skip copy
-
-        ; Setup copy: src = clip_base+$100 (old base), dst = clip_base (new)
-        ; We need to copy ed_tmp bytes ascending
-        ; Use save_ptr as src, ed_scr as dst (both are scratch-safe here)
-        lda clip_base
-        sta ed_scr              ; dst lo (new_base)
-        sta save_ptr            ; src lo = same base
-        lda clip_base+1
-        sta ed_scr+1            ; dst hi
-        clc
-        adc #1
-        sta save_ptr+1          ; src hi = buf_base+1 + 1
-.ifdef PLATFORM_M65
-        lda #BANK_SRC
-        sta ed_scr+2
-        sta save_ptr+2
-        lda #0
-        sta ed_scr+3
-        sta save_ptr+3
-.endif
-
-        ; Copy ed_tmp bytes ascending (src → dst)
-        ; pre_size could be > 256, use page loop
-        ldx ed_tmp+1            ; full pages
+        tax
+        inx                     ; X = the pages
+        lda clip_base           ; save_ptr = the old clip_base, ed_scr a
+        sta save_ptr            ;   page below (the new one)
+        sta ed_scr
+        ldy clip_base+1
+        sty save_ptr+1
+        dey
+        sty ed_scr+1
+        SRC_BANKS
         ldy #0
-        ; Copy full pages
-        cpx #0
-        beq @partial
+        txa
+        beq @copied             ; n = 0
 @page:  FAR_LDA save_ptr
         FAR_STA ed_scr
         iny
@@ -285,47 +273,11 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
         inc ed_scr+1
         dex
         bne @page
-@partial:
-        ; Copy remaining ed_tmp (lo) bytes
-        ldx ed_tmp              ; remaining bytes
-        beq @copy_done
-        ldy #0
-@rem:   FAR_LDA save_ptr
-        FAR_STA ed_scr
-        iny
-        dex
-        bne @rem
-@copy_done:
-@no_copy:
-        ; Adjust ed_top_ptr if in old pre-gap region
-        ; old_base.hi = buf_base.hi + 1 (buf_base already decremented)
-        lda ed_top_ptr+1
-        cmp buf_base+1
-        beq @no_adjust          ; same as new base → below old region
-        bcc @no_adjust          ; below new base
-        ; ed_top_ptr.hi > buf_base.hi → check <= gap_lo
-        lda gap_lo+1
-        cmp ed_top_ptr+1
-        bcc @no_adjust          ; gap_lo < ed_top_ptr → post-gap
-        bne @shift              ; gap_lo > ed_top_ptr → in pre-gap
-        lda gap_lo
-        cmp ed_top_ptr
-        bcc @no_adjust          ; gap_lo < ed_top_ptr
-@shift: dec ed_top_ptr+1
-@no_adjust:
-        ; Update gap_lo = new clip_base + pre_size
-        lda clip_base
-        clc
-        adc ed_tmp              ; pre_size lo
-        sta gap_lo
-        lda clip_base+1
-        adc ed_tmp+1
-        sta gap_lo+1
-
-        ; gap_hi stays: the gap grew by 256 below (it was empty, so gap_hi
-        ; = the old gap_lo = the new gap_lo + 256)
-
-        jsr _src_bot            ; src_bot + workend symbol
+@copied:
+        dec clip_base+1         ; the bases and gap_lo down a page; gap_hi
+        dec buf_base+1          ;   stays: the gap grew by 256 below it
+        dec gap_lo+1
+        jsr update_workend      ; workend = the new clip_base - 1
 
 @have_room:
         sec                     ; success
@@ -346,34 +298,23 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
 ; ── The clipboard below the text (gap_buffer.md § The clipboard below
 ; the text): [clip_base, buf_base); the growth carries it.
 
-.macro SRC_BANKS                ; save_ptr and ed_scr into the source bank
-        FAR_BANK save_ptr, BANK_SRC
-        FAR_BANK ed_scr, BANK_SRC
-.endmacro
-
 .segment "BSS"
 cb_cr:  .res 1                  ; gb_clip_copy: 1 = add a CR
 .segment "CODE"
 
-; ── _src_bot — src_bot = clip_base, the workend symbol republished.
-_src_bot:
-        lda clip_base
-        sta src_bot
-        lda clip_base+1
-        sta src_bot+1
-        jmp update_workend
-
-; ── gb_clip_drop — the clipboard emptied: clip_base = buf_base.
+; ── gb_clip_drop — the clipboard emptied: clip_base = buf_base, the
+; workend symbol republished.
 gb_clip_drop:
         lda buf_base
         sta clip_base
         lda buf_base+1
         sta clip_base+1
-        jmp _src_bot
+        jmp update_workend
 
 ; ── The clipboard's and the line moves' routines: cold code (KCODE;
 ; editor.s ed_clip_key is their only caller, through CCALL).  They
-; call gb_insert and _src_bot, resident, which call no KERNAL routine.
+; call gb_insert and update_workend, resident, which call no KERNAL
+; routine.
 .segment "KCODE"
 
 ; ── _back_n — save_ptr = gap_lo - ed_tmp: the n bytes before the cursor;
@@ -457,7 +398,7 @@ _back_n:
         lda #$0D
         ldy #0
         FAR_STA ed_scr
-:       jsr _src_bot
+:       jsr update_workend
         sec
         rts
 @no:    clc
@@ -622,14 +563,8 @@ _back_n:
 ; ══════════════════════════════════════════════════════════
 ; ── gb_backspace — delete before gap ──────────────────────────
 .proc gb_backspace
-        ; if gap_lo == buf_base → nothing
-        lda gap_lo
-        cmp buf_base
-        bne @ok
-        lda gap_lo+1
-        cmp buf_base+1
+        jsr gb_at_base          ; at buf_base → nothing
         beq @done
-@ok:
         ; --gap_lo
         lda gap_lo
         bne :+
@@ -656,14 +591,9 @@ _back_n:
 ; ══════════════════════════════════════════════════════════
 ; Clobbers: A, Y
 .proc gb_cursor_right
-        ; if gap_hi >= BUF_END → done
-        lda gap_hi+1
+        lda gap_hi+1            ; gap_hi at BUF_END → done
         cmp #>BUF_END
-        bcc @ok
-        lda gap_hi
-        cmp #<BUF_END
         bcs @done
-@ok:
         ldy #0
         FAR_LDA gap_hi          ; byte at gap_hi
         FAR_STA gap_lo          ; copy to gap_lo
@@ -681,16 +611,10 @@ _back_n:
 
 ; ══════════════════════════════════════════════════════════
 ; ══════════════════════════════════════════════════════════
-; Clobbers: A, Y
+; A = the byte crossed (now at gap_hi).  Clobbers: A, Y
 .proc gb_cursor_left
-        ; if gap_lo == buf_base → done
-        lda gap_lo
-        cmp buf_base
-        bne @ok
-        lda gap_lo+1
-        cmp buf_base+1
+        jsr gb_at_base          ; at buf_base → done
         beq @done
-@ok:
         ; --gap_hi
         lda gap_hi
         bne :+
@@ -782,15 +706,9 @@ _back_n:
         lda gap_hi+1
         sta read_ptr+1
 @no_gap:
-        ; Check EOF: read_ptr >= BUF_END
-        lda read_ptr+1
+        lda read_ptr+1          ; EOF: read_ptr at BUF_END
         cmp #>BUF_END
-        bcc @ok
-        bne @eof
-        lda read_ptr
-        cmp #<BUF_END
         bcs @eof
-@ok:
         ldy #0
         FAR_LDA read_ptr        ; byte in A; survives the inc-pair below (no A-touch)
         inc read_ptr
@@ -853,48 +771,36 @@ _back_n:
 
 ; ══════════════════════════════════════════════════════════
 ; ══════════════════════════════════════════════════════════
-; Returns: C=1 if >= BUF_END (past end), C=0 if still in buffer
+; Returns: C=1 if ed_scr >= BUF_END (past end), C=0 if still in buffer
+; (BUF_END page-aligned: the high byte decides).  Clobbers: A
 .proc check_buf_end
         lda ed_scr+1
         cmp #>BUF_END
-        bcc @in                 ; hi < BUF_END.hi → in buffer
-        bne @past               ; hi > BUF_END.hi → past end
-        lda ed_scr
-        cmp #<BUF_END
-        rts                     ; C=1 if >= BUF_END, C=0 if <
-@in:    clc
         rts
-@past:  sec
-        rts
+.endproc
+
+; ── gb_at_base — Z=1 when the cursor is at the text's start (gap_lo =
+; buf_base).  Clobbers: A
+.proc gb_at_base
+        lda gap_lo
+        cmp buf_base
+        bne @r
+        lda gap_lo+1
+        cmp buf_base+1
+@r:     rts
 .endproc
 
 ; ══════════════════════════════════════════════════════════
 ; ══════════════════════════════════════════════════════════
 ; ── gb_home — move gap to start of current line ──────────────
+; Left until buf_base or a CR crossed, then back over the CR.
+; Clobbers: A, Y
 .proc gb_home
-        FAR_BANK ed_tmp, BANK_SRC       ; ed_tmp walks the buffer here
-@loop:
-        ; Check gap_lo > buf_base
-        lda gap_lo
-        cmp buf_base
-        bne @not_base
-        lda gap_lo+1
-        cmp buf_base+1
+@loop:  jsr gb_at_base
         beq @done               ; at buf_base → done
-@not_base:
-        ; Check byte before gap_lo: if $0D, done
-        lda gap_lo
-        sec
-        sbc #1
-        sta ed_tmp
-        lda gap_lo+1
-        sbc #0
-        sta ed_tmp+1
-        ldy #0
-        FAR_LDA ed_tmp
+        jsr gb_cursor_left      ; A = the byte crossed
         cmp #$0D
-        beq @done
-        jsr gb_cursor_left
-        jmp @loop
+        bne @loop
+        jmp gb_cursor_right     ; back over the CR: the line's start
 @done:  rts
 .endproc

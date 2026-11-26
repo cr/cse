@@ -367,7 +367,7 @@ def test_i_shows_a_loaded_source_in_bank_2(s):
     s.call("ed_ensure_init")
     for ch in b" nop\r":
         s.call("gb_insert", a=ch)
-    lo, hi = s.w("src_bot"), s.w("src_top")
+    lo, hi = s.w("clip_base"), 0xC000             # clip_base up to BUF_END
     assert 0x4000 <= lo < hi <= 0xC000           # the source region's offsets
     s.type("i")
     k, _ = s.find(rf"^; src  2\.{lo:04x}-{hi - 1:04x} ")

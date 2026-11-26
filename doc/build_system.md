@@ -147,15 +147,18 @@ size of these segments, which is only known after linking.
 
 Pass 1 (trial): `ld65 -C c64_trial.cfg` links everything into a
 flat image after the BASIC header at $0801 — the addresses are
-wrong, but the segment **sizes** in `trial.map` are correct.
+wrong, but the segment **sizes** in `trial.map` are correct.  Its
+`CODE` starts on a page (`align = $100`), as the production link's
+does: gap_buffer.s asserts `BUF_END` (`__CODE_RUN__`) page-aligned
+in both links.
 
 `compute_layout.py` reads the sizes from `trial.map` and computes
 
     RUNTIME_START = ($D000 − (CODE + RODATA + PAD + BSS)) & $FF00
     PAD           = (CODE + RODATA) & 1
 
-— rounded down to a page boundary, because the editor's `BUF_END`
-checks compare the high byte only.  It fills three placeholders of
+— rounded down to a page boundary, because the editor's and the gap
+buffer's `BUF_END` checks compare the high byte only.  It fills three placeholders of
 `c64_cse.cfg.in` to produce `build/<profile>/<cpu>/c64_cse.cfg`:
 `@@RUNTIME_START@@`, `@@BSS_START@@` (`RUNTIME_START` + CODE +
 RODATA, rounded up to an even address: the BSS segment is

@@ -887,8 +887,7 @@ class GapBufferSymbols:
 
         # BSS owned by gap_buffer.s
         self.ed_total_lines     = s["ed_total_lines"]
-        self.src_top            = s["src_top"]
-        self.src_bot            = s["src_bot"]
+        self.clip_base          = s["clip_base"]
 
         # ZP state tests inspect
         self.read_ptr           = s["read_ptr"]

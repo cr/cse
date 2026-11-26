@@ -685,7 +685,7 @@ assembly (`.org workstart`) and REPL expressions (`@ workend`,
 `clip_base − 1` (`buf_base − 1` without a clipboard) and moves when
 the gap buffer is reset or grows, and when the clipboard is set or
 dropped: `update_workend` (gap_buffer.s) runs from `ed_init`
-(editor.s) and, through `_src_bot`, from `gb_ensure_room` after a gap
+(editor.s), from `gb_ensure_room` after a gap
 grow and from the clipboard routines that move `clip_base`
 ([gap_buffer.md](modules/gap_buffer.md)).
 
