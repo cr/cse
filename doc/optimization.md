@@ -603,8 +603,10 @@ with `clc; jmp SUB` (4B).  Saves 1 byte per site.
 Key insight: on 6502, `INC` does NOT affect carry.  Verify the entire
 subroutine body preserves C before applying.
 
-Used in: `asm_line.s` — the zone exits use `clc; jmp _asm_emit` (or
-`_asm_emit_base_opr`) instead of `jsr _asm_emit; clc; rts`.
+Used in: none at present — `asm_line.s`'s `_asm_emit` ends with
+`clc` itself, so its zone exits are a bare `jmp _asm_emit` (the
+pattern's limit: where every caller wants C = 0, clear it once in the
+callee).
 
 ## 28. Remove no-op mask instructions
 

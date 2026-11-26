@@ -283,8 +283,7 @@ the assembler and the REPL.  **In:** A = a source byte.  **Out:** Z = 1 when
 A is white space — `io_is_blank`: space `$20`, tab `$A0` or `$09`;
 `io_is_tab`: `$A0` or `$09`.  A, X, Y kept; N, Z and C changed.  The
 white-space tests of asm_line, addr_mode, expr, asm_src, editor and
-repl call them; asm_line's `_asm_skip_sp` (before the mnemonic) is
-space-only.
+repl call them.
 
 ### io_kbhit
 
@@ -481,7 +480,7 @@ Code that needs case-insensitive comparison or display folds it:
 - `fold_char_a` / `is_ident` in `expr.s` — the label scanner folds
   $C1–$DA in place; `fold_block` in `asm_src.s` folds label and
   `.const` names with them
-- `_asm_rd_upper` in `asm_line.s` — folds the mnemonic key with
+- `_asm_line_core` in `asm_line.s` — folds the mnemonic key with
   `AND #$5F`
 - `_hex_val` in `repl.s` — accepts $C1–$C6 for hex A–F
 - `editor.s` renderer — `pet_to_scr`, as `io_putc`

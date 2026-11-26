@@ -157,7 +157,6 @@ asm_line:
         jsr kernal_bank_out
 
         ; ── call assembler ──────────────────────────────────────────────
-        ldy #0                  ; (_asm_line_core also resets Y itself)
         jsr _asm_line_core
 
         ; ── output wrapped past $FFFF with bytes to spare? _asm_emit
@@ -170,10 +169,7 @@ asm_line:
         sbc #>(_asm_sink+1)
         bne @fits
         cpx #SINK_SIZE          ; asm_out in _asm_sink+1 .. +SINK_SIZE ?
-        bcs @fits
-        lda #3                  ; ERR_OVERFLOW (expr.md)
-        sta last_err
-        jmp asm_expr_error
+        bcc _asm_ovfl
 @fits:
 
         ; ── bank back in.  bank_in clobbers A, so reload asm_len after.
@@ -181,56 +177,6 @@ asm_line:
         lda asm_len             ; success: return byte count
         ldx #0                  ; hi byte = 0
         rts
-
-; ── _asm_skip_sp ─────────────────────────────────────────────────────────────
-; Advance Y past SPACE characters only ($20).
-; Used before reading the mnemonic characters (where only plain space is
-; expected as leading whitespace; tab $A0 is not expected before a mnemonic).
-_asm_skip_sp:
-        lda (asm_ptr),y
-        cmp #$20
-        bne :+
-        iny
-        bne _asm_skip_sp        ; (Y wraps at 256 – safe for any sane line)
-:       rts
-
-; ── _asm_emit ────────────────────────────────────────────────────────────────
-; Write A to [asm_out]; advance asm_out; increment asm_len.
-_asm_emit:
-        ldy #0
-        FAR_STA asm_out
-        ; advance output pointer
-        inc asm_out
-        bne :+
-        inc asm_out+1
-        beq @wrap               ; $FFFF → $0000: never write the CPU port
-:       inc asm_len
-        rts
-@wrap:  ldy #<_asm_sink         ; park any further byte (asm_line refuses)
-        sty asm_out
-        ldy #>_asm_sink
-        sty asm_out+1
-        FAR_BANK asm_out, BANK_CSE
-        inc asm_len
-        rts
-
-; ── _asm_rd_upper ────────────────────────────────────────────────────────────
-; Read one key character from (asm_ptr),y, advance Y, return it as 1–26.
-; Letters only: AND #$5F folds PETSCII lowercase $61–$7A, shifted $C1–$DA
-; (and $E1–$FA) onto $41–$5A; anything else — digit, punctuation, NUL,
-; screen code — is `;?syntax` here, so mn_classify only ever sees 1–26
-; (asm_line.md § asm_line).
-_asm_rd_upper:
-        lda (asm_ptr),y
-        iny
-        and #$5F
-        sec
-        sbc #$41                ; 'A' → 0
-        cmp #26
-        bcs @bad                ; not a letter
-        adc #1                  ; C=0: A = 1..26
-        rts
-@bad:   jmp asm_error
 
 ; ── _asm_imm_chk — an IMM operand must fit a byte ───────────────────────────
 ; $00xx, or -128..-1 ($FF80..$FFFF); else expression overflow (asm_line.md
@@ -242,44 +188,59 @@ _asm_imm_chk:
         ldx asm_opr+1
         beq @ok
         inx
-        bne @ovfl               ; hi neither $00 nor $FF
+        bne _asm_ovfl           ; hi neither $00 nor $FF
         bit asm_opr
-        bmi @ok                 ; $FF80..$FFFF: -128..-1
-@ovfl:  lda #3                  ; ERR_OVERFLOW (expr.md)
+        bpl _asm_ovfl           ; $FF80..$FFFF: -128..-1
+@ok:    rts
+_asm_ovfl:                      ; (asm_line's wrap refusal too)
+        lda #3                  ; ERR_OVERFLOW (expr.md)
         sta last_err
         jmp asm_expr_error
-@ok:    rts
+
+; ── _asm_emit ────────────────────────────────────────────────────────────────
+; Write A to [asm_out]; advance asm_out; increment asm_len.  Out: C = 0
+; (every zone's success exit is a tail call here).  X kept.
+_asm_emit:
+        ldy #0
+        FAR_STA asm_out
+        inc asm_out             ; advance the output pointer
+        bne @len
+        inc asm_out+1
+        bne @len                ; $FFFF → $0000: never write the CPU port
+        ldy #<_asm_sink         ; park any further byte (asm_line refuses)
+        sty asm_out
+        ldy #>_asm_sink
+        sty asm_out+1
+        FAR_BANK asm_out, BANK_CSE
+@len:   inc asm_len
+        clc
+        rts
 
 .ifndef MEGA_SUPPORT
 ; ── _asm_rel8 — an 8-bit branch offset ───────────────────────────────────────
 ; In: A = the instruction's length, asm_opr = the target, asm_pc.
-; Out: X = target − (asm_pc + A), which must be −128..127, else
+; Out: X = target − (asm_pc + A), which must be −128..127 (its high
+; byte the low byte's sign extension, as _asm_fits8 tests it), else
 ; asm_error (`;?syntax`).  Clobbers A, Y, asm_tmp.
 _asm_rel8:
-        sta asm_tmp             ; the length
+        clc
+        adc asm_pc
+        sta asm_tmp
+        lda asm_pc+1
+        adc #0
+        tay                     ; Y:asm_tmp = asm_pc + A
         sec
         lda asm_opr
-        sbc asm_pc
-        tay
-        lda asm_opr+1
-        sbc asm_pc+1
-        tax                     ; X:Y = target − asm_pc
-        tya
-        sec
         sbc asm_tmp
-        bcs :+
-        dex                     ; X:A = the offset, 16 bits
-:       cpx #0                  ; in reach iff X is A's sign extension
-        beq @pos
-        inx
-        bne @range              ; X neither $00 nor $FF
-        cmp #$80
-        bcs @ok                 ; −128..−1
-@range: jmp asm_error
-@pos:   cmp #$80
-        bcs @range              ; above 127
-@ok:    tax
+        tax                     ; X = the offset's low byte
+        sty asm_tmp
+        lda asm_opr+1
+        sbc asm_tmp             ; A = its high byte
+        cpx #$80                ; C = the low byte's sign
+        adc #0                  ; 0 exactly when A is its extension
+        bne @range
         rts
+@range: jmp asm_error
 
 .else
 ; ── _asm_reld — a branch offset, 16 bits ──────────────────────────────────────
@@ -372,15 +333,27 @@ _asm_line_core:
         sta asm_len             ; initialise byte counter
 
         ldy #0
-        jsr _asm_skip_sp        ; Y = first non-space position
+        jsr asm_skip_ws         ; leading white space (space, $A0, $09)
 
-        ; ── read 3 mnemonic characters → mn_c1, mn_c2, mn_c3 ─────────────────
-        jsr _asm_rd_upper
-        sta mn_c1
-        jsr _asm_rd_upper
-        sta mn_c2
-        jsr _asm_rd_upper
-        sta mn_c3
+        ; ── the key: 3 letters → mn_c1, mn_c2, mn_c3 (1–26) ──────────────────
+        ; Letters only: AND #$5F folds PETSCII lowercase $61–$7A, shifted
+        ; $C1–$DA (and $E1–$FA) onto $41–$5A; anything else — digit,
+        ; punctuation, NUL, screen code — is `;?syntax` here, so
+        ; mn_classify only ever sees 1–26 (asm_line.md § asm_line).
+        ldx #0
+@key:   lda (asm_ptr),y
+        iny
+        and #$5F
+        sec
+        sbc #$41                ; 'A' → 0
+        cmp #26
+        bcs @bad                ; not a letter
+        adc #1                  ; C=0: A = 1..26
+        sta mn_c1,x
+        inx
+        cpx #3
+        bne @key
+        .assert mn_c2 = mn_c1 + 1 && mn_c3 = mn_c1 + 2, error, "mn_c1..mn_c3 not contiguous"
 
 .ifdef HAS_ZONE_D
         ; An optional digit suffix 0-7: asm_tmp = bit << 4 | 1, else 0
@@ -423,7 +396,7 @@ _asm_line_core:
         beq @word_ok
         cmp #';'
         beq @word_ok
-        jmp asm_error
+@bad:   jmp asm_error
 @word_ok:
         ; Skip the whitespace after the word; asm_ptr to the operand's
         ; start (mode_parse reads from Y = 0).
@@ -432,9 +405,7 @@ _asm_line_core:
 
         ; ── classify mnemonic ─────────────────────────────────────────────────
         jsr mn_classify
-        bcc @found
-        jmp asm_error           ; unknown mnemonic
-@found:
+        bcs @bad                ; unknown mnemonic
         tax
         lda mn_base_op,x
         sta asm_base
@@ -506,7 +477,7 @@ _asm_line_core:
         cmp #ASM_ZONE_H
         bcs @q_bad              ; no quad stem
         ldx asm_cpu
-        cpx #4
+        cpx #ASM_CPU_45GS02
         beq :+
         jmp asm_cpu_error
 :       inc asm_pidx            ; the Q profile
@@ -516,22 +487,6 @@ _asm_line_core:
         bne @q_done             ; (always)
 @q_bad: jmp asm_error
 @q_done:
-.endif
-
-.ifdef HAS_ZONE_D
-        ; ── the digit suffix: exactly on the digit zones D/E ──────────────
-        lda asm_pidx
-        sec
-        sbc #ASM_ZONE_D
-        cmp #2                  ; C = 0: zone D or E
-        lda asm_tmp             ; Z = 1: no digit (C kept)
-        bcs @no_dz
-        bne @digit_ok           ; a digit zone with its digit
-        jmp asm_error
-@no_dz:
-        beq @digit_ok           ; no digit on another key
-        jmp asm_error
-@digit_ok:
 .endif
 
         ; ── ACC-vs-label disambiguation flag ──────────────────────────────────
@@ -562,6 +517,55 @@ _asm_line_core:
         ; has only the zones it needs: the C64 sets A B; on m65 zone B is
         ; three profiles, REL, REL + REL16, REL16: pidx 1-3); the rest is
         ; multi-mode (asm_line.md § Design).
+.ifdef HAS_ZONE_D
+        ; The digit zones first, with the digit suffix: exactly on them.
+        lda asm_pidx
+        sec
+        sbc #ASM_ZONE_D
+        cmp #2                  ; C = 0: zone D (A = 0) or E (A = 1)
+        ldx asm_tmp             ; Z = 1: no digit (C kept)
+        bcs @not_de
+        beq @de_err             ; a digit zone without its digit
+        lsr                     ; C = 1: zone E
+        bcs @zone_e
+
+; ── Zone D/E: bit-ops — the digit (asm_tmp) is the bit ────────────────────────
+                                ; zone D: RMB / SMB zp
+        jsr mode_parse
+        cpx #MODE_ZP
+        bne @de_err
+        lda asm_base
+        ora asm_tmp
+        jsr _asm_emit
+        lda asm_opr
+        jmp _asm_emit           ; tail call: C = 0
+@zone_e:                        ; BBR / BBS zp,target
+        jsr mode_parse          ; ZPREL: asm_opr = target, asm_tmp2 = zp
+        cpx #MODE_ZPREL
+        bne @de_err
+        lda asm_base
+        ora asm_tmp             ; the opcode, before the offset takes asm_tmp
+        pha
+        lda #3                  ; the instruction's length
+.ifdef MEGA_SUPPORT
+        jsr _asm_reld
+        bcs @de_err
+        ldx asm_opr             ; X = offset
+.else
+        jsr _asm_rel8           ; X = offset
+.endif
+        pla
+        jsr _asm_emit           ; preserves X
+        lda asm_tmp2
+        jsr _asm_emit
+        txa
+        jmp _asm_emit
+@not_de:
+        beq @no_digit           ; no digit on another key
+@de_err:
+        jmp asm_error
+@no_digit:
+.endif
         lda asm_pidx
         cmp #ASM_ZONE_G
         bcc @fixed
@@ -623,12 +627,10 @@ _asm_line_core:
 
         ; Emit asm_opr[1]  (hi byte for 2-byte operands)
         lda asm_opr+1
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
+        jmp _asm_emit           ; tail call: C = 0
 
 @gh_done:
-        clc
-        rts
+        rts                     ; C = 0 from _asm_emit
 
 ; ── the fixed zones ──────────────────────────────────────────────────────────
 @fixed: tax
@@ -646,51 +648,10 @@ _asm_line_core:
         cmp (asm_ptr),y         ; '//'?
         bne @err
 @a_ok:  lda asm_base
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
+        jmp _asm_emit           ; tail call: C = 0
 @err:   jmp asm_error
 
 @not_a:
-.ifdef HAS_ZONE_D
-        cmp #ASM_ZONE_D
-        bcc @zone_b
-        bne @zone_e
-
-; ── Zone D/E: bit-ops — the digit (asm_tmp) is the bit ────────────────────────
-                                ; zone D: RMB / SMB zp
-        jsr mode_parse
-        cpx #MODE_ZP
-        bne @err
-        lda asm_base
-        ora asm_tmp
-        jsr _asm_emit
-        lda asm_opr
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
-@zone_e:                        ; BBR / BBS zp,target
-        jsr mode_parse          ; ZPREL: asm_opr = target, asm_tmp2 = zp
-        cpx #MODE_ZPREL
-        bne @err
-        lda asm_base
-        ora asm_tmp             ; the opcode, before the offset takes asm_tmp
-        pha
-        lda #3                  ; the instruction's length
-.ifdef MEGA_SUPPORT
-        jsr _asm_reld
-        bcs @err
-        ldx asm_opr             ; X = offset
-.else
-        jsr _asm_rel8           ; X = offset
-.endif
-        pla
-        jsr _asm_emit           ; preserves X
-        lda asm_tmp2
-        jsr _asm_emit
-        txa
-        clc
-        jmp _asm_emit
-.endif
-
 ; ── Zone B: REL — branch target ──────────────────────────────────────────────
 @zone_b:
         jsr mode_parse
@@ -731,13 +692,11 @@ _asm_line_core:
         lda asm_opr
         jsr _asm_emit
         lda asm_opr+1
-        clc
         jmp _asm_emit
 @b_8:   pla                     ; (keeps C)
         bcs @b_err              ; a forward REL out of reach
         jsr _asm_emit
         lda asm_opr
-        clc
         jmp _asm_emit
 @b_try16:                       ; C = 0, A = the REL16 opcode
         lda #MODE_REL16
@@ -750,6 +709,5 @@ _asm_line_core:
         lda asm_base
         jsr _asm_emit           ; preserves X
         txa
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
+        jmp _asm_emit           ; tail call: C = 0
 .endif

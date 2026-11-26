@@ -45,7 +45,7 @@ computed for the code where a far start runs it
 change.
 
 `asm_line` saves the 6502 SP in `_asm_saved_sp` (the unwind point of
-[asm_err.md](asm_err.md)), banks the KERNAL out, `ldy #0`, calls
+[asm_err.md](asm_err.md)), banks the KERNAL out, calls
 `_asm_line_core`, refuses a wrapped output (below), banks the KERNAL
 back in and returns the byte count.
 
@@ -85,7 +85,8 @@ for the classifier ([mn_classify.md](mn_classify.md)).  Any other
 character there (a digit, punctuation, NUL — so also an empty line) is
 `;?syntax` before the hash runs, so the classifier's 27-entry tables
 are never indexed out of range and no non-letter key can collide with
-a mnemonic.  Leading spaces ($20 only) before the key are skipped.
+a mnemonic.  Leading white space before the key — space, $A0 or $09
+(`asm_skip_ws`) — is skipped, as everywhere else in a line.
 
 ### _asm_line_core
 The assembler body without the banking and SP bracket; exported for
@@ -149,7 +150,8 @@ holds the digit suffix from the word scan to zone D / E (`bit << 4 |
 1`, 0 for none — bit 0 is set in every digit-zone opcode, so the
 `ora` keeps it); zone E saves the opcode before the branch-offset
 helper (`_asm_rel8` on the C64 builds, `_asm_reld` on m65; zones B
-and E) reuses `asm_tmp` as scratch.  ZPREL's zero-page byte comes in
+and E) reuses `asm_tmp` as scratch.  The key loop writes `mn_c1`–`mn_c3`
+indexed (`mn_c1,x`): a link-time `.assert` holds them contiguous.  ZPREL's zero-page byte comes in
 `asm_tmp2` ([addr_mode.md](addr_mode.md)).
 
 **BSS (8 bytes; 13 on m65):**
@@ -270,9 +272,10 @@ determines which path assembles the instruction.  A `pidx` below the
 generated `ASM_ZONE_G` is a fixed zone, numbered A B D E — a set has
 only the zones it needs (the C64 sets A B; D and E where
 `HAS_ZONE_D`); on m65 zone B is three profiles, `pidx` 1–3 — `REL`,
-`REL` + `REL16`, `REL16`.  A compare chain picks the zone: `pidx` ≥
-`ASM_ZONE_G` multi-mode, 0 zone A, below `ASM_ZONE_D` zone B, then D
-and E.  The rest is multi-mode:
+`REL` + `REL16`, `REL16`.  A compare chain picks the zone: D and E
+first (`pidx − ASM_ZONE_D` < 2, with the digit-suffix check), then
+`pidx` ≥ `ASM_ZONE_G` multi-mode, 0 zone A, else zone B.  The rest is
+multi-mode:
 
 | Zone | Mode | Examples |
 |------|------|---------|
@@ -432,7 +435,7 @@ an immediate out of range and an output wrap past `$FFFF`;
 ## Caveats
 
 - Input is PETSCII (letters $41–$5A, $61–$7A, $C1–$DA — and $E1–$FA,
-  which `AND #$5F` folds onto them — in the key).  `_asm_rd_upper`
+  which `AND #$5F` folds onto them — in the key).  The key loop
   refuses anything else.
 - `asm_cpu` values: 0=6502, 1=6510, 2=65C02, 3=4510, 4=45GS02 (one
   global enumeration).  The C64 / CMOS gate's compares are compiled
@@ -441,5 +444,8 @@ an immediate out of range and an output wrap past `$FFFF`;
   own CPU set.
 - The classifier (mn7 and mn6) clobbers Y (Y = `mn_c2`).  `ldy #0`
   is required before zone dispatch.
-- `_asm_emit` clobbers A and Y (on m65 also Z, `FAR_STA`) and
-  preserves X and C.
+- `_asm_emit` clobbers A and Y (on m65 also Z, `FAR_STA`), preserves
+  X and returns C = 0: every zone's success exit is a tail call to it.
+- A digit-zone key is dispatched with its digit check (zones D and E
+  come first, from `pidx − ASM_ZONE_D`); every other key is refused
+  there if it carries a digit, before `mode_parse` runs.

@@ -838,7 +838,10 @@ class TestImpliedAndWordEnd:
         ("NOP;c", b"\xea"), ("RTS // done", b"\x60"),
         # a tab ends the word as a space does: $A0, and the MEGA65's TAB $09
         ("NOP\xa0", b"\xea"), ("NOP\x09", b"\xea"), ("LDA\xa0#1", b"\xa9\x01"),
-        ("LDA\x09#1", b"\xa9\x01"), ("LDA\x09\xa0 #\x091", b"\xa9\x01")])
+        ("LDA\x09#1", b"\xa9\x01"), ("LDA\x09\xa0 #\x091", b"\xa9\x01"),
+        # white space before the key is any blank, as everywhere else
+        ("  NOP", b"\xea"), ("\xa0NOP", b"\xea"), ("\x09RTS", b"\x60"),
+        (" \x09\xa0LDA #1", b"\xa9\x01")])
     def test_accepted(self, asm_syms, source, expected):
         got, _, _ = R.run_asm(asm_syms, source, 2)
         assert got == expected

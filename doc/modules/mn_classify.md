@@ -116,7 +116,7 @@ mnemonic).
 
 **Encoding normalization:** The classifier input (mn_c1/c2/c3)
 uses values 1–26 (A=1..Z=26), not raw character codes.  The
-caller (`asm_line`'s `_asm_rd_upper`) accepts only letters — PETSCII
+caller (`asm_line`'s key loop) accepts only letters — PETSCII
 $41–$5A, $61–$7A, $C1–$DA — and maps them to 1–26; any other
 character is refused before the classifier runs.  The classifiers
 themselves are encoding-agnostic, and their behaviour for values
