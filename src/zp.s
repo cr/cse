@@ -10,8 +10,9 @@
 ; Allocation table and user-ZP rules: doc/modules/zp.md.
 ;
 ; m65: CSE's own base page (0.1F00), shared with no one, so the C64's
-; held holes are not reserved there and cur_project_name lives in BSS
-; (zp.md § The m65 base page): `.ifdef PLATFORM_C64` around each.
+; held holes are not reserved there, and cur_project_name and the cells
+; main.s keeps in the C64's old holes live in BSS (zp.md § The m65 base
+; page): `.ifdef PLATFORM_C64` around each.
 
         .setcpu "6502"
 ZP_S = 1                        ; platform.inc: the m65 cells are defined here
@@ -53,6 +54,11 @@ scr_last_col:   .res 1          ; width - 1
 ; per-byte staging and pokes, `M`'s pages, the edit guard.
         .exportzp lens_ptr
 lens_ptr:       .res 4          ; a far pointer (FAR_SIZE)
+
+; ── main.s: the ESC mode switch (m65; main.md § Layer 4) ──
+        .exportzp esc_armed
+esc_armed:      .res 1          ; the REPL's last key was ESC: a 4, 5 or 8
+                                ;   next switches the mode (D-P2-9)
 .endif
 
 ; ── main.s: runtime scratch ───────────────────────────────────────────── $02
@@ -80,13 +86,13 @@ _asm_saved_sp:  .res 1          ; saved 6502 SP for asm_error recovery
 asm_cpu:        .res 1          ; CPU target: 0=6502, 1=6510, 2=65C02, 3=4510, 4=45GS02
 asm_len:        .res 1          ; bytes asm_line emitted for the instruction
 .ifdef PLATFORM_C64
-                .res 1          ; $0F unallocated (was asm_slot; held so later addresses stay put)
+warm_guard:     .res 1          ; $0F main.s: cse_recover's re-entry guard
 .endif
 asm_prof:       .res 1          ; raw packed profile byte
 asm_pidx:       .res 1          ; effective profile index
 asm_base:       .res 1          ; base opcode from mn_base_op
 .ifdef PLATFORM_C64
-                .res 1          ; $13 unallocated (held so later addresses stay put)
+stop_cooldown:  .res 1          ; $13 main.s: the RUN/STOP edge filter
 .endif
 asm_mode:       .res 1          ; addressing-mode index (0–15; m65 0–19)
 asm_tmp:        .res 1          ; scratch; in asm_line the digit suffix
@@ -128,11 +134,9 @@ mn6_h_tmp:      .res 1          ; mn6: c1*8 during hash computation
 asm_ptr:        .res 2          ; pointer to argument string
 asm_opr:        .res 2          ; output operand bytes (lo, hi)
 
-; ── unallocated ───────────────────────────────────────────────────────── $2C
-; c64: one free byte, held so every later address stays put; compacting
-; is TODO § Planned › Architecture, *ZP compaction (c64)*.
+; ── main.s: the key being dispatched ─────────────────────────────────── $2C
 .ifdef PLATFORM_C64
-                .res 1
+main_key:       .res 1          ; main_loop: the key it dispatches
 .endif
 
 ; ── cse_io.s: screen I/O scratch ──────────────────────────────────────── $2D
@@ -150,7 +154,8 @@ asm_opr:        .res 2          ; output operand bytes (lo, hi)
         .exportzp _ex_tmp, _ex_digits
 _ex_tmp:        .res 2          ; scratch for expression evaluation
 _ex_digits:     .res 1          ; digit counter
-                .res 1          ; $36 unallocated (held so later addresses stay put)
+run_user_pending: .res 1        ; $36 main.s: MODE_* (run_state.inc), set by a
+                                ;   command, dispatched by main_loop
 .endif
 
 ; ── symtab.s: hash table state ────────────────────────────────────────── $37
@@ -183,6 +188,22 @@ _dasm_mode:     .res 1          ; mode index
         FAR_PTR read_ptr        ; sequential reader/save position (overlaps save_ptr)
         FAR_PTR ed_tmp          ; scratch (16-bit)
         FAR_PTR ed_scr          ; screen pointer for rendering
+
+; ── main.s's cells in the C64's old holes ($0F $13 $2C $36, above) ──────
+; main_key, run_user_pending, stop_cooldown, warm_guard (main.md § State):
+; ZP on the c64, where the held holes took them; on m65 zp.s's BSS (the
+; base page keeps its free bytes).
+.ifdef PLATFORM_C64
+        .exportzp warm_guard, stop_cooldown, main_key, run_user_pending
+.else
+        .export warm_guard, stop_cooldown, main_key, run_user_pending
+.segment "BSS"
+warm_guard:             .res 1
+stop_cooldown:          .res 1
+main_key:               .res 1
+run_user_pending:       .res 1
+.segment "ZEROPAGE"
+.endif
 
 ; ── Cross-module flags ───────────────────────────────────────────────── $57
 ; Shared 1-byte state bytes read across module boundaries — typically by

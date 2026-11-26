@@ -37,8 +37,10 @@
         .importzp cur_device
 .ifdef PLATFORM_C64
         .importzp cur_project_name, fk_chain
+        .importzp run_user_pending, stop_cooldown
 .else
         .import cur_project_name, fk_chain      ; zp.s's BSS (zp.md)
+        .import run_user_pending, stop_cooldown
 .endif
 
 ; ── Imports: cse_io.s ──────────────────────────────────────
@@ -92,7 +94,6 @@
         .import step_next_lo, step_next_hi
 
 ; ── Imports: main.s (kernel→userland dispatch) ───────────────
-        .import run_user_pending, stop_cooldown
         .import cse_refresh, cse_end_debug
         .import end_debug_body
         .importzp warm_cont

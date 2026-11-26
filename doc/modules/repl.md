@@ -236,8 +236,7 @@ bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
 `dbg_bp_set_flat`), debugger (`brk_pc`, `brk_stub`, `step_next_pc`,
 `arm_step_bp`, `step_state`, `step_remaining`, `step_next_lo`,
 `step_next_hi`; m65 `run_bank`, `seed_bank_state`), main
-(`run_user_pending`, `stop_cooldown`, `cse_refresh`, `cse_end_debug`,
-`end_debug_body`), editor (`ed_save_source`, `ed_load_source`,
+(`cse_refresh`, `cse_end_debug`, `end_debug_body`), editor (`ed_save_source`, `ed_load_source`,
 `ed_new`, `ed_save_lines`, `ed_save_bytes`), gap_buffer
 (`ed_ensure_init`, `ed_total_lines`, `ed_read_rewind`,
 `ed_read_byte`, `clip_base`), disk
@@ -249,12 +248,12 @@ bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
 (`io_is_blank`, `io_is_tab`, the output and cursor routines; on m65
 also the SYSFLAGS helper `PLAT_HYGIENE` imports), screen, strings,
 zp (`state`, `dbg_reason`, `warm_cont`, `ed_dirty`, `asm_cpu`, `cur_device`,
-`cur_project_name`, `fk_chain`, `_info_mode`, `expr_ptr`, `expr_val`,
+`cur_project_name`, `fk_chain`, `run_user_pending`, `stop_cooldown`, `_info_mode`, `expr_ptr`, `expr_val`,
 `sym_name`, `sym_val`, `_dasm_ptr`, `asm_pc`, `asm_out`, `disk_ptr`,
 `_io_tmp`, the `rp_*` scratch; m65 `_dasm_mode`, `expr_wide`,
 `lens_ptr`, `um_map`, `um_d030`, `userland_zp_buf`); `.include`s
-`bp.inc`, `cpu_set.inc`, `dbg_reason.inc`, `log.inc` and
-`macros.inc`
+`bp.inc`, `cpu_set.inc`, `dbg_reason.inc`, `run_state.inc`, `log.inc`
+and `macros.inc`
 
 ## Design
 

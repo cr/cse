@@ -245,21 +245,28 @@ into `main_loop`.
 Reached from `_main`, `handler_finalize`, `cse_recover`,
 `cse_end_debug` and (falling through) `cse_refresh`.
 
-**State** — **BSS (6 bytes):** on c64; 62 on m65, which has no
-`_irq_saved_a` and adds `esc_armed` and `vec_buf` (main.s keeps no
-mutable byte in CODE — [memory_design.md](../memory_design.md): no
-self-modifying code)
+**State** — **BSS (2 bytes):** on c64; 57 on m65, which has no
+`_irq_saved_a` and adds `vec_buf` (main.s keeps no mutable byte in
+CODE — [memory_design.md](../memory_design.md): no self-modifying
+code)
 
 | Variable | Exported | Purpose |
 |---|---|---|
 | `kernel_init_sp` | no | SP for `cse_end_debug`; `tsx` at the end of cold init (`STACK_TOP`), `STACK_TOP` again by `cse_recover`. |
-| `run_user_pending` | yes (repl.s) | `MODE_NONE` (0) / `MODE_JUMP` (1) / `MODE_RESUME` (2): set by `j`/`g`/`c`/`t`/`o`, dispatched by `main_loop` after `exec_line` returns. |
-| `stop_cooldown` | yes (repl.s) | RUN/STOP edge filter (§ Keyboard). |
-| `warm_guard` | no | `cse_recover` re-entry guard. |
 | `_irq_saved_a` | no | (c64 only) A while `cse_brk_handler_early` / `bank_out_stub` work. |
-| `main_key` | no | the key `main_loop` is dispatching. |
-| `esc_armed` | no | (m65 only) the REPL's last key was ESC: a following 4, 5 or 8 switches the screen mode. |
 | `vec_buf` | no | (m65 only, `VEC_SIZE` = 56 bytes) the KERNAL's vector table, read and written through `VECTOR` by `setup_interrupts`. |
+
+main.s's other cells are zp.s's ([zp.md](zp.md)): on c64 ZP, in
+the holes the layout held for them (`$0F`, `$13`, `$2C`, `$36`), on
+m65 zp.s's BSS — `esc_armed` alone in CSE's base page.
+
+| Cell | c64 | Purpose |
+|---|---|---|
+| `warm_guard` | `$0F` | `cse_recover` re-entry guard; 0 from cold init (`_main` step 2). |
+| `stop_cooldown` | `$13` | RUN/STOP edge filter (§ Keyboard), also set by repl.s's `hygiene_after_userland`; 0 from cold init (`_main` step 2). |
+| `main_key` | `$2C` | the key `main_loop` is dispatching. |
+| `run_user_pending` | `$36` | `MODE_NONE` (0) / `MODE_JUMP` (1) / `MODE_RESUME` (2), from `src/run_state.inc`: set by repl.s's `j`/`g`/`c`/`t`/`o`, dispatched by `main_loop` after `exec_line` returns; 0 from `reset_globals`. |
+| `esc_armed` | — | (m65 only, base page) the REPL's last key was ESC: a following 4, 5 or 8 switches the screen mode. |
 
 `fk_chain` — the key chain's next key, its offset into `fk_keys`
 + 1 (0 = no chain; § Layer 4) — is zp.s's: c64 ZP `$7D`, m65 zp.s's
@@ -294,7 +301,9 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 1. **Keyboard / charset-switch setup.**  `KEY_REPEAT` |= $80;
    `$0291` = $80 (disable C= + SHIFT charset toggle).
 2. **Save $01-$7F to `COLD_ZP`** (RAM under the KERNAL) so
-   `cse_exit_to_basic` can restore BASIC's ZP and CPU port.
+   `cse_exit_to_basic` can restore BASIC's ZP and CPU port; then
+   `warm_guard` and `stop_cooldown` = 0 — CSE's ZP holds BASIC's
+   bytes, and these two are read before anything writes them.
 3. **Unmap BASIC ROM** (`$01 &= ~1` → $36).  CSE owns $A000-$BFFF
    from this point.
 4. **`setup_interrupts`** — patch all four vectors.  Must happen

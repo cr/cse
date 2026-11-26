@@ -40,13 +40,16 @@
 
 ; ── Exports ──────────────────────────────────────────────────
         .export _main
-        .export run_user_pending
-        .export stop_cooldown
         .importzp state, in_userland, warm_cont                 ; zp.s
 .ifdef PLATFORM_C64
         .importzp ed_prompt, fk_chain, ed_quote                 ; zp.s
+        .importzp warm_guard, stop_cooldown, main_key           ; zp.s: the
+        .importzp run_user_pending                              ;   old holes
 .else
         .import ed_prompt, fk_chain, ed_quote                   ; zp.s's BSS (zp.md)
+        .import warm_guard, stop_cooldown, main_key
+        .import run_user_pending
+        .importzp esc_armed                                     ; zp.s
 .endif
         .export cse_recover, cse_end_debug, cse_refresh
         .export end_debug_body
@@ -141,14 +144,17 @@ CH_ESC       = $1B
 ; ── BSS ──────────────────────────────────────────────────────
 .segment "BSS"
 
-warm_guard:        .res 1
+; warm_guard, run_user_pending, main_key and stop_cooldown are zp.s's
+; (c64: the old ZP holes; m65: its BSS) — main.md § State.  The RUN/STOP
+; edge filter, stop_cooldown: set to 1 when main_loop processes a STOP
+; press (the same hold must not re-trigger through autorepeat) and by
+; hygiene_after_userland on an NMI break (STOP was held to cause it; the
+; stale CH_STOP in the buffer is swallowed); cleared by main_loop's
+; @wait poll as soon as the STOP key is up, so the next press counts.
 kernel_init_sp:    .res 1      ; setjmp SP target for cse_recover /
                                 ; cse_end_debug / cse_refresh; also
                                 ; captured once by cold init.  Normal
                                 ; break/resume longjmps to reg_sp.
-run_user_pending:  .res 1      ; MODE_NONE / MODE_JUMP / MODE_RESUME —
-                                ; set by command handlers, read by
-                                ; main_loop after exec_line rts.
 .ifdef PLATFORM_C64
 _irq_saved_a:      .res 1      ; scratch for cse_brk_handler_early's
                                 ; @irq_path: user A is saved here
@@ -156,22 +162,6 @@ _irq_saved_a:      .res 1      ; scratch for cse_brk_handler_early's
                                 ; bank_out_stub address bytes, then
                                 ; restored for the FF48-style push.
 .endif
-main_key:          .res 1      ; main_loop: the key being dispatched
-.ifdef PLATFORM_M65
-esc_armed:         .res 1      ; the REPL's last key was ESC: a 4, 5 or 8
-                                ; next switches the mode (D-P2-9)
-.endif
-stop_cooldown:     .res 1      ; RUN/STOP edge-filter:
-                                ;   set to 1 when (a) we process a STOP
-                                ;     press (so the same hold doesn't
-                                ;     re-trigger via autorepeat), or
-                                ;   set to 1 by hygiene_after_userland on
-                                ;     an NMI break (STOP was held to
-                                ;     cause the break; the stale CH_STOP
-                                ;     in $C6 must be swallowed).
-                                ; Cleared by main_loop's @wait poll as
-                                ; soon as KERNAL STOP ($FFE1) reports
-                                ; STOP up — so the next press is honoured.
 
 ; ── PRG load address ─────────────────────────────────────────
 .segment "LOADADDR"
@@ -263,6 +253,12 @@ FK_F2 = * - fk_keys + 1
         inx
         cpx #$7F
         bne @save_zp
+        ; The ZP cells in the old holes hold BASIC's bytes; the two read
+        ; before any write start at 0 (main_key and run_user_pending are
+        ; written first: main_loop, reset_globals).
+        ldx #0
+        stx warm_guard
+        stx stop_cooldown
 
         lda CPU_PORT
         and #$FE
@@ -413,8 +409,7 @@ cse_recover:
         jsr end_debug_body              ; fault → context is suspect
         jsr refresh_body
 
-        lda #0
-        sta warm_guard
+        dec warm_guard                  ; 1 → 0
 
         jmp main_loop_top
 
@@ -589,8 +584,7 @@ main_loop:
         lda stop_cooldown
         bne @read               ; cooldown active → swallow (a read key:
                                 ;   no chain runs)
-        lda #1
-        sta stop_cooldown       ; arm until user releases
+        inc stop_cooldown       ; 0 → 1: armed until the key is up
         lda state
         cmp #ST_REPL
         bne @stop_edit

@@ -17,7 +17,7 @@ contains a `.segment "ZEROPAGE"` section.
 This document owns the ZP allocation table and the cross-module flag
 table below; other documents point here instead of restating them.
 
-### Exported symbols ($02–$7F: 117 bytes exported, 9 unallocated)
+### Exported symbols ($02–$7F: 121 bytes exported, 5 unallocated)
 
 "Section" is the zp.s block the bytes are listed under; "Used by" is
 every module that `.importzp`s at least one of the block's variables
@@ -27,16 +27,16 @@ every module that `.importzp`s at least one of the block's variables
 |-------|---------|-----------|---------|
 | $02–$07 | runtime scratch | `rp_ptr` (2), `rp_ptr2` (2), `rp_tmp` (1), `rp_tmp2` (1) | `rp_ptr`: repl, main, debugger, breakpoints, log, help (m65); `rp_ptr2`: repl, debugger, log, asm_src; `rp_tmp`: repl, log; `rp_tmp2`: repl |
 | $08 | asm_line error recovery | `_asm_saved_sp` (1) (m65: zp.s's BSS) | written by asm_line (`asm_line` entry), read by asm_err (`asm_error` longjmp) |
-| $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), $0F unallocated (1), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), $13 unallocated (1), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`asm_cpu`), repl |
+| $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), main's `warm_guard` (1, $0F), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), main's `stop_cooldown` (1, $13), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`asm_cpu`, `warm_guard`, `stop_cooldown`), repl (also `stop_cooldown`) |
 | $21–$23 | asm_src | `_as_ptr` (2), `_as_wsize` (1) | asm_src |
 | $24–$26 | mnemonic classifier inputs | `mn_c1` (1), `mn_c2` (1), `mn_c3` (1) | written by asm_line, read by mn7 / mn6 |
 | $27 | mn7 / mn6 | `mn7_h_tmp` / `mn6_h_tmp` (1, aliased — only one classifier is linked) | mn7 or mn6 |
 | $28–$2B | addr_mode | `asm_ptr` (2), `asm_opr` (2) | addr_mode, asm_line |
-| $2C | — | unallocated (1) — see [TODO § Planned / Architecture](../TODO.md#architecture), *ZP compaction (c64)* | — |
+| $2C | main | `main_key` (1) — the key `main_loop` dispatches (m65: zp.s's BSS) | main |
 | $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, help (m65) |
 | $31–$32 | disk | `disk_ptr` (2) | disk, editor, repl |
 | $33–$35 | expr | `_ex_tmp` (2), `_ex_digits` (1) (m65: expr.s's BSS) | expr |
-| $36 | — | unallocated (1) | — |
+| $36 | main | `run_user_pending` (1) — `MODE_*` (`run_state.inc`, main.md § State; m65: zp.s's BSS) | main, repl |
 | $37–$3E | symtab | `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2), `_st_nptr` (2), `_st_heap` (2) | symtab |
 | $3F–$40 | — | unallocated (2) | — |
 | $41–$48 | dasm | `_dasm_ptr` (2), $43 unallocated (1), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1), `_dasm_mode` (1) | dasm; `_dasm_ptr` also repl |
@@ -51,8 +51,9 @@ every module that `.importzp`s at least one of the block's variables
 | $7E | editor | `ed_quote` (1) — F3: quote mode on (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
 | $7F | editor | `ed_undo` (1) — the last block operation C=+Z can undo, 0 / 1 none (editor.md § Clipboard and line moves, Undo); m65 zp.s's BSS | editor, gap_buffer (`gb_insert`, `gb_backspace`, `gb_init` end it) |
 
-Unallocated holes: $0F, $13, $2C, $36, $3F–$40, $43 and $7A–$7B — held so every later
-address stays put; a new ZP cell takes one.  Compacting them is
+Unallocated holes: $3F–$40, $43 and $7A–$7B — held so every later
+address stays put; a new ZP cell takes one (main.s's four 1-byte cells
+took the holes at $0F, $13, $2C and $36).  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
 compaction (c64)*; it changes nothing for user code.
 
@@ -138,7 +139,7 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 24 bytes of its own; its last byte is `$99`, 14 bytes below the
+and 25 bytes of its own; its last byte is `$9A`, 13 bytes below the
 stub (`$A8`).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -160,20 +161,26 @@ stub (`$A8`).  In order:
   one CPU address at a time through the program's bank state
   ([mem.md § far_user](mem.md#far_user-far_user_w-m65-only),
   [repl.md § Banks](repl.md#banks-m65)).
+- **The ESC mode switch**, `esc_armed` (main's; read on every key by
+  `main_loop`, [main.md § Keyboard](main.md#keyboard)).
 - **Then the C64's cells**, in the table's order, with these
   differences:
-  - **No holes.**  The cells the C64 holds unallocated (`$0F`, `$13`,
-    `$2C`, `$36`, `$43`, `$7A`–`$7B` there) do not exist; every later
-    cell follows the one before it.
+  - **No holes.**  The cells the C64 holds unallocated (`$43`,
+    `$7A`–`$7B` there) do not exist; every later cell follows the one
+    before it.
   - **Pointers first.**  What stays is what needs the page: the far
     pointers and the cells used with base-page addressing modes.
     Plain scratch and flags are BSS: expr's `_ex_tmp` (4 bytes, the
     32-bit left operand) and `_ex_digits` are expr.s's BSS;
-    `_asm_saved_sp`, `ed_prompt`, `fk_chain`, `ed_quote` and `ed_undo`
-    are zp.s's BSS beside `cur_project_name`, imported with `.import`
+    `_asm_saved_sp`, `ed_prompt`, `fk_chain`, `ed_quote`, `ed_undo`
+    and main's four cells in the C64's old holes (`warm_guard`,
+    `stop_cooldown`, `main_key`, `run_user_pending`) are zp.s's BSS
+    beside `cur_project_name`, imported with `.import`
     (`_asm_saved_sp` by asm_line and asm_err; `ed_prompt` and
     `ed_quote` by editor and main; `fk_chain` by main, log and repl;
-    `ed_undo` by editor and gap_buffer).
+    `ed_undo` by editor and gap_buffer; `stop_cooldown` and
+    `run_user_pending` by main and repl; `warm_guard` and `main_key`
+    by main).
   - **`cur_project_name` is not in the base page.**  It is a string,
     not a pointer: 17 bytes of BSS, still zp.s's (`.ifdef
     PLATFORM_M65`: a `BSS` segment in zp.s, exported with `.export`),
@@ -184,7 +191,7 @@ stub (`$A8`).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **14 bytes are free** below the stub: the segment ends below `$A8`,
+- **13 bytes are free** below the stub: the segment ends below `$A8`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change, and the C64 PRGs
