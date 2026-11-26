@@ -11,7 +11,7 @@ All 8 exported entry points + 3 BSS theme bytes:
     restore_colors      — TestRestoreColors (border/bg/chrcolor + color RAM)
     reset_screen        — TestResetScreen  (clear + colors + cursor reset)
     vic_reset           — TestVicReset     (6 VIC register writes)
-    scroll_up           — TestScrollUp     (1-row, 5-row, full, io_cy clamp)
+    scroll_up           — TestScrollUp     (one row, the cursor untouched)
     newline             — TestNewline      (advance + scroll at bottom)
     cursor_show         — TestCursorToggle (XOR $80 at cursor)
     cursor_hide         — TestCursorToggle (alias; restores via second toggle)
@@ -375,53 +375,24 @@ class TestNewline:
 # ── scroll_up ───────────────────────────────────────────────────────────────
 
 class TestScrollUp:
-    """scroll_up(n) scrolls screen RAM up by n rows."""
+    """scroll_up scrolls screen RAM up one row (screen.md § scroll_up:
+    the product's only scroll is newline's, one row)."""
 
-    def test_scroll_1(self, cse_prg):
+    def test_scroll_one_row(self, cse_prg):
         emu = make_emu(cse_prg)
         for r in range(ROWS):
             fill_row(emu, r, r + 1)
-        emu.set_cursor(0, 0)
-        emu.jsr(emu.sym("scroll_up"), a=1)
-        assert emu.memory[SCREEN] == 2        # was row 1
-        assert emu.memory[SCREEN + 23*COLS] == 25  # was row 24
+        emu.jsr(emu.sym("scroll_up"))
+        for r in range(ROWS - 1):
+            assert row_is(emu, r, r + 2), f"row {r} should hold row {r + 1}"
         assert row_is(emu, 24, 0x20)           # cleared
 
-    def test_scroll_5(self, cse_prg):
-        emu = make_emu(cse_prg)
-        for r in range(ROWS):
-            fill_row(emu, r, r + 1)
-        emu.set_cursor(12, 0)
-        emu.jsr(emu.sym("scroll_up"), a=5)
-        assert emu.memory[SCREEN] == 6  # was row 5
-        for r in range(20, 25):
-            assert row_is(emu, r, 0x20), f"row {r} should be cleared"
-
-    def test_scroll_full(self, cse_prg):
-        emu = make_emu(cse_prg)
-        for r in range(ROWS):
-            fill_row(emu, r, 0x42)
-        emu.jsr(emu.sym("scroll_up"), a=25)
-        for r in range(ROWS):
-            assert row_is(emu, r, 0x20)
-
-    def test_scroll_clamps_io_cy_to_zero(self, cse_prg):
-        """scroll_up must adjust io_cy, clamping at 0 (screen.md § scroll_up
-        'io_cy adjusted (clamped to 0)')."""
-        emu = make_emu(cse_prg)
-        emu.set_cursor(3, 0)     # row 3
-        emu.jsr(emu.sym("scroll_up"), a=5)   # scroll more than cursor is from top
-        # Per contract: io_cy clamped to 0 (can't go negative).
-        assert emu.memory[0xD6] == 0, \
-            f"scroll_up didn't clamp io_cy: {emu.memory[0xD6]}"
-
-    def test_scroll_adjusts_io_cy_partial(self, cse_prg):
-        """scroll_up(n) with cursor at row r where r >= n → io_cy = r - n."""
+    def test_cursor_untouched(self, cse_prg):
+        """The cursor cells are newline's to set, not scroll_up's."""
         emu = make_emu(cse_prg)
         emu.set_cursor(10, 5)
-        emu.jsr(emu.sym("scroll_up"), a=3)
-        assert emu.memory[0xD6] == 7, \
-            f"io_cy should be 10-3=7, got {emu.memory[0xD6]}"
+        emu.jsr(emu.sym("scroll_up"))
+        assert (emu.memory[0xD6], emu.memory[0xD3]) == (10, 5)
 
 
 # ── Scrolling leaves the user's ZP $80–$FF alone ───────────────────────────
@@ -434,12 +405,11 @@ class TestScrollZeroPage:
 
     USER_ZP = range(0xFB, 0xFF)
 
-    @pytest.mark.parametrize("n", [1, 5])
-    def test_scroll_up_keeps_fb_fe(self, cse_prg, n):
+    def test_scroll_up_keeps_fb_fe(self, cse_prg):
         emu = make_emu(cse_prg)
         for a in self.USER_ZP:
             emu.memory[a] = 0x55
-        emu.jsr(emu.sym("scroll_up"), a=n)
+        emu.jsr(emu.sym("scroll_up"))
         assert [emu.memory[a] for a in self.USER_ZP] == [0x55] * 4
 
     def test_newline_at_bottom_keeps_fb_fe(self, cse_prg):

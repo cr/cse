@@ -143,20 +143,18 @@ def test_reset_screen_clears_the_mode_and_homes(emu, name):
 
 
 @pytest.mark.parametrize("name", list(MODES))
-@pytest.mark.parametrize("n", [1, 3])
-def test_scroll_up_moves_the_rows_in_the_modes_bank(emu, name, n):
+def test_scroll_up_moves_the_rows_in_the_modes_bank(emu, name):
     set_mode(emu, name)
     _, width, height, _ = MODES[name]
     fill_screen(emu, name, lambda k: 1 + (k // width) % 60)  # row r holds 1 + r
     m = emu.memory
     m[emu.cell("io_cy")] = height - 1
-    call(emu, "scroll_up", a=n)
+    call(emu, "scroll_up")
     s = screen(emu, name)
-    for row in range(height - n):
-        assert set(s[row * width:(row + 1) * width]) == {1 + (row + n) % 60}, row
-    for row in range(height - n, height):
-        assert set(s[row * width:(row + 1) * width]) == {0x20}, row
-    assert m[emu.cell("io_cy")] == height - 1 - n
+    for row in range(height - 1):
+        assert set(s[row * width:(row + 1) * width]) == {1 + (row + 1) % 60}, row
+    assert set(s[(height - 1) * width:]) == {0x20}
+    assert m[emu.cell("io_cy")] == height - 1       # the cursor: newline's
 
 
 @pytest.mark.parametrize("name", list(MODES))

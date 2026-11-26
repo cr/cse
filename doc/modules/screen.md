@@ -54,8 +54,7 @@ at row 0 col 0, `io_sync` done.
 `PLOT` clobber)
 
 Callers: `main.s` cold init and `refresh_body` (the `cse_refresh`
-warmstart), the REPL's `x` command, `screen_mode_set` (m65), and
-`scroll_up` for a scroll of the screen's height or more.
+warmstart), the REPL's `x` command and `screen_mode_set` (m65).
 
 `reset_screen` does NOT touch KERNAL screen-edit ZP
 (`$C6/$D4/$D5/$D8/$CE/$D9-$F1`).  The line-link table and `$D5`
@@ -150,13 +149,16 @@ CHROUT colour are (re)applied by `restore_colors`; this routine
 only handles the mode registers.
 
 ### scroll_up
-**In:** A = number of rows to scroll
-**Out:** screen RAM scrolled up by A rows, the bottom A rows cleared
-with spaces, `IO_CY` reduced by A (clamped to 0), `io_sync` done.
-If A ≥ the height (`HEIGHT`, c64 25): `reset_screen` instead (cursor
-to 0,0).  m65: one DMA copy of the rows and one DMA fill.
+**In:** none
+**Out:** screen RAM scrolled up one row, the last row cleared with
+spaces.  The cursor cells are untouched: `newline`, its one caller,
+keeps the cursor on the last row.  m65: one DMA copy of the rows and
+one DMA fill.
 **Clobbers:** A, X, Y, `scr_src`, `_io_scr` (m65: A, X, Y, the DMA
 job; no ZP)
+
+One row is all the product scrolls; a row count would be surface only
+a test uses ([testing.md § Test-only surface](../testing.md#test-only-surface)).
 
 ### newline
 **In:** none (uses `IO_CY`)
@@ -212,14 +214,12 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (4 bytes; 20 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 20 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
-(TODO.md § R5), where RODATA lives in ROM.  c64: also `scroll_up`'s
-proc-local `@n` (1, the rows to scroll: the source row is the
-destination row + n).  m65: the theme, the
+(TODO.md § R5), where RODATA lives in ROM.  m65: the theme, the
 display's DMA job `scr_job` (16: `sj_opt` 4, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time) and `sj_tmp` (1, `vic_reset`'s table offset and the loops'
@@ -306,7 +306,7 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
 - On c64 `scroll_up` ends with an unconditional CLI: called with
   I = 1, it returns with interrupts enabled.  The m65 body (two DMA
   jobs) does not touch I.
-- c64: `scroll_up` walks the destination rows in X and finds each
-  source row as X + n (n in its BSS `@n`), so no row index goes on
-  the stack.  Stack depth during scroll: 1 byte (n, kept for the
-  cursor) plus the JSR return address, on both platforms.
+- c64: `scroll_up` walks the destination rows in X and takes each
+  source row from X + 1, so no row index goes on the stack.  Stack
+  depth during the scroll: the JSR return address only, on both
+  platforms.

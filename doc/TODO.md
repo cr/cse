@@ -546,8 +546,8 @@ where listed under *Behaviour* below.
   gone; its case in editor_clip.py failed before).
 - **Deferred** (behaviour or contract changes, decide separately):
   `_au_is_end`'s CR/LF test (dead in the product, pinned by
-  test_addr_mode); `scroll_up` reduced to the one-row case its only
-  caller uses (−50 B; TestScrollUp rewritten); `list_directory`
+  test_addr_mode; user-visible for a source with LF bytes, so not
+  test-only surface); `list_directory`
   taking the device from `cur_device`; the symbol table's
   struct-of-arrays layout (≈ −50 B, a 5× faster probe); `FAR_BANK`
   without the megabyte clear where no `FAR_USER` reaches the pointer;
@@ -558,14 +558,16 @@ where listed under *Behaviour* below.
   moved a hot branch in the asm_core bundle across a page); the m65's
   four JSR-variant OVER checks as one.  (A further item, `io_repc`
   "with no caller left", was refuted on 2026-11-26 by the test-only
-  audit: `?`'s signed column calls it.)
+  audit: `?`'s signed column calls it.)  `scroll_up`'s one-row case
+  landed 2026-11-26 under A14 (testing.md § Test-only surface): 6510
+  −37 B, 6502 −37 B, m65 −31 B.
 
 ### Status
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
 code review after them (§ Code review) and its cold-init ZP fix, the
 CDD amendments it motivated and the Maintenance round that landed them
-(PRGs 6510 20 392 B, 6502 20 124 B, m65 28 377 B; workspace 33 792 B
+(PRGs 6510 20 355 B, 6502 20 087 B, m65 28 346 B; workspace 33 792 B
 on both C64 builds); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the CDD Maintenance

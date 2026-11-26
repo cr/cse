@@ -390,8 +390,8 @@ screen_mode_set:
 ;
 ; CALL SITE — exactly one: `hygiene_after_userland` in repl.s, run
 ; on every return from user code (main.s handler_finalize).  NOT
-; called from reset_screen (cold init, the `x` command, cse_refresh,
-; scroll_up's full clear) — those paths have no mid-CHROUT KERNAL
+; called from reset_screen (cold init, the `x` command, cse_refresh)
+; — those paths have no mid-CHROUT KERNAL
 ; state to recover from, and resetting LDTB1 / $D5 there would wipe
 ; the line-link state that matches the displayed content and that
 ; later userland CHROUT positions against.
@@ -464,23 +464,15 @@ screen_mode_set:
 .endproc
 
 ; ═════════════════════════════════════════════════════════
-; scroll_up(n) — scroll screen RAM up by A rows
-; Color RAM is static (initialized once, never scrolled).
-;   A = n
+; scroll_up — scroll screen RAM up one row, the last row cleared
+; Color RAM is static (initialized once, never scrolled).  The
+; cursor cells are newline's (its one caller) to set.
 ; ═════════════════════════════════════════════════════════
 .proc scroll_up
-        cmp HEIGHT
-        bcc @partial
-        ; full clear
-        jmp reset_screen
-
-@partial:
-        ; A = n rows to scroll (screen RAM only; color RAM is static).
-        pha                     ; n, for the cursor below
 .ifdef PLATFORM_M65
-        ; one DMA copy of rows n.. to row 0, one fill of the last n rows
-        tax
-        jsr rows_from           ; sj_dst = row n, sj_count = the bytes from it
+        ; one DMA copy of rows 1.. to row 0, one fill of the last row
+        ldx #1
+        jsr rows_from           ; sj_dst = row 1, sj_count = the bytes from it
         ldx #2
 @src:   lda sj_dst,x
         sta sj_src,x
@@ -493,63 +485,36 @@ screen_mode_set:
         ldx #DMA_COPY
         ldy #0
         jsr scr_dma             ; ascending: the overlap is safe
-        pla
-        pha
-        eor #$FF                ; the first row to clear: height - n
-        sec
-        adc scr_height
-        tax
+        ldx LAST_ROW
         lda #$20
-        jsr fill_rows_from
+        jmp fill_rows_from
 .else
-        sta @n
         sei                     ; prevent VIC tearing
         ldx #0                  ; X = the destination row
 @row:   lda scr_lo,x
         sta dst_ptr
         lda scr_hi,x
         sta dst_ptr+1
-        txa
-        clc
-        adc @n                  ; the source row: X + n
-        cmp #SCR_H
-        bcs @clear              ; past the last row: spaces
-        tay
-        lda scr_lo,y
+        cpx #SCR_H-1
+        bcs @clear              ; the last row: spaces
+        lda scr_lo+1,x          ; the source row: X + 1
         sta src_ptr
-        lda scr_hi,y
+        lda scr_hi+1,x
         sta src_ptr+1
         ldy #SCR_W-1
 @copy:  lda (src_ptr),y
         sta (dst_ptr),y
         dey
         bpl @copy
-        bmi @next               ; always
+        inx
+        bne @row                ; always
 @clear: ldy #SCR_W-1
         lda #$20
 @fill:  sta (dst_ptr),y
         dey
         bpl @fill
-@next:  inx
-        cpx #SCR_H
-        bcc @row
         cli                     ; screen done, VIC safe
-.endif
-
-        ; Adjust cursor row: io_cy = max(io_cy - n, 0)
-        pla                     ; A = n (saved at entry)
-        eor #$FF
-        sec
-        adc IO_CY               ; A = io_cy - n (via two's complement add)
-        bcs @set_row
-        lda #0
-@set_row:
-        sta IO_CY
-        jmp io_sync
-.ifdef PLATFORM_C64
-        .segment "BSS"          ; CODE stays read-only
-@n:     .res 1                  ; the rows to scroll: source row - destination row
-        .segment "CODE"
+        rts
 .endif
 .endproc
 
@@ -560,9 +525,7 @@ screen_mode_set:
         lda IO_CY
         cmp LAST_ROW
         bcc @no_scroll
-        ; at bottom row — scroll up 1
-        lda #1
-        jsr scroll_up
+        jsr scroll_up           ; at the bottom row: up one row
         lda LAST_ROW
         sta IO_CY
         bne @col0               ; always taken (the last row ≠ 0)
