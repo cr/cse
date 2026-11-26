@@ -175,20 +175,23 @@ class, recomputed by `restore_colors` whenever the theme is applied
 | Index | Class | Candidates, most preferred first |
 |---|---|---|
 | 0 | the rest (default) | `theme_fg` |
-| 1 | label | 7 yellow, 8 orange, 2 red |
+| 1 | label | 7 yellow, 12 grey, 14 light blue |
 | 2 | mnemonic, directive | 14 light blue, 3 cyan, 6 blue |
-| 3 | number | 13 light green, 5 green, 9 brown |
-| 4 | string | 10 light red, 8 orange, 4 purple |
-| 5 | comment | 11 dark grey, 12 grey, 15 light grey |
-| 6 | an address (the disassembler's rows) | 15 light grey, 12 grey, 11 dark grey |
-| 7 | instruction bytes (the disassembler's rows) | 12 grey, 11 dark grey, 15 light grey |
+| 3 | number | 13 light green, 0 black, 1 white |
+| 4 | string | 10 light red, 15 light grey, 9 brown |
+| 5 | comment | 11 dark grey, 1 white, 0 black |
+| 6 | an address (the disassembler's rows) | 15 light grey, 7 yellow, 5 green |
+| 7 | instruction bytes (the disassembler's rows) | 12 grey, 13 light green, 1 white |
 
-A class takes its first candidate whose luma differs from the
-background's by 8 or more, else `theme_fg`.  The luma of the sixteen
+A class takes its first candidate that is not `theme_fg` and whose luma
+differs from the background's by 7 or more, else `theme_fg`.  The first
+candidates are the usual ones; the others were searched so that the
+named themes show distinct colours: on 17 of the 18 the six source
+classes are six colours (CONCRETE five), CLOUDY's grey included.  The luma of the sixteen
 colours (the VIC-II's levels, 0–32): black 0; blue, brown 8; red, dark
 grey 10; purple, orange 12; grey, light blue 15; green, light red 16;
 cyan, light grey 20; yellow, light green 24; white 32.  The candidates
-and the contrast are tuned on the machine (Phase H5); every colour is
+and the contrast are checked on the machine (Phase H5); every colour is
 below 16, because in CSE's modes the colour RAM's top four bits are the
 VIC-III attributes.
 

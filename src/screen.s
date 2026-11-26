@@ -85,10 +85,10 @@ hl_pal:   .res 8                ; a colour per highlighting class (§ The
 ; three candidates, most preferred in the first row (column 0, the
 ; default class, unused: it is the foreground)
 hl_luma:  .byte 0, 32, 10, 20, 12, 16, 8, 24, 12, 8, 16, 10, 15, 24, 15, 20
-hl_cands: .byte 0, 7, 14, 13, 10, 11, 15, 12
-          .byte 0, 8,  3,  5,  8, 12, 12, 11
-          .byte 0, 2,  6,  9,  4, 15, 11, 15
-HL_CONTRAST = 8                 ; the least luma difference to the background
+hl_cands: .byte 0,  7, 14, 13, 10, 11, 15, 12
+          .byte 0, 12,  3,  0, 15,  1,  7, 13
+          .byte 0, 14,  6,  1,  9,  0,  5,  1
+HL_CONTRAST = 7                 ; the least luma difference to the background
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -188,6 +188,8 @@ KSR_LEN = * - ksr_seq
         and #7
         beq @next               ; column 0: the default class
         ldx hl_cands,y
+        cpx theme_fg            ; never the foreground itself
+        beq @next
         lda hl_luma,x
         sec
         sbc sj_tmp

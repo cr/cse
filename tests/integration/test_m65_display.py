@@ -313,17 +313,28 @@ def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
 # ── the highlighting palette (screen.md § The highlighting palette; H2) ──
 
 LUMA = [0, 32, 10, 20, 12, 16, 8, 24, 12, 8, 16, 10, 15, 24, 15, 20]
-CANDIDATES = [None, (7, 8, 2), (14, 3, 6), (13, 5, 9), (10, 8, 4),
-              (11, 12, 15), (15, 12, 11), (12, 11, 15)]
+CANDIDATES = [None, (7, 12, 14), (14, 3, 6), (13, 0, 1), (10, 15, 9),
+              (11, 1, 0), (15, 7, 5), (12, 13, 1)]
 
 
 def palette_model(bg, fg):
-    """The documented rule: a class's first candidate 8 or more luma
-    levels from the background's, else the foreground."""
+    """The documented rule: a class's first candidate that is not the
+    foreground and is 7 or more luma levels from the background's, else
+    the foreground."""
     out = [fg]
     for cands in CANDIDATES[1:]:
-        out.append(next((c for c in cands if abs(LUMA[c] - LUMA[bg]) >= 8), fg))
+        out.append(next((c for c in cands
+                         if c != fg and abs(LUMA[c] - LUMA[bg]) >= 7), fg))
     return out
+
+
+def test_the_default_theme_shows_six_source_classes(emu):
+    """screen.md § The highlighting palette: on CLOUDY (the default, a grey
+    background) the six source classes are six colours."""
+    call(emu, "theme_init")
+    call(emu, "restore_colors")
+    pal = emu.cell("hl_pal")
+    assert len({emu.memory[pal + k] for k in range(6)}) == 6
 
 
 @pytest.mark.parametrize("bg", range(16))

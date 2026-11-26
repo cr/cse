@@ -628,6 +628,13 @@ commit, the feature commit); estimates are the m65 PRG's:
   estimate ~80 B, within the bound.  C64 PRGs byte-identical.  Test:
   test_m65_display.py `test_restore_colors_computes_the_palette` (all
   sixteen backgrounds against the documented rule; failed before).
+  **Tuned 2026-11-26** (found by H3's tests: on CLOUDY, the default,
+  three of the six source classes fell back to the foreground): a
+  candidate is never the foreground itself, the contrast is 7, and the
+  second and third candidates were searched over the 18 named themes —
+  six distinct source colours on 17 of them (CONCRETE five; 89 of 108
+  before, 107 after).  m65 +5 B.  Test:
+  `test_the_default_theme_shows_six_source_classes`.
 - **H3 — the lexer and the editor (~250–300 B).**  `hl_row` (a new
   module, hilite.s) colours a screen row from its screen codes — label,
   mnemonic or directive, number, string, comment, the rest — and the
