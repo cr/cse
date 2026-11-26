@@ -151,14 +151,14 @@ wrong, but the segment **sizes** in `trial.map` are correct.
 
 `compute_layout.py` reads the sizes from `trial.map` and computes
 
-    RUNTIME_START = ($D000 − (CODE + RODATA + DATA + PAD + BSS)) & $FF00
-    PAD           = (CODE + RODATA + DATA) & 1
+    RUNTIME_START = ($D000 − (CODE + RODATA + PAD + BSS)) & $FF00
+    PAD           = (CODE + RODATA) & 1
 
 — rounded down to a page boundary, because the editor's `BUF_END`
 checks compare the high byte only.  It fills three placeholders of
 `c64_cse.cfg.in` to produce `build/<profile>/<cpu>/c64_cse.cfg`:
 `@@RUNTIME_START@@`, `@@BSS_START@@` (`RUNTIME_START` + CODE +
-RODATA + DATA, rounded up to an even address: the BSS segment is
+RODATA, rounded up to an even address: the BSS segment is
 2-aligned, [disk.md § Caveats](modules/disk.md#caveats); `PAD`
 above is that byte) and `@@BUF_FLOOR@@` (the source/output split of
 the workspace: `$0800` + one ninth of the workspace, rounded down to a
@@ -797,8 +797,9 @@ These apply to all code and apply regardless of build target:
 - **No self-modifying code.**  All routines work from ROM.  Runtime
   state lives in ZP or BSS, never in patched inline code.
 - **Minimize initialized data.**  Prefer runtime initialization.
-  The loader zeroes BSS; the DATA segment is empty (all runtime
-  state is in BSS, all constants in RODATA).
+  The loader zeroes BSS; there is no DATA segment (all runtime
+  state is in BSS, all constants in RODATA), and no linker config
+  has one.
 - **Keep BSS small.**  Every byte of BSS is a byte unavailable to
   the developer's workspace.
 
