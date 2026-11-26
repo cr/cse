@@ -254,21 +254,17 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         lsr
         jsr emit_alpha
 
-        ; char 2: ((hi & 3) << 3) | (lo >> 5); hi is dead after char 1,
-        ; so it holds the high part.
-        lda _dasm_mne
-        and #$03
-        asl
-        asl
-        asl                     ; (hi & 3) << 3
-        sta _dasm_mne
+        ; char 2: ((hi & 3) << 3) | (lo >> 5) — lo's top three bits
+        ; shifted into hi (dead after char 1), its low five bits
         lda _dasm_mne+1
-        lsr
-        lsr
-        lsr
-        lsr
-        lsr                     ; lo >> 5
-        ora _dasm_mne
+        asl
+        rol _dasm_mne
+        asl
+        rol _dasm_mne
+        asl
+        rol _dasm_mne
+        lda _dasm_mne
+        and #$1F
         jsr emit_alpha
 
         ; char 3: lo & $1F
