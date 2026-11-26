@@ -392,10 +392,15 @@ the commands typed at it (`r`, `@`, `m`, `d`, `.`, `?`, `t`, `b`) take
 The deepest kernel path, the assembler, never runs on a break's
 stack: `a` with a live session ends the session first (§ 1), which
 resets SP to the stack top.  `tests/unit/test_asm_src.py::TestKernelStackDepth`
-measures the assembler's depth from a fresh SP and pins ceilings
-(80 B for realistic programs, 160 B for deeply nested expressions).
-Typing a deeply nested expression at a break while the user's SP is
-already low can still underrun; that is known and not gated.
+measures the assembler's depth from a fresh SP and pins ceilings: 80 B
+for realistic programs, 208 B for the deepest line a source can hold —
+LINE_MAX characters of nesting with an operator pending at every
+level, 200 B on the c64, where a pending operator holds 8 bytes (the
+shared operator engine's two return addresses and the left operand,
+[expr.md](modules/expr.md)).  A `?` of such a line at the prompt takes
+198 B.  Typed at a break, it needs the user's SP above about `$D8`;
+below, it can underrun — known, not gated, and the deepest case only:
+the commands measured above stay within the 64 bytes.
 
 **Runtime warning**: on every return from user code,
 `post_run_cleanup` checks `reg_sp`.  When `reg_sp < 64` the REPL

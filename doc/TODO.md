@@ -629,26 +629,6 @@ marked.
 
 ### C64
 
-- [ ] **The assembler's deep-nesting stack use exceeds its stated
-  160 B ceiling.**  The one operator engine (e24eada, the code review)
-  holds a pending binary operator in 8 hardware-stack bytes, not 5 (4
-  pushed, `_ex_binop`'s and `_ex_right`'s return addresses), so a
-  39-character line of pending operators — `.db
-  1+1*(1+1*(1*(1*(1*(1*(1*(1*(1*(1*(1` — takes 200 B from SP = `$FF`
-  through `a` (170 B closed), and `?` with such a line 198 B;
-  userland_contract.md § Kernel stack budget states 160 B for deeply
-  nested expressions.  No wrap from a fresh SP (the C64's line holds
-  39 characters), but the margin is gone and a `?` at a break with the
-  user's SP below about `$D8` (was about `$B0`) now underruns.  The
-  escape: `TestKernelStackDepth` nests plain parentheses only (no
-  pending operator), so the 8-byte cost never showed.  Reproduced on
-  C64Emu (2026-11-26 sweep, edge lens).  Decide: take the cost back
-  (keep the operator in the engine's frame, not on the stack) or
-  restate the ceiling; either way the test nests operators.
-### m65
-
-(None open.)
-
 ### Both platforms
 
 ### Test gaps
@@ -5079,6 +5059,24 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **C64: the assembler's
+  deep-nesting stack use exceeded its stated 160 B ceiling.**  The code
+  review's one operator engine (e24eada) holds a pending binary operator
+  in 8 hardware-stack bytes, not 5, so the deepest 39-character line
+  (`.db 1+1*(1+1*(1*(1*(…`) takes 200 B from SP = `$FF`.  Decided:
+  keep the engine — the three bytes are its two return addresses, and
+  taking them back means undoing the shared engine's −387 B of code,
+  which is workspace — and state the real ceiling: 208 B for the
+  deepest line, 200 B of the 256-byte page, no wrap from a fresh SP
+  (userland_contract.md § Kernel stack budget, with the break-time
+  condition: a user SP above about `$D8`).  No code change.  Test:
+  test_asm_src.py `TestKernelStackDepth::test_deepest_line` (the worst
+  shape: an operator pending at every level).  *Escape.*  The depth
+  test nested plain parentheses, the one shape with no pending
+  operator; the review re-measured the break path but not this ceiling
+  (A16, pending: stack as a cost axis, a watermark takes the worst
+  shape).
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **`.const` took any
   character after the name as the separator.**  `d_const` skipped the

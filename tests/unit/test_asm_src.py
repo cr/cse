@@ -1148,14 +1148,17 @@ class TestKernelStackDepth:
     budget), which measures kernel re-entry depth starting from
     main_loop's SP, not top-of-stack.
 
-    The ceilings here are deliberately generous: the goal is to
-    catch unbounded-growth regressions, not to pin exact numbers.
-    Current worst case is ~130 B at 12 levels of paren nesting.
+    The ceilings catch growth, not exact numbers.  The worst shape is
+    a pending operator at every precedence level of every nesting
+    level (8 stack bytes each on the c64: the operator engine's two
+    return addresses and the left operand), not plain parentheses:
+    the deepest 39-character line takes 200 B (test_deepest_line).
     """
 
-    # Regression ceilings — tuned to current worst case + ~30 B margin.
     CEILING_TYPICAL = 80    # simple/realistic programs
-    CEILING_DEEP    = 160   # degenerate nested expressions
+    CEILING_DEEP    = 208   # the deepest line a source can hold
+                            # (userland_contract.md § Kernel stack budget)
+    DEEPEST_LINE = ".db 1+1*(1+1*(1*(1*(1*(1*(1*(1*(1*(1*(1"
 
     def test_trivial_source(self, as_syms):
         """Baseline: minimum-content assembly."""
@@ -1200,6 +1203,16 @@ class TestKernelStackDepth:
         assert errors == 0, f"unexpected errors: {errors}"
         assert depth < self.CEILING_DEEP, \
             f"8-paren depth {depth} exceeds ceiling {self.CEILING_DEEP}"
+
+    def test_deepest_line(self, as_syms):
+        """The worst shape a source line can hold: LINE_MAX (39)
+        characters of nesting with an operator pending at each level
+        (testing.md, the worst-shape watermark).  The plain-paren test
+        above never left an operator pending, which hid the operator
+        engine's 8 bytes a pending operator (2026-11-26 sweep)."""
+        assert len(self.DEEPEST_LINE) == 39
+        _, depth = _run_with_watermark(as_syms, f".org $c000\n{self.DEEPEST_LINE}\n rts")
+        assert 180 <= depth < self.CEILING_DEEP, depth
 
     @pytest.mark.parametrize("levels", [1, 3, 5, 8])
     def test_depth_scales_with_nesting(self, as_syms, levels):
