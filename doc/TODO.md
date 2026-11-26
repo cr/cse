@@ -574,8 +574,8 @@ CDD amendments it motivated and the Maintenance round that landed them
 (PRGs 6510 20 355 B, 6502 20 087 B, m65 28 346 B; workspace 33 792 B
 on both C64 builds); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
-v1.1 keys and commands (B9 seen on the device), the CDD Maintenance
-round the milestone calls for, the merge of `dev` into `main` and the
+v1.1 keys and commands (B9 seen on the device), the bugs the
+2026-11-26 sweep filed (§ Bugs), the merge of `dev` into `main` and the
 v1.1 tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review
 found (an instruction operand's quoted `;`) is fixed (§ Records ›
 Fixed bugs).
@@ -591,10 +591,10 @@ The queue, in order.
 
 - [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
   and commands (§ v1.1 — plan › Status) — on a real MEGA65 it can
-  answer O1 and O3 too (§ M65 › The first release) — and a CDD
-  Maintenance round before the milestone commit ([README.md § CDD
-  Maintenance](README.md#cdd-maintenance), *Trigger*; the last full
-  round ran 2026-11-21, before v1.1): the merge of `dev` into `main`,
+  answer O1 and O3 too (§ M65 › The first release) — and the bugs
+  the milestone's CDD Maintenance round and Quality Sweep filed
+  (2026-11-26, [CDD Log](cdd_log.md); § Bugs): the merge of `dev`
+  into `main`,
   the tag `v1.1`, `make bundle`.
 
 - [ ] **README theme gallery: equal tiles.**  The eighteen screenshots
@@ -920,7 +920,24 @@ source.  *Universal* amendments tighten the CDD/TDD method itself;
 *domain-class* amendments apply only to projects of a particular
 shape; *project-specific* items belong to CSE alone.
 
-(None pending.)
+- [ ] **Universal — A15, a deferred item is a finding.**  A review's
+  or a sweep's deferred list is verified like any finding before it
+  enters the record (README *Agent-finding verification*; § CDD Code
+  Review, *Output*).  From the 2026-11-26 Maintenance entry (the
+  refuted `io_repc` item).
+- [ ] **Universal — A16, stack is a cost axis; a watermark takes the
+  worst shape.**  The cost line names stack depth on a recursive or
+  stack-holding path; a depth test drives the worst-shaped input the
+  grammar admits.  Same entry (the 200 B deep nesting).
+- [ ] **Universal — A17, one scratch directory per prober; `git
+  status` after each** (README § CDD Quality Sweep, *Discipline*).
+  Same entry.
+- [ ] **Project-specific — C6, the editor's sequence test compares
+  the render** (testing.md Principle 22; editor_seq.py).  Same entry
+  (the stale row after a bottom-row RETURN).
+- [ ] **Project-specific — C7, a warm-start reset table** (main.md;
+  one test per warm start with every listed cell dirty).  Same entry
+  (four of its eight findings).
 
 ## Planned
 

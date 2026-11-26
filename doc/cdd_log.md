@@ -34,6 +34,143 @@ is per-session, the project's working state recap.
 
 ---
 
+## CDD Maintenance and Quality Sweep: the amendments landed and observed (2026-11-26)
+
+Operator-invoked after the size escape analysis below ("do the CDD
+Maintenance and Quality rounds now, land the amendments and observe
+them").  Three parts: the twelve pending amendments landed (04c5855);
+Maintenance items 1–11 run under them, item 7's test-only audit and
+item 11's size trend for the first time; a Quality Sweep on three
+axes no earlier sweep ran.  Output mode as before: docs fixed, code
+and test findings filed, except where a landed amendment itself
+decides the code (A14's retirements).
+
+**What observing each amendment did:**
+
+| Amendment | Observed | Result |
+|---|---|---|
+| A10 cost line | both A14 code commits state estimate and measurement | −40 / −37 B against ≈ −45 / −50: within the bound |
+| A11 Code Review gate | this milestone's gate | satisfied: the review closed today; the trend fires nothing |
+| A12 size trend | `make size-trend`, then the baseline re-recorded at the round's close (d98f174) | −77 B on each C64 build, −82 B on m65 |
+| A13 size escape | `scroll_up`'s cut is 14 % of screen.o, over 5 % | traced: dead state (test-only surface); the gate miss was A14's missing audit; already amended |
+| A14 test-only surface | the audit's first run | refuted the review's own `io_repc` item; found `ed_insert_string`, retired (e098ae6); `scroll_up`'s row count, retired (7b20c81) |
+| B3 backport round | no port in flight | nothing to schedule |
+| B4 ported status | every module had the review | no module carries the line |
+| B5 macro cost | `make macro-cost` | its heuristic refined (a call-shaped expansion is no candidate); the m65's `FAR_LDA` / `FAR_STA` filed as a Code Review candidate |
+| C4 yield ladder | optimization.md restructured | its *Used in* lines checked: § 22 and § 25 were stale |
+| C5 verdict line | no phase measured since | rule in place |
+| Step 5 old-fact grep | applied backwards to the review's 50 commits | eight stale comments, the manual's 29 K workspace |
+| m65 BSS audit | both maps | eight docs normalised to the checked form; no count was wrong |
+
+PRGs after the round: 6510 20 355 B, 6502 20 087 B, m65 28 346 B; the
+6502's runtime start rose to `$8C00` (its floor with it).
+
+**The sweep's lenses.**  (1) *Deleted-identifier grep* — every symbol
+defined at the review's base and gone at its head, grepped across
+docs, comments and tests (the lead).  (2) *Lifecycle matrix* on both
+platforms (a prober).  (3) *Source-first edge probe* of the modules
+the review rewrote (a prober: expression and editor fuzzers against
+models, a blank at every position of every mode, every REPL command ×
+16 argument shapes).  Every prober finding was reproduced by the lead
+before filing.  Filed in TODO § Bugs: RUN/STOP+RESTORE during disk
+I/O leaves the channel and the file open (the rest of a SEQ file runs
+as REPL commands; VICE G3); `.cpu` leaks into the REPL after an
+abandoned `a`; `Q` leaves every key repeating in BASIC; the
+assembler's deep nesting at 200 B against a stated 160 B ceiling (the
+review's 8-byte pending operator); RETURN on the editor's bottom row
+leaves the row above stale; `.const` takes any separator; m65
+`esc_armed` across `cse_refresh` (latent).
+
+### What worked
+
+- **The amendments caught their own author's work.**  The test-only
+  audit refuted an item in the code review's deferred list written
+  hours earlier; the old-fact grep found eight comments and one manual
+  figure the review's per-commit Step 5 had passed.  A rule observed
+  the same day it lands is the cheapest test of the rule.
+- **Observation refined a tool.**  `make macro-cost`'s first run marked
+  `puts` and `KC_THUNK`, macros that are calls already; the heuristic
+  learned it before anyone acted on a false candidate.
+- **Disjoint lenses, disjoint yields, again.**  The deleted-identifier
+  grep found only doc and comment drift; the lifecycle matrix only
+  state left across warm starts; the edge probe only boundary
+  behaviour.  No finding was found twice.
+- **Reproduce before filing held:** all eight filed findings ran live
+  for the lead; one prober claim that could not be reproduced (STOP
+  queued during `a`) stays a candidate, not a bug.
+
+### What didn't
+
+- ***A review's deferred list is a set of findings, and was not
+  verified as one.***  `io_repc` "has no caller left" came from a
+  round agent's summary and went into the record unverified.
+  *Gap:* Agent-finding verification covers findings acted on, not
+  findings recorded for later.  *Evidence:* bf71f89's message; the
+  audit's first run.
+- ***A cost on a third axis went unmeasured.***  The review stated the
+  8-byte pending operator and re-measured the break path (31 → 36 B),
+  but not the assembler's deep ceiling, whose test nests plain
+  parentheses — the one shape with no pending operator.  *Gap:* the
+  cost line names bytes and cycles, not stack; a watermark test
+  measured the deepest-looking input, not the worst-shaped one.
+  *Evidence:* the edge probe's 200 B; TestKernelStackDepth.
+- ***A model test checked the model's numbers, not the screen.***
+  `editor_seq.py` (testing.md Principle 22) compares the buffer and
+  the view's line numbers after every key; the stale row after a
+  bottom-row RETURN, there since the editor's port, never showed.
+  *Evidence:* the edge prober's render-model fuzzer, seed 198.
+- ***The warm starts have no reset contract a test enforces.***  Four
+  of the eight findings are state a warm start leaves: the KERNAL's
+  channel, `asm_cpu`, `esc_armed`, the key-repeat byte on exit.  The
+  2026-11-21 entry asked for a lifecycle matrix on the m65 bank state;
+  run now on everything, it is the sweep's richest lens two sweeps
+  running.  *Evidence:* TODO § Bugs.
+- ***Probers shared a scratch directory.***  One overwrote the
+  other's helper, and a failed `cd` wrote one probe into the repository
+  root (deleted at once, reported).  *Evidence:* the edge prober's
+  report.
+
+### Suggested amendments
+
+- **A15. A deferred item is a finding.**  A review's or a sweep's
+  deferred list is verified like any finding before it enters the
+  record: the claim reproduced or read in the live code, its evidence
+  named.  Home: README § The CDD Method, *Agent-finding verification*;
+  § CDD Code Review, *Output*.  Tier A.
+- **A16. Stack is a cost axis; a watermark takes the worst shape.**
+  The cost line names stack depth where a change touches a recursive
+  or stack-holding path, and a depth test drives the worst-shaped
+  input the grammar admits (pending operators at every level, the
+  longest line), not the deepest-looking one.  Home: README Step 1
+  *Cost line*; testing.md (a principle beside 22).  Tier A.
+- **C6. The editor's sequence test compares the render.**
+  `editor_seq.py` checks every screen row against a model render after
+  every key, beside the buffer and the view's numbers.  Home:
+  testing.md Principle 22; tests/integration/editor_seq.py.  Tier C.
+- **C7. A warm-start reset table.**  main.md states, per warm start
+  (`cse_refresh`, `cse_recover`, `cse_end_debug`, `R`, `Q`), what it
+  resets — the KERNAL's channels, the REPL's CPU, the key state, the
+  bytes CSE changed in the KERNAL's area — and one test per row enters
+  the warm start with every listed cell dirty.  Home: main.md;
+  test_kernel_transition.py, test_m65_repl.py.  Tier C.
+- **A17. One scratch directory per prober; `git status` after each.**
+  README § CDD Quality Sweep, *Discipline*.  Tier A.
+
+### Closing summary
+
+The twelve amendments are in the corpus and each was exercised once:
+the cost line, the trend and the test-only audit worked as written,
+the macro-cost tool needed one refinement, and the old-fact grep and
+the new audit both found errors in the code review that motivated
+them.  The sweep confirmed the methodology's standing lesson — a new
+axis finds what the old ones cannot — and named the next gaps: stack
+as a cost, the render in the editor's model test, and a reset
+contract for the warm starts, which hold four of today's eight bugs.
+The next round inherits A15–A17, C6, C7 and the filed bugs, each its
+own CDD cycle.
+
+---
+
 ## v1.1 code review — the 4 KB: a size escape analysis (2026-11-26)
 
 The operator's question after the review (TODO § Code review): a

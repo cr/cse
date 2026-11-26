@@ -1,9 +1,9 @@
 {
  "recorded": "2026-11-26",
- "commit": "d174dec",
+ "commit": "d98f174",
  "builds": {
   "c64-6510": {
-   "prg": 20432,
+   "prg": 20355,
    "modules": {
     "addr_mode": 424,
     "asm_err": 21,
@@ -17,7 +17,7 @@
     "disk": 1034,
     "editor": 4007,
     "expr": 1135,
-    "gap_buffer": 901,
+    "gap_buffer": 861,
     "loader": 138,
     "log": 232,
     "main": 1114,
@@ -28,13 +28,13 @@
     "mn_modes": 44,
     "opcode_lookup": 48,
     "repl": 5208,
-    "screen": 260,
+    "screen": 223,
     "strings": 525,
     "symtab": 354
    }
   },
   "c64-6502": {
-   "prg": 20164,
+   "prg": 20087,
    "modules": {
     "addr_mode": 424,
     "asm_err": 21,
@@ -48,7 +48,7 @@
     "disk": 1034,
     "editor": 4007,
     "expr": 1135,
-    "gap_buffer": 901,
+    "gap_buffer": 861,
     "loader": 138,
     "log": 232,
     "main": 1114,
@@ -60,13 +60,13 @@
     "opcode_lookup": 48,
     "oplen_tbl": 64,
     "repl": 5208,
-    "screen": 260,
+    "screen": 223,
     "strings": 525,
     "symtab": 354
    }
   },
   "m65-45gs02": {
-   "prg": 28428,
+   "prg": 28346,
    "modules": {
     "addr_mode": 529,
     "asm_err": 22,
@@ -80,7 +80,7 @@
     "disk": 1046,
     "editor": 4152,
     "expr": 1469,
-    "gap_buffer": 1067,
+    "gap_buffer": 1016,
     "help": 415,
     "help_text": 2085,
     "kc_thunks": 188,
@@ -94,7 +94,7 @@
     "mn_modes": 132,
     "opcode_lookup": 60,
     "repl": 7238,
-    "screen": 571,
+    "screen": 540,
     "strings": 514,
     "symtab": 361
    }

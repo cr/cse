@@ -761,6 +761,19 @@ techniques prove out).
   the condition encodes, it emits the switch instead (`BIT_OPS` once
   derived from `CMOS_SUPPORT` and `MEGA_SUPPORT`, now `SET_EXT` and
   friends in the generated `cpu_set.inc`).
+- **Deleted-identifier grep** — after a large change range, collect
+  every symbol defined at its base and gone at its head, and grep the
+  docs, the source comments and the tests for each; a survivor is the
+  range's Step 5 miss (the 2026-11-26 sweep: eight comments after the
+  code review).
+- **Render-model fuzzing** — random key sequences against a model of
+  every screen row, not only of the buffer; a model test that checks
+  the state's numbers misses what the screen shows (the stale row
+  after a bottom-row RETURN, 2026-11-26).
+- **Worst-shape watermark** — measure stack and buffer depth on the
+  worst-shaped input the grammar admits at the longest line, not the
+  deepest-looking one (pending operators at every level: 200 B where
+  plain parentheses gave 130 B, 2026-11-26).
 - **Depth-first deep-read** — periodically trade a breadth fan-out
   for one adversarial single-doc read, and re-verify your own earlier
   edits while there.
