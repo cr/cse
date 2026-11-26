@@ -16,7 +16,11 @@ start, and checks after every key, against `Model`:
 - a refusal's blip, and none otherwise;
 - the view: kept while the cursor's line is in it, else scrolled until
   that line is on the top or the bottom row (the least move); after a
-  page, moved by the lines the cursor moved (not above line 1).
+  page, moved by the lines the cursor moved (not above line 1);
+- the render: every source row shows the model's line at the view's
+  top + row, or spaces past the text's end (bit 7, the cursor's and a
+  selection's inversion, masked).  A check of the numbers alone missed
+  a stale row after RETURN on the bottom row (2026-11-26).
 
 The column is read from the editor (the model trusts it, for the next
 printable); RETURN is typed at col 0 (after HOME: no smart indent), and
@@ -28,7 +32,7 @@ import random
 
 from editor_cap import UP, DOWN, HOME, RETURN
 from editor_clip import MARK, CUT, COPY, PASTE, SWAP_UP, SWAP_DOWN, PG_UP, PG_DOWN, TOP, END
-from editor_clip import UNDO
+from editor_clip import UNDO, screen_line
 
 X = ord("X")
 KEYS = [UP, DOWN, DOWN, UP, MARK, CUT, COPY, PASTE, PASTE, SWAP_UP, SWAP_DOWN,
@@ -146,3 +150,9 @@ def run(ed, seed, n_lines, steps, rows):
         if k in (PG_UP, PG_DOWN):                # the view moves with the cursor
             want = max(top0 + m.cur - cur0, 0)
         assert ed.word("ed_top_line") == want, f"{at}: ed_top_line"
+        width = len(ed.row(0))
+        for r in range(rows):
+            n = want + r
+            line = m.lines[n] if n < len(m.lines) else b""
+            got = [c & 0x7F for c in ed.row(r)]
+            assert got == screen_line(line, width), f"{at}: row {r}"

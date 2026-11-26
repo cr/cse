@@ -11,7 +11,7 @@
 | [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG in each text mode ([§ On m65](#on-m65-the-layout-follows-the-mode)) |
 | [`tests/integration/editor_cap.py`](../../tests/integration/editor_cap.py) | test contract — the line cap's matrix (§ Long lines and the overflow indicator): every entry point, a case that fits and one that would pass the cap, run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25) |
 | [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present, the undo; run by test_editor.py (c64) and test_m65_source_editor.py |
-| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model ([testing.md § Principles](../testing.md#principles), item 22): the text, the cursor's line, the refusals and the view's least move after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
+| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model ([testing.md § Principles](../testing.md#principles), item 22): the text, the cursor's line, the refusals, the view's least move and every source row's render after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
 
 ## Purpose
 

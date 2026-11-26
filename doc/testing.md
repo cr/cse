@@ -1593,6 +1593,34 @@ tests are written, when they are written, and what they test.
     model (`editor_seq.py`) found the first within 15 keys of every
     seed and the second within 200.
 
+    The observable state includes what the module shows, not only
+    the numbers that should produce it: the model renders every row
+    and the test compares the screen.  Cautionary example (2026-11-26
+    sweep): `editor_seq.py` checked the buffer and the view's line
+    numbers, and a RETURN on the bottom row left the row above stale
+    since the editor's port; with the rows compared, five of its eight
+    seeds catch it.
+
+23. **A watermark takes the worst shape.**  *Universal.*
+
+    A test that bounds a depth — stack, buffer, nesting, a queue —
+    drives the worst-shaped input the grammar or the protocol admits,
+    at its longest, not the deepest-looking one: every resource the
+    shape can hold at once held at once.  For a recursive-descent
+    parser that is an operator pending at every precedence level of
+    every nesting level, to the line's limit; plain nesting holds
+    only the nesting's frames.  The bound the test pins is the one the
+    contract states, and a change that costs depth (the cost line,
+    [README § The CDD Method](README.md#the-cdd-method), Step 1)
+    re-measures it.
+
+    Cautionary example (2026-11-26 sweep): `TestKernelStackDepth`
+    nested plain parentheses and measured about 130 B against a stated
+    160 B ceiling; the code review's one operator engine had raised a
+    pending operator to 8 bytes, and the deepest 39-character line,
+    with operators pending, took 200 B.  The test never left an
+    operator pending (now `test_deepest_line`).
+
 ## Anti-patterns
 
 Two shapes of test to avoid.  Don't add more of them; when you

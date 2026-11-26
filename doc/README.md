@@ -55,8 +55,12 @@ delta is the work to be done.  (Desired *changes* and their
 rationale belong in `TODO.md`, not in the specification documents.)
 
 *Cost line.*  The delta states the change's expected cost: resident
-and KCODE bytes per build, and cycles where a hot path is touched
-(the asm and dasm sweeps, the editor's walkers, the symbol probe).
+and KCODE bytes per build, cycles where a hot path is touched (the asm
+and dasm sweeps, the editor's walkers, the symbol probe), and stack
+depth where the change touches a recursive or stack-holding path (the
+expression parser, the break path, the warm starts), measured on the
+worst-shaped input ([testing.md](testing.md#the-tdd-method),
+Principle 23).
 Step 7's report and the budget-raise commit
 ([build_system.md § Size gate](build_system.md#size-gate)) state the
 measured cost beside it.  A miss beyond 50 % of the estimate or 64 B,
@@ -65,7 +69,10 @@ reviewed before Step 6, not recorded and passed.  Cautionary example:
 v1.1's Phases B–F overshot their estimates 1.3–2.6× (Phase C's cold
 code 943 B against ~550) and each miss was written down with nothing
 attached; the code review after them took 4 112 B off the 6510
-([CDD Log](cdd_log.md), 2026-11-26).
+([CDD Log](cdd_log.md), 2026-11-26).  The same review's one operator
+engine cost 3 stack bytes a pending operator, stated for the break path
+and never measured for the deepest line, which reached 200 B against a
+stated 160 B (TODO § Records › Fixed bugs, 2026-11-26).
 
 **Step 2 — CDD Analysis.**  Before touching code, identify the
 relevant documentation and compare it against the existing code
@@ -134,6 +141,15 @@ optimisation surveys returned three high-confidence false positives
 `asm_size` / `asm_errors` "dead" exports actually consumed via test
 label lookups; `_expr_eval_inner` inlining blocked by dual-entry
 label `expr_eval_nb`).
+
+*A deferred item is a finding.*  The rule covers findings recorded for
+later as well as findings acted on: an item entering a deferred list
+(a review's, a sweep's, a TODO's) states a claim that has been
+reproduced or read in the live code, with its evidence named, so the
+round that picks it up does not start from a false premise.
+Cautionary example: the 2026-11 code review deferred "`io_repc` has no
+caller left" from a round agent's summary; the test-only audit refuted
+it the same day (`?`'s signed column calls it).
 
 *Probe-first debugging: second-landing trigger.*  When a fix
 does not resolve the reported symptom on the first attempt, the
@@ -656,6 +672,13 @@ far (a menu, not a fixed list — grow it):
   code, test and systemic re-layering findings as TODO items, which
   go through the CDD Method.  A doc-, comment- or test-only change
   leaves every release PRG byte-identical (rebuild and compare).
+- **One scratch directory per prober; `git status` after each.**  A
+  prober writes its probes into a directory of its own, named in its
+  brief, never a shared one; when it ends, the lead runs `git status`
+  and reads any change in the repository before acting on the report.
+  Cautionary example (2026-11-26): one prober overwrote the other's
+  shared helper, and a failed `cd` wrote a probe into the repository's
+  root (deleted by the prober, reported).
 - **File each defect once.**  Before filing a finding, search the
   open findings for the same defect; it gets one item, and the other
   places it was seen are cross-references in that item, not items of
@@ -855,7 +878,9 @@ by a test first.
   the round's record until it is made.
 
 **Output:** the commits; a record in `TODO.md` (measured by round,
-the behaviour and contract changes, the deferred items); the size
+the behaviour and contract changes, the deferred items — each verified
+before it is written down, [§ The CDD Method](#the-cdd-method), *A
+deferred item is a finding*); the size
 baseline re-recorded (`make size-baseline`), which resets Maintenance
 item 11's trend; a [CDD Log](#cdd-log) entry.  A round that removes
 more than 5 % of a module is a size escape

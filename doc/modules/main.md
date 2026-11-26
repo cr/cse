@@ -23,7 +23,10 @@ dispatch and its classification (`TestBreakpointHit`,
 `test_restore_alone_*`), the
 warmstart bodies (`TestWarmstartBodySubs`, `TestWarmCont`,
 `TestRecoverKeepsBreakpoints`, `TestRefreshKeepsSession`,
-`TestRefreshInEditor`, `TestRestoreDuringAssembly`), the IRQ
+`TestRefreshInEditor`, `TestRestoreDuringAssembly`,
+`TestRestoreKeepsTheReplsCpu`, `TestRestoreDuringDiskIO`,
+`TestWarmStartResetTable`; on m65 `test_restore_disarms_esc`,
+`test_warm_start_reset_table_m65_rows`), the IRQ
 early entry (`TestIrqKeepsBanking`), the REPL keys
 (`TestReplInsKey`, `TestReplDelKey`; on m65 `test_esc_*`), the function keys and the key chain
 (`TestFunctionKeys`; on m65 `test_m65_repl.py`'s `test_f1_*` /
@@ -173,6 +176,34 @@ in kernel code (`in_userland = 0`).
 break, `STACK_TOP` without a session), `refresh_body`, falls through into
 `main_loop_top`.  A live debug session is kept.
 **Clobbers:** everything.
+
+### Warm-start reset table
+
+What each way back to the prompt resets, and what every one of them
+keeps.  `R` is `end_debug_body` then `cse_refresh`; `Q` leaves CSE
+(§ Exit path).  `test_kernel_transition.py` `TestWarmStartResetTable`
+enters each warm start with every cell of its column dirty and checks
+the table (`R` from a real break, since it is typed at the prompt);
+test_m65_repl.py `test_warm_start_reset_table_m65_rows` the m65 cells;
+the channels' row is `TestRestoreDuringDiskIO`'s (a real transfer
+interrupted), `Q`'s `test_Q_gives_basic_its_keyboard_bytes`.
+
+| State | `cse_recover` | `cse_refresh` | `cse_end_debug` | `R` | `Q` (c64) |
+|---|---|---|---|---|---|
+| `$01` (KERNAL in), `kernal_out = 0` | reset | reset | — | reset | `$01` from `COLD_ZP` |
+| `state = ST_REPL` | reset | reset | — | reset | — |
+| the screen, the prompt row | reset | reset | — | reset | CINT |
+| `ed_prompt`, `fk_chain`; m65 `esc_armed`, `expr_reset` | reset | reset | — | reset | — |
+| the REPL's CPU (`asm_abort`) | reset | reset | — | reset | — |
+| the KERNAL's channels, CSE's files (`disk_abort`) | reset | reset | — | reset | — |
+| the debug session (`end_debug_body`: `dbg_reason`, `in_userland`, `run_user_pending`, `stop_cooldown`, `last_cmd`, `cold_preview_done`, `reg_sp`, `dbg_bp_hit`, the step state; breakpoints unpatched) | reset | kept | reset | reset | — |
+| the REPL's globals (`cur_addr`, `block_size`, `cur_device`), vectors, theme, charset (`hw_reinit_body`) | reset | kept | kept | kept | vectors (RESTOR) |
+| `$02–$7F`, `$028A`, `$0291`, `$0800` | — | — | — | — | BASIC's |
+| the source (gap buffer), `bp_table` | kept | kept | kept | kept | — |
+
+A cell a warm start must reset is added to this table and to the test
+in the change that introduces it; the 2026-11-26 sweep found four rows
+missing (the channels, the REPL's CPU, `esc_armed`, `$028A`).
 
 ### hw_reinit_body
 **In:** none

@@ -1593,3 +1593,26 @@ def test_restore_disarms_esc(s):
     assert s.v("esc_armed") == 0
     s.keys(b"4")
     assert s.width == width
+
+
+@pytest.mark.parametrize("entry", ["cse_refresh", "cse_recover"])
+def test_warm_start_reset_table_m65_rows(s, entry):
+    """main.md § Warm-start reset table, the refresh row on m65: entered
+    with the cells dirty, cse_refresh and cse_recover reset the prompt
+    and key state, esc_armed, expr_reset's cells and the REPL's CPU
+    (45gs02); the source is kept."""
+    e = s.e
+    s.call("ed_ensure_init")
+    for ch in b"\xa0NOP\r":
+        s.call("gb_insert", a=ch)
+    kept = (s.w("gap_lo"), s.w("gap_hi"))
+    dirty = {"ed_prompt": 1, "fk_chain": 1, "esc_armed": 1, "asm_cpu": 3,
+             "_ex_far": 1, "expr_bank": 4}
+    for name, val in dirty.items():
+        e.memory[s.cell(name)] = val
+    e.cpu.pc = e.sym(entry)
+    s.idle()
+    assert {n: s.v(n) for n in dirty} == {"ed_prompt": 0, "fk_chain": 0, "esc_armed": 0,
+                                          "asm_cpu": 4, "_ex_far": 0, "expr_bank": 0}
+    assert (s.w("gap_lo"), s.w("gap_hi")) == kept
+    assert s.v("state") == 1

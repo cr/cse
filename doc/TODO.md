@@ -847,24 +847,7 @@ source.  *Universal* amendments tighten the CDD/TDD method itself;
 *domain-class* amendments apply only to projects of a particular
 shape; *project-specific* items belong to CSE alone.
 
-- [ ] **Universal — A15, a deferred item is a finding.**  A review's
-  or a sweep's deferred list is verified like any finding before it
-  enters the record (README *Agent-finding verification*; § CDD Code
-  Review, *Output*).  From the 2026-11-26 Maintenance entry (the
-  refuted `io_repc` item).
-- [ ] **Universal — A16, stack is a cost axis; a watermark takes the
-  worst shape.**  The cost line names stack depth on a recursive or
-  stack-holding path; a depth test drives the worst-shaped input the
-  grammar admits.  Same entry (the 200 B deep nesting).
-- [ ] **Universal — A17, one scratch directory per prober; `git
-  status` after each** (README § CDD Quality Sweep, *Discipline*).
-  Same entry.
-- [ ] **Project-specific — C6, the editor's sequence test compares
-  the render** (testing.md Principle 22; editor_seq.py).  Same entry
-  (the stale row after a bottom-row RETURN).
-- [ ] **Project-specific — C7, a warm-start reset table** (main.md;
-  one test per warm start with every listed cell dirty).  Same entry
-  (four of its eight findings).
+(None pending.)
 
 ## Planned
 
@@ -4086,6 +4069,23 @@ then tests first, the code, the differential doc update, the commit.
   the code relies on it.
 
 ### CDD amendments — landed
+
+**2026-11-26 — the Maintenance round's CDD Log entry** (operator, "land
+the pending amendments"):
+- [x] ~~A15, a deferred item is a finding~~ — README § The CDD Method,
+  *A deferred item is a finding*; § CDD Code Review, *Output*.
+- [x] ~~A16, stack is a cost axis; a watermark takes the worst
+  shape~~ — README Step 1, *Cost line*; testing.md Principle 23;
+  observed by `TestKernelStackDepth::test_deepest_line`.
+- [x] ~~A17, one scratch directory per prober; `git status` after
+  each~~ — README § CDD Quality Sweep, *Discipline*.
+- [x] ~~C6, the editor's sequence test compares the render~~ —
+  `editor_seq.py` checks every source row; testing.md Principle 22;
+  run against the pre-fix editor (2e4e416) it fails five of eight
+  seeds at the stale row.
+- [x] ~~C7, a warm-start reset table~~ — main.md § Warm-start reset
+  table; test_kernel_transition.py `TestWarmStartResetTable` (every
+  column), test_m65_repl.py `test_warm_start_reset_table_m65_rows`.
 
 **2026-11-26 — the v1.1 code review's size escape analysis**
 ([CDD Log](cdd_log.md), 2026-11-26; operator, "they stand"), with the

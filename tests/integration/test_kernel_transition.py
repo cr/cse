@@ -1888,6 +1888,82 @@ class TestRestoreKeepsTheReplsCpu:
         assert s.v("asm_cpu") == 1
 
 
+class TestWarmStartResetTable:
+    """main.md § Warm-start reset table: each warm start entered with
+    every cell of its column dirty — the reset ones back to their reset
+    values, the kept ones as they were.  (The channels' row is
+    TestRestoreDuringDiskIO's; Q's column test_Q_gives_basic_its_keyboard_bytes.)"""
+
+    # reset by refresh_body (cse_recover, cse_refresh, R)
+    REFRESH = {"kernal_out": (1, 0), "ed_prompt": (1, 0), "fk_chain": (1, 0),
+               "asm_cpu": (1, 0)}       # the REPL's CPU: the 6510 build's 0
+    # reset by end_debug_body (cse_recover, cse_end_debug, R)
+    SESSION = {"dbg_reason": (2, 0), "in_userland": (1, 0), "stop_cooldown": (1, 0),
+               "last_cmd": (3, 0), "cold_preview_done": (1, 0), "reg_sp": (0x80, 0xFF),
+               "dbg_bp_hit": (3, 0xFF)}
+    # reset by hw_reinit_body (cse_recover only); words
+    GLOBALS = {"cur_addr": (0x1234, 0x0800), "block_size": (0x0020, 0x0010)}
+    # R is typed on the prompt row, whose `AAAA:` prefix sets cur_addr by
+    # design (repl.md): its kept globals are block_size alone.
+    R_GLOBALS = {"block_size": (0x0020, 0x0010)}
+
+    COLUMNS = {                         # entry → (reset groups, kept groups)
+        "cse_recover":   (("REFRESH", "SESSION", "GLOBALS"), ()),
+        "cse_refresh":   (("REFRESH",), ("GLOBALS",)),
+        "cse_end_debug": (("SESSION",), ("GLOBALS",)),
+        # R is typed at the prompt, where the REFRESH cells are clean and
+        # the session is a real break's (_brk_session): those are dirty,
+        # and every row it resets is checked.
+        "R":             (("REFRESH", "SESSION"), ("R_GLOBALS",)),
+    }
+
+    def _dirty(self, s, groups):
+        e = s.e
+        for g in groups:
+            for name, (dirty, _) in getattr(self, g).items():
+                if g.endswith("GLOBALS"):
+                    e.write_word(e.sym(name), dirty)
+                else:
+                    e.memory[e.sym(name)] = dirty
+
+    def _check(self, s, groups, reset):
+        e = s.e
+        for g in groups:
+            for name, (dirty, clean) in getattr(self, g).items():
+                got = s.w(name) if g.endswith("GLOBALS") else s.v(name)
+                want = clean if reset else dirty
+                assert got == want, f"{g} {name}: {got:#x}, want {want:#x}"
+
+    @pytest.mark.parametrize("entry", list(COLUMNS))
+    def test_column(self, cse_prg, entry):
+        s = Session(cse_prg)
+        e = s.e
+        if entry == "R":
+            _brk_session(s)                             # breakpoint at $3001: kept
+        else:
+            s.type("b 3000")                            # a breakpoint: kept
+        pc, sp = e._cpu.pc, e._cpu.sp
+        e.insert_text(b"\xa0NOP\r")                    # the source: kept
+        e._cpu.pc, e._cpu.sp = pc, sp
+        kept_bytes = (bytes(e.memory[e.sym("bp_table") + k] for k in range(8)),
+                      s.w("gap_lo"), s.w("gap_hi"))
+        resets, keeps = self.COLUMNS[entry]
+        if entry == "R":
+            assert s.v("dbg_reason") != 0 and s.v("reg_sp") != 0xFF
+            self._dirty(s, keeps)
+            s.start("R")
+            s.keys(b"Y")
+        else:
+            self._dirty(s, resets + keeps)
+            e._cpu.pc = e.sym(entry)
+            s.idle()
+        self._check(s, resets, reset=True)
+        self._check(s, keeps, reset=False)
+        assert s.v("state") == 1                        # ST_REPL
+        assert (bytes(e.memory[e.sym("bp_table") + k] for k in range(8)),
+                s.w("gap_lo"), s.w("gap_hi")) == kept_bytes
+
+
 class TestRefreshKeepsSession:
     """main.md § Layer 3: cse_refresh keeps the debug session — SP goes
     to reg_sp, so the user's stack (the brk_stub sentinel) survives
