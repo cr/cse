@@ -164,7 +164,7 @@ Phase B's miss.
   institutionalizes two implementations.  *Evidence:* e24eada,
   9784b27, dc747ee; platform_layer.md § Gates.
 - ***Tests pinned surface nobody used.***  `mode_parse`'s operand
-  count, `dbg_bp_count`, `io_repc`, the zone F/C error categories,
+  count, `dbg_bp_count`, the zone F/C error categories,
   `scroll_up`'s n rows, `_au_is_end`'s CR/LF test — each kept alive
   by its test alone.  TDD Principle 2 forbids asserting internal
   state and is silent on *exported* surface whose only consumer is a
@@ -230,8 +230,8 @@ Phase B's miss.
   (a dev/ audit).  A test that pins such surface is retired with it,
   as *Anti-patterns* already says of implementation-detail tests.
   Home: testing.md § The TDD Method, § Anti-patterns; README § CDD
-  Maintenance item 7.  Evidence: `dbg_bp_count`, `io_repc`,
-  `mode_parse`'s count.  Tier A.
+  Maintenance item 7.  Evidence: `dbg_bp_count`, `mode_parse`'s
+  count.  Tier A.
 - **B3. A byte-identity gate comes with a backport round.**  When a
   port gives the new platform a shape the old one lacks (one engine,
   a table, a helper), the port files a *shape backport* item at

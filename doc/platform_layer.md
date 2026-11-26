@@ -24,6 +24,8 @@ states the seam's contract and points there.
 | [`src/kc_thunks.s`](../src/kc_thunks.s) | implementation — the m65 KERNAL-call thunks, one per entry the m65 build calls, `kc_pre`, `kc_ret` ([§ KERNAL calls](#kernal-calls)) |
 | [`dev/audit_platform_literals.py`](../dev/audit_platform_literals.py) | implementation — the literal audit (the address-literal classes, the per-file counts), the base-page, stack-top, raw-byte and KERNAL-call checks |
 | [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the byte-identical gate; the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks; every m65 KERNAL-call thunk called |
+| [`dev/macro_cost.py`](../dev/macro_cost.py) | implementation — each macro's sites and expanded bytes per release build, from ca65 listings with the build's flags ([§ Gates](#gates), *Macro cost*) |
+| [`tests/integration/test_macro_cost.py`](../tests/integration/test_macro_cost.py) | test contract — `macro_cost.py` reads every byte of each module's listing (the sum equals the release map), a macro's continuation lines count to its invocation |
 | [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
 | [`dev/m65_macros_test.s`](../dev/m65_macros_test.s), [`dev/m65_test.cfg`](../dev/m65_test.cfg) | test helper — the m65 macro bundle, and the linker config of every m65 test bundle (base page at `0.1F00`, code and data at `$4000`; the m65-45gs02 `asm_core` and `dasm` bundles too) |
 | [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
@@ -808,6 +810,27 @@ code.
 3. **Per-seam tests.**  Each seam's platform body is pinned at the
    tier its host module uses ([testing.md](testing.md)): the m65
    bodies on M65Emu, the c64 bodies by the existing suite.
+4. **Backport round.**  Gate 1 freezes the C64 builds while a port
+   is under way, so a better shape the new platform's body gets — one
+   engine for both widths, a table where the other body has code, a
+   shared helper — cannot reach the C64 body then.  The port files a
+   *shape backport* item in `TODO.md` when it lands such a body, and
+   its close schedules a [CDD Code Review](README.md#cdd-code-review)
+   round of the forked modules under the normal size gate (growth
+   refused, shrink welcome).  Cautionary example: the m65 port left
+   the c64 with its own operator engine, its `i` rows as code and its
+   own slot compare; the 2026-11 code review's largest commits were
+   "the c64 takes the m65's shape" (e24eada, 9784b27).
+5. **Macro cost.**  A macro's bytes are spread over its sites, where
+   `make size` does not see them.  `make macro-cost` lists each
+   macro's sites and expanded bytes per release build
+   (`dev/macro_cost.py`, from ca65 listings made with the build's own
+   flags); a macro whose expansions total more than 128 B on a build,
+   where a thunk would still save bytes, is marked a thunk candidate
+   for the Code Review to weigh against its cycles.  The numbers live
+   in the tool's output, not here.  Cautionary example: the m65's
+   `KCALL` was 13 B inline at every site until the code review made
+   it a 3-byte call of a thunk (f03084e, −497 B).
 
 ## Platform references
 

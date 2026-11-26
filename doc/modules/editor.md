@@ -178,7 +178,7 @@ too, declared inside their `.proc`; CODE is never written
 The cursor moves keep their aimed-for column on the stack, and
 `_ins_capped` its saved `ed_dirty` / `ed_undo`.
 
-**BSS (39 bytes):** the table's 33 and the six; m65 59, with
+**BSS (39 bytes; 59 on m65):** the table's 33 and the six; m65 adds
 `ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 

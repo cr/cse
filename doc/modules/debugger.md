@@ -216,8 +216,8 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes):** (17 on m65, with `um_kmap`,
-`um_sysflags` and `run_bank`)
+**State** — **BSS (11 bytes; 17 on m65):** the m65 adds `um_kmap`,
+`um_sysflags` and `run_bank`.
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|

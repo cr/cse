@@ -211,8 +211,8 @@ Caller: `debugger.s::arm_step_bp`.
 
 ### Memory
 
-**BSS (41 bytes):** `bp_table` (40), `dbg_bp_hit` (1) on c64; 62 on
-m65: `bp_table` (60), `dbg_bp_hit` (1), `bp_tmp` (1, `dbg_bp_del`'s
+**BSS (41 bytes; 62 on m65):** `bp_table` (40), `dbg_bp_hit` (1) on
+c64; on m65 `bp_table` (60), `dbg_bp_hit` (1), `bp_tmp` (1, `dbg_bp_del`'s
 slot × 2).  Exported: `bp_table` (read by `repl.s`'s `b` listing),
 `step_bp` (the alias; written by `debugger.s::arm_step_bp`, compared
 by the c64 BRK handler in `main.s`) and `dbg_bp_hit`.

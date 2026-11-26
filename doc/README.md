@@ -54,6 +54,19 @@ creates a deliberate delta between documentation and code.  The
 delta is the work to be done.  (Desired *changes* and their
 rationale belong in `TODO.md`, not in the specification documents.)
 
+*Cost line.*  The delta states the change's expected cost: resident
+and KCODE bytes per build, and cycles where a hot path is touched
+(the asm and dasm sweeps, the editor's walkers, the symbol probe).
+Step 7's report and the budget-raise commit
+([build_system.md § Size gate](build_system.md#size-gate)) state the
+measured cost beside it.  A miss beyond 50 % of the estimate or 64 B,
+whichever is larger, is a Scope Creep trigger (Step 4): the shape is
+reviewed before Step 6, not recorded and passed.  Cautionary example:
+v1.1's Phases B–F overshot their estimates 1.3–2.6× (Phase C's cold
+code 943 B against ~550) and each miss was written down with nothing
+attached; the code review after them took 4 112 B off the 6510
+([CDD Log](cdd_log.md), 2026-11-26).
+
 **Step 2 — CDD Analysis.**  Before touching code, identify the
 relevant documentation and compare it against the existing code
 reality.  The analysis covers: documentation quality, coverage,
@@ -90,9 +103,11 @@ proceeding.  The TDD Analysis must be included in the final report.
 documentation (they will fail — this is expected).  Code is then
 written to match both the documentation and the tests.  If
 implementation requires unexpected significant changes outside the
-original scope, a Scope Creep discussion is triggered:
-the unplanned changes are presented for discussion and approval
-before being put through the CDD Method recursively.  Recursion
+original scope, or its measured cost misses the Step 1 cost line
+beyond the bound, a Scope Creep discussion is triggered: the
+unplanned changes (or the costlier shape) are presented for
+discussion and approval before being put through the CDD Method
+recursively.  Recursion
 terminates at the discretion of the approver.
 
 *Cycle-detection rule.*  When the same procedure (or section of
@@ -143,6 +158,18 @@ second CDD Analysis identifies all documentation discrepancies
 created by the development work.  The required documentation
 updates are then implemented.
 
+*Old-fact grep.*  When the change alters a stated value — an
+address, a size, a range, a count, a routine's or a cell's name, a
+mechanism — grep the corpus (`doc/`, the root README, source
+comments, test docstrings) for the old value and its phrasing before
+Step 6; every hit is updated or justified in the commit.  The update
+spans every document that states the fact, not only the module's
+own ([§ CDD Maintenance](#cdd-maintenance) item 10 does the same for
+a milestone's rulings).  Cautionary example: the 2026-11-21 bug round
+moved `disk_local_ptr` and left the C64 ZP range stale in
+memory_design.md and platform_layer.md; after v1.1 Phase F, zp.s's
+header still gave `$7F` as the first free byte.
+
 **Step 6 — Commit.**  All changes — documentation, tests, and
 code — are committed to version control.
 
@@ -180,7 +207,12 @@ bugs, the editor cap, 2026-11-21).
 
 **Step 7 — Final CDD Report.**  A summary of all changes made to
 the repository (documentation, tests, code), highlighting any
-unplanned changes and suggesting future improvements.
+unplanned changes, stating the measured cost against the Step 1 cost
+line, and suggesting future improvements.  A module ported from
+another language or another shape is a baseline, not an optimized
+state: its module doc carries *ported YYYY-MM, structural review
+pending* until a [CDD Code Review](#cdd-code-review) round has had
+it ([templates/module.md](templates/module.md)).
 
 The CDD Method does not have an opinion about how the plan that
 triggers it was created.  It starts with a plan and ends with a
@@ -195,7 +227,8 @@ Maintenance is the complementary recurring process that catches drift,
 gaps, and decay that no single change introduced — or that predates
 the CDD System entirely.
 
-**Trigger:** at each project milestone, before the milestone commit.
+**Trigger:** at each project milestone, before the milestone commit,
+alongside the [CDD Code Review](#cdd-code-review) gate.
 
 **Audit scope:**
 
@@ -249,7 +282,12 @@ the CDD System entirely.
    Ideas and Planned items reflect current intent.
 7. **Test contract health** — xfails reviewed: graduated to bugs or
    confirmed still expected; all documented modules have a test
-   contract or an explicit reason they don't.
+   contract or an explicit reason they don't.  **Test-only surface**
+   ([testing.md § Test-only surface](testing.md#test-only-surface)):
+   `dev/audit_test_only.py` lists every exported routine, cell or
+   table no product source names besides its definition; each is
+   retired with the tests that pin it, or justified in the script's
+   exemption list.
 8. **User manual fidelity** — the root `README.md` is the user
    reference manual linked from the splash screen.  It is not a
    corpus document (it owns no code), but it derives from corpus
@@ -298,6 +336,17 @@ the CDD System entirely.
     Cautionary example: P3 and P4 each closed with such leftovers
     ("`6502` until P4"; D-P4-10 quoted unamended in four places),
     found only by the review after the close.
+
+11. **Size trend** — `make size-trend` compares each release build,
+    module by module, with the baseline the last
+    [CDD Code Review](#cdd-code-review) recorded
+    (`dev/size_baseline.json`) and prints the deltas.  A build grown
+    4 % or more, or a module grown 10 % and 64 B or more, puts a Code
+    Review round of the grown modules on this milestone's gate
+    ([build_system.md § Size gate](build_system.md#size-gate)).
+    Cautionary example: between Phase 8 and v1.1 the 6510 grew from
+    21 077 to 24 540 B with no review; the one that came took 4 112 B
+    back ([CDD Log](cdd_log.md), 2026-11-26).
 
 **Output:** a CDD Maintenance Report listing findings by category.
 Mechanical corrections (broken links, stale comments, formatting)
@@ -731,6 +780,76 @@ techniques prove out).
 
 ---
 
+## CDD Code Review
+
+CDD Maintenance audits the corpus; the **CDD Code Review** audits the
+code against its cost.  It is the code-side standing gate: what
+Maintenance is to the documents, the Code Review is to the bytes and
+cycles of `src/`.  The Method keeps each change correct and
+documented; it does not see slack that no single change introduced,
+a second body beside a better one, or a check of an invariant the
+linker could hold.  Those accumulate between reviews, and only a
+pass that looks for them finds them.
+
+**Trigger.**  At each milestone gate, alongside Maintenance, for the
+modules Maintenance item 11 (*size trend*) flags, every module whose
+doc carries *ported, structural review pending*
+([§ The CDD Method](#the-cdd-method), Step 7), and the modules a port
+forked ([platform_layer.md § Gates](platform_layer.md#gates)).  A full
+round, every module on every platform, when a build has grown 4 %
+since the last round or when the operator calls one.
+
+**Objectives, in order:** size and efficiency; cycles; simpler and
+more elegant solutions; readability; stale comments; dead code;
+duplication; better algorithms.  Behaviour is preserved byte for byte
+— every message, opcode, KERNAL call sequence and frame — except
+where a deliberate change is listed in the round's delta and pinned
+by a test first.
+
+**Lenses** (each a question asked of every module; the method is
+[optimization.md § The survey](optimization.md#part-ii--the-survey)):
+
+- *Who else does this?* — cross-module: a scanner, a sequence, a
+  tail, a table another module already has.
+- *Does the other body do it better?* — cross-platform and
+  cross-variant: a `.ifdef` pair whose bodies differ in shape, not
+  only in the machine.
+- *Who reads this?* — cross-caller: a return value, a flag, a
+  count, a cell or a bank setting no caller uses.
+- *Data or code?* — a compare chain, a run of per-case writers, an
+  inline sequence that a table and one loop would replace (or a table
+  that arithmetic would).
+- *Invariant or check?* — a runtime test of something the layout
+  already guarantees, which an `.assert` holds at link time instead.
+- *What does this cost at its sites?* — a macro's expansions summed
+  over the build (`make macro-cost`).
+- *Where does it sit?* — layout last: tails within branch reach,
+  fall-throughs.
+
+**Discipline:**
+
+- **Measure first** — the listing, the map, `make size`; an
+  estimate is a hypothesis, and so is an agent's finding
+  ([§ The CDD Method](#the-cdd-method), *Agent-finding verification*).
+- **One commit per item**, its three sizes (6510 / 6502 / m65) in the
+  message; the budget lowered and the runtime floor raised with the
+  landings ([build_system.md § Size gate](build_system.md#size-gate)).
+- **A rewrite is proven by a differential run** against the round's
+  base (the same inputs through both builds, every output compared),
+  beside the goldens and the PRG hashes.
+- **Contract loosenings go tests-first**, each listed in the round's
+  delta; a behaviour change is the operator's decision, deferred to
+  the round's record until it is made.
+
+**Output:** the commits; a record in `TODO.md` (measured by round,
+the behaviour and contract changes, the deferred items); the size
+baseline re-recorded (`make size-baseline`), which resets Maintenance
+item 11's trend; a [CDD Log](#cdd-log) entry.  A round that removes
+more than 5 % of a module is a size escape
+([§ Escape Analysis](#escape-analysis)).
+
+---
+
 ## Escape Analysis
 
 The CDD Method protects the Corpus during planned change; CDD
@@ -747,6 +866,20 @@ a new contributor asking "what should this do?", or by any other
 route that exposes behaviour the test suite silently accepts but
 should have rejected.  Applies equally to functional bugs, test-
 harness bugs, and doc-code fidelity gaps.
+
+**Size escapes.**  A [CDD Code Review](#cdd-code-review) round that
+removes more than 5 % of a module's bytes, behaviour unchanged, is an
+escape too: the bytes are slack the process let in.  It is traced as
+a bug is.  (1) *Capture*: the round's commits with their measured
+sizes are the evidence.  (2) *The lens miss*: which class of
+[optimization.md § The yield ladder](optimization.md#part-i--the-yield-ladder)
+the saving falls in — or none, and the class is added.  (3) *The gate
+miss*: which Code Review trigger or Maintenance item 11 threshold
+should have scheduled the round earlier.  (4) *The step miss*: which
+Method step should have asked — the Step 1 cost line, a port's
+*structural review pending*.  It ends in a catalog entry or an
+amendment, recorded in the [CDD Log](#cdd-log).  First instance: the
+v1.1 code review ([CDD Log](cdd_log.md), 2026-11-26).
 
 **Process:**
 
@@ -876,6 +1009,7 @@ inform future CDD Maintenance audits.
 | CDD Maintenance | Milestone boundary | Cross-cutting | Doc corpus integrity |
 | TDD Maintenance | Milestone boundary or post-Escape-Analysis | Cross-cutting | Test corpus integrity |
 | CDD Quality Sweep | Operator-invoked | Cross-cutting, varied lens | The whole corpus against the four quality criteria |
+| CDD Code Review | Milestone boundary, size trend, or operator | Cross-cutting | The code against its cost: size, cycles, simplicity |
 | Escape Analysis | Bug discovered | Backward | Bug → test → contract → principle |
 
 Any Escape Analysis that uncovers multiple missing clauses at
@@ -936,6 +1070,7 @@ triages and lands or defers each.  No silent omissions.
 |---|---|
 | [CDD Method](#the-cdd-method) | The Method protects against per-change drift; the Log captures cross-change patterns the Method's per-change discipline misses. |
 | [CDD Maintenance](#cdd-maintenance) | The two run in tandem at each milestone: Maintenance audits the corpus; Log audits the process. |
+| [CDD Code Review](#cdd-code-review) | Each round gets an entry; a size escape is traced in it. |
 | [Escape Analysis](#escape-analysis) | EA amendments and Log-suggested amendments share `TODO.md § CDD amendments pending` and the same triage. |
 | [CDD Handover](#cdd-handover) | The Log faces forward (proposed amendments for the next cycle); the Handover reads backward (digest of the prior Log's proposals at session open). |
 
@@ -1213,7 +1348,7 @@ rename at the cost of a single comparison byte at the consumer.
 | [platform_layer.md](platform_layer.md) | The platform driver layer: the seams between CSE and the machine (KERNAL entries and cells, banking, maps, interrupt frame, screen, keyboard, loader) with each seam's contract per platform (c64, m65, c128) |
 | [build_system.md](build_system.md) | Toolchain, build pipeline, targets, options, test binaries |
 | [testing.md](testing.md) | The TDD Method, py65 harness conventions |
-| [optimization.md](optimization.md) | Catalog of the code-size reduction techniques applied in CSE |
+| [optimization.md](optimization.md) | How CSE looks for bytes: the yield ladder (the classes of slack, largest yield first), the Code Review's survey, the peephole catalog |
 
 ### User-facing behaviour
 

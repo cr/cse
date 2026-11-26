@@ -6,9 +6,12 @@ to catch per-module BSS byte-count drift like the dasm.md "BSS
 (24 bytes)" miss after the rc5 _dasm_in addition.
 
 For each `doc/modules/*.md`:
-  - Find `**BSS (N bytes)**` claim.
-  - Look up the corresponding `<module>.o` BSS size in the linker
-    map (build/debug/6510/cse.map, the default build).
+  - Find the `**BSS (N bytes)**` claim, or `**BSS (N bytes; M on
+    m65)**` where the m65 build's count differs.
+  - Look up the corresponding `<module>.o` BSS size in both linker maps
+    (build/debug/6510/cse.map and build/debug/m65/cse.map): N is the
+    c64 count, M (or N, when no M is stated) the m65 count.  A module
+    only one platform links is checked against that platform's map.
   - Report mismatch.
 
 Linker-map source-of-truth handles `.res EXPR` cases that simple
@@ -28,14 +31,19 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 MODULES_DIR = ROOT / "doc" / "modules"
-MAP_PATH = ROOT / "build" / "debug" / "6510" / "cse.map"
+MAPS = {
+    "c64": ROOT / "build" / "debug" / "6510" / "cse.map",
+    "m65": ROOT / "build" / "debug" / "m65" / "cse.map",
+}
+MAP_PATH = MAPS["c64"]
 
-# Match `**BSS (N bytes)**` or `**BSS (N B)**` etc.
+# Match `**BSS (N bytes)**`, `**BSS (N B)**`, `**BSS (N bytes; M on m65)**`.
 BSS_CLAIM_RE = re.compile(
-    r"\*\*BSS\s*\((\d+)\s*(?:bytes?|B)\)[:*]+", re.IGNORECASE)
+    r"\*\*BSS\s*\((\d+)\s*(?:bytes?|B)(?:;\s*(\d+)\s+on\s+m65)?\)[:*]+",
+    re.IGNORECASE)
 
 
-def parse_module_bss_sizes():
+def parse_module_bss_sizes(map_path=None):
     """Parse cse.map's "Modules list" section for per-object BSS sizes.
 
     Returns dict { module_name: bss_size_in_bytes }.
@@ -47,12 +55,14 @@ def parse_module_bss_sizes():
             BSS               Offs=NNNNNN  Size=NNNNNN  ...
             ...
     """
-    if not MAP_PATH.exists():
+    map_path = map_path or MAP_PATH
+    if not map_path.exists():
         return None
     sizes = {}
     cur = None
     in_modules = False
-    for line in MAP_PATH.read_text().splitlines():
+    modules = set()
+    for line in map_path.read_text().splitlines():
         if line.startswith("Modules list:"):
             in_modules = True
             continue
@@ -63,6 +73,7 @@ def parse_module_bss_sizes():
             cur = line[:-1].rstrip()
             if cur.endswith(".o"):
                 cur = cur[:-2]
+            sizes.setdefault(cur, 0)        # linked, BSS 0 unless listed
             continue
         if cur is None:
             continue
@@ -78,10 +89,12 @@ def main():
         print(f"Error: {MODULES_DIR} not found")
         return 2
 
-    sizes = parse_module_bss_sizes()
-    if sizes is None:
-        print(f"Error: {MAP_PATH} not found — run `make debug` first")
-        return 2
+    per = {plat: parse_module_bss_sizes(path) for plat, path in MAPS.items()}
+    for plat, sizes in per.items():
+        if sizes is None:
+            print(f"Error: {MAPS[plat]} not found — run `make debug`"
+                  f"{' PLATFORM=m65' if plat == 'm65' else ''} first")
+            return 2
 
     findings = []
     audited = 0
@@ -94,23 +107,29 @@ def main():
         if not match:
             continue
         module = doc.stem
-        if module not in sizes:
-            continue
-        audited += 1
         lineno = text[:match.start()].count("\n") + 1
-        claimed = int(match.group(1))
-        actual = sizes[module]
-        if claimed != actual:
-            findings.append({
-                "doc": str(doc.relative_to(ROOT)),
-                "line": lineno,
-                "module": module,
-                "claimed": claimed,
-                "actual": actual,
-            })
+        claims = {"c64": int(match.group(1)),
+                  "m65": int(match.group(2) or match.group(1))}
+        if module not in per["c64"]:          # an m65-only module
+            claims["m65"] = int(match.group(2) or match.group(1))
+        checked = False
+        for plat, claimed in claims.items():
+            if module not in per[plat]:
+                continue
+            checked = True
+            actual = per[plat][module]
+            if claimed != actual:
+                findings.append({
+                    "doc": str(doc.relative_to(ROOT)),
+                    "line": lineno,
+                    "module": f"{module} ({plat})",
+                    "claimed": claimed,
+                    "actual": actual,
+                })
+        audited += checked
 
     print(f"Audited {audited} module docs with BSS claims "
-          f"(against {MAP_PATH.relative_to(ROOT)}).")
+          f"(against the c64 and m65 debug maps).")
     print()
     if not findings:
         print("✓ All BSS byte counts match the linker map.")

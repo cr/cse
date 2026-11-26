@@ -1,12 +1,196 @@
-# Size Optimization Strategies
+# Size Optimization
 
-Catalog of code-size reduction techniques applied in CSE.  Each entry
-shows the pattern, the saving, and an example from the codebase.  The
-byte counts of a before/after comparison were measured when the
-technique was applied (most in April 2026) and are not kept up with
-the code; the *Used in* lines name the current sites.
+How CSE looks for bytes, largest yield first.  **Part I**, the yield
+ladder, names the classes of slack in the order of the yield the
+2026-11 code review measured.  **Part II**, the survey, is how a
+[CDD Code Review](README.md#cdd-code-review) round looks for them.
+**Part III**, the peephole catalog, holds the instruction-level
+techniques, numbered as before (other documents cite them by number).
 
-## 1. Tail-call elimination
+Work the ladder top down.  The April 2026 optimization rounds applied
+Part III across the code, a few bytes a site, and the code was called
+optimized; the November review then took 4 112 B off the 6510, five
+sixths of it in Part I's classes, almost none of it a peephole
+([CDD Log](cdd_log.md), 2026-11-26).  A peephole saves 1–3 B a site;
+a second implementation is hundreds.
+
+## Part I — The yield ladder
+
+| Class | The review's yield (6510 PRG) | The question that finds it |
+|---|---|---|
+| [Second implementations](#second-implementations) | ≈ 1 900 B | Who else does this? Does the other body do it better? |
+| [Contract shape](#contract-shape) | ≈ 700 B | What does each caller do right after the call? |
+| [Invariants at link time](#invariants-at-link-time) and [dead state](#dead-state) | ≈ 500 B | Can the layout hold this? Who reads this? |
+| [Data in place of code](#data-in-place-of-code) | (in the rows above) | Is this a table, or arithmetic? |
+| [Layout](#layout) | ≈ 100 B | Can this `jmp` be a branch, or nothing? |
+| [Macro cost](#macro-cost) | 497 B (m65 only) | What does this cost at its sites? |
+| [The peephole catalog](#part-iii--the-peephole-catalog) | a few B a site | — |
+
+The rest of the review's yield, ≈ 900 B in the editor, mixed these
+classes routine by routine (ad5235d, 24880c8).  The commits cited
+below carry their measured sizes in their messages.
+
+### Second implementations
+
+Two bodies of one operation: a `.ifdef` pair whose bodies differ in
+shape and not only in the machine; a handler per command or directive,
+each with its own scanner, prologue and tail; an inline KERNAL or I/O
+sequence repeated at its call sites; a special render path beside the
+general one.  Each grew for a local reason, and each is invisible to a
+per-routine read.
+
+*Find it:* for each routine ask who else does this — grep for the
+sequence's distinctive instruction pair; diff the bodies of each
+`.ifdef` pair; put the handlers' first and last ten instructions side
+by side.  A port leaves this class behind by construction: the new
+platform's body gets the better shape while the old one is frozen
+([platform_layer.md § Gates](platform_layer.md#gates), *Backport
+round*).
+
+*Measured:* one operator engine for both platforms (e24eada, −387 B);
+the directives entered past their name, one name lookup, shared tails
+(c3060e2, −629 B); one open-string builder and the KERNAL sequences
+shared (0916452, −233 B); every row rendered through `ed_render_line`
+(b9a23e2, −192 B); the c64's `i` rows table-driven, as the m65's
+(9784b27, −115 B); the dispatch straight at the handlers, their
+blank skips in `exec_line` (8e6d9a3, −112 B); the shared message
+tails (b13b235, −86 B).
+
+*Cost:* a shared body may take a parameter or an index on a hot
+path — weigh the cycles (the asm and dasm sweeps' speed gate); a
+shared tail must stay within branch reach ([Layout](#layout)).
+§ 2, § 11, § 22, § 24 and § 30 are this class at the scale of a few
+instructions.
+
+### Contract shape
+
+The interface makes its callers work.  A boolean returned in A that
+every caller tests (answer in C, or in N/Z from the last load); a
+result stored to a cell every caller reloads (return it in a
+register); a flag every caller clears after the call (clear it once in
+the callee); a return value nobody reads (drop it); entry variants as
+separate procs (fall-through entries, a `.byte $2C` over a two-byte
+load); a jump table of `jmp` trampolines (RTS dispatch on the
+handlers' addresses − 1); a `jmp` that only selects a variant (an
+alias).
+
+*Find it:* for each routine list what each caller does in the three
+instructions after the `jsr`; what all of them do belongs in the
+callee, what none of them reads goes.
+
+*Measured:* the hex tests answer in C, one pair test (3e63430,
+−235 B); `mode_parse` returns the mode in X through one tail (d9b7261,
+−192 B); `_asm_emit` returns C = 0, so every zone exit is a bare tail
+call (d3a1c09, −47 B); RTS dispatch on the handler table (8e6d9a3);
+the classifiers end `eor fp,x / cmp #1` (cdbc153).  § 27, § 31, § 36
+and § 37 are instances.
+
+### Data in place of code
+
+Per-case code where one loop over a table would do; per-case strings
+where one table with shared suffixes would; a constant field built at
+run time where a RODATA template is copied.  And the inverse: a table
+that arithmetic replaces.
+
+*Measured:* the dasm suffixes as one NUL-terminated table, the shorter
+inside the longer, and `$` printed once (2b802a9, −102 B); the break
+panel's tag by `dbg_reason` index (08c8ba6, −98 B); the status bar's
+fixed field as a RODATA template, `st_hex4` by arithmetic (26c89b4,
+−107 B); `io_puthex2` by arithmetic, `hex_tab` gone (e45a920,
+−19 B).  § 23 is an instance.
+
+### Invariants at link time
+
+A run-time check of something the layout already guarantees: a
+low-byte compare on a page-aligned bound, a copy loop per block where
+the blocks are adjacent, a field-by-field access where the fields are
+contiguous.  Make the invariant an `.assert` the linker checks, then
+delete the checks — the assert is the documentation and the guard.
+
+*Measured:* `BUF_END` and `BUF_FLOOR` page-aligned by construction,
+pinned by an `.assert`: thirteen low-byte compares gone (1b6a72c,
+−295 B with `gb_home`); KDATA and KCODE copied as one block, two
+asserts pinning the adjacency (c2a4718, −30 B); `mn_c1..c3` read by
+one loop over an asserted contiguous block (d3a1c09).
+
+### Dead state
+
+Cells written and never read, a bank set before an access that does
+not use it, a count kept for nobody, a guard on a condition a
+transfer already decided, a table beside a routine that knows the
+answer, and the test-only surface
+([testing.md § Test-only surface](testing.md#test-only-surface)).
+
+*Find it:* the Quality Sweep's *write-only cells* technique
+([README § CDD Quality Sweep](README.md#cdd-quality-sweep)) and
+`dev/audit_test_only.py`; for each `FAR_BANK` or bank store, the next
+access through that pointer.
+
+*Measured:* `oplen_tbl` dropped from the 6510 build, which steps by
+the disassembler's length (558a88e, −134 B); `dbg_bp_count` and the
+stored empty slot (d196f22, −47 B); the `FAR_BANK`s on the command
+line and the filenames (74b5445); `kernel_init_sp`, always
+`STACK_TOP` (64001c9).  § 28 is an instance.
+
+### Layout
+
+Tails placed beside their densest users, so that `jmp`s become
+branches; a routine placed above the one it jumps to, so that the
+`jmp` disappears.  Last on the ladder: it saves bytes only after the
+classes above have settled what the code is.
+
+*Measured:* asm_src's error tails beside the directive lookup and
+`.const` (2851067, −17 B); `@reject` within every key's branch range
+in the main loop (961590c).  § 9, § 26 and § 38 are instances.
+
+### Macro cost
+
+A macro's bytes are spread over its sites, where `make size` does not
+see them.  `make macro-cost` sums each macro's expansions per release
+build and marks a thunk candidate
+([platform_layer.md § Gates](platform_layer.md#gates), *Macro cost*).
+
+*Measured:* the m65's `KCALL` was 13 B inline at every site; one thunk
+per KERNAL entry made each site a 3-byte call (f03084e, −497 B).
+
+## Part II — The survey
+
+How a [CDD Code Review](README.md#cdd-code-review) round looks at a
+module.
+
+1. **Measure.**  `make size` for each build (the module's share),
+   the module's listing, `make macro-cost`, `make size-trend` (what
+   grew since the last round).
+2. **Enumerate** the module's routines, its `.ifdef` pairs, its
+   exports and its cells — the survey is an "all of X" task, so the
+   list comes before the reading.
+3. **Ask the ladder's questions per routine, top down:** who else
+   does this, does the other body do it better, who reads this, data
+   or code, invariant or check, what does this cost at its sites,
+   where does it sit — then Part III's idioms.
+4. **Write each candidate with its estimate**, then verify it against
+   the live code before acting
+   ([README § The CDD Method](README.md#the-cdd-method), *Agent-finding
+   verification*): a claim that a routine keeps C needs its body read.
+5. **Land one candidate per commit** with its three sizes; prove a
+   rewrite by a differential run against the round's base (the same
+   inputs through both builds, every output compared) beside the
+   goldens and the PRG hashes; keep the hot paths within their speed
+   gate (a moved branch can cross a page).
+6. **Close the round:** the record in `TODO.md`, the baseline
+   re-recorded (`make size-baseline`), a CDD Log entry, and a size
+   escape analysis if the round removed more than 5 % of a module
+   ([README § Escape Analysis](README.md#escape-analysis)).
+
+## Part III — The peephole catalog
+
+The instruction-level techniques.  Each entry shows the pattern, the
+saving and an example from the codebase.  The byte counts of a
+before/after comparison were measured when the technique was applied
+(most in April 2026) and are historical; the *Used in* lines name the
+current sites, which CDD Maintenance item 3 keeps true.
+
+### 1. Tail-call elimination
 
 Replace `jsr SUB; rts` with `jmp SUB`.  Saves 1 byte (the `rts`).
 
@@ -19,7 +203,7 @@ Replace `jsr SUB; rts` with `jmp SUB`.  Saves 1 byte (the `rts`).
 Used in: `_emit_word` → `_emit_byte`, `set_cpu` → `expr_add_y`,
 `_str_body` → `expr_adv`.
 
-## 2. Extract shared inline sequences
+### 2. Extract shared inline sequences
 
 When the same instruction sequence appears 3+ times, extract it into
 a subroutine.  Break-even is 3 call sites (the `jsr` overhead = 3 bytes
@@ -44,7 +228,7 @@ the m65's `_ex_flat`), `_word_end` (asm_src.s).  The example's bank
 pair is inline again (`BANK_FORCE_IN` / `BANK_FORCE_OUT`): two sites
 each are below break-even.
 
-## 3. Downward loop with `dex; bpl`
+### 3. Downward loop with `dex; bpl`
 
 A loop counting from N-1 down to 0 costs 2 bytes (`dex; bpl @loop`).
 An upward loop costs 4 bytes (`inx; cpx #N; bne @loop`).  Saves 2
@@ -61,7 +245,7 @@ can be reversed.
 Used in: `io_utoa` (cse_io.s; `dec_pow_lo`/`dec_pow_hi` stored low→high
 and indexed 4→0).
 
-## 4. Fixed-format output to avoid sizing logic
+### 4. Fixed-format output to avoid sizing logic
 
 When the consumer tolerates padding (leading zeros, fixed-width fields),
 emit a fixed number of bytes instead of computing the variable length.
@@ -80,7 +264,7 @@ digit-count iteration, no `_count_digits` routine.
 Used in: `.bas` directive (`emit_bas` emits the 5 characters of
 `io_utoa`'s space-padded form, `sec` on entry).
 
-## 5. Merge pass-check into existing register load
+### 5. Merge pass-check into existing register load
 
 When a function needs to check `asm_pass` and also set up a register,
 combine them if the check result can serve double duty.
@@ -105,7 +289,7 @@ reload Y=0 for the indirect store.  Saves the `pha/pla` pair.
 Used in: `_emit_byte` (asm_src.s; its workspace range gate sits
 between the pass check and the store, also on Y).
 
-## 6. Streaming output instead of collect-then-print
+### 6. Streaming output instead of collect-then-print
 
 Print results inline as they are computed, instead of collecting into
 a table and iterating the table afterward.  Eliminates the table BSS,
@@ -121,7 +305,7 @@ Each segment prints its line during pass 1 as it closes (at the next
 
 Used in: per-segment assembly summary.
 
-## 7. Collapse multi-structure output into single structure
+### 7. Collapse multi-structure output into single structure
 
 When the output format allows combining distinct structures into one,
 do so to eliminate the overhead of structure headers and link pointers.
@@ -139,7 +323,7 @@ the REM-vs-SYS-only case.
 
 Used in: `.bas` directive (single-line `:REM`).
 
-## 8. Register loop counter instead of BSS variable
+### 8. Register loop counter instead of BSS variable
 
 When a loop counter's lifetime is confined to one subroutine and
 the register is free, use X or Y directly instead of a BSS byte.
@@ -161,7 +345,7 @@ Saves the `lda`/`sta` memory round-trips (2 bytes each access).
 
 Used in: `.bas` string copy loop.
 
-## 9. Invert branch sense to eliminate jmp
+### 9. Invert branch sense to eliminate jmp
 
 When a conditional branch goes to a nearby label but the
 fall-through path needs a `jmp` to a distant label, flip the
@@ -177,7 +361,7 @@ branch condition so the common path falls through.
 
 Used in: `process_line` operand detection.
 
-## 10. Apply helpers retroactively to old code
+### 10. Apply helpers retroactively to old code
 
 When a new helper is created (e.g. `_emit_byte`), audit ALL existing
 code for inline patterns that the helper replaces.  Old code written
@@ -188,7 +372,7 @@ Used in: `emit_data_bytes`, `_str_body`, `_fill` (`.res`, `.align`)
 replaced with `jsr _emit_byte` after `_emit_byte` was introduced for
 `.bas`.
 
-## 11. DRY within a module
+### 11. DRY within a module
 
 When the same inline sequence appears twice in one module, extract
 it into a local subroutine — even if it's only 2 call sites.  Unlike
@@ -198,7 +382,7 @@ a module the `jsr` is the only cost.
 Used in: `_fill` in asm_src.s, the one fill loop of `.res` and
 `.align`.
 
-## 12. Design helpers for maximum reuse
+### 12. Design helpers for maximum reuse
 
 When creating a helper, invest time to make its interface generic
 enough to serve all current AND future callers.  A slightly more
@@ -219,7 +403,7 @@ others to set up `expr_val` first or use inline code.
 The investment pays compound returns: each new directive or
 feature that emits bytes gets the pass-check for free.
 
-## 13. Register as direct character accumulator
+### 13. Register as direct character accumulator
 
 When a loop produces a character from a counter (e.g. digit count
 → `adc #$30` → PETSCII), use a register initialized to the base
@@ -249,7 +433,7 @@ formatter, counts the digit in Y from 0 and converts with
 `ora #'0'` (2 bytes), because it stores through Y's other role, the
 buffer position.
 
-## 14. Consolidate exit points into shared `@done: rts`
+### 14. Consolidate exit points into shared `@done: rts`
 
 When a proc has multiple early-exit `rts` instructions, replace
 them with `jmp @done` (or `beq @done`) to a single shared `rts`.
@@ -271,7 +455,7 @@ Used in: `process_line` — shared `@done: rts` and `@bad` error tail.
 `cpy #0` removed after `dey` (safe); kept after `@wscan` loop exit
 (Z from `cmp`, not Y).
 
-## 15. Reuse ZP scratch across non-overlapping phases
+### 15. Reuse ZP scratch across non-overlapping phases
 
 When two code paths never execute simultaneously, their ZP scratch
 bytes can share the same address.  The 6502's limited ZP is a
@@ -286,7 +470,7 @@ Used in: `_as_wsize` (word size, `.res`'s fill byte, `.const`'s name
 length),
 `asm_tmp`/`asm_tmp2` (instruction scratch, SYS address, close address).
 
-## 16. Extract operator preamble across precedence levels
+### 16. Extract operator preamble across precedence levels
 
 When a recursive-descent parser has N binary operators at K
 precedence levels, and each operator handler starts with the same
@@ -327,7 +511,7 @@ Used in: `expr.s` — 9 operators (`& £ ^ + - * / << >>`) across
 3 precedence levels (`parse_expr`, `parse_add`, `parse_mul`), one
 `_ex_binop` on both platforms (expr.md § The operator engine).
 
-## 17. Extract repeated ZP-to-ZP pointer copies as helpers
+### 17. Extract repeated ZP-to-ZP pointer copies as helpers
 
 When the same `lda src / sta dst / lda src+1 / sta dst+1` copy
 appears 4+ times within a module, extract it as a local subroutine.
@@ -361,7 +545,7 @@ _ed_scr_top:
 Used in: `editor.s` — 5 helpers (`_ed_scr_row`, `_ed_scr_top`,
 `_ed_scr_ghi`, `_ed_scr_glo`, `_ed_cur_row`) and their call sites.
 
-## 18. Audit feasibility before applying loop/branch transforms
+### 18. Audit feasibility before applying loop/branch transforms
 
 Not every textbook optimization applies on the 6502.  Before
 investing time in a transform, check the constraints:
@@ -382,7 +566,7 @@ Measured (an audit of April 2026): 5 of 8 branch-inversion candidates
 were feasible; 0 of 16 downward-loop candidates were profitable (all
 used registers as array indices).
 
-## 19. ~~Y=$FF indexed-indirect for adjacent byte read~~ INVALID
+### 19. ~~Y=$FF indexed-indirect for adjacent byte read~~ INVALID
 
 **This strategy is wrong.**  `(zp),Y` adds Y as an **unsigned**
 offset to the full 16-bit address at `zp`.  With Y=$FF, the
@@ -403,7 +587,7 @@ in `test_log.py` now guards this permanently by emitting a known
 RODATA string through an injected `jsr puts_imm; .word str; rts`
 stub and asserting the string appears on screen.
 
-## 20. Stack replaces BSS for cross-call temporaries
+### 20. Stack replaces BSS for cross-call temporaries
 
 When a value must survive one `jsr` call, `pha`/`pla` replaces
 a BSS byte.  Saves the `.byte 0` allocation (1 byte) and often
@@ -424,7 +608,7 @@ is also faster (3+4=7 cycles vs 4+4=8 cycles for `sty abs`/
 Used in: `log_open` — saving the level character across a `jsr io_putc`
 call that clobbers Y.
 
-## 21. Branchless boolean via ADC/EOR
+### 21. Branchless boolean via ADC/EOR
 
 Convert a carry or compare result into a 0/1 boolean without
 branching.  `cmp #threshold / lda #0 / adc #0` produces A=1
@@ -447,7 +631,7 @@ Not used in the current source: repl.s's hex tests return their
 answer in C (`is_hex_at_ptr1`: `cmp #$10` after `_hex_val`), which
 needs no conversion at all.
 
-## 22. Extract semantic helpers (compound operations)
+### 22. Extract semantic helpers (compound operations)
 
 Beyond extracting identical instruction sequences (strategy 2),
 extract *semantic operations* — named helpers that encapsulate a
@@ -459,18 +643,19 @@ Criteria: if the inline code has a clear *what it does* name
 (not just *what instructions it runs*), it's a helper candidate.
 
 ```
-expr_or_blocksize — try_expr with block_size default   (2 sites)
-bp_open_slot     — format ";bp N" log prefix           (3 sites)
-sym_set_curaddr  — sym_lookup + copy to cur_addr       (2 sites)
+bp_open_slot     — format ";bp N" log prefix           (4 sites)
+sym_set_curaddr  — sym_lookup("main") + copy to cur_addr (2 sites)
 ```
 
 Each helper is 10-15 bytes; each call site shrinks to 3 bytes.
 Even at 2 sites the savings are significant because the inline
 code is verbose (conditional branches, pointer copies, formatting).
 
-Used in: `repl.s` — the helpers above.
+Used in: `repl.s` — the helpers above.  (A third,
+`expr_or_blocksize`, went when `+` and `-` came to share one parse:
+two sites of one helper are one site of none.)
 
-## 23. Table-driven dispatch replaces cascaded comparisons
+### 23. Table-driven dispatch replaces cascaded comparisons
 
 When dispatching on N multi-byte keys (e.g. "02","10","c0"),
 a scan loop over a packed table beats N×(cmp/bne) chains.
@@ -489,7 +674,7 @@ Used in: `asm_src.s` — `cpu_lookup` for `.cpu` and the REPL's `u`
 (one parser and one table where there were two parsers and a pair
 table + mask: −40 to −61 B per build, measured 2026-11-19).
 
-## 24. Extract behavioral units, not byte patterns
+### 24. Extract behavioral units, not byte patterns
 
 When looking for extraction candidates, identify *what the code
 does* (a semantic operation), not *which instructions repeat*
@@ -525,7 +710,7 @@ Used in: `editor.s`'s `skip_gap_scr` with `gap_buffer.s`'s
 `check_buf_end` — `ed_render_line` (3 sites), `skip_one_line`,
 `ed_render_range`, `ed_scroll_up`, `ed_scroll_down`, `line_vwidth`.
 
-## 25. Swap register roles to eliminate BSS and shuffling
+### 25. Swap register roles to eliminate BSS and shuffling
 
 When a loop uses Y for indirect addressing (`lda (ptr),y`) AND as
 a counter, the counter must be saved to BSS before each indirect
@@ -558,10 +743,10 @@ avoids conflicts.
 Used in: `editor.s` — `ed_render_status`'s filename loop (X the
 filename index, Y the screen column: no BSS index byte, no
 `pha`/`pla` pair); `visual_col` and `line_vwidth` keep the column
-in X (a tab's width still passes through a BSS byte, `@vc_save` /
-`@vw_save`, around `char_width`).
+in X and take each byte's next column from `next_col` in registers,
+so no BSS byte holds it across the call.
 
-## 26. Consolidate exit trampolines within a proc
+### 26. Consolidate exit trampolines within a proc
 
 When a large dispatch proc has N handlers that all end with
 `jsr X / jmp @common_exit`, extract the pair into a shared
@@ -587,7 +772,7 @@ trampoline label within the proc.  Saves 3 bytes per site
 Used in: `editor.s` — `ed_handle_key` has `@status_repos`
 (5 call sites) and `@edited_repos` (5 call sites).
 
-## 27. Carry-preserving tail-call
+### 27. Carry-preserving tail-call
 
 When a subroutine does not modify carry (e.g. `INC`, `LDA`, `STA`,
 `LDY` — none affect C on 6502), pre-clear carry before the tail-call
@@ -609,7 +794,7 @@ Used in: none at present — `asm_line.s`'s `_asm_emit` ends with
 pattern's limit: where every caller wants C = 0, clear it once in the
 callee).
 
-## 28. Remove no-op mask instructions
+### 28. Remove no-op mask instructions
 
 When a value is naturally bounded (e.g. 8-bit ZP variable),
 `AND #$FF` is a no-op that can be deleted.  Similarly, `AND #SYM_MASK`
@@ -624,7 +809,7 @@ where SYM_MASK = $FF.  2 bytes per instance.
 
 Used in: `symtab.s` — 4 instances of `and #$FF` removed (-8 B).
 
-## 29. Dedup through caller-preserving subroutine
+### 29. Dedup through caller-preserving subroutine
 
 When a subroutine is proven not to modify a ZP variable, callers can
 set that variable once before a loop of calls instead of re-setting
@@ -655,7 +840,7 @@ Used in: no routine at present.  `gap_buffer.s`'s `define_ws_syms`
 falls through into `update_workend`, which is also an entry of its
 own and so sets `sym_wide` again itself.
 
-## 30. Cross-module helper sharing
+### 30. Cross-module helper sharing
 
 Export a helper from the module that already computes a value, and
 import it in other modules that repeat the same computation.  The
@@ -674,7 +859,7 @@ Used in: `screen.s` — `cursor_show` uses `_io_scr_setup` from
 `cse_io.s` (-9 B).  `_col_clamp` shared between `io_putc` and
 `io_puthex2` (-6 B).
 
-## 31. Preserve A in predicate subroutines
+### 31. Preserve A in predicate subroutines
 
 When a predicate (returns C=1/C=0) only clobbers A on certain
 code paths, add a 1-byte register save/restore (`tax`/`txa`) on
@@ -691,7 +876,7 @@ predicate returns C=0.
 Used in: `addr_mode.s` — `_au_is_end` preserves A when returning C=0,
 eliminating 4 reload instructions.
 
-## 32. Chain 16-bit adds to skip intermediate store
+### 32. Chain 16-bit adds to skip intermediate store
 
 When computing `a + b + c` (all 16-bit), chain the low-byte adds
 with a single `clc` instead of storing intermediate results and
@@ -714,7 +899,7 @@ Used in: `symtab.s` — `entry_ptr`'s c64 body, ×6+base with
 register caching and chained add (-13 B); the m65 body (×8) shifts
 into the high byte and adds the base once.
 
-## 33. PLA+ADC chain for return-address arithmetic
+### 33. PLA+ADC chain for return-address arithmetic
 
 When a subroutine needs to read and bump its own return address
 (e.g. to skip inline arguments after a `jsr`), PLA the bytes
@@ -749,7 +934,7 @@ Used in: `log.s` — `puts_imm` does this twice: once to form
 `rp_tmp = str_lo_addr` from the popped return address, once to
 push back `str_hi_addr` as the patched RTS target.
 
-## 34. Branchless 16-bit carry propagation with `adc #0`
+### 34. Branchless 16-bit carry propagation with `adc #0`
 
 When adding a small constant to a 16-bit value, the idiomatic
 `clc; lda lo; adc #K; sta lo; bcc :+; inc hi; :` uses a branch
@@ -776,7 +961,7 @@ into the next byte — which is the whole point of multi-byte add.
 Used in: `log.s` — `puts_imm` does `adc #1` on ret_lo then
 `adc #0` on ret_hi, twice, to advance past its inline argument.
 
-## 35. Register-cache via `tax`/`tay` to span arithmetic
+### 35. Register-cache via `tax`/`tay` to span arithmetic
 
 When a value needs to survive a sequence of register operations
 that would otherwise clobber it, stash it in X or Y with a
@@ -802,7 +987,7 @@ low byte of `str_lo_addr` in Y and the high byte in X via
 `sta rp_tmp; tay` / `sta rp_tmp+1; tax`, so the second +1 pass
 can begin from registers with no ZP reloads.
 
-## 36. Pop-trick error escape (two-level RTS via `pla pla / jmp`)
+### 36. Pop-trick error escape (two-level RTS via `pla pla / jmp`)
 
 A helper that detects a fatal-but-recoverable error condition can
 "escape" both itself AND its caller in one shot by popping its
@@ -870,7 +1055,7 @@ repeated at enough call sites (5) that folding parse+EOI into one
 call saved 13 B net (5 sites × 5 B − 12 B wrapper body).  See §
 "Parse-and-check fusion wrappers" below.
 
-## 37. Parse-and-check fusion wrappers
+### 37. Parse-and-check fusion wrappers
 
 When a group of call sites all follow the same parse-then-check
 pattern — each pays the call overhead for TWO helpers where ONE
@@ -918,7 +1103,7 @@ Used in: `repl.s` — `try_expr_or_err` chains `try_expr` → (on
 success) `_require_eoi_or_err` tail-call.  Callers: `@h_at`,
 `@h_j`, `@h_blk`, `cmd_step`, `cmd_brk`.
 
-## 38. Reorder procs so a `jmp` becomes a fall-through
+### 38. Reorder procs so a `jmp` becomes a fall-through
 
 When a routine ends in `jmp foo` and nothing else needs to sit
 between it and `foo`, place it directly above `foo` and drop the

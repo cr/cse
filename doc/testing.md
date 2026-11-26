@@ -902,6 +902,14 @@ tests are written, when they are written, and what they test.
    byte, what order) is an implementation detail tests must not
    depend on.
 
+   *A contract has a product consumer.*  An export, a return value, a
+   flag, a count or a parameter range whose only consumer is a test
+   is not a contract, however carefully it is documented: it is
+   surface the product pays for and nobody uses
+   ([§ Test-only surface](#test-only-surface)).  The TDD Analysis
+   names every test-only consumer a change adds, and a test written
+   for one says why.
+
 3. **Automation is a judgement call.**  Not all behaviour is suited
    for automated testing.  The TDD Analysis must evaluate each
    change and explicitly state whether automated tests are
@@ -1646,13 +1654,41 @@ regression test for that specific bug, then asserting on the
 internal state is fine — but flag it explicitly in the test
 docstring so future maintainers know why it looks unusual.
 
+### Test-only surface
+
+An export, a return value, a flag, a count or a parameter range that
+only a test consumes.  It looks like a contract — documented, pinned,
+green — but no product path depends on it, so every byte of it is
+cost without use, and its test keeps it alive: a review that would
+remove it finds a red test and a documented clause defending it.
+
+Retire it with the tests that pin it: the export goes (or the routine,
+when nothing calls it), the return or the count is narrowed to what
+the product uses, the doc clause goes with it, and the tests are
+rewritten against the product's use.  Where a test needs an internal
+entry point (a stub's target, a slot of a table), the export stays and
+is justified in `dev/audit_test_only.py`'s exemption list, which CDD
+Maintenance item 7 reads.
+
+`dev/audit_test_only.py` finds exported symbols no source in `src/`
+names besides their definition (gated by
+`tests/unit/test_audit_test_only.py`).  Return values, flags and
+counts are not mechanically visible: the TDD Analysis and the
+[CDD Code Review](README.md#cdd-code-review)'s *who reads this?* lens
+find them.  Cautionary examples from the 2026-11 code review:
+`mode_parse`'s operand count, which no caller read; `dbg_bp_count`,
+which only the tests called; the zone F and C dispatch, which held
+three mnemonic groups apart for no product reason; `scroll_up`'s row
+count, which its one caller always set to 1.
+
 ### The TDD Analysis
 
 The TDD Analysis is performed as step 3 of the CDD Method, after
 the CDD Analysis and before implementation.  It must:
 
 1. **Identify test gaps** — what existing tests cover the affected
-   code, and where are the holes?
+   code, and where are the holes?  Name every test-only consumer the
+   change adds or keeps ([§ Test-only surface](#test-only-surface)).
 2. **Recommend test changes** — new tests to write, existing tests
    to update, obsolete tests to remove.
 3. **Assess automation feasibility** — for each change, is automated

@@ -212,14 +212,14 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (4 bytes):** `theme_border` (1), `theme_bg` (1),
+**BSS (4 bytes; 20 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
 (TODO.md § R5), where RODATA lives in ROM.  c64: also `scroll_up`'s
 proc-local `@n` (1, the rows to scroll: the source row is the
-destination row + n).  m65: 20 bytes — the theme, the
+destination row + n).  m65: the theme, the
 display's DMA job `scr_job` (16: `sj_opt` 4, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time) and `sj_tmp` (1, `vic_reset`'s table offset and the loops'

@@ -202,7 +202,7 @@ scratch: the load / save address), `_io_scr` (cse_io's row pointer:
 ZP of its own: the user's free `$FB`–`$FE` stay untouched
 ([userland_contract.md § 3](../userland_contract.md#3-memory-regions)).
 
-**BSS (81 bytes):** (m65 82)
+**BSS (81 bytes; 82 on m65):**
 
 | Variable | Size | Purpose |
 |----------|------|---------|

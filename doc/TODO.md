@@ -12,8 +12,12 @@ v1.1 in progress on `dev` (§ v1.1).
 
 ## v1.1 — plan (branch `dev`, approved 2026-11-24)
 
-The operator's list of 2026-11-24, analysed for both platforms.  The
-C64 is the constraint: at v1.0 its release was 22 479 B (6510) with
+The operator's list of 2026-11-24, analysed for both platforms.  Each
+phase's **Measured** line states the estimate, the measured cost and
+the cost-line verdict — within the bound, or the Scope Creep round
+the miss opened ([README § The CDD Method](README.md#the-cdd-method),
+Step 1, *Cost line*; the rule postdates Phases A–G, whose lines give
+the estimate and the measurement only).  The C64 is the constraint: at v1.0 its release was 22 479 B (6510) with
 28 672 B of workspace; v1.1 stands at 24 524 B with 29 696 B (runtime
 `$7C00` on both C64 builds).  Every byte of code in `$7800–$CFFF` is
 a byte of workspace lost.  So the plan starts with the lever that
@@ -549,11 +553,12 @@ where listed under *Behaviour* below.
   without the megabyte clear where no `FAR_USER` reaches the pointer;
   `KC_BRANCH`'s detours; `asm_ptr` as an alias of `expr_ptr` (frees
   two ZP bytes, `_au_read_val`'s copies go; zp.s and the harness's
-  input symbol change); `io_repc`, exported and tested, has no caller
-  left (−14 B, test_cse_io § 11); `pet_to_scr`'s two `sbc #$3F; rts`
+  input symbol change); `pet_to_scr`'s two `sbc #$3F; rts`
   tails and `io_putdec`'s pointer add (−5 B, held back while they
   moved a hot branch in the asm_core bundle across a page); the m65's
-  four JSR-variant OVER checks as one.
+  four JSR-variant OVER checks as one.  (A further item, `io_repc`
+  "with no caller left", was refuted on 2026-11-26 by the test-only
+  audit: `?`'s signed column calls it.)
 
 ### Status
 
@@ -834,78 +839,7 @@ source.  *Universal* amendments tighten the CDD/TDD method itself;
 *domain-class* amendments apply only to projects of a particular
 shape; *project-specific* items belong to CSE alone.
 
-- [ ] **Universal — A10, a cost line in every cycle.**  Step 1's
-  delta states a change's expected cost (resident and KCODE bytes per
-  build, cycles on a touched hot path); Step 7 and the budget-raise
-  commit state the measured cost beside it; a miss beyond 50 % or
-  64 B is a Scope Creep trigger before Step 6.  From the v1.1 code
-  review's CDD Log entry (2026-11-26): Phases B–F overshot their
-  estimates 1.3–2.6× with nothing attached to the miss.
-- [ ] **Universal — A11, CDD Code Review as a standing gate.**  A
-  README section after § CDD Quality Sweep: the code-side parallel of
-  CDD Maintenance, per milestone and on A12's trigger, by module on
-  every platform, with the review's fixed objective order (size and
-  efficiency, cycles, simpler and more elegant, readability, stale
-  comments, dead code, duplication, better algorithms) and its lenses
-  (cross-module, cross-platform, cross-caller, data or code,
-  invariant or check, macro cost).  Same entry.
-- [ ] **Universal — A12, the size gate gets a trigger and a trend.**
-  `dev/size_report.py` records a committed per-module snapshot at
-  each milestone and diffs against it (Maintenance item 11, *size
-  trend*); a build grown 4 % since the last Code Review, or a module
-  grown 10 %, puts a Code Review round of the grown modules on the
-  next milestone gate (build_system.md § Size gate).  Same entry.
-- [ ] **Universal — A13, size escape analysis.**  README § Escape
-  Analysis: a review that removes more than 5 % of a module traces
-  the miss (the optimization.md class, the Code Review lens, the
-  Method step) to an amendment or a catalog entry.  Same entry, its
-  first instance.
-- [ ] **Universal — A14, test-only surface is dead surface.**
-  testing.md Principle 2: an export, return, flag or count whose only
-  consumer is a test is not a contract; the TDD Analysis names every
-  test-only consumer a change adds; Maintenance item 7 sweeps
-  `.export`s with no product `.import`.  Same entry (`dbg_bp_count`,
-  `io_repc`, `mode_parse`'s operand count).
-- [ ] **Domain-class — B3, a byte-identity gate comes with a backport
-  round.**  A port that gives the new platform a better shape files a
-  *shape backport* item at once; the port's close schedules a Code
-  Review round of the forked modules (platform_layer.md § Gates,
-  § M65).  Same entry (e24eada, 9784b27, dc747ee).
-- [ ] **Domain-class — B4, a port is a baseline.**  A ported module's
-  doc carries "ported YYYY-MM, structural review pending" until a
-  Code Review round has had it (templates/module.md; README Step 7).
-  Same entry (70 % of the review's removed lines were the March/April
-  ports').
-- [ ] **Domain-class — B5, macro and seam cost accounting.**  A macro
-  expanding to more than a 3-byte call states its expansion size and
-  site count in platform_layer.md; `dev/size_report.py` sums macro
-  expansions per build; over 128 B on a build is a thunk candidate.
-  Same entry (f03084e, −497 B).
-- [ ] **Project-specific — C4, optimization.md by yield class.**  The
-  catalog restructured largest yield first — second implementations,
-  contract shape, data in place of code, invariants to link time,
-  dead state, layout, macro cost, then the peephole entries — with a
-  survey method in front and the April counts marked historical; a
-  CDD cycle of its own.  Same entry.
-- [ ] **Project-specific — C5, the *Measured* lines carry A10's
-  verdict** (estimate, measured, within bound or the round it
-  opened).  Same entry.
-- [ ] **Universal — a fix's Step 5 greps the old fact.**  Before a
-  change that alters a stated value (an address, a size, a range, a
-  mechanism) is committed, grep the corpus for the old value and its
-  phrasing; every hit is updated or justified in the commit.  From the
-  2026-11-21 sweep's CDD Log entry (the bug round left C64 ZP ranges,
-  the KDATA paragraph and the `.` pre-evaluation stale in sibling
-  docs).  The nearest landed rule, CDD Maintenance item 10
-  (milestone-close tense), greps a ruling's old wording at a
-  milestone's close, not a fix's old value; v1.1 showed the same gap
-  (after Phase F zp.s's header still gives `$7F` as the first free
-  byte).
-- [ ] **Project-specific — the BSS audit reads the m65 map too.**
-  `dev/audit_doc_module_bss.py` checks each module doc's BSS total
-  against the c64 map only; an m65 cell without a row passes.  Read
-  `build/release/m65/cse.map` as well and accept a doc's "c64 N; m65 M"
-  form.  From the same entry.
+(None pending.)
 
 ## Planned
 
@@ -4127,6 +4061,45 @@ then tests first, the code, the differential doc update, the commit.
   the code relies on it.
 
 ### CDD amendments — landed
+
+**2026-11-26 — the v1.1 code review's size escape analysis**
+([CDD Log](cdd_log.md), 2026-11-26; operator, "they stand"), with the
+two items pending since the 2026-11-21 sweep:
+- [x] ~~A10, a cost line in every cycle~~ — README § The CDD Method,
+  Steps 1, 4 and 7; build_system.md § Size gate, *Cost line*.
+- [x] ~~A11, CDD Code Review as a standing gate~~ — README § CDD Code
+  Review (trigger, objectives, lenses, discipline, output), its rows in
+  the process tables; glossary.
+- [x] ~~A12, the size gate gets a trigger and a trend~~ —
+  `dev/size_trend.py`, `dev/size_baseline.json`, `make size-trend` /
+  `size-baseline`, `test_size_trend.py`; README § CDD Maintenance item
+  11; build_system.md § Size gate, *Size trend*.
+- [x] ~~A13, size escape analysis~~ — README § Escape Analysis, *Size
+  escapes*.
+- [x] ~~A14, test-only surface is dead surface~~ — testing.md
+  Principle 2, § Test-only surface, the TDD Analysis's first step;
+  `dev/audit_test_only.py` gated by `test_audit_test_only.py`; README
+  § CDD Maintenance item 7.  Its first run refuted the review's own
+  deferred `io_repc` item (`?`'s signed column calls it) and found
+  `ed_insert_string`, a test-only routine a 2026-11-18 ruling had kept.
+- [x] ~~B3, a byte-identity gate comes with a backport round~~ —
+  platform_layer.md § Gates, item 4.
+- [x] ~~B4, a port is a baseline~~ — templates/module.md, *Ported
+  status*; README Step 7.  No module carries the line: the code review
+  had every module.
+- [x] ~~B5, macro and seam cost accounting~~ — `dev/macro_cost.py`,
+  `make macro-cost`, `test_macro_cost.py`; platform_layer.md § Gates,
+  item 5.  Landed refined: the numbers live in the tool's output, not
+  in platform_layer.md's prose (Principle 3, single source of truth).
+- [x] ~~C4, optimization.md by yield class~~ — Part I the yield
+  ladder, Part II the survey, Part III the peephole catalog (its
+  numbers kept, since other documents cite them).
+- [x] ~~C5, the *Measured* lines carry the verdict~~ — TODO § v1.1 —
+  plan's head.
+- [x] ~~A fix's Step 5 greps the old fact~~ (pending since 2026-11-21)
+  — README Step 5, *Old-fact grep*.
+- [x] ~~The BSS audit reads the m65 map too~~ (pending since
+  2026-11-21) — `dev/audit_doc_module_bss.py`.
 
 **2026-11-21 — the clipboard Escape Analysis** (operator, a hardware
 test; "approve"):

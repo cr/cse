@@ -196,8 +196,8 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 
 ### Memory
 
-**BSS (93 bytes):** the c64 builds.  On m65 repl.o's BSS is 175
-bytes: the m65 rows below (26 bytes) and the wider `line_buf`,
+**BSS (93 bytes; 175 on m65):** on m65 the rows below marked m65
+(26 bytes) and the wider `line_buf`,
 `rp_hexbuf`, `zp_stage_buf` and `hft_rec`.
 
 | Variable | Size | Purpose |

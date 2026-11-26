@@ -511,6 +511,28 @@ size:
 endif
 
 # -----------------------------------------------------------------------
+# size-trend / size-baseline — every release build against the last
+# CDD Code Review's baseline (dev/size_trend.py; build_system.md
+# § Size gate); macro-cost — each macro's expansions summed per build
+# (dev/macro_cost.py; platform_layer.md § Gates)
+# -----------------------------------------------------------------------
+.PHONY: size-trend size-baseline macro-cost _release-all _print-asm
+_release-all:
+	@$(MAKE) --no-print-directory _one CPU=6510 _PROFILE=release _LABEL="6510 cse.prg"
+	@$(MAKE) --no-print-directory _one CPU=6502 _PROFILE=release _LABEL="6502 cse-6502.prg"
+	@$(MAKE) --no-print-directory _one PLATFORM=m65 _PROFILE=release _LABEL="m65   cse-m65.prg"
+size-trend: _release-all
+	@$(PYTHON) $(DEV)/size_trend.py
+size-baseline: _release-all
+	@$(PYTHON) $(DEV)/size_trend.py --record
+macro-cost: _release-all
+	@$(PYTHON) $(DEV)/macro_cost.py
+# The assembler flags and sources of one build, for dev/macro_cost.py.
+_print-asm:
+	@echo '$(AFLAGS)'
+	@echo '$(ASM_SRCS)'
+
+# -----------------------------------------------------------------------
 # clean
 # -----------------------------------------------------------------------
 .PHONY: clean
@@ -561,6 +583,9 @@ help:
 	@printf "%-15s %s\n" "test"         "Run all pytest tests (builds both debug + release)"
 	@printf "%-15s %s\n" "check-roms"   "Fail with copy instructions if rom/kernal_cbm.bin is missing"
 	@printf "%-15s %s\n" "size"         "Size breakdown of selected PRG (CPU=)"
+	@printf "%-15s %s\n" "size-trend"   "Every release build against dev/size_baseline.json (CDD Code Review)"
+	@printf "%-15s %s\n" "size-baseline" "Record dev/size_baseline.json (at a Code Review round's close)"
+	@printf "%-15s %s\n" "macro-cost"   "Each macro's sites and expanded bytes per release build"
 	@printf "%-15s %s\n" "m65-rom"      "Copy the MEGA65 ROM from xmega65's data into rom/mega65.rom"
 	@printf "%-15s %s\n" "clean"        "Remove the build/ directory"
 	@printf "%-15s %s\n" "clean-tables" "Remove generated table sources in src/"

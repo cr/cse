@@ -75,6 +75,9 @@
 | [`dev/instruction_set.py`](../dev/instruction_set.py) | implementation — authoritative opcode database; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/hashes.py`](../dev/hashes.py) | implementation — hash function definitions; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/size_report.py`](../dev/size_report.py) | implementation — binary size analysis |
+| [`dev/size_trend.py`](../dev/size_trend.py) | implementation — every release build, module by module, against the last CDD Code Review's baseline; its triggers ([§ Size gate](#size-gate), *Size trend*) |
+| [`dev/size_baseline.json`](../dev/size_baseline.json) | generated — the baseline, by `make size-baseline` at a Code Review round's close; back-link-exempt (JSON) |
+| [`tests/unit/test_size_trend.py`](../tests/unit/test_size_trend.py) | test contract — the size trend's thresholds and the baseline's builds |
 | [`dev/od65_syms.py`](../dev/od65_syms.py) | implementation — od65-based symbol extraction from .o files |
 | [`dev/scs_analysis.py`](../dev/scs_analysis.py) | implementation — SCS (shortest common superstring) analysis of CSE's string catalogue; standalone, not part of the build |
 | [`dev/scs_pack.py`](../dev/scs_pack.py) | implementation — SCS packer for CSE's string catalogue; standalone, not part of the build |
@@ -90,7 +93,7 @@
 | [`dev/audit_doc.py`](../dev/audit_doc.py) | implementation — runs the doc audits below in one report |
 | [`dev/audit_doc_depends_on.py`](../dev/audit_doc_depends_on.py) | implementation — doc audit: module docs' depends-on lists against the sources' imports, both directions |
 | [`dev/audit_doc_links.py`](../dev/audit_doc_links.py) | implementation — doc audit: every corpus link resolves (CDD Maintenance item 4) |
-| [`dev/audit_doc_module_bss.py`](../dev/audit_doc_module_bss.py) | implementation — doc audit: BSS sizes module docs state against the build |
+| [`dev/audit_doc_module_bss.py`](../dev/audit_doc_module_bss.py) | implementation — doc audit: BSS sizes module docs state against the c64 and m65 debug maps |
 | [`dev/audit_doc_numbers.py`](../dev/audit_doc_numbers.py) | implementation — doc audit: numerical claims against the code |
 | [`dev/audit_doc_owned_files.py`](../dev/audit_doc_owned_files.py) | implementation — the ownership audit (CDD Maintenance item 2, [README.md § Ownership](README.md#ownership)) |
 | [`dev/check_deps.py`](../dev/check_deps.py) | implementation — layer checker: every src import goes to the same or a lower layer of architecture.md's Modules table |
@@ -99,6 +102,8 @@
 | [`dev/audit_doc_structure.py`](../dev/audit_doc_structure.py) | implementation — doc audit: tone and structure (CDD Maintenance item 1) |
 | [`dev/audit_doc_symbols.py`](../dev/audit_doc_symbols.py) | implementation — doc audit: code symbols named in docs exist |
 | [`dev/audit_phase_markers.py`](../dev/audit_phase_markers.py) | implementation — historical-marker sweep (CDD Maintenance item 9) |
+| [`dev/audit_test_only.py`](../dev/audit_test_only.py) | implementation — exported symbols no product source names, with the exemption list (CDD Maintenance item 7; [testing.md § Test-only surface](testing.md#test-only-surface)) |
+| [`tests/unit/test_audit_test_only.py`](../tests/unit/test_audit_test_only.py) | test contract — no test-only surface in `src/`; the audit sees past a definition and an export |
 | [`dev/probe_chrout_repeated.py`](../dev/probe_chrout_repeated.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): where CHROUT lands output rows after an `LDTB1` reset |
 | [`dev/probe_chrout_zp.py`](../dev/probe_chrout_zp.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): which KERNAL ZP bytes CHROUT mutates |
 | [`dev/probe_ldtb1_encoding.py`](../dev/probe_ldtb1_encoding.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): what the KERNAL puts in `LDTB1` after its init |
@@ -329,6 +334,9 @@ Exomizer serves the C64 builds only, with its default target (`-t
 | Check ROMs | `make check-roms` | Fail with copy instructions when `rom/kernal_cbm.bin` is missing (a prerequisite of `test`) |
 | MEGA65 ROM | `make m65-rom` | Copy the MEGA65 ROM from xmega65's data directory to `rom/mega65.rom` ([§ MEGA65 ROM](#mega65-rom)) |
 | Size | `make size` | Size breakdown of selected release PRG (`CPU=`): the segments in file order (their sum the PRG's size), the modules, the categories; the memory map on `c64` only |
+| Size trend | `make size-trend` | Every release build (both platforms) against `dev/size_baseline.json`, module by module; exits non-zero on a trigger ([§ Size gate](#size-gate)) |
+| Size baseline | `make size-baseline` | Records `dev/size_baseline.json` from the release builds (at a CDD Code Review round's close) |
+| Macro cost | `make macro-cost` | Each macro's sites and expanded bytes per release build, thunk candidates marked ([platform_layer.md § Gates](platform_layer.md#gates)) |
 | Clean | `make clean` | Remove `build/` directory |
 | Clean tables | `make clean-tables` | Remove the generated table sources in `src/` and the tables stamp |
 | Themes | `make themes` | List available colour themes |
@@ -703,6 +711,19 @@ the spirit of the golden files:
   commit that wins a page raises the floor in the same commit;
   lowering it is a decision of its own, in a commit of its own, as a
   budget raise is.
+- **Cost line.**  A growth commit states the feature's estimate from
+  its Step 1 cost line beside the measured bytes; a miss beyond 50 %
+  or 64 B was a Scope Creep round before the commit
+  ([README § The CDD Method](README.md#the-cdd-method)).
+- **Size trend.**  The ratchet holds each build to its last size; it
+  does not ask whether the growth since the last review was the
+  price.  `make size-trend` does: it compares every release build,
+  module by module, with `dev/size_baseline.json`, which the last
+  [CDD Code Review](README.md#cdd-code-review) round recorded
+  (`make size-baseline`).  A build grown 4 % or more, or a module
+  grown 10 % and 64 B or more (a new module counts from 0), is a
+  trigger: a Code Review round of the grown modules joins the next
+  milestone gate (CDD Maintenance item 11).
 - **m65 work** may not grow any C64 build at all
   ([TODO § M65](TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1),
   acceptance gate 1); a C64 defect it finds is fixed as a C64 change

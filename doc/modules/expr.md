@@ -116,9 +116,9 @@ operand lives on the hardware stack ([§ Width propagation](#width-propagation))
 m65: none — both are expr.s's
 BSS, `_ex_tmp` 4 bytes ([zp.md § The m65 base page](zp.md#the-m65-base-page)).
 
-**BSS (7 bytes):** `last_err` (1, exported), `_ex_depth` (1, nesting
+**BSS (7 bytes; 218 on m65):** `last_err` (1, exported), `_ex_depth` (1, nesting
 depth), `expr_fwd` (1, exported), `_mul_tmp` (2), `_div_rem` (2).
-m65: 218 bytes — `_ex_tmp` (4), `_ex_digits` (1), `_mul_tmp` and
+m65: `_ex_tmp` (4), `_ex_digits` (1), `_mul_tmp` and
 `_div_rem` 4 each, `_ex_far` (1), `expr_bank` (2, exported,
 [§ 32-bit values](#32-bit-values-m65)), `_ex_sp` (1) and the operand
 stack `_ex_stk` (198,

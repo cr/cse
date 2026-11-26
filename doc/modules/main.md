@@ -247,7 +247,7 @@ break panel), `show_prompt`, and into `main_loop` — which leaves for
 Reached from `_main`, `handler_finalize`, `cse_recover`,
 `cse_end_debug` and (falling through) `cse_refresh`.
 
-**State** — **BSS (1 byte):** on c64; 56 on m65, which has no
+**State** — **BSS (1 byte; 56 on m65):** the m65 build has no
 `_irq_saved_a` and adds `vec_buf` (main.s keeps no mutable byte in
 CODE — [memory_design.md](../memory_design.md): no self-modifying
 code).  The warmstart SP is the constant `STACK_TOP`, the SP cold

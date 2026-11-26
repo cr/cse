@@ -88,6 +88,9 @@ complex modules (see Rules).
   **In:** / **Out:** / **Clobbers:** fields.
 - **State:** lists persistent module-level variables (BSS).
   Omit the line entirely if the module has no persistent state.
+- A module's BSS total is stated as `**BSS (N bytes):**`, or as
+  `**BSS (N bytes; M on m65):**` where the m65 build's count differs;
+  `dev/audit_doc_module_bss.py` checks both against the debug maps.
 - **Depends on:** is always present and always the last line of the
   Interface section.  Use "nothing" for leaf modules.
 
@@ -115,6 +118,16 @@ complex modules (see Rules).
   modules); choose `###` when it elaborates a Design point that
   only makes sense in context.
 - Flat prose + tables for simple modules.
+
+**Ported status** *(while pending)*
+- A module ported from another language or another shape (a hand port
+  from C, a second platform's body taken over) carries the line
+  `**Status:** ported YYYY-MM, structural review pending` directly
+  under the Template line, until a
+  [CDD Code Review](../README.md#cdd-code-review) round has had it; the
+  round removes the line.  The saving a port makes against its source
+  is the port's yield, not the module's state
+  ([README § The CDD Method](../README.md#the-cdd-method), Step 7).
 
 **Caveats**
 - Flat bullet list only.  No sub-bullets, no tables, no prose paragraphs.
