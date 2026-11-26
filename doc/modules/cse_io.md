@@ -52,7 +52,8 @@ the cell's colour RAM byte, through `_io_col`: a far pointer to
 `$FF80000` + the row's offset from the screen's start (the colour RAM
 of every mode starts at offset 0, as `restore_colors` fills it).
 `_io_scr_setup` sets `_io_col`'s offset with `_io_scr` (the cursor's
-row); `io_geometry` its upper bytes.  `io_colour` is the theme's
+row; its second entry `_io_row_x`, exported, takes the row in X —
+hilite.s's); `io_geometry` its upper bytes.  `io_colour` is the theme's
 foreground (`restore_colors` sets it) unless a caller sets another for
 a field and puts it back (the disassembler's rows, Phase H4).  The
 cursor and the range inversions flip bit 7 of the screen code and leave

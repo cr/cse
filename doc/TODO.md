@@ -633,6 +633,21 @@ commit, the feature commit); estimates are the m65 PRG's:
   mnemonic or directive, number, string, comment, the rest — and the
   editor runs it on every row it draws; its scroll copies the colour row
   with the text.
+  **H3 done 2026-11-26** (hilite.md, new; editor.md § Screen layout,
+  BSS, Depends-on; screen.md `row_copy`; cse_io.md `_io_row_x`;
+  architecture.md, L3).  **Measured:** m65 28 690 → 29 006 B (+316:
+  hilite.s, `row_copy` / `_col_copy`, the editor's hooks); estimate
+  250–300 B, within the bound.  Cycles (80 × 50, instructions on
+  M65Emu): a RETURN that redraws the rows below 37 k → 68 k (each row
+  lexed to its text's end; lexing the padding too was 113 k); a scroll
+  line 59 k → 26 k (the editor's row copy is now two DMA jobs a row, the
+  row and its colours, where it was a far byte loop — re-lexing every
+  row instead cost 129 k).  The grammar's comment runs to the text's
+  end, the padding after the text the default class.  C64 PRGs
+  byte-identical.  Tests: test_m65_hilite.py (the grammar model; the
+  editor's rows in every mode, after typing, after scrolls both ways;
+  on a black background, where the six classes differ; failed
+  before).
 - **H4 — the disassembler's rows (~25 B).**  `emit_dot` (`d`, the `.`
   echo, the break and step panels) prints the address and the bytes in
   their classes' colours and runs `hl_row` from the mnemonic.

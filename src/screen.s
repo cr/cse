@@ -14,7 +14,7 @@
 .ifdef PLATFORM_M65
         .export screen_mode_set, screen_save, screen_restore
         .export screen_stash, screen_unstash
-        .export colour_fill, hl_pal
+        .export colour_fill, hl_pal, row_copy
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
         .import io_geometry, io_kbd_flush
 .endif
@@ -336,6 +336,49 @@ _scr_copy:
         ldy #0
         jmp scr_dma
 
+; ── row_copy — screen row X to the row whose screen address is A/Y
+; (lo/hi), the width, with its colours: one DMA job each (m65: the
+; editor's row scrolls, hilite.md).  Clobbers A, X, Y.
+row_copy:
+        sta sj_dst
+        sty sj_dst+1
+        lda scr_lo,x
+        sta sj_src
+        lda scr_hi,x
+        sta sj_src+1
+        lda scr_bank
+        sta sj_src+2
+        sta sj_dst+2
+        lda scr_width
+        sta sj_count
+        lda #0
+        sta sj_count+1
+        ldx #DMA_COPY
+        ldy #0
+        jsr scr_dma
+        ; fall through: the same cells' colours
+; ── _col_copy — sj_src and sj_dst, two screen addresses, to their colour
+; RAM cells, then the same copy there (sj_count kept).  Clobbers A, X, Y.
+_col_copy:
+        ldx #3                  ; sj_dst, then sj_src
+@c:     lda sj_src,x
+        sec
+        sbc scr_lo              ; the offset from the screen's start
+        sta sj_src,x
+        lda sj_src+1,x
+        sbc scr_hi
+        sta sj_src+1,x
+        lda #COLOUR_RAM_BANK
+        sta sj_src+2,x
+        dex
+        dex
+        dex
+        bpl @c
+        lda #COLOUR_RAM_MB      ; both megabytes
+        tay
+        ldx #DMA_COPY
+        jmp scr_dma_mb
+
 ; ── _sj_swap — sj_src and sj_dst exchanged.  Clobbers A, X, Y.
 _sj_swap:
         ldx #2
@@ -585,21 +628,7 @@ screen_mode_set:
         ldx #DMA_COPY
         ldy #0
         jsr scr_dma             ; ascending: the overlap is safe
-        ; the colour rows the same way: row 1's colour cells (the width
-        ; on) to row 0's, the screen copy's count
-        lda scr_width
-        sta sj_src
-        lda #0
-        sta sj_src+1
-        sta sj_dst
-        sta sj_dst+1
-        lda #COLOUR_RAM_BANK
-        sta sj_src+2
-        sta sj_dst+2
-        lda #COLOUR_RAM_MB      ; both megabytes
-        tay
-        ldx #DMA_COPY
-        jsr scr_dma_mb
+        jsr _col_copy           ; the colour rows the same way
         ; the new row's colour cells: io_colour
         lda scr_size
         sec

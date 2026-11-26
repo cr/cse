@@ -39,6 +39,8 @@
         .import pet_to_scr              ; cse_io.s: the rows, the prompt field
 .ifdef PLATFORM_M65
         .import screen_save, screen_restore, colour_fill, theme_fg
+        .import hl_row                                  ; hilite.s
+        .import row_copy                                ; screen.s
 .endif
 .ifdef PLATFORM_C64
         .import cold_enter, cold_leave  ; CCALL (mem.s)
@@ -131,6 +133,9 @@ _load_overflow: .res 1         ; sticky: set if any insert during load
 repl_cur_x:     .res 1          ; saved REPL cursor X
 repl_cur_y:     .res 1          ; saved REPL cursor Y
 rl_row:         .res 1          ; ed_render_line: its row
+.ifdef PLATFORM_M65
+rl_end:         .res 1          ;   and the column its text ends at (hl_row's)
+.endif
 sel_lo:         .res 2          ; the selected lines (_select): the first
 sel_hi:         .res 2          ;   and the last
 sel_l0:         .res 2          ; ed_handle_key: ed_cur_line at its start
@@ -410,6 +415,10 @@ _seq_stats:
 ; Clobbers: A, Y.  X kept.
 .proc ed_render_line
         stx rl_row              ; the row, for the selection's inversion
+.ifdef PLATFORM_M65
+        lda WIDTH               ; the text's end: the row's, unless padded
+        sta rl_end
+.endif
         ; Setup screen pointer in ed_tmp
         lda scr_lo,x
         sta ed_tmp
@@ -430,7 +439,7 @@ _seq_stats:
         jmp @pad_done
 :
         jsr skip_gap_scr
-        bcs @pad                ; the text's end
+        bcs @pad_from           ; the text's end
         ; Read byte (Y, the column, kept)
 .ifdef PLATFORM_C64
         ldx #0
@@ -443,7 +452,7 @@ _seq_stats:
         bne :+
         inc ed_scr+1
 :       cmp #$0D
-        beq @pad                ; the CR: past it
+        beq @pad_from           ; the CR: past it
         jsr io_is_tab           ; $A0 or $09
         beq @tab
         jsr pet_to_scr          ; PETSCII → screen code, as io_putc (keeps Y)
@@ -462,6 +471,10 @@ _seq_stats:
         bne @tab
         beq @char_loop          ; (always)
 
+@pad_from:
+.ifdef PLATFORM_M65
+        sty rl_end              ; the text ends here (hl_row lexes to it)
+.endif
 @pad:   ; Pad rest of row with spaces
         cpy WIDTH
         bcs @pad_done
@@ -806,6 +819,11 @@ _line_back:                     ; ed_scr back to its line's start
         cpx @to
         bcs @done
         jsr ed_render_line      ; X kept
+.ifdef PLATFORM_M65
+        ldy #0                  ; its colours, lexed to the text's end
+        lda rl_end              ;   (hilite.md; X kept)
+        jsr hl_row
+.endif
         inx
         bne @render             ; (always)
 @done:  rts
@@ -829,20 +847,30 @@ _line_back:                     ; ed_scr back to its line's start
         jmp ed_render_status
 .endproc
 
-; ── _copy_row — screen row X copied to ed_scr's row, the whole width.
-; Clobbers A, Y, save_ptr.  X kept.
+; ── _copy_row — screen row X copied to ed_scr's row, the whole width
+; (m65: its colours too).  Clobbers A, Y, save_ptr.  X kept.
 .proc _copy_row
+.ifdef PLATFORM_M65
+        txa                     ; one DMA job for the row, one for its
+        pha                     ;   colours (screen.s's row_copy)
+        lda ed_scr
+        ldy ed_scr+1
+        jsr row_copy
+        pla
+        tax
+        rts
+.else
         lda scr_lo,x
         sta save_ptr
         lda scr_hi,x
         sta save_ptr+1
-        FAR_BANK_SCREEN save_ptr
         ldy LAST_COL
-@byte:  FAR_LDA save_ptr
-        FAR_STA ed_scr
+@byte:  lda (save_ptr),y
+        sta (ed_scr),y
         dey
         bpl @byte
         rts
+.endif
 .endproc
 
 ; ── ed_scroll_up — scroll screen up, render new bottom line ───

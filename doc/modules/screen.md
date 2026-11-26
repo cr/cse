@@ -46,6 +46,14 @@ palette); the mode's
 **Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
 clobbers)
 
+**`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
+screen address of another row.  **Out:** row X's `scr_width` cells
+copied to the other row, then their colour cells likewise, one DMA job
+each.  **Clobbers:** A, X, Y, the DMA job.  The editor's row scrolls
+([editor.md § Screen layout](editor.md#screen-layout)): a row's colours
+move with it.  `scroll_up` shares its second half (`_col_copy`: two
+screen addresses to their colour cells, the same copy there).
+
 **`colour_fill`** (m65): **In:** A = a colour.  **Out:** the mode's
 `scr_size` bytes of colour RAM = A, one DMA job.  **Clobbers:** A, X,
 Y, the DMA job.  `restore_colors`' tail; entering the editor and

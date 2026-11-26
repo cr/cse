@@ -123,7 +123,9 @@ check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
 io_blip, io_is_tab, pet_to_scr, scr_lo, scr_hi), mem (c64:
 cold_enter, cold_leave), disk (disk_save_seq, disk_load_seq,
 disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
-screen_restore), zp (cur_project_name, state, ed_dirty, ed_prompt,
+screen_restore, colour_fill, row_copy, theme_fg), hilite (m65:
+hl_row),
+zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
 `BUF_END` / `BUF_FLOOR` from platform.inc: the linker's
 `__CODE_RUN__` / `__BUF_FLOOR__` on c64, constants on m65; both
@@ -178,8 +180,9 @@ too, declared inside their `.proc`; CODE is never written
 The cursor moves keep their aimed-for column on the stack, and
 `_ins_capped` its saved `ed_dirty` / `ed_undo`.
 
-**BSS (39 bytes; 59 on m65):** the table's 33 and the six; m65 adds
-`ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
+**BSS (39 bytes; 60 on m65):** the table's 33 and the six; m65 adds
+`ED_PROMPT` (16), `UNDO_REC` (4) and `rl_end` (1, the column
+`ed_render_line`'s text ends at: `hl_row`'s lex limit), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 
 ### Internal functions
@@ -229,6 +232,13 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 ## Design
 
 ### Screen layout
+
+**Highlighting (m65).**  Every source row the editor draws is coloured
+by its syntax: `ed_render_range` runs hilite.s's `hl_row` on each row
+after `ed_render_line` has drawn it, and `_copy_row`, the scrolls'
+row copy, copies the row's colours with it (screen.s's `row_copy`, one
+DMA job for the row and one for its colours; [hilite.md](hilite.md)).  The status row stays in
+the foreground colour.
 
 ```
 Rows 0–21   Source text (ED_ROWS = 22 visible lines)
@@ -541,9 +551,11 @@ The source is not changed.
 its colour RAM), then `colour_fill` with `theme_fg` on entry; the
 context rows are copied from the save by the far byte loop; the
 source rows are not cleared first (`ed_render` writes every one).
-The row scrolls (`ed_scroll_up` / `ed_scroll_down`) stay the c64
-row-by-row copies on far pointers, `ED_LAST` rows of `WIDTH` bytes;
-the one-DMA-job scroll is screen.s's `scroll_up`, the REPL's.
+The row scrolls (`ed_scroll_up` / `ed_scroll_down`) copy row by row,
+`ED_LAST` rows: on c64 a byte loop, on m65 `row_copy`'s two DMA jobs a
+row (the row and its colours; a quarter of the byte loop's
+instructions in 80 × 50); the one-DMA-job scroll is screen.s's
+`scroll_up`, the REPL's.
 The status bar's right fields are written through `_ed_status_right`
 (the row's address + width − 40, so the c64 columns 19–39 serve);
 `free:` shows `PROG_LO`–`PROG_HI`, the whole field in `st_free`, and

@@ -37,7 +37,7 @@ Contract user code may rely on / must preserve:
 │ L4  asm_src, editor, disk, debugger, help (m65)                     │  application subsystems
 ├─────────────────────────────────────────────────────────────────────┤
 │ L3  asm_line, addr_mode, opcode_lookup, expr, dasm, breakpoints,    │  core engines
-│     gap_buffer                                                      │
+│     gap_buffer, hilite (m65)                                        │
 ├─────────────────────────────────────────────────────────────────────┤
 │ L2  screen, symtab, log, asm_err                                    │  structured services
 ├─────────────────────────────────────────────────────────────────────┤
@@ -94,6 +94,7 @@ kernel re-entry
 | opcode_lookup.s | 3 | (profile, mode) → opcode byte | [opcode_lookup.md](modules/opcode_lookup.md) |
 | expr.s | 3 | Recursive-descent expression parser | [expr.md](modules/expr.md) |
 | dasm.s | 3 | Opcode-map disassembler over the CPU set's generated tables; 45GS02 prefix peel on m65 | [dasm.md](modules/dasm.md) |
+| hilite.s | 3 | m65: syntax highlighting — a screen row's colours from its text (the editor, the disassembler's rows) | [hilite.md](modules/hilite.md) |
 | help.s | 4 | m65: the HELP popup — the cheat sheet in a bordered window over the screen | [help.md](modules/help.md) |
 | screen.s | 2 | Scroll, newline, cursor, color theme, vic_reset | [screen.md](modules/screen.md) |
 | symtab.s | 2 | Hash-table symbol storage with name heap (banking via mem.s) | [symtab.md](modules/symtab.md) |

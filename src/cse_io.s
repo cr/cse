@@ -25,6 +25,9 @@ CSE_IO_S = 1                    ; platform.inc: the BSS geometry is defined here
         .export scr_lo, scr_hi  ; shared row address tables (cse_io.md § RODATA)
         .export _io_scr_setup   ; shared row pointer setup (used by screen.s)
 .ifdef PLATFORM_M65
+        .export _io_row_x       ; the same for row X (hilite.s)
+.endif
+.ifdef PLATFORM_M65
         .export io_geometry, io_kbd_flush, io_cse_keys
 .endif
 
@@ -149,6 +152,9 @@ io_geometry:
 ; Clobbers A, X.
 _io_scr_setup:
         ldx IO_CY
+.ifdef PLATFORM_M65
+_io_row_x:                      ; (row X: hilite.s's)
+.endif
         lda scr_lo,x
         sta _io_scr
 .ifdef PLATFORM_M65
