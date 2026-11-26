@@ -184,7 +184,7 @@ test that sets `_au_no_acc`), asm_err (`asm_error`, `asm_expr_error`,
 `asm_pc`, `asm_out`, `asm_len`, `asm_cpu`, `asm_prof`,
 `asm_pidx`, `asm_base`, `asm_mode`, `asm_tmp`, `asm_tmp2`, `asm_ptr`,
 `asm_opr`, `mn_c1`–`mn_c3`); `.include`s `cpu_set.inc` (`MODE_*`, `ASM_CPU_*`,
-the set's `SET_EXT`, `HAS_ZONE_C`, `HAS_ZONE_D` —
+the set's `SET_EXT`, `HAS_ZONE_D` —
 [opcode_lookup.md § Owned files](opcode_lookup.md#owned-files)).
 
 ## Build-time variants
@@ -197,12 +197,12 @@ generated `cpu_set.inc` derives the set's switches from them: the
 classifier, the gate and the zones compiled in depend on the set — so
 the module ships as distinct binaries, each with its own contract.
 
-| Variant | Feature `-D` flags | Classifier | Gate (`SET_EXT`: extension / `cat` 11) | Illegal gate | Zones (`HAS_ZONE_C/D`) | Accepts |
+| Variant | Feature `-D` flags | Classifier | Gate (`SET_EXT`: extension / `cat` 11) | Illegal gate | Fixed zones (`HAS_ZONE_D`) | Accepts |
 |---|---|---|---|---|---|---|
-| **c64-6502** | `CPU_6502` `USE_MN6` | mn6 (56 legal only) | — (not compiled) | — (not compiled) | A B F | legal NMOS |
-| **c64-6510** | `CPU_6510` | mn7 (102: legal + illegal) | — (not compiled) | **compiled in** | A B F C | legal + illegals |
-| **the CMOS mode** (bundles only) | `CPU_65C02` `CMOS_SUPPORT` | mn7 (68: legal + CMOS) | compiled in | — (not compiled) | A B F C D E | legal + CMOS |
-| **m65-45gs02** | `CPU_45GS02` `MEGA_SUPPORT` | mn7gs, m65 keys (98) | compiled in, with the Q names | — | A B F C D E, Q, H | legal + 4510 (the 65C02's instructions among them); Q and far forms at `asm_cpu=4` |
+| **c64-6502** | `CPU_6502` `USE_MN6` | mn6 (56 legal only) | — (not compiled) | — (not compiled) | A B | legal NMOS |
+| **c64-6510** | `CPU_6510` | mn7 (102: legal + illegal) | — (not compiled) | **compiled in** | A B | legal + illegals |
+| **the CMOS mode** (bundles only) | `CPU_65C02` `CMOS_SUPPORT` | mn7 (68: legal + CMOS) | compiled in | — (not compiled) | A B D E | legal + CMOS |
+| **m65-45gs02** | `CPU_45GS02` `MEGA_SUPPORT` | mn7gs, m65 keys (98) | compiled in, with the Q names | — | A B D E | legal + 4510 (the 65C02's instructions among them); Q and far forms at `asm_cpu=4` |
 
 Every build also passes `DEFAULT_CPU`, `CPU_CEIL` and `TAB_WIDTH`
 (Makefile `_<cpu>_DEFS`); asm_line reads none of them.
@@ -267,25 +267,24 @@ bundle in `TestCpuGateCmosBundle` and `TestCpuGate6510Bundle`
 **Zone dispatch:** The effective profile's zone
 ([opcode_lookup.md § Profile index layout](opcode_lookup.md#profile-index-layout))
 determines which path assembles the instruction.  A `pidx` below the
-generated `ASM_ZONE_G` is a fixed zone and indexes the jump table
-directly (order A B F C D E, the table holding only the zones the set
-has — `HAS_ZONE_C`, `HAS_ZONE_D`; on m65 zone B is three profiles,
-`pidx` 1–3 — `REL`, `REL` + `REL16`, `REL16` — and the table holds
-zone B three times); the rest is multi-mode:
+generated `ASM_ZONE_G` is a fixed zone, numbered A B D E — a set has
+only the zones it needs (the C64 sets A B; D and E where
+`HAS_ZONE_D`); on m65 zone B is three profiles, `pidx` 1–3 — `REL`,
+`REL` + `REL16`, `REL16`.  A compare chain picks the zone: `pidx` ≥
+`ASM_ZONE_G` multi-mode, 0 zone A, below `ASM_ZONE_D` zone B, then D
+and E.  The rest is multi-mode:
 
 | Zone | Mode | Examples |
 |------|------|---------|
 | A | Implied — the operand must be empty (end of line, `;` or `//` comment), else `;?syntax` | BRK, CLC, DEX, NOP, RTS; on m65 also TAZ, MAP, EOM, … |
 | B | Branch (REL; REL16 on `MEGA_SUPPORT`, where zone B is a range of profiles: `REL`, `REL` + `REL16`, `REL16` only) | BCC, BEQ, BNE, BPL, …; on m65 also BRA, BSR |
-| C | Immediate only | illegal ANC/ALR/…; on m65 RTN (the CMOS mode: an unused profile) |
 | D | Bit-op ZP (RMB/SMB): the digit suffix is the bit | RMB0–7, SMB0–7 |
 | E | Bit-op ZP,REL (BBR/BBS): the digit is the bit, then a branch target as zone B (`REL` only) | BBR0–7, BBS0–7 |
-| F | Absolute only | JSR (the C64 sets, the CMOS mode); ASW, ROW (m65) |
 | G | Multi-mode extension pairs | DEC, INC, BIT, JMP, LDA, …; JSR on m65 |
 | Q | Multi-mode quad groups (`MEGA_SUPPORT`) | LDA/LDQ, ADC/ADCQ, ASL/ASLQ, … |
-| H | Multi-mode, the rest | LDX, STX, CPX, CPY, … |
+| H | Multi-mode, the rest — an absolute-only or immediate-only key among them | LDX, STX, CPX, CPY, …; JSR (the C64 sets, the CMOS mode), the 6510's ANC/ALR/…; ASW, ROW, RTN (m65) |
 
-Zones A–F handle fixed single-shape instructions inline.  Zones G, Q
+Zones A, B, D and E handle their single shape inline.  Zones G, Q
 and H call `mode_parse` to determine the addressing mode, then
 `asm_opcode_lookup`, which rejects a mode the profile does not accept
 (→ `asm_error`, `;?syntax`) and otherwise returns the opcode byte;
@@ -332,7 +331,9 @@ overflow (`last_err` = 3, `asm_expr_error`: `;?expr ovfl`, in a source
 literal that fits (`#$0012`) is fine.  Not checked for an operand that
 read an undefined symbol (`expr_fwd` bit 7 — pass 0 only sizes it); on
 an IMM16 profile (`MEGA_SUPPORT`) the full word is emitted instead.
-`_asm_imm_chk` runs in zone C and in the multi-mode zones (G, Q, H).
+`_asm_imm_chk` runs in the multi-mode zones (G, Q, H), before the
+mode check: on the C64 builds a wide `#` operand is `;?expr ovfl` on a
+key without `IMM` too (`stx #$1234`, `jsr #$1234`).
 
 ### IMM16 promotion (`MEGA_SUPPORT`)
 

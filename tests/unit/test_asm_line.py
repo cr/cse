@@ -264,12 +264,12 @@ class TestCpuGate6510Bundle:
 # different zones to catch any USE_MN6 regression in the assembly
 # pipeline outside asm_line itself.
 _LEGAL_SMOKE_CASES = [
-    ("LDA #$42",    bytes([0xA9, 0x42])),   # Zone C (immediate)
+    ("LDA #$42",    bytes([0xA9, 0x42])),   # Zone G (IMM)
     ("LDA $42",     bytes([0xA5, 0x42])),   # Zone G (multi-mode ZP)
     ("LDA $1234",   bytes([0xAD, 0x34, 0x12])),  # Zone G (ABS)
     ("LDA $1234,X", bytes([0xBD, 0x34, 0x12])),  # Zone G (ABX)
     ("STA $42",     bytes([0x85, 0x42])),   # profile 8 (STA group)
-    ("JSR $1234",   bytes([0x20, 0x34, 0x12])),  # Zone F (ABS only)
+    ("JSR $1234",   bytes([0x20, 0x34, 0x12])),  # Zone H (ABS only)
     ("BEQ $0002",   bytes([0xF0, 0x00])),   # Zone B (relative)
     ("NOP",         bytes([0xEA])),         # Zone A (implied)
     ("ASL A",       bytes([0x0A])),         # Zone G ACC (explicit)
@@ -877,7 +877,8 @@ class TestImmediateRange:
 
     @pytest.mark.parametrize("source,cpu", [
         ("LDA #$1234", 2), ("LDA #256", 2), ("LDA #-129", 2), ("LDX #$0100", 2),
-        ("ANC #$100", 1),                     # zone C (immediate-only)
+        ("ANC #$100", 1),                     # an immediate-only key
+        ("JSR #$1234", 2), ("STX #$1234", 2),   # no IMM: the range is judged first
     ])
     def test_refused_as_overflow(self, asm_syms, asm_6510_syms, source, cpu):
         syms = asm_6510_syms if cpu == 1 else asm_syms

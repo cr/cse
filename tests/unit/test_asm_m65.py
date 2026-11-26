@@ -132,6 +132,10 @@ def test_mnemonic_word(syms, source, cpu, want):
     ("LDA [$12],Y", 4, ("E", SYNTAX)),
     ("LDA ($12,SP),Y", 4, b"\xe2\x12"), ("LDA ($12,S),Y", 4, b"\xe2\x12"),
     ("LDA ($1234),Z", 4, ("E", SYNTAX)),
+    # a single-mode key is multi-mode: a far operand off the 45GS02 is ;?cpu
+    # before its mode is judged (asm_line.md § Prefixes)
+    ("ASW [$12]", 3, ("E", CPU)), ("RTN [$12],Z", 3, ("E", CPU)),
+    ("ASW [$12]", 4, ("E", SYNTAX)), ("ASW $1234", 3, b"\xcb\x34\x12"),
 ])
 def test_indirect_forms(syms, source, cpu, want):
     assert asm(syms, source, cpu) == want

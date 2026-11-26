@@ -51,22 +51,22 @@ mn7_base_op:
         .byte   $C7,$9E,$9C,$00,$EA,$00,$00,$CA  ; DCP SHX SHY --- NOP --- --- DEX
         .byte   $88,$00,$30,$67,$00,$9E,$00,$00  ; DEY --- BMI RRA --- SXA --- ---
 mn7_profile:
-        .byte   $07,$00,$83,$88,$00,$05,$07,$00  ; ROL TXA AAC SRE --- CMP ROR ---
-        .byte   $00,$01,$00,$00,$95,$00,$00,$07  ; --- BVC CLC CLD TOP --- --- ASL
-        .byte   $00,$83,$88,$00,$08,$83,$05,$84  ; CLI ALR ASO TXS STA ASR ADC AAX
-        .byte   $00,$01,$83,$05,$83,$00,$00,$00  ; RTI BVS ANC AND ANE CLV SEC SED
-        .byte   $01,$0E,$00,$92,$00,$88,$88,$00  ; BNE JMP RTS SYA SEI ISB ISC TYA
-        .byte   $00,$86,$05,$13,$14,$00,$80,$80  ; --- AHX SBC STX STY --- CIM HLT
-        .byte   $80,$0A,$8C,$00,$88,$89,$00,$00  ; JAM BIT IGN --- LSE AXA --- ---
-        .byte   $00,$02,$0C,$00,$00,$86,$86,$83  ; --- JSR INC --- PLA LAR LAS SBX
-        .byte   $05,$07,$00,$8F,$88,$00,$00,$83  ; LDA LSR --- LAX RLA BRK --- AXS
-        .byte   $83,$83,$88,$00,$8D,$80,$00,$00  ; ARR SKB INS PLP DOP KIL PHA INX
-        .byte   $00,$00,$05,$00,$00,$83,$88,$10  ; INY --- EOR --- --- USB SLO LDX
-        .byte   $11,$01,$89,$01,$83,$00,$86,$84  ; LDY BPL SHA BCC XAA PHP TAS SAX
-        .byte   $92,$83,$0C,$00,$00,$00,$00,$00  ; SAY LXA DEC TAX TAY --- --- TSX
-        .byte   $01,$0B,$0B,$01,$86,$88,$86,$05  ; BEQ CPX CPY BCS SHS DCM XAS ORA
-        .byte   $88,$86,$92,$00,$00,$00,$00,$00  ; DCP SHX SHY --- NOP --- --- DEX
-        .byte   $00,$00,$01,$88,$00,$86,$00,$00  ; DEY --- BMI RRA --- SXA --- ---
+        .byte   $06,$00,$82,$87,$00,$04,$06,$00  ; ROL TXA AAC SRE --- CMP ROR ---
+        .byte   $00,$01,$00,$00,$95,$00,$00,$06  ; --- BVC CLC CLD TOP --- --- ASL
+        .byte   $00,$82,$87,$00,$07,$82,$04,$83  ; CLI ALR ASO TXS STA ASR ADC AAX
+        .byte   $00,$01,$82,$04,$82,$00,$00,$00  ; RTI BVS ANC AND ANE CLV SEC SED
+        .byte   $01,$0D,$00,$92,$00,$87,$87,$00  ; BNE JMP RTS SYA SEI ISB ISC TYA
+        .byte   $00,$85,$04,$13,$14,$00,$80,$80  ; --- AHX SBC STX STY --- CIM HLT
+        .byte   $80,$09,$8B,$00,$87,$88,$00,$00  ; JAM BIT IGN --- LSE AXA --- ---
+        .byte   $00,$0E,$0B,$00,$00,$85,$85,$82  ; --- JSR INC --- PLA LAR LAS SBX
+        .byte   $04,$06,$00,$8F,$87,$00,$00,$82  ; LDA LSR --- LAX RLA BRK --- AXS
+        .byte   $82,$82,$87,$00,$8C,$80,$00,$00  ; ARR SKB INS PLP DOP KIL PHA INX
+        .byte   $00,$00,$04,$00,$00,$82,$87,$10  ; INY --- EOR --- --- USB SLO LDX
+        .byte   $11,$01,$88,$01,$82,$00,$85,$83  ; LDY BPL SHA BCC XAA PHP TAS SAX
+        .byte   $92,$82,$0B,$00,$00,$00,$00,$00  ; SAY LXA DEC TAX TAY --- --- TSX
+        .byte   $01,$0A,$0A,$01,$85,$87,$85,$04  ; BEQ CPX CPY BCS SHS DCM XAS ORA
+        .byte   $87,$85,$92,$00,$00,$00,$00,$00  ; DCP SHX SHY --- NOP --- --- DEX
+        .byte   $00,$00,$01,$87,$00,$85,$00,$00  ; DEY --- BMI RRA --- SXA --- ---
 .endif
 
 .ifdef CPU_65C02
@@ -112,21 +112,21 @@ mn7_base_op:
         .byte   $00,$00,$00,$00,$EA,$0F,$8F,$CA  ; --- --- --- --- NOP BBR BBS DEX
         .byte   $88,$00,$30,$00,$00,$00,$00,$00  ; DEY --- BMI --- --- --- --- ---
 mn7_profile:
-        .byte   $10,$00,$00,$00,$C8,$46,$10,$00  ; ROL TXA --- --- TRB CMP ROR ---
-        .byte   $00,$01,$00,$00,$00,$00,$00,$10  ; --- BVC CLC CLD --- --- --- ASL
-        .byte   $00,$00,$00,$00,$4E,$00,$46,$00  ; CLI --- --- TXS STA --- ADC ---
-        .byte   $00,$01,$00,$46,$00,$00,$00,$00  ; RTI BVS --- AND --- CLV SEC SED
-        .byte   $01,$4C,$00,$00,$00,$00,$00,$00  ; BNE JMP RTS --- SEI --- --- TYA
-        .byte   $00,$00,$46,$14,$15,$D6,$00,$00  ; --- --- SBC STX STY STZ --- ---
-        .byte   $00,$48,$00,$C4,$00,$00,$00,$C4  ; --- BIT --- RMB --- --- --- SMB
-        .byte   $00,$02,$4A,$C1,$00,$00,$00,$00  ; --- JSR INC BRA PLA --- --- ---
-        .byte   $46,$10,$00,$00,$00,$00,$00,$00  ; LDA LSR --- --- --- BRK --- ---
+        .byte   $0E,$00,$00,$00,$C6,$44,$0E,$00  ; ROL TXA --- --- TRB CMP ROR ---
+        .byte   $00,$01,$00,$00,$00,$00,$00,$0E  ; --- BVC CLC CLD --- --- --- ASL
+        .byte   $00,$00,$00,$00,$4C,$00,$44,$00  ; CLI --- --- TXS STA --- ADC ---
+        .byte   $00,$01,$00,$44,$00,$00,$00,$00  ; RTI BVS --- AND --- CLV SEC SED
+        .byte   $01,$4A,$00,$00,$00,$00,$00,$00  ; BNE JMP RTS --- SEI --- --- TYA
+        .byte   $00,$00,$44,$13,$14,$D5,$00,$00  ; --- --- SBC STX STY STZ --- ---
+        .byte   $00,$46,$00,$C2,$00,$00,$00,$C2  ; --- BIT --- RMB --- --- --- SMB
+        .byte   $00,$10,$48,$C1,$00,$00,$00,$00  ; --- JSR INC BRA PLA --- --- ---
+        .byte   $44,$0E,$00,$00,$00,$00,$00,$00  ; LDA LSR --- --- --- BRK --- ---
         .byte   $00,$00,$00,$00,$00,$00,$00,$00  ; --- --- --- PLP --- --- PHA INX
-        .byte   $00,$C8,$46,$C0,$C0,$00,$00,$12  ; INY TSB EOR PLX PLY --- --- LDX
-        .byte   $13,$01,$00,$01,$00,$00,$00,$00  ; LDY BPL --- BCC --- PHP --- ---
-        .byte   $00,$00,$4A,$00,$00,$C0,$C0,$00  ; --- --- DEC TAX TAY PHX PHY TSX
-        .byte   $01,$11,$11,$01,$00,$00,$00,$46  ; BEQ CPX CPY BCS --- --- --- ORA
-        .byte   $00,$00,$00,$00,$00,$C5,$C5,$00  ; --- --- --- --- NOP BBR BBS DEX
+        .byte   $00,$C6,$44,$C0,$C0,$00,$00,$11  ; INY TSB EOR PLX PLY --- --- LDX
+        .byte   $12,$01,$00,$01,$00,$00,$00,$00  ; LDY BPL --- BCC --- PHP --- ---
+        .byte   $00,$00,$48,$00,$00,$C0,$C0,$00  ; --- --- DEC TAX TAY PHX PHY TSX
+        .byte   $01,$0F,$0F,$01,$00,$00,$00,$44  ; BEQ CPX CPY BCS --- --- --- ORA
+        .byte   $00,$00,$00,$00,$00,$C3,$C3,$00  ; --- --- --- --- NOP BBR BBS DEX
         .byte   $00,$00,$01,$00,$00,$00,$00,$00  ; DEY --- BMI --- --- --- --- ---
 .endif
 
@@ -175,19 +175,19 @@ mn7_base_op:
 mn7_profile:
         .byte   $C0,$C0,$00,$00,$C0,$C2,$00,$00  ; PHY PHZ TAX TAY TAZ BRA --- ---
         .byte   $00,$00,$00,$C0,$00,$41,$00,$00  ; --- --- --- TYS --- BCC --- BRK
-        .byte   $50,$50,$00,$5A,$41,$41,$00,$00  ; AND ADC --- DEC BPL BNE --- ---
-        .byte   $13,$41,$00,$00,$C0,$41,$D5,$00  ; ASL BEQ CLC CLD CLE BCS ASR NOP
-        .byte   $00,$9C,$C3,$C4,$23,$23,$E4,$E5  ; CLI DEQ BSR ASW CPX CPY CPZ DEW
-        .byte   $00,$00,$C0,$13,$41,$00,$57,$5A  ; DEX DEY DEZ ROL BVC CLV BIT INC
-        .byte   $00,$13,$C7,$C7,$00,$41,$C4,$00  ; --- ROR BBR BBS --- BMI ROW ---
-        .byte   $00,$50,$00,$5D,$41,$9C,$00,$E9  ; --- ORA --- LDA BVS INQ --- NEG
-        .byte   $50,$00,$4A,$E5,$00,$00,$C0,$00  ; CMP --- JSR INW INX INY INZ ---
-        .byte   $00,$92,$13,$9F,$00,$00,$EC,$00  ; --- ORQ LSR LDQ PLA --- TRB SEC
-        .byte   $00,$C0,$26,$27,$E8,$00,$C0,$00  ; SED SEE LDX LDY LDZ SEI TZA ---
-        .byte   $00,$00,$EC,$00,$48,$60,$C0,$00  ; TXA --- TSB PLP JMP STA MAP ---
-        .byte   $00,$00,$00,$C0,$C0,$C0,$C5,$50  ; --- RTI --- PLX PLY PLZ RTN SBC
-        .byte   $00,$C0,$00,$00,$C0,$A2,$C6,$00  ; PHA TBA TXS RTS TAB STQ RMB ---
-        .byte   $00,$C0,$C6,$00,$4C,$4E,$EB,$00  ; TSX TSY SMB --- STX STY STZ PHP
-        .byte   $C0,$00,$00,$00,$00,$50,$EA,$C0  ; EOM TYA --- --- --- EOR PHW PHX
+        .byte   $4E,$4E,$00,$58,$41,$41,$00,$00  ; AND ADC --- DEC BPL BNE --- ---
+        .byte   $11,$41,$00,$00,$C0,$41,$D3,$00  ; ASL BEQ CLC CLD CLE BCS ASR NOP
+        .byte   $00,$9A,$C3,$C8,$21,$21,$E2,$E3  ; CLI DEQ BSR ASW CPX CPY CPZ DEW
+        .byte   $00,$00,$C0,$11,$41,$00,$55,$58  ; DEX DEY DEZ ROL BVC CLV BIT INC
+        .byte   $00,$11,$C5,$C5,$00,$41,$C8,$00  ; --- ROR BBR BBS --- BMI ROW ---
+        .byte   $00,$4E,$00,$5B,$41,$9A,$00,$E7  ; --- ORA --- LDA BVS INQ --- NEG
+        .byte   $4E,$00,$48,$E3,$00,$00,$C0,$00  ; CMP --- JSR INW INX INY INZ ---
+        .byte   $00,$90,$11,$9D,$00,$00,$EB,$00  ; --- ORQ LSR LDQ PLA --- TRB SEC
+        .byte   $00,$C0,$24,$25,$E6,$00,$C0,$00  ; SED SEE LDX LDY LDZ SEI TZA ---
+        .byte   $00,$00,$EB,$00,$46,$5E,$C0,$00  ; TXA --- TSB PLP JMP STA MAP ---
+        .byte   $00,$00,$00,$C0,$C0,$C0,$E9,$4E  ; --- RTI --- PLX PLY PLZ RTN SBC
+        .byte   $00,$C0,$00,$00,$C0,$A0,$C4,$00  ; PHA TBA TXS RTS TAB STQ RMB ---
+        .byte   $00,$C0,$C4,$00,$4A,$4C,$EA,$00  ; TSX TSY SMB --- STX STY STZ PHP
+        .byte   $C0,$00,$00,$00,$00,$4E,$E8,$C0  ; EOM TYA --- --- --- EOR PHW PHX
 .endif
 

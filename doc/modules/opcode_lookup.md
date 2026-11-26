@@ -9,7 +9,7 @@
 | [`src/opcode_lookup.s`](../../src/opcode_lookup.s) | implementation |
 | [`src/mn_asm_tables.s`](../../src/mn_asm_tables.s) | generated — one block per CPU set: `asm_row` (1 B per profile) + `asm_delta` (the delta rows) + `asm_oplen` (operand bytes per mode; read by asm_line) + `ASM_ZONE_G` (and `ASM_ZONE_D` where the set has the digit zones; on m65 also `ASM_ZONE_Q`, `ASM_ZONE_H`, zone B being `pidx` 1–3), produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
 | [`src/mn_modes.s`](../../src/mn_modes.s) | generated — one block per CPU set: the profile validity masks, one plane per 8 modes (`mn_modes_lo`, `mn_modes_hi`; on `MEGA_SUPPORT`, with 20 modes, a third plane `mn_modes_x`), 1 B per profile per plane, produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
-| [`src/cpu_set.inc`](../../src/cpu_set.inc) | generated, `.include`d by asm_line.s, addr_mode.s, dasm.s, repl.s and debugger.s — the mode constants `MODE_*` ([§ Mode constants](#mode-constants)), the `asm_cpu` values `ASM_CPU_*`, and per CPU set `INSN_MAX` (the longest instruction, prefixes included: 3, m65 5), `SET_EXT` (the set has a CPU past the NMOS: extension profiles, `cat` 11 keys — the CMOS mode, m65), `HAS_ZONE_C` / `HAS_ZONE_D` (the fixed zones the set numbers; D implies E).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
+| [`src/cpu_set.inc`](../../src/cpu_set.inc) | generated, `.include`d by asm_line.s, addr_mode.s, dasm.s, repl.s and debugger.s — the mode constants `MODE_*` ([§ Mode constants](#mode-constants)), the `asm_cpu` values `ASM_CPU_*`, and per CPU set `INSN_MAX` (the longest instruction, prefixes included: 3, m65 5), `SET_EXT` (the set has a CPU past the NMOS: extension profiles, `cat` 11 keys — the CMOS mode, m65), `HAS_ZONE_D` (the set numbers the digit zones D and E).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
 | [`src/oplen_tbl.s`](../../src/oplen_tbl.s) | generated — packed opcode → instruction length (RODATA, 64 B, 2 bits per opcode).  The 6510's lengths (a crash opcode (JAM) is 1 byte), for the 6502 build only (`CPU_6502`: its views list no illegal opcode); empty on the 6510 and m65 builds, where the step takes the disassembler's 6510 / 45GS02 length, prefixes included ([debugger.md § Next-PC](debugger.md#next-pc)).  Produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py).  Consumer: `debugger.s` (`step_next_pc`, the 6502 build); back-link-exempt (generated) |
 | [`tests/unit/test_opcode_lookup.py`](../../tests/unit/test_opcode_lookup.py) | test contract (every profile × mode of every CPU set; end to end by test_asm_line.py::test_assemble) |
 
@@ -88,30 +88,28 @@ key's zone is how asm_line *parses* it, not only what it encodes:
 |---|---|---|
 | A | implied-only profiles | asm_line inline |
 | B | branch profiles (modes ⊆ {REL, REL16}) | asm_line inline |
-| F | absolute-only profiles | asm_line inline |
-| C | immediate-only profiles | asm_line inline |
 | D | digit-zone ZP (`RMB`/`SMB`) | asm_line inline |
 | E | digit-zone ZPREL (`BBR`/`BBS`) | asm_line inline |
 | G | multi-mode extension pairs: (NMOS profile, extension profile) adjacent | mode_parse + lookup |
 | Q | (`MEGA_SUPPORT` only) the 45GS02 quad groups: (NMOS, extension, Q) or (plain, Q), adjacent | mode_parse + lookup |
-| H | the remaining multi-mode profiles | mode_parse + lookup |
+| H | the remaining profiles (an absolute-only or immediate-only one among them) | mode_parse + lookup |
 
-- The **fixed zones** come first, in the order A B F C D E, one
-  profile each on the C64 CPU sets, and a set numbers only the zones
-  it has: the order makes every set's zones a prefix (6502: A B F;
-  6510: A B F C), so no C64 set carries an empty profile and
-  asm_line's jump table is indexed by `pidx` directly.  The CMOS mode
-  has D and E but no zone C key: its C is one unused profile, so D and
-  E keep their places.
+- The **fixed zones** come first, in the order A B D E, one profile
+  each on the C64 CPU sets (zone B three on m65), and a set numbers
+  only the zones it has: every set's zones are a prefix (the C64
+  sets: A B; the CMOS mode and m65: A B D E), so no set carries an
+  empty profile.  A single-shape key outside them (`JSR`'s `ABS`, the
+  6510's immediate-only illegals, the 4510's `ASW` `ROW` `RTN`) is
+  multi-mode: its mode mask gives the opcode and the refusals.
 - **`ASM_ZONE_D`** (generated, on the sets with the digit zones) is
-  zone D's `pidx`, E the next — asm_line's digit-suffix check.
+  zone D's `pidx`, E the next — asm_line's dispatch and digit-suffix
+  check.
 - **`ASM_ZONE_G`** (generated) is the first multi-mode `pidx`; the
   m65 block adds the bounds its dispatch needs (the branch zone's
   range, `ASM_ZONE_Q`, `ASM_ZONE_H`).
 - The two members of an **extension pair** are adjacent — the
-  extension of a key is at `pidx + 1` — and both multi-mode; where a
-  4510 extension leaves its NMOS profile's fixed zone (`JSR`: `ABS` →
-  `ABS`/`IND`/`AIX`), both members lie in zone G.  The Q profile of a
+  extension of a key is at `pidx + 1` — and both multi-mode (`JSR` on
+  m65: `ABS` → `ABS`/`IND`/`AIX`, in zone G).  The Q profile of a
   key is at its *effective* profile + 1
   ([asm_line.md § asm_cpu × category gate matrix](asm_line.md#asm_cpu--category-gate-matrix)).
 - **Sharing.**  A multi-mode key shares the `pidx` of any multi-mode

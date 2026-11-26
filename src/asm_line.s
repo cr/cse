@@ -69,7 +69,7 @@
         .importzp ASM_ZONE_G            ; first multi-mode pidx (generated constant)
 
         .include "cpu_set.inc"          ; MODE_*, ASM_CPU_*, the set's switches
-                                        ; (SET_EXT, HAS_ZONE_C, HAS_ZONE_D)
+                                        ; (SET_EXT, HAS_ZONE_D)
 
 ; The digit zones D/E (RMB SMB BBR BBS, HAS_ZONE_D) exist in the CMOS mode
 ; and the 4510 set; only they read a digit suffix (asm_line.md § Mnemonic word).
@@ -372,13 +372,6 @@ _asm_prefixes:
         rts
 .endif
 
-; ── _asm_emit_base_opr — emit asm_base then asm_opr[0] ──────────────────────
-_asm_emit_base_opr:
-        lda asm_base
-        jsr _asm_emit
-        lda asm_opr
-        jmp _asm_emit           ; tail call
-
 ; ═════════════════════════════════════════════════════════════════════════════
 ; _asm_line_core  —  assembler core
 ; ═════════════════════════════════════════════════════════════════════════════
@@ -584,62 +577,136 @@ _asm_line_core:
         ldy #0
 
         ; ── zone dispatch ─────────────────────────────────────────────────────
-        ; pidx < ASM_ZONE_G is a fixed zone; the generator numbers them
-        ; A B F C D E and gives a CPU set only the zones it has, so the
-        ; table below is indexed by pidx directly (on m65 zone B is
-        ; three profiles, REL, REL + REL16, REL16: pidx 1-3).
+        ; pidx < ASM_ZONE_G is a fixed zone, numbered A B D E (a CPU set
+        ; has only the zones it needs: the C64 sets A B; on m65 zone B is
+        ; three profiles, REL, REL + REL16, REL16: pidx 1-3); the rest is
+        ; multi-mode (asm_line.md § Design).
         lda asm_pidx
         cmp #ASM_ZONE_G
-        bcc :+
-        jmp @zone_gh            ; multi-mode G/H
-:       tax
-        lda @ztbl_hi,x
-        pha
-        lda @ztbl_lo,x
-        pha
-        rts                     ; RTS trick → dispatches to (addr+1)
+        bcc @fixed
 
-@ztbl_lo:
-        .byte <(@zone_a-1), <(@zone_b-1)
+; ── Zone G/H: multi-mode (pidx >= ASM_ZONE_G) ────────────────────────────────
+        ; Parse the addressing-mode argument.
+        jsr mode_parse
+        sta asm_mode
 .ifdef MEGA_SUPPORT
-        .byte <(@zone_b-1), <(@zone_b-1)
+        jsr _asm_m65_mode       ; far, IMM16; A = asm_mode
 .endif
-        .byte <(@zone_f-1)
-.ifdef HAS_ZONE_C
-        .byte <(@zone_c-1)
-.endif
-.ifdef HAS_ZONE_D
-        .byte <(@zone_d-1), <(@zone_e-1)
-.endif
-@ztbl_hi:
-        .byte >(@zone_a-1), >(@zone_b-1)
+        cmp #MODE_IMM
+        bne :+
+        jsr _asm_imm_chk        ; A = MODE_IMM kept (≠ 0)
+:
+        ; ── IMP → ACC promotion for ACC-accepting profiles ────────────────
+        ; A bare mnemonic on an ACC-accepting profile (ASL, LSR, ROL,
+        ; ROR; CMOS DEC, INC) means accumulator mode.  mode_parse
+        ; returns MODE_IMP for an empty operand; promote to MODE_ACC here
+        ; when the profile accepts ACC.  We reuse `_au_no_acc` (set above
+        ; from the same `mn_modes_lo[asm_pidx] & MODE_ACC_BIT` test that
+        ; gates the SC_A path in mode_parse) instead of re-reading the
+        ; table — same signal, half the bytes.  Profiles that reject ACC
+        ; keep MODE_IMP and fall to asm_opcode_lookup, which rejects (the
+        ; documented "bare implied is invalid for non-ACC multi-mode"
+        ; path).  See doc/modules/asm_line.md § ACC mode handling.
+        cmp #0                  ; MODE_IMP = 0
+        bne @lookup
+.ifndef MEGA_SUPPORT
+        lda _au_no_acc
+        bne @lookup             ; nonzero → ACC rejected → keep IMP
+.endif                          ; m65: ACC always — after a Q form `a` is a
+        lda #MODE_ACC           ;   label, but bare is ACC; no multi-mode
+        sta asm_mode            ;   profile takes IMP, so the lookup judges
+@lookup:
+        ; Validate the mode against the effective profile and compute the
+        ; opcode: base ^ delta[row[pidx] + mode] (opcode_lookup.s).
+        jsr asm_opcode_lookup   ; C=0: A = opcode; C=1: mode not accepted
+        bcs @err
 .ifdef MEGA_SUPPORT
-        .byte >(@zone_b-1), >(@zone_b-1)
+        jsr _asm_prefixes       ; $42 $42 if Q, $EA if far (A kept)
 .endif
-        .byte >(@zone_f-1)
-.ifdef HAS_ZONE_C
-        .byte >(@zone_c-1)
-.endif
-.ifdef HAS_ZONE_D
-        .byte >(@zone_d-1), >(@zone_e-1)
-.endif
+        jsr _asm_emit           ; emit opcode byte
+
+        ; Emit operand bytes: 0, 1, or 2 depending on the mode.
+        ldx asm_mode
+        lda asm_oplen,x         ; operand byte count for this mode
+        beq @gh_done            ; 0 bytes → done
+        tax                     ; X = oplen (1 or 2)
+
+        ; Emit asm_opr[0]  (always present for 1- and 2-byte operands)
+        lda asm_opr
+        jsr _asm_emit           ; clobbers A, Y — X preserved
+
+        dex
+        beq @gh_done            ; oplen was 1 → done
+
+        ; Emit asm_opr[1]  (hi byte for 2-byte operands)
+        lda asm_opr+1
+        clc
+        jmp _asm_emit           ; tail-call; _asm_emit preserves C
+
+@gh_done:
+        clc
+        rts
+
+; ── the fixed zones ──────────────────────────────────────────────────────────
+@fixed: tax
+        bne @not_a
 
 ; ── Zone A: implied — the operand must be empty ──────────────────────────────
 ; End of line, ';' or '//' comment (whitespace already skipped, Y=0).
-@zone_a:
         lda (asm_ptr),y
         beq @a_ok
         cmp #';'
         beq @a_ok
         cmp #'/'
-        bne @a_bad
+        bne @err
         iny
         cmp (asm_ptr),y         ; '//'?
-        bne @a_bad
+        bne @err
 @a_ok:  lda asm_base
         clc
         jmp _asm_emit           ; tail-call; _asm_emit preserves C
-@a_bad: jmp asm_error
+@err:   jmp asm_error
+
+@not_a:
+.ifdef HAS_ZONE_D
+        cmp #ASM_ZONE_D
+        bcc @zone_b
+        bne @zone_e
+
+; ── Zone D/E: bit-ops — the digit (asm_tmp) is the bit ────────────────────────
+                                ; zone D: RMB / SMB zp
+        jsr mode_parse
+        cmp #MODE_ZP
+        bne @err
+        lda asm_base
+        ora asm_tmp
+        jsr _asm_emit
+        lda asm_opr
+        clc
+        jmp _asm_emit           ; tail-call; _asm_emit preserves C
+@zone_e:                        ; BBR / BBS zp,target
+        jsr mode_parse          ; ZPREL: asm_opr = target, asm_tmp2 = zp
+        cmp #MODE_ZPREL
+        bne @err
+        lda asm_base
+        ora asm_tmp             ; the opcode, before the offset takes asm_tmp
+        pha
+        lda #3                  ; the instruction's length
+.ifdef MEGA_SUPPORT
+        jsr _asm_reld
+        bcs @err
+        ldx asm_opr             ; X = offset
+.else
+        jsr _asm_rel8           ; X = offset
+.endif
+        pla
+        jsr _asm_emit           ; preserves X
+        lda asm_tmp2
+        jsr _asm_emit
+        txa
+        clc
+        jmp _asm_emit
+.endif
 
 ; ── Zone B: REL — branch target ──────────────────────────────────────────────
 @zone_b:
@@ -649,8 +716,7 @@ _asm_line_core:
         cmp #MODE_ABS
         beq @rel_abs
         cmp #MODE_ZP
-        beq @rel_abs
-        jmp asm_error           ; neither ABS nor ZP
+        bne @err                ; neither ABS nor ZP
 @rel_abs:
 .ifdef MEGA_SUPPORT
         ; asm_opr := d = target − (asm_pc + 2), 16 bits: REL's offset if
@@ -704,126 +770,3 @@ _asm_line_core:
         clc
         jmp _asm_emit           ; tail-call; _asm_emit preserves C
 .endif
-
-; ── Zone C: IMM — immediate byte (the 6510's immediate-only illegals) ────────
-.ifdef HAS_ZONE_C
-@zone_c:
-        jsr mode_parse
-        cmp #MODE_IMM
-        bne @err_mode
-        jsr _asm_imm_chk
-        clc
-        jmp _asm_emit_base_opr  ; tail-call; _asm_emit preserves C
-.endif
-
-; ── Zone D/E: bit-ops — the digit (asm_tmp) is the bit ────────────────────────
-.ifdef HAS_ZONE_D
-@zone_d:                        ; RMB / SMB zp
-        jsr mode_parse
-        cmp #MODE_ZP
-        bne @err_mode
-        lda asm_base
-        ora asm_tmp
-        jsr _asm_emit
-        lda asm_opr
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
-@zone_e:                        ; BBR / BBS zp,target
-        jsr mode_parse          ; ZPREL: asm_opr = target, asm_tmp2 = zp
-        cmp #MODE_ZPREL
-        bne @err_mode
-        lda asm_base
-        ora asm_tmp             ; the opcode, before the offset takes asm_tmp
-        pha
-        lda #3                  ; the instruction's length
-.ifdef MEGA_SUPPORT
-        jsr _asm_reld
-        bcs @b_err
-        ldx asm_opr             ; X = offset
-.else
-        jsr _asm_rel8           ; X = offset
-.endif
-        pla
-        jsr _asm_emit           ; preserves X
-        lda asm_tmp2
-        jsr _asm_emit
-        txa
-        clc
-        jmp _asm_emit
-.endif
-
-; ── Zone F: ABS — JSR only ───────────────────────────────────────────────────
-@zone_f:
-        jsr mode_parse
-        cmp #MODE_ABS
-        bne @err_mode
-        jsr _asm_emit_base_opr  ; emit base + lo byte
-        lda asm_opr+1           ; hi
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
-
-; ── Zone G/H: multi-mode (pidx >= ASM_ZONE_G) ────────────────────────────────
-@zone_gh:
-        ; Parse the addressing-mode argument.
-        jsr mode_parse
-        sta asm_mode
-.ifdef MEGA_SUPPORT
-        jsr _asm_m65_mode       ; far, IMM16; A = asm_mode
-.endif
-        cmp #MODE_IMM
-        bne :+
-        jsr _asm_imm_chk        ; A = MODE_IMM kept (≠ 0)
-:
-        ; ── IMP → ACC promotion for ACC-accepting profiles ────────────────
-        ; A bare mnemonic on an ACC-accepting profile (ASL, LSR, ROL,
-        ; ROR; CMOS DEC, INC) means accumulator mode.  mode_parse
-        ; returns MODE_IMP for an empty operand; promote to MODE_ACC here
-        ; when the profile accepts ACC.  We reuse `_au_no_acc` (set above
-        ; from the same `mn_modes_lo[asm_pidx] & MODE_ACC_BIT` test that
-        ; gates the SC_A path in mode_parse) instead of re-reading the
-        ; table — same signal, half the bytes.  Profiles that reject ACC
-        ; keep MODE_IMP and fall to asm_opcode_lookup, which rejects (the
-        ; documented "bare implied is invalid for non-ACC multi-mode"
-        ; path).  See doc/modules/asm_line.md § ACC mode handling.
-        cmp #0                  ; MODE_IMP = 0
-        bne @lookup
-.ifndef MEGA_SUPPORT
-        lda _au_no_acc
-        bne @lookup             ; nonzero → ACC rejected → keep IMP
-.endif                          ; m65: ACC always — after a Q form `a` is a
-        lda #MODE_ACC           ;   label, but bare is ACC; no multi-mode
-        sta asm_mode            ;   profile takes IMP, so the lookup judges
-@lookup:
-        ; Validate the mode against the effective profile and compute the
-        ; opcode: base ^ delta[row[pidx] + mode] (opcode_lookup.s).
-        jsr asm_opcode_lookup   ; C=0: A = opcode; C=1: mode not accepted
-        bcc @mode_ok
-@err_mode:
-        jmp asm_error
-@mode_ok:
-.ifdef MEGA_SUPPORT
-        jsr _asm_prefixes       ; $42 $42 if Q, $EA if far (A kept)
-.endif
-        jsr _asm_emit           ; emit opcode byte
-
-        ; Emit operand bytes: 0, 1, or 2 depending on the mode.
-        ldx asm_mode
-        lda asm_oplen,x         ; operand byte count for this mode
-        beq @gh_done            ; 0 bytes → done
-        tax                     ; X = oplen (1 or 2)
-
-        ; Emit asm_opr[0]  (always present for 1- and 2-byte operands)
-        lda asm_opr
-        jsr _asm_emit           ; clobbers A, Y — X preserved
-
-        dex
-        beq @gh_done            ; oplen was 1 → done
-
-        ; Emit asm_opr[1]  (hi byte for 2-byte operands)
-        lda asm_opr+1
-        clc
-        jmp _asm_emit           ; tail-call; _asm_emit preserves C
-
-@gh_done:
-        clc
-        rts

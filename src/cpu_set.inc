@@ -42,14 +42,12 @@ INSN_MAX = 3            ; the longest instruction, prefixes included
 .ifdef CPU_6510
 ; ── CPU set 6510 ────────────────────────────────────────
 INSN_MAX = 3            ; the longest instruction, prefixes included
-HAS_ZONE_C = 1          ; the fixed zone C
 .endif
 
 .ifdef CPU_65C02
 ; ── CPU set 65c02 ────────────────────────────────────────
 INSN_MAX = 3            ; the longest instruction, prefixes included
 SET_EXT = 1             ; a CPU past the NMOS: extension profiles, cat 11 keys
-HAS_ZONE_C = 1          ; the fixed zone C
 HAS_ZONE_D = 1          ; the fixed zone D (and E)
 .endif
 
@@ -57,7 +55,6 @@ HAS_ZONE_D = 1          ; the fixed zone D (and E)
 ; ── CPU set 45gs02 ────────────────────────────────────────
 INSN_MAX = 5            ; the longest instruction, prefixes included
 SET_EXT = 1             ; a CPU past the NMOS: extension profiles, cat 11 keys
-HAS_ZONE_C = 1          ; the fixed zone C
 HAS_ZONE_D = 1          ; the fixed zone D (and E)
 .endif
 

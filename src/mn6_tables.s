@@ -39,13 +39,13 @@ mn6_base_op:
         .byte   $E8,$28,$A5,$A8,$98,$E6,$00,$00  ; INX PLP LDA TAY TYA INC --- ---
         .byte   $65,$00,$00,$48,$46,$90,$45,$C8  ; ADC --- --- PHA LSR BCC EOR INY
 mn6_profile:
-        .byte   $05,$08,$0C,$06,$03,$00,$00,$01  ; BIT JMP STX CPX AND SEC CLC BPL
-        .byte   $00,$03,$04,$09,$04,$07,$01,$01  ; DEX CMP ASL LDX ROL DEC BVS BEQ
-        .byte   $00,$0D,$06,$00,$00,$00,$00,$00  ; PLA STY CPY BRK SED CLD TSX DEY
+        .byte   $04,$07,$0C,$05,$02,$00,$00,$01  ; BIT JMP STX CPX AND SEC CLC BPL
+        .byte   $00,$02,$03,$09,$03,$06,$01,$01  ; DEX CMP ASL LDX ROL DEC BVS BEQ
+        .byte   $00,$0D,$05,$00,$00,$00,$00,$00  ; PLA STY CPY BRK SED CLD TSX DEY
         .byte   $01,$00,$0A,$01,$00,$00,$01,$00  ; BMI RTI LDY BNE PHP TXA BVC SEI
-        .byte   $00,$03,$00,$00,$00,$03,$04,$00  ; CLI SBC --- CLV TAX ORA ROR ---
-        .byte   $00,$0B,$00,$00,$02,$01,$00,$00  ; NOP STA --- TXS JSR BCS --- RTS
-        .byte   $00,$00,$03,$00,$00,$07,$00,$00  ; INX PLP LDA TAY TYA INC --- ---
-        .byte   $03,$00,$00,$00,$04,$01,$03,$00  ; ADC --- --- PHA LSR BCC EOR INY
+        .byte   $00,$02,$00,$00,$00,$02,$03,$00  ; CLI SBC --- CLV TAX ORA ROR ---
+        .byte   $00,$0B,$00,$00,$08,$01,$00,$00  ; NOP STA --- TXS JSR BCS --- RTS
+        .byte   $00,$00,$02,$00,$00,$06,$00,$00  ; INX PLP LDA TAY TYA INC --- ---
+        .byte   $02,$00,$00,$00,$03,$01,$02,$00  ; ADC --- --- PHA LSR BCC EOR INY
 .endif
 

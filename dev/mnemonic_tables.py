@@ -18,7 +18,7 @@ Generates into src/:
                       and m65 debuggers step by the disassembler's length)
     cpu_set.inc     – the constants the modules `.include`: the mode index,
                       the asm_cpu values, and per set INSN_MAX, SET_EXT,
-                      HAS_ZONE_C / HAS_ZONE_D
+                      HAS_ZONE_D
 
     python3 dev/mnemonic_tables.py [--out DIR]
 
@@ -137,13 +137,13 @@ M65_SETS = frozenset({'45gs02'})      # the m65 platform's (D-P4-10)
 # 2 a 6510 illegal (the 6510 set) or a Q name (m65); 3 first defined by
 # the top CPU (65C02 in the CMOS mode, 4510 on m65).
 
-# Fixed single-shape zones, in pidx order.  The order makes the C64 sets'
-# present zones a prefix (6502: A B F; 6510: A B F C), so no C64 set carries
-# an empty profile.  D and E are the bit-digit keys' zones; the CMOS mode has
-# them but no zone C key, so its C is one unused profile (D-P4b-6).
-FIXED_ZONES = 'ABFCDE'
-_ZONE_OF_MODES = {frozenset({'IMP'}): 'A', frozenset({'ABS'}): 'F',
-                  frozenset({'IMM'}): 'C'}
+# Fixed zones, in pidx order: A implied, B branch, D / E the bit-digit
+# keys'.  Every set's present zones are a prefix (the C64 sets: A B; the
+# CMOS mode: A B D E), so no set carries an empty profile.  An ABS-only or
+# IMM-only key (JSR, the 6510's ANC …) is multi-mode: mode_parse and the
+# mode masks give it the same opcodes and refusals a fixed zone would.
+FIXED_ZONES = 'ABDE'
+_ZONE_OF_MODES = {frozenset({'IMP'}): 'A'}
 
 
 class ModelError(AssertionError):
@@ -204,7 +204,7 @@ class AsmModel:
     rows: list                # row → [delta per mode index]
     key_base: dict            # key → base opcode
     key_prof: dict            # key → packed profile byte (cat << 6 | pidx)
-    zones: dict = None        # m65: zone letter → first pidx (B F D Q H)
+    zones: dict = None        # m65: zone letter → first pidx (A B D E G Q H)
 
     def mask(self, pidx):
         return sum(1 << ALL_MODES.index(m) for m in self.profiles[pidx].modes)
@@ -324,12 +324,13 @@ _B_RANGE = (frozenset({'REL'}), frozenset({'REL', 'REL16'}), frozenset({'REL16'}
 def place_m65(entries):
     """Number the m65 profiles: (profiles, zones, key → pidx).
 
-    Fixed zones A, B (a range), F, C, D, E; then G — the extension
+    Fixed zones A, B (a range), D, E; then G — the extension
     pairs (NMOS, extension) without a Q form; then Q — the quad stems'
     groups, (NMOS, extension, Q) or (plain, Q), adjacent, so the Q
     profile is the effective one + 1; then H, every other profile, shared
-    by identity with H profiles only (a key never lands in zone Q, whose
-    profiles admit the `q` suffix, unless it is a quad stem).
+    by identity with a G pair member or an H profile, never a Q one (a key
+    never lands in zone Q, whose profiles admit the `q` suffix, unless it
+    is a quad stem).
     """
     profiles, zones, pidx_of = [], {}, {}
     fixed = {}
@@ -346,7 +347,7 @@ def place_m65(entries):
     zones['B'] = len(profiles)
     for modes in _B_RANGE:
         profiles.append(b_prof[modes])
-    for z in 'FCDE':
+    for z in 'DE':
         zones[z] = len(profiles)
         profiles.append(fixed[z])
     zones['G'] = len(profiles)
@@ -354,7 +355,9 @@ def place_m65(entries):
     for e in entries.values():                       # G: pairs without a Q form
         if e.ext and not e.q and e.zone != 'B' and (e.prof, e.ext) not in pair_at:
             pair_at[(e.prof, e.ext)] = len(profiles)
-            profiles += [e.prof, e.ext]
+            for p in (e.prof, e.ext):
+                h_at.setdefault(p, len(profiles))   # shareable, as an H profile
+                profiles.append(p)
     zones['Q'] = len(profiles)
     for e in entries.values():                       # Q: the quad groups
         if e.q and (e.prof, e.ext, e.q) not in group_at:
@@ -388,9 +391,7 @@ def place_profiles(entries):
     """Number the profiles: (profiles, zone_g, key → pidx).
 
     Fixed zones first, one profile each, in FIXED_ZONES order and only
-    while present — but C, where the set has D and E and no zone-C key:
-    one unused IMM profile there keeps D and E at their pidx.  Then the
-    multi-mode profiles — extension pairs adjacent
+    while present.  Then the multi-mode profiles — extension pairs adjacent
     (NMOS, extension), every other profile shared by identity with any
     multi-mode profile already placed, never with a fixed-zone one: a
     key's zone is how asm_line parses it, not only what it encodes.
@@ -400,8 +401,6 @@ def place_profiles(entries):
         if e.zone:
             if fixed.setdefault(e.zone, e.prof) != e.prof:
                 raise ModelError(f"zone {e.zone} holds more than one profile ({key})")
-    if 'D' in fixed and 'C' not in fixed:     # the CMOS mode (D-P4b-6)
-        fixed['C'] = Profile(frozenset({'IMM'}), (('IMM', 0),))
     present = [z for z in FIXED_ZONES if z in fixed]
     if present != list(FIXED_ZONES[:len(present)]):
         raise ModelError(f"fixed zones {present} are not a prefix of {FIXED_ZONES}")
@@ -713,7 +712,7 @@ def write_cpu_set_inc(models):
     constants): MODE_<name> (the ALL_MODES index), ASM_CPU_<name>, and per
     set INSN_MAX (the longest instruction, prefixes included), SET_EXT (the
     set has a CPU past the NMOS 6502 / 6510: extension profiles, cat 11
-    keys), HAS_ZONE_C / HAS_ZONE_D (the fixed zones the set numbers)."""
+    keys), HAS_ZONE_D (the set numbers the digit zones D and E)."""
     lines = _header('cpu_set.inc', [
         'The CPU sets\' constants for `.include` (doc/modules/opcode_lookup.md § Mode',
         'constants; build_system.md § Builds and CPU sets).  Set-independent first,',
@@ -732,9 +731,8 @@ def write_cpu_set_inc(models):
                   f'INSN_MAX = {insn_max}            ; the longest instruction, prefixes included']
         if views[-1] not in ('6502', '6510'):
             lines.append('SET_EXT = 1             ; a CPU past the NMOS: extension profiles, cat 11 keys')
-        for z in 'CD':
-            if z in zones:
-                lines.append(f'HAS_ZONE_{z} = 1          ; the fixed zone {z}' + (' (and E)' if z == 'D' else ''))
+        if 'D' in zones:
+            lines.append('HAS_ZONE_D = 1          ; the fixed zone D (and E)')
         lines += ['.endif', '']
     path = _write('cpu_set.inc', lines)
     print(f'wrote {path}')

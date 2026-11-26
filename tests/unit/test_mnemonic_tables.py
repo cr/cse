@@ -102,22 +102,23 @@ def _p(**deltas):
 
 def test_fixed_zones_are_a_prefix_in_zone_order():
     entries = {
-        'JSR': Entry(0, 0x20, _p(ABS=0), zone='F'),
+        'BBR': Entry(3, 0x0F, _p(ZPREL=0), zone='E'),
         'NOP': Entry(0, 0xEA, _p(IMP=0), zone='A'),
+        'RMB': Entry(3, 0x07, _p(ZP=0), zone='D'),
         'BNE': Entry(0, 0xD0, _p(REL=0), zone='B'),
         'LDA': Entry(0, 0xA5, _p(ZP=0, ABS=8)),
     }
     profiles, zone_g, pidx = M.place_profiles(entries)
-    assert (pidx['NOP'], pidx['BNE'], pidx['JSR']) == (0, 1, 2)
-    assert zone_g == 3 and pidx['LDA'] == 3
+    assert (pidx['NOP'], pidx['BNE'], pidx['RMB'], pidx['BBR']) == (0, 1, 2, 3)
+    assert zone_g == 4 and pidx['LDA'] == 4
 
 
 def test_zone_gap_is_refused():
-    """Zone C present without zone F would shift asm_line's jump table."""
+    """Zone E present without zone D would shift asm_line's dispatch."""
     entries = {
         'NOP': Entry(0, 0xEA, _p(IMP=0), zone='A'),
         'BNE': Entry(0, 0xD0, _p(REL=0), zone='B'),
-        'ANC': Entry(2, 0x0B, _p(IMM=0), zone='C'),
+        'BBR': Entry(3, 0x0F, _p(ZPREL=0), zone='E'),
     }
     with pytest.raises(M.ModelError):
         M.place_profiles(entries)
@@ -138,7 +139,7 @@ def test_multi_mode_key_never_shares_a_fixed_zone_profile():
     must get its own pidx at or above zone_g."""
     zp_only = _p(ZP=0)
     entries = {z: Entry(0, 0, _p(**{m: 0}), zone=z)
-               for z, m in (('A', 'IMP'), ('B', 'REL'), ('F', 'ABS'), ('C', 'IMM'))}
+               for z, m in (('A', 'IMP'), ('B', 'REL'))}
     entries['RMB'] = Entry(3, 0x07, zp_only, zone='D')
     entries['DEW'] = Entry(3, 0xC3, zp_only)
     profiles, zone_g, pidx = M.place_profiles(entries)
@@ -183,12 +184,18 @@ def test_the_6510_and_the_cmos_mode_share_one_t():
     assert a.verify_fingerprint() == b.verify_fingerprint() == []
 
 
-def test_the_cmos_mode_keeps_zone_c_unused():
-    """No CMOS key is zone C's (D-P4b-6): one unused profile there keeps
-    D and E at their pidx, so asm_line's table stays indexed by pidx."""
-    m = M.build_asm_model('65c02')
-    assert m.zone_g == 6 and m.profiles[3].modes == {'IMM'}
-    assert 3 not in {p & 0x3F for p in m.key_prof.values()}
+@pytest.mark.parametrize("cpu_set,keys", [
+    ("6502", ("JSR",)), ("6510", ("JSR", "ANC", "ALR")), ("65c02", ("JSR",)),
+    ("45gs02", ("ASW", "ROW", "RTN"))])
+def test_single_mode_keys_are_multi_mode(cpu_set, keys):
+    """The fixed zones are A, B, D, E only: an ABS-only or IMM-only key is
+    multi-mode (mode_parse and the masks judge it), and every profile below
+    ASM_ZONE_G is a key's."""
+    m = M.build_asm_model(cpu_set)
+    for key in keys:
+        assert m.key_prof[key] & 0x3F >= m.zone_g, key
+    assert set(range(m.zone_g)) <= {p & 0x3F for p in m.key_prof.values()}
+    assert m.zone_g == {"6502": 2, "6510": 2, "65c02": 4, "45gs02": 6}[cpu_set]
 
 
 # ── oplen_tbl: the 6510's lengths (D-P4b-5) ─────────────────────────────────
@@ -262,10 +269,18 @@ def test_m65_branch_zone_is_a_range(m65):
     assert b == 1                   # asm_line's zone table: B at pidx 1-3
     assert [m65.profiles[b + i].modes for i in range(3)] == \
         [{'REL'}, {'REL', 'REL16'}, {'REL16'}]
-    assert m65.zones['F'] == b + 3
+    assert m65.zones['D'] == b + 3 and m65.zones['G'] == b + 5
     assert m65.key_prof['BNE'] & 0x3F == b and m65.key_prof['BNE'] >> 6 == 1
     assert m65.key_prof['BRA'] & 0x3F == b + 1
     assert m65.key_prof['BSR'] & 0x3F == b + 2
+
+
+def test_m65_h_key_shares_a_pair_member(m65):
+    """ASW / ROW's {ABS} is JSR's NMOS profile: shared, as on the C64 sets
+    (opcode_lookup.md § Profile index layout, *Sharing*)."""
+    jsr = m65.key_prof['JSR'] & 0x3F
+    assert m65.zones['G'] <= jsr < m65.zones['Q']
+    assert m65.key_prof['ASW'] & 0x3F == m65.key_prof['ROW'] & 0x3F == jsr
 
 
 def test_m65_extension_is_adjacent(m65):

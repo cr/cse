@@ -301,7 +301,7 @@ keeps the C64 builds untouched by the MEGA65's larger CPU.
 **Current status:** the generated tables come in one block per CPU set
 (`.ifdef CPU_<top>`); code paths use the feature defines and the
 switches the generator derives from them in `cpu_set.inc` (`SET_EXT`,
-`HAS_ZONE_C`, …).  Runtime `asm_cpu` checks remain only between
+`HAS_ZONE_D`, …).  Runtime `asm_cpu` checks remain only between
 members of the build's own set.
 
 ### 5. Don't get in the KERNAL's way — user code sees a working C64
