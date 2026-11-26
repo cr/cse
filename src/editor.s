@@ -27,6 +27,7 @@
         .import io_is_tab               ; cse_io.s
         .import gb_init
         .import ed_ensure_init
+        .import ed_read_rewind, ed_read_byte    ; the save's reader
         .import gb_insert, gb_backspace
         .import gb_cursor_left, gb_cursor_right, gb_home, gb_at_base
         .import gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len
@@ -128,7 +129,6 @@ _load_overflow: .res 1         ; sticky: set if any insert during load
                                 ; failed because the gap buffer is full
                                 ; (file > workspace).  Read by
                                 ; ed_load_source after the disk loop.
-save_phase:     .res 1          ; 0=pre-gap, 1=post-gap
 repl_cur_x:     .res 1          ; saved REPL cursor X
 repl_cur_y:     .res 1          ; saved REPL cursor Y
 rl_row:         .res 1          ; ed_render_line: its row
@@ -976,28 +976,28 @@ tail:                           ; ed_scroll_down's too
 ; (the buffer, ed_dirty and ed_undo as before).
 ; Clobbers: A, X, Y, ed_tmp, ed_scr, and what gb_insert clobbers.
 .proc _ins_capped
-        ldx ed_dirty
-        stx @dirty
-        ldx ed_undo
-        stx @undo
+        tax
+        lda ed_dirty            ; ed_dirty and ed_undo on the stack
+        pha
+        lda ed_undo
+        pha
+        txa
         jsr gb_insert
-        bcc @r                  ; the buffer full: C=0
+        bcc @drop               ; the buffer full: C=0
         jsr cursor_line_vwidth
         cmp WIDTH
         bcs @over               ; wider than LAST_COL
         sec                     ; kept: C=1
-@r:     rts
+@drop:  pla                     ; (C kept)
+        pla
+        rts
 @over:  jsr gb_backspace        ; take it back
-        lda @dirty
-        sta ed_dirty
-        lda @undo
+        pla
         sta ed_undo
+        pla
+        sta ed_dirty
         clc
         rts
-        .segment "BSS"
-@dirty: .res 1
-@undo:  .res 1
-        .segment "CODE"
 .endproc
 
 ; ── cursor_line_vwidth — visual width of the cursor's line ──────
@@ -2659,44 +2659,6 @@ _goto:  lda cb_sl
 
 ; ── File I/O ─────────────────────────────────────────────────
 
-; ── save_read_fn — callback for disk_save_seq ─────────────────
-; Returns: A = byte, X = 0 (data) OR A = $FF, X = $FF (EOF)
-.proc save_read_fn
-        lda save_phase
-        bne @post_gap
-        ; Pre-gap: save_ptr < gap_lo?
-        lda save_ptr+1
-        cmp gap_lo+1
-        bcc @read_byte
-        bne @switch
-        lda save_ptr
-        cmp gap_lo
-        bcc @read_byte
-@switch:
-        lda #1
-        sta save_phase
-        lda gap_hi
-        sta save_ptr
-        lda gap_hi+1
-        sta save_ptr+1
-@post_gap:
-        ; Post-gap: save_ptr < BUF_END?
-        lda save_ptr+1
-        cmp #>BUF_END
-        bcc @read_byte
-        lda #$FF
-        tax
-        rts
-@read_byte:
-        ldy #0
-        FAR_LDA save_ptr        ; byte in A; survives the inc-pair below (no A-touch)
-        inc save_ptr
-        bne :+
-        inc save_ptr+1
-:       ldx #0
-        rts
-.endproc
-
 ; ── ed_save_source — save source as SEQ file ──────────────────
 ; Input: A/X = name pointer
 ; Returns: A = 0 on success, nonzero on error; X = 0, Z set from A
@@ -2705,22 +2667,15 @@ _goto:  lda cb_sl
         sta disk_ptr
         stx disk_ptr+1
 
-        ; Ensure init
-        jsr ed_ensure_init
+        ; The sequential reader from the start (ed_ensure_init first):
+        ; ed_read_byte is the read callback — the text before the gap,
+        ; then after it, A = X = $FF at the end
+        jsr ed_read_rewind
 
-        ; Setup save state
-        lda buf_base
-        sta save_ptr
-        lda buf_base+1
-        sta save_ptr+1
-        FAR_BANK save_ptr, BANK_SRC
-        lda #0
-        sta save_phase
-
-        ; Call disk_save_seq(name, save_read_fn)
+        ; Call disk_save_seq(name, ed_read_byte)
         ; name in disk_ptr (stored above), read_fn in A/X
-        lda #<save_read_fn
-        ldx #>save_read_fn
+        lda #<ed_read_byte
+        ldx #>ed_read_byte
         jsr disk_save_seq      ; A = error, X = 0 (Z is X's: test A)
         cmp #0
         bne @err

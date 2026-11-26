@@ -174,8 +174,9 @@ state (`ed_cur_line`, `ed_cur_col`, `ed_top_line`) after this returns.
 runs `gb_init`; otherwise no-op.
 **Clobbers:** A.
 
-Lazy init guard.  Called by `ed_read_rewind`, `ed_insert_string`,
-`editor.s` (`enter_editor`, `ed_save_source`), `main.s` cold init
+Lazy init guard.  Called by `ed_read_rewind` (with it editor.s's
+`ed_save_source`), `ed_insert_string`, editor.s's `enter_editor`,
+`main.s` cold init
 and `repl.s` (`s` of a SEQ file), so first use does a full init and
 later use is a cheap check.
 
@@ -321,8 +322,9 @@ returns X = 0.
 ([testing.md § Principles](../testing.md#principles), item 13):
 `read_ptr` is the ancillary state.  Each successful call advances
 `read_ptr` past the consumed bytes; callers (the two-pass source
-assembler, `repl.s::warn_long_lines`) depend on this to compose
-repeated reads into a stream walk.
+assembler, `repl.s::warn_long_lines`, editor.s's `ed_save_source`,
+which hands `ed_read_byte` to `disk_save_seq` as its read callback)
+depend on this to compose repeated reads into a stream walk.
 
 - `ed_read_byte` — advances `read_ptr` by 1 on each non-EOF call,
   stepping over the gap when `read_ptr` lands on `gap_lo`.  Returns

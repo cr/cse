@@ -115,7 +115,8 @@ It must be a power of two in 1..32 — 1, 2, 4, 8, 16 or 32 — because
 value stops the build with an `.error`.  There is no runtime tab
 setting.
 
-**Depends on:** gap_buffer (gb_init, ed_ensure_init, gb_insert,
+**Depends on:** gap_buffer (gb_init, ed_ensure_init, ed_read_rewind,
+ed_read_byte, gb_insert,
 gb_backspace, gb_cursor_left, gb_cursor_right, gb_home, gb_at_base,
 gb_clip_copy, gb_delete, gb_clip_put, gb_rev, clip_base, cb_len,
 check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
@@ -140,7 +141,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_top_ptr` | 2 | buffer position of the first visible line (reset by `gb_init`, moved by `gb_ensure_room`) |
 | `ed_tmp` | 2 | scratch pointer (indirect addressing) |
 | `ed_scr` | 2 | buffer walk / screen pointer for rendering (indirect addressing) |
-| `save_ptr` | (2) | alias of `read_ptr`: `save_read_fn`'s position, the scroll copies' source row |
+| `save_ptr` | (2) | alias of `read_ptr`: the scroll copies' source row (`read_ptr` itself: the save's reader) |
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
@@ -158,7 +159,6 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_save_bytes` | 2 | bytes from last file op |
 | `ed_save_lines` | 2 | lines from last file op (right after `ed_save_bytes`: `_seq_stats` copies disk.s's two counts in one loop) |
 | `_load_overflow` | 1 | sticky flag: set if `gb_insert` failed during `ed_load_source` |
-| `save_phase` | 1 | save callback state (0 = pre-gap, 1 = post-gap) |
 | `repl_cur_x` | 1 | saved REPL cursor column |
 | `repl_cur_y` | 1 | saved REPL cursor row |
 | `ed_mark1` | 2 | the mark's line + 1; 0 = no mark (so the BSS-zero cold state has none); right after `ed_cur_line` |
@@ -171,14 +171,14 @@ layout](gap_buffer.md#buffer-layout)).
 | `cb_eof` | 1 | the selection ends the text (no CR after it) |
 | `cb_t` | 2 | `_sel_row`: the row's line; `_select`: the mark's; the swaps: the lower line's start |
 
-Eight proc-local scratch bytes (`div10`, `ed_render_status`,
-`ed_render_range` (2), `_ins_capped` (2), `advance_to_vcol`,
-`ed_handle_key`) are BSS too, declared inside their `.proc`; CODE is
-never written
+Six proc-local scratch bytes (`div10`, `ed_render_status`,
+`ed_render_range` (2), `advance_to_vcol`, `ed_handle_key`) are BSS
+too, declared inside their `.proc`; CODE is never written
 ([memory_design.md § Design Principles](../memory_design.md#design-principles)).
-The cursor moves keep their aimed-for column on the stack.
+The cursor moves keep their aimed-for column on the stack, and
+`_ins_capped` its saved `ed_dirty` / `ed_undo`.
 
-**BSS (42 bytes):** the table's 34 and the eight; m65 62, with
+**BSS (39 bytes):** the table's 33 and the six; m65 59, with
 `ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 
@@ -225,7 +225,6 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `advance_to_vcol` | A = target col | — | cursor right toward the target, stopping at CR/EOF or before a char that would overshoot |
 | `_strip_label_tab` / `_strip_leading_tab` | — | — | smart-colon (§ Tab character) |
 | `load_insert` | A = byte | — | `ed_load_source` callback: `gb_insert`, sets `_load_overflow` on failure, then drops the rest |
-| `save_read_fn` | — | A = byte, X = 0; A = X = $FF at EOF | `ed_save_source` callback |
 
 ## Design
 
@@ -799,11 +798,13 @@ to the error's line (§ Find and go-to).
 Save and load go through disk.s's SEQ callbacks, so disk.s never
 depends on the editor.
 
-**Save** (`ed_save_source`): `save_read_fn` is the read callback
-passed to `disk_save_seq`.  It reads sequentially through the gap
-buffer — pre-gap first (`buf_base` to `gap_lo`), then post-gap
-(`gap_hi` to `BUF_END`) — and returns A = byte, X = 0, or
-A = X = $FF at the end.
+**Save** (`ed_save_source`): the gap buffer's sequential reader is
+the read callback passed to `disk_save_seq` — `ed_read_rewind`, then
+`ed_read_byte` per byte
+([gap_buffer.md § ed_read_byte](gap_buffer.md#ed_read_byte)).  It
+reads through the gap buffer — pre-gap first (`buf_base` to
+`gap_lo`), then post-gap (`gap_hi` to `BUF_END`) — and returns
+A = byte, X = 0, or A = X = $FF at the end.
 
 **Load** (`ed_load_source`): resets the buffer (`ed_init`) and
 `_load_overflow`, then `disk_load_seq` calls `load_insert` with each

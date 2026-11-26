@@ -174,12 +174,8 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
         lda #>WORKSTART
         sta sym_val+1
         lda #<s_workstart
-        sta sym_name
-        lda #>s_workstart
-        sta sym_name+1
-        lda #1
-        sta sym_wide
-        jsr sym_define
+        ldx #>s_workstart
+        jsr _ws_define
         ; fall through to update_workend for the dynamic half
 .endproc
 
@@ -206,9 +202,14 @@ cb_len:         .res 2          ; gb_clip_put: the clipboard's length
         sta sym_val+3
 .endif
         lda #<s_workend
+        ldx #>s_workend
+.endproc                        ; fall through
+
+; ── _ws_define — sym_define the absolute symbol named at A/X with
+; sym_val.
+.proc _ws_define
         sta sym_name
-        lda #>s_workend
-        sta sym_name+1
+        stx sym_name+1
         lda #1
         sta sym_wide
         jmp sym_define         ; tail call
