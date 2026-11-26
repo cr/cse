@@ -21,9 +21,10 @@ states the seam's contract and points there.
 |------|------|
 | [`src/platform.inc`](../src/platform.inc) | header — every platform constant and macro, selected by `.ifdef` |
 | [`src/m45_ops.inc`](../src/m45_ops.inc) | header — the 45GS02-only instructions as raw-byte macros ([§ Raw-byte instructions](#raw-byte-instructions)) |
+| [`src/kc_thunks.s`](../src/kc_thunks.s) | implementation — the m65 KERNAL-call thunks, one per entry the m65 build calls, `kc_pre`, `kc_ret` ([§ KERNAL calls](#kernal-calls)) |
 | [`dev/audit_platform_literals.py`](../dev/audit_platform_literals.py) | implementation — the literal audit (the address-literal classes, the per-file counts), the base-page, stack-top, raw-byte and KERNAL-call checks |
-| [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the byte-identical gate; the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks |
-| [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
+| [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the byte-identical gate; the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks; every m65 KERNAL-call thunk called |
+| [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
 | [`dev/m65_macros_test.s`](../dev/m65_macros_test.s), [`dev/m65_test.cfg`](../dev/m65_test.cfg) | test helper — the m65 macro bundle, and the linker config of every m65 test bundle (base page at `0.1F00`, code and data at `$4000`; the m65-45gs02 `asm_core` and `dasm` bundles too) |
 | [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
 | [`tests/emulator/test_m65_base_page.py`](../tests/emulator/test_m65_base_page.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through a typed session in xmega65 and M65Emu, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
@@ -162,27 +163,42 @@ is the `HYPPO service, trap` macro, `lda #service` · `sta trap` ·
 KERNAL jump-table entry under the KERNAL's prerequisites.  **In /
 Out:** those of the entry; `A`, `X`, `Y` and `C` pass through
 unchanged in both directions.  **Clobbers:** those of the entry, and
-N/Z.
+N/Z (on m65 they follow `A`).
 
 | Platform | `KCALL entry` | `KJMP entry` |
 |---|---|---|
 | c64 | `jsr entry` | `jmp entry` (cse_io.s's `io_sync`, disk.s's final `CLOSE`) |
-| m65 | `pha` · `lda #0` · `tab` · `pla` · `jsr entry` · `pha` · `lda #CSE_BP` · `tab` · `pla` — the jump table needs `B = 0` (book I-3); CSE runs with its own base page | `KCALL entry` · `rts` |
+| m65 | `jsr kc_<entry>`, the entry's thunk | `jmp kc_<entry>` |
+
+On m65 the jump table needs `B = 0` (book I-3) and CSE runs with its
+own base page, so every entry CSE calls has a thunk in
+`src/kc_thunks.s` (m65 only), made by `KC_THUNK entry`:
+`kc_<entry>:` `jsr kc_pre` · `jsr entry` · `jmp kc_ret` — `kc_pre` is
+`pha` · `lda #0` · `tab` · `pla` · `rts`, `kc_ret` the same with
+`lda #CSE_BP`, so `A` and `C` are kept on both sides and N/Z follow
+`A` (the `pla`).  A call site is 3 bytes; the thunk costs 2 stack
+bytes more than an inline sequence would.  The last thunk falls into
+`kc_ret` (`KC_THUNK entry, last`).  `KCALL` / `KJMP` import
+`kc_<entry>`, so an entry without a thunk is an unresolved external
+at link time; a thunk nothing calls fails
+`test_m65_every_kernal_thunk_is_called` (the release map's imports).
 
 Every call of a jump-table entry is a `KCALL` or `KJMP`: a bare `jsr`
 or `jmp` to an entry's name is a site the KERNAL-call check refuses
 ([§ Gates](#gates)), because on m65 it would run the entry with
 `B = CSE_BP`.  The entries are the `$FFxx` names of [§ Constants](#constants);
 loader.s is exempt, as both its bodies run before CSE's base page
-exists, with `B = 0`.  `KCALL_B0 entry` (m65) is the bare `jsr` for
-code that already runs under the prerequisites — the resident stub's
+exists, with `B = 0`; kc_thunks.s names its entries through
+`KC_THUNK`, whose `jsr entry` is platform.inc's.  `KCALL_B0 entry`
+(m65) is the bare `jsr` for code that already runs under the
+prerequisites — the resident stub's
 NMI entry, which reads the STOP key with `B = 0` before it switches to
 CSE's base page ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).
 
 `KC_BRANCH op, inverse, target` (macro): a conditional branch across
-`KCALL`s.  c64: `op target`.  m65: `inverse` over a `jmp target` — a
-`KCALL` is 13 bytes there, so a C64 short branch across some is out
-of range (disk.s, three sites).
+`KCALL`s.  c64: `op target`.  m65: `inverse` over a `jmp target` — the
+m65 code between is longer, so a C64 short branch across some is out
+of range there (disk.s, three sites).
 
 ### Base page
 

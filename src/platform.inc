@@ -405,20 +405,46 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 
 ; ── KERNAL calls (§ KERNAL calls) ────────────────────────────────────
 ; Call / tail-jump to a KERNAL jump-table entry under the KERNAL's
-; prerequisites.  A, X, Y and C pass through in both directions.
+; prerequisites.  A, X, Y and C pass through in both directions; N/Z
+; follow A on m65.  m65: through the entry's thunk kc_<entry>
+; (kc_thunks.s): the jump table needs B = 0 (book I-3), CSE runs with
+; its own base page.  An entry without a thunk is an unresolved
+; external at link time.
 .macro KCALL entry
   .ifdef PLATFORM_C64
         jsr entry
   .else
-        pha                     ; the jump table needs B = 0 (book I-3)
-        lda #0
-        M45_TAB
-        pla
+        _KC_IMPORT entry
+        jsr .ident(.concat("kc_", .string(entry)))
+  .endif
+.endmacro
+
+.macro KJMP entry
+  .ifdef PLATFORM_C64
+        jmp entry
+  .else
+        _KC_IMPORT entry
+        jmp .ident(.concat("kc_", .string(entry)))
+  .endif
+.endmacro
+
+; m65: the thunk kc_<entry>, imported unless this module defines it.
+.macro _KC_IMPORT entry
+  .ifndef .ident(.concat("kc_", .string(entry)))
+        .import .ident(.concat("kc_", .string(entry)))
+  .endif
+.endmacro
+
+; KC_THUNK entry — m65: the entry's thunk, kc_<entry>: B = 0 around
+; the call (kc_pre, kc_ret: kc_thunks.s), A X Y C kept, N/Z from A.
+; `last` nonblank: the thunk falls into kc_ret, which must follow.
+.macro KC_THUNK entry, last
+        .export .ident(.concat("kc_", .string(entry)))
+.ident(.concat("kc_", .string(entry))):
+        jsr kc_pre
         jsr entry
-        pha
-        lda #CSE_BP             ; back to CSE's base page
-        M45_TAB
-        pla
+  .ifblank last
+        jmp kc_ret
   .endif
 .endmacro
 
@@ -428,15 +454,6 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; that the KERNAL-call check accepts.
 .macro KCALL_B0 entry
         jsr entry
-.endmacro
-
-.macro KJMP entry
-  .ifdef PLATFORM_C64
-        jmp entry
-  .else
-        KCALL entry
-        rts
-  .endif
 .endmacro
 
 ; CCALL target — call cold code (the KCODE segment).  c64: KCODE runs
@@ -455,7 +472,8 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 .endmacro
 
 ; A conditional branch across KCALLs: `op target` on c64; on m65,
-; where a KCALL is 13 bytes, `inverse` over a JMP.  KC_BRANCH bmi, bpl, @t
+; whose code between is longer, `inverse` over a JMP.
+; KC_BRANCH bmi, bpl, @t
 .macro KC_BRANCH op, inverse, target
   .ifdef PLATFORM_C64
         op target

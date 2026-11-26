@@ -276,7 +276,8 @@ ASM_SRCS = zp loader main strings \
            mem cse_io screen disk expr symtab dasm dasm_tables \
            breakpoints debugger gap_buffer repl editor log oplen_tbl
 ifeq ($(PLATFORM),m65)
-ASM_SRCS += help help_text          # the HELP popup (doc/modules/help.md)
+ASM_SRCS += help help_text kc_thunks  # the HELP popup (doc/modules/help.md),
+                                    # the KERNAL-call thunks (platform_layer.md)
 endif
 ASM_OBJS = $(patsubst %,$(BUILD)/src/%.o,$(ASM_SRCS))
 

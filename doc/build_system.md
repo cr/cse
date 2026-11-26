@@ -492,6 +492,11 @@ ca65 assembles it with `-t c64`, as the C64 builds: the target
 selects ca65's string translation to PETSCII, which MEGA65 mode
 shares, and cse sets its CPU with `.setcpu` in every module.
 
+**Modules.**  The C64 builds' modules, plus three of its own: `help.s`
+and `help_text.s` (the HELP popup, [help.md](modules/help.md)) and
+`kc_thunks.s` (the KERNAL-call thunks,
+[platform_layer.md § KERNAL calls](platform_layer.md#kernal-calls)).
+
 **Clean 6502 code.**  Every module is assembled with
 `.setcpu "6502"`; the 45GS02-only instructions the platform bodies
 need are raw bytes from `src/m45_ops.inc`

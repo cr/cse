@@ -223,7 +223,9 @@ _AC_CLASSIFIER_SOURCES = {
 
 
 def _ac_sources(config):
-    return _AC_COMMON_SOURCES + _AC_CLASSIFIER_SOURCES[config]
+    # m65: cse_io.s's KCALLs go through kc_thunks.s's thunks
+    thunks = [SRC / "kc_thunks.s"] if config in M65_CONFIGS else []
+    return _AC_COMMON_SOURCES + _AC_CLASSIFIER_SOURCES[config] + thunks
 
 
 # Production `-D` sets per CPU set, mirroring the Makefile's

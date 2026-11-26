@@ -1,12 +1,15 @@
 ; m65_macros_test.s – the m65 bodies of platform.inc's macros, for T7.
 ; Owner: doc/platform_layer.md
 ;
-; Assembled with -DPLATFORM_M65 and linked by dev/m65_test.cfg;
+; Assembled with -DPLATFORM_M65 and linked with src/kc_thunks.s (the
+; KCALL thunks, kc_pre / kc_ret) by dev/m65_test.cfg;
 ; tests/unit/test_platform_m65.py runs each entry on M65Emu in clean
 ; mode with B = CSE_BP, as kernel code runs.
 
         .setcpu "6502"
         .include "platform.inc"
+
+        .import kc_pre, kc_ret          ; kc_thunks.s
 
         .segment "ZEROPAGE"
         FAR_PTR fp
@@ -32,6 +35,8 @@ fake_entry:
         ldy #$3C
         sec
         rts
+
+        KC_THUNK fake_entry     ; kc_fake_entry, as kc_thunks.s's
 
 t_kcall:
         KCALL fake_entry

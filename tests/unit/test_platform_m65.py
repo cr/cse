@@ -8,8 +8,10 @@ Tier U.  dev/m65_macros_test.s, assembled with -DPLATFORM_M65, runs on
 a blank M65Emu in clean mode — the 6502's opcodes and src/m45_ops.inc's
 only — with B = CSE_BP, as kernel code runs:
 
-- KCALL / KJMP: the entry runs with B = 0; A, X, Y and C pass through
-  in both directions; B is CSE_BP again afterwards.
+- KCALL / KJMP: through the entry's thunk (KC_THUNK, kc_thunks.s's
+  kc_pre / kc_ret), the entry runs with B = 0; A, X, Y and C pass
+  through in both directions, N/Z follow A; B is CSE_BP again
+  afterwards.
 - FAR_LDA / FAR_STA reach the pointer's bank + offset + Y
   in banks 0, 2, 3 and 4; FAR_BANK sets the bank, clears the
   megabyte (A clobbered); an access past a row's end reaches the next
@@ -22,12 +24,12 @@ only — with B = CSE_BP, as kernel code runs:
 
 import pytest
 
-from conftest import BUILD, DEV, Bundle, SymbolTable, _M65_BP_SIZE
+from conftest import BUILD, DEV, SRC, Bundle, SymbolTable, _M65_BP_SIZE
 from m65emu import M65Emu, m45_ops
 from m65emu.harness import (BANK_CSE, BANK_SCREEN50, BANK_SRC, BANK_USER,
                             CSE_BP)
 
-_BUNDLE = Bundle("m65_macros_test", [DEV / "m65_macros_test.s"], [],
+_BUNDLE = Bundle("m65_macros_test", [DEV / "m65_macros_test.s", SRC / "kc_thunks.s"], [],
                  tag="m65m", cfg=DEV / "m65_test.cfg", platform="m65")
 _BP_SIZE = _M65_BP_SIZE               # m65_test.cfg's base page, as the release's
 _CODE = 0x4000
