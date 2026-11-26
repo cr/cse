@@ -92,8 +92,8 @@ scroll at line 1 col 0, `ed_dirty = 0`, `ed_save_bytes` /
 A = 2: the file does not fit the buffer.  On 1 and 2 the buffer is
 left empty (`ed_init`).  X = 0 and Z set from A on every path (the
 REPL's `l` branches on Z).
-**Clobbers:** A, X, Y, `disk_ptr`, `ed_tmp`, `ed_scr`, `read_ptr`,
-symtab ZP, and what `disk_load_seq` clobbers.
+**Clobbers:** A, X, Y, `disk_ptr`, `ed_scr`, `read_ptr`, symtab ZP,
+and what `disk_load_seq` clobbers.
 
 ### ed_save_bytes / ed_save_lines
 uint16 BSS, exported: byte and line counts of the last successful
@@ -154,9 +154,9 @@ layout](gap_buffer.md#buffer-layout)).
 |------|------|------|
 | `ed_cur_line` | 2 | cursor line (0-based) |
 | `ed_cur_col` | 1 | cursor visual column (0-based, ≤ `LAST_COL`) |
-| `ed_top_line` | 2 | line number at screen row 0 |
+| `ed_top_line` | 2 | line number at screen row 0 (`ed_cur_line`, `ed_mark1`, `ed_cur_col`, `ed_top_line`: one 7-byte run, `ed_init`'s loop zeroes it) |
 | `ed_save_bytes` | 2 | bytes from last file op |
-| `ed_save_lines` | 2 | lines from last file op |
+| `ed_save_lines` | 2 | lines from last file op (right after `ed_save_bytes`: `_seq_stats` copies disk.s's two counts in one loop) |
 | `_load_overflow` | 1 | sticky flag: set if `gb_insert` failed during `ed_load_source` |
 | `save_phase` | 1 | save callback state (0 = pre-gap, 1 = post-gap) |
 | `repl_cur_x` | 1 | saved REPL cursor column |
@@ -166,19 +166,19 @@ layout](gap_buffer.md#buffer-layout)).
 | `sel_lo`, `sel_hi` | 2 + 2 | the selected lines (`_select`) |
 | `sel_l0`, `sel_m0` | 2 + 2 | `ed_cur_line` and `ed_mark1` when the key began (`_sel_redraw`), in their order |
 | `cb_line` | 2 | `_to_line`'s target; paste: the line count before |
-| `cb_sl`, `cb_col` | 2 + 1 | the cursor's place (`_here` / `_goto`); `_view_fix`: rows to walk back |
+| `cb_sl`, `cb_col` | 2 + 1 | the cursor's place (`_here` / `_goto`) |
 | `cb_s` | 2 | a start in the text (`_sel_bytes`, the swaps) |
 | `cb_eof` | 1 | the selection ends the text (no CR after it) |
 | `cb_t` | 2 | `_sel_row`: the row's line; `_select`: the mark's; the swaps: the lower line's start |
 
-Fourteen proc-local scratch bytes (`div10`, `ed_render_status`,
-`ed_render_range` (2), `visual_col`, `line_vwidth`, `_ins_capped` (2),
-`advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
-`ed_handle_key` (3)) are BSS too, declared inside their `.proc`; CODE is
+Eight proc-local scratch bytes (`div10`, `ed_render_status`,
+`ed_render_range` (2), `_ins_capped` (2), `advance_to_vcol`,
+`ed_handle_key`) are BSS too, declared inside their `.proc`; CODE is
 never written
 ([memory_design.md § Design Principles](../memory_design.md#design-principles)).
+The cursor moves keep their aimed-for column on the stack.
 
-**BSS (48 bytes):** the table's 34 and the fourteen; m65 68, with
+**BSS (42 bytes):** the table's 34 and the eight; m65 62, with
 `ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 
@@ -196,6 +196,14 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `_ed_scr_back` | `ed_scr` | C=1: `ed_scr` one byte back, A = that byte; C=0: at `buf_base` | over the gap: at `gap_hi` it continues from `gap_lo`, so it reads the text's bytes only, never the gap's |
 | `prev_line_start` | `ed_scr` = a line's start | `ed_scr` (retreated) | retreat `ed_scr` to previous line start (`_ed_scr_back`); clobbers A, Y |
 | `find_line_start` | — | `ed_scr` = start of the cursor's line | does not move the gap (`_ed_scr_back` from `gap_lo`); clobbers A, Y, preserves X |
+| `ed_home` | — | — | `gb_home`, `ed_cur_col` = 0 |
+| `_at_eol` | — | Z=1 at the line's end (EOF or a CR at `gap_hi`); else A = the byte at `gap_hi` | |
+| `_line_end` | — | — | the cursor right to its line's end (`_at_eol`) |
+| `_peek_left` | — | C=1: A = the byte before the cursor; C=0 at `buf_base` | smart indent's strips |
+| `_ed_cur_row` | — | X = `ed_cur_line − ed_top_line` (low byte), A = its high byte (N/Z), C=0 when negative | the cursor's screen row |
+| `_top_cur` / `_top_from_scr` | — / `ed_scr` | `ed_top_ptr`, `ed_top_line` / `ed_top_ptr` | the cursor's line the view's top / `ed_top_ptr = ed_scr` |
+| `_sel_snap` | — | `sel_l0`, `sel_m0` | `ed_cur_line` and `ed_mark1` at the key's start |
+| `_seq_stats` | — | A = X = 0, Z=1 | `ed_save_bytes` / `ed_save_lines` = disk.s's `disk_seq_bytes` / `disk_seq_lines`: the save's and load's success tail |
 | `visual_col` | — | A = column | visual column of the cursor (0..254) |
 | `line_vwidth` | `ed_scr` = line start | A = width | visual width up to CR/EOF; `$FF` on 8-bit overflow |
 | `cursor_line_vwidth` | — | A = width | `find_line_start` + `line_vwidth`; `_ins_capped`'s measure |
@@ -209,12 +217,11 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `_sel_row` | `rl_row`, `ed_tmp` = the row drawn | — | `ed_render_line`'s tail: the row inverted when its line is within `sel_lo` … `sel_hi` |
 | `_sel_redraw` | `sel_l0`, `sel_m0` | — | at the end of a key: `_select`, then `ed_render` when the line or the mark changed and a mark is or was set |
 | `_to_line` | A/X = a line | — | the cursor to col 0 of that line (of the last line when there are fewer) |
-| `_line_end` | — | — | the cursor to its line's end (a CR or the text's end) |
 | `_sel_bytes` | — | `cb_s`, `ed_tmp`, `cb_eof` | the selected lines as the bytes before the cursor (the cursor after them), the mark cleared |
 | `_here` / `_goto` | — | `cb_sl`, `cb_col` | the cursor's place kept / gone back to |
 | `_view_fix` | — | `ed_top_ptr`, `ed_top_line` | the view after lines moved; the full redraw follows at the key's end |
 | `_ins_capped` | A = byte | C=1 inserted; C=0 refused | `gb_insert`, then taken back (the buffer and `ed_dirty` as before) when the cursor's line is wider than `LAST_COL`: the cap of printable, INS, TAB and RETURN's tab (§ Long lines) |
-| `char_width` | A = byte, X = vcol | A = width | 1, or 1..`TAB_WIDTH` for a tab (`$A0` or `$09`).  **Clobbers `ed_tmp`** |
+| `next_col` | A = byte, X = vcol | A = X = the column after it; Z=1 when that wrapped past 255 | X + 1, or for a tab (`$A0` or `$09`) the next stop, (X or `TAB_WIDTH − 1`) + 1; clobbers nothing else |
 | `advance_to_vcol` | A = target col | — | cursor right toward the target, stopping at CR/EOF or before a char that would overshoot |
 | `_strip_label_tab` / `_strip_leading_tab` | — | — | smart-colon (§ Tab character) |
 | `load_insert` | A = byte | — | `ed_load_source` callback: `gb_insert`, sets `_load_overflow` on failure, then drops the rest |
@@ -367,7 +374,7 @@ means: `io_blip`, nothing changes.
 | LEFT | `gb_cursor_left`, `ed_cur_col` recomputed (`visual_col`; a tab is crossed in one step).  Refused at col 0 — LEFT does not wrap to the previous line. | status pos |
 | RIGHT | `gb_cursor_right`, `ed_cur_col` recomputed.  Refused at a CR (no wrap), at EOF, or when the step would put the cursor past col 39 (a tab is crossed in one step, so from col 32 a tab would land on col 40, the next screen row). | status pos |
 | UP | `ed_cursor_up`: home → left over the CR → home → `advance_to_vcol(old col)`.  Refused on line 1. | scroll down if above the viewport, else status pos |
-| DOWN | `ed_cursor_down`: right past the CR → `advance_to_vcol(old col)`.  Refused on the last line. | scroll up if below the viewport, else status pos |
+| DOWN | `ed_cursor_down`: to the line's end and right past the CR → `advance_to_vcol(old col)`.  Refused on the last line. | scroll up if below the viewport, else status pos |
 | HOME | `gb_home`: start of the current line, col 0 | status pos |
 | DEL | `gb_backspace` (a tab goes in one step).  At col 0 of a later line: join with the previous line, the cursor at the join point — at most col 39, when the previous line is wider (loaded) — and the viewport follows if the cursor leaves it.  At col 0 of line 1: refused. | cursor row to bottom + status |
 | INS | `gb_insert($20)` then `gb_cursor_left`: opens a space at the cursor, cursor stays.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
@@ -430,7 +437,7 @@ returns 2 ("file too large"), which the REPL reports as `;?too big`.
 (ASCII's, what other editors and cross-assemblers write).  Each
 inserts its single byte into the gap buffer.  Both are tabs
 wherever the source is read —
-the widths and the cursor (`char_width`, `visual_col`,
+the widths and the cursor (`next_col`, `visual_col`,
 `line_vwidth`), rendering, LEFT / RIGHT / DEL, smart indent's strips,
 the long-line warning and the assembler's white space — through
 `io_is_tab` ([cse_io.md](cse_io.md)), and both keys go through the

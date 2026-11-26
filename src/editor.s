@@ -238,16 +238,101 @@ _ed_status_right:
 :       rts
 .endif
 
-; _ed_cur_row — A = ed_cur_line - ed_top_line (screen row)
-; Leaves carry from the low-byte subtraction intact for callers that
-; immediately SBC the high bytes.
+; _ed_cur_row — the cursor's screen row, ed_cur_line - ed_top_line:
+; X = its low byte, A = its high byte, N/Z from A, C=0 when negative
+; (the cursor above the view).
 _ed_cur_row:
         lda ed_cur_line
         sec
         sbc ed_top_line
+        tax
+        lda ed_cur_line+1
+        sbc ed_top_line+1
         rts
 
-; ── ed_init — reset full editor state ────────────────────────
+; ── ed_home — the cursor to its line's start, col 0.  Clobbers A, Y.
+ed_home:
+        jsr gb_home
+        lda #0
+        sta ed_cur_col
+        rts
+
+; ── _at_eol — Z=1 when the cursor is at its line's end (gap_hi at
+; BUF_END, or on a CR); Z=0: A = the byte at gap_hi.  Clobbers A, Y.
+.proc _at_eol
+        lda gap_hi+1            ; at BUF_END (page-aligned): Z=1
+        cmp #>BUF_END
+        beq @r
+        ldy #0
+        FAR_LDA gap_hi
+        cmp #$0D
+@r:     rts
+.endproc
+
+; ── _line_end — the cursor right to its line's end (a CR or the text's
+; end).  Clobbers A, Y.
+_line_end:
+        jsr _at_eol
+        beq @r
+        jsr gb_cursor_right
+        jmp _line_end
+@r:     rts
+
+; ── _peek_left — C=1: A = the byte before the cursor (gap_lo - 1, read
+; as (gap_lo - 256) + 255); C=0 at buf_base.  Clobbers A, Y.
+.proc _peek_left
+        jsr gb_at_base
+        clc
+        beq @r                  ; at buf_base (C=0)
+        dec gap_lo+1
+        ldy #$FF
+        FAR_LDA gap_lo
+        inc gap_lo+1
+        sec
+@r:     rts
+.endproc
+
+; ── _top_cur — the cursor's line the view's top: ed_top_line its
+; number, ed_top_ptr its start (find_line_start).  Clobbers A, Y, ed_scr.
+_top_cur:
+        jsr find_line_start
+        lda ed_cur_line
+        sta ed_top_line
+        lda ed_cur_line+1
+        sta ed_top_line+1
+; ── _top_from_scr — ed_top_ptr = ed_scr.  Clobbers A.
+_top_from_scr:
+        lda ed_scr
+        sta ed_top_ptr
+        lda ed_scr+1
+        sta ed_top_ptr+1
+        rts
+
+; ── _sel_snap — sel_l0 / sel_m0 = ed_cur_line / ed_mark1 (_sel_redraw
+; compares the key's end against them).  Clobbers A, X.
+_sel_snap:
+        ldx #3
+@c:     lda ed_cur_line,x
+        sta sel_l0,x
+        dex
+        bpl @c
+        rts
+
+; ── _seq_stats — ed_save_bytes / ed_save_lines = disk.s's counts of the
+; last SEQ save or load; A = X = 0, Z=1 (their success return).
+_seq_stats:
+        ldx #3
+@c:     lda disk_seq_bytes,x
+        sta ed_save_bytes,x
+        dex
+        bpl @c
+        inx
+        txa
+        rts
+        .assert disk_seq_lines = disk_seq_bytes + 2, error, "_seq_stats: disk.s's counts in a row"
+        .assert ed_save_lines = ed_save_bytes + 2, error, "_seq_stats: the counts in a row"
+
+; ── ed_init — reset full editor state (ed_new falls in) ──────
 ; Wrapper that calls gb_init (L3 — resets gap-buffer state), zeros
 ; the rendering state owned by editor.s (L4 — cursor position, top-
 ; line scroll anchor), then republishes the `workend` symbol via
@@ -255,48 +340,38 @@ _ed_cur_row:
 ; (disk load).  Cold init does NOT call ed_init — it goes through
 ; ed_ensure_init → gb_init directly, with main.s publishing
 ; workstart/workend explicitly via define_ws_syms.
-.proc ed_init
-        jsr gb_init
-        lda #0
-        sta ed_cur_line
-        sta ed_cur_line+1
-        sta ed_cur_col
-        sta ed_top_line
-        sta ed_top_line+1
-        sta ed_mark1
-        sta ed_mark1+1
-        jmp update_workend      ; publish workend; tail-call
-.endproc
 
-; ── ed_new — clear editor (new file) ─────────────────────────
+; ── ed_new — clear editor (new file): the name, then ed_init ──
 .proc ed_new
-        jsr ed_init
         lda #0
         sta cur_project_name
-        rts
+.endproc                                ; fall through
+
+.proc ed_init
+        jsr gb_init
+        ldx #ed_top_line + 1 - ed_cur_line
+        lda #0                  ; ed_cur_line, ed_mark1, ed_cur_col,
+@z:     sta ed_cur_line,x       ;   ed_top_line: one run in BSS
+        dex
+        bpl @z
+        jmp update_workend      ; publish workend; tail-call
 .endproc
+        .assert ed_top_line + 2 - ed_cur_line = 7, error, "ed_init: the zeroed BSS run"
 
 ; ── Rendering + status bar ───────────────────────────────────
 
-; ── char_width — visual width of a byte at given column ───────
-; Input: A = byte, X = vcol
-; Output: A = width (1 for normal, 1..TAB_WIDTH for tab)
-; Clobbers: A, ed_tmp (tab case uses ed_tmp as scratch)
-;
-; CAVEAT: callers must NOT save state in ed_tmp before calling
-; char_width — the tab path clobbers it.
-.proc char_width
-        jsr io_is_tab           ; $A0 or $09
+; ── next_col — the column after byte A at column X: X + 1, or for a
+; tab ($A0, $09) the next TAB_WIDTH stop, (X or TAB_MASK) + 1.
+; Out: A = X = that column, Z=1 when it wrapped past 255.  Clobbers
+; nothing else.
+.proc next_col
+        jsr io_is_tab           ; A, X, Y kept
         bne @one
-        ; Tab: width = TAB_WIDTH - (vcol mod TAB_WIDTH)
-        txa                     ; A = vcol
-        and #TAB_MASK           ; A = vcol mod TAB_WIDTH
-        sta ed_tmp              ; save remainder
-        lda #TAB_WIDTH
-        sec
-        sbc ed_tmp              ; TAB_WIDTH - remainder
-        rts
-@one:   lda #1
+        txa
+        ora #TAB_MASK           ; the tab's last column
+        tax
+@one:   inx
+        txa
         rts
 .endproc
 
@@ -319,6 +394,7 @@ _ed_cur_row:
 ; Off-screen cursor rows are ignored.
 .proc ed_sync_cursor
         jsr _ed_cur_row
+        txa                     ; the row's low byte
         cmp ED_ROWS
         bcs @done
         sta IO_CY
@@ -775,10 +851,7 @@ _line_back:                     ; ed_scr back to its line's start
         ; Advance ed_top_ptr by one line
         jsr _ed_scr_top
         jsr skip_one_line
-        lda ed_scr
-        sta ed_top_ptr
-        lda ed_scr+1
-        sta ed_top_ptr+1
+        jsr _top_from_scr
         ; ++ed_top_line
         inc ed_top_line
         bne :+
@@ -807,10 +880,7 @@ tail:                           ; ed_scroll_down's too
         ; Retreat ed_top_ptr by one line
         jsr _ed_scr_top
         jsr prev_line_start
-        lda ed_scr
-        sta ed_top_ptr
-        lda ed_scr+1
-        sta ed_top_ptr+1
+        jsr _top_from_scr
         ; --ed_top_line
         lda ed_top_line
         bne :+
@@ -854,18 +924,7 @@ tail:                           ; ed_scroll_down's too
 @fwd_read:
         ldy #0
         FAR_LDA ed_scr
-        jsr io_is_tab           ; tab?
-        beq @fwd_tab
-        ; Non-tab: width = 1
-        inx
-        jmp @fwd_advance
-@fwd_tab:
-        stx @vc_save            ; save vcol (NOT ed_tmp — char_width clobbers it)
-        jsr char_width          ; A = width for tab
-        clc
-        adc @vc_save
-        tax
-@fwd_advance:
+        jsr next_col            ; X = the column after it
         inc ed_scr
         bne @fwd
         inc ed_scr+1
@@ -873,10 +932,6 @@ tail:                           ; ed_scroll_down's too
 @done:
         txa
         rts
-
-        .segment "BSS"      ; CODE stays read-only
-@vc_save: .res 1
-        .segment "CODE"
 .endproc
 
 ; ── line_vwidth — visual width of a line ───────────────────────
@@ -884,9 +939,9 @@ tail:                           ; ed_scroll_down's too
 ;        a CR, or any buffer position known to be at line start)
 ; Output: A = visual width (0..254 for normal lines; $FF sentinel
 ;         if the line somehow overflows 8-bit accumulation)
-; Clobbers: A, X, Y, ed_scr, ed_tmp
+; Clobbers: A, X, Y, ed_scr
 ;
-; Walks forward from ed_scr, summing char_width for each byte
+; Walks forward from ed_scr, next_col for each byte
 ; until CR, EOF, or 8-bit overflow.  Transparent over the gap.
 ; Used via cursor_line_vwidth by the INS / TAB / printable cap
 ; checks (the renderer clips on its own column count).
@@ -900,20 +955,8 @@ tail:                           ; ed_scroll_down's too
         FAR_LDA ed_scr
         cmp #$0D
         beq @done               ; CR → end of line
-        jsr io_is_tab
-        beq @tab
-        ; Non-tab: width = 1
-        inx
-        beq @overflow           ; X wrapped 255→0
-        jmp @advance
-@tab:
-        stx @vw_save            ; save vcol (NOT ed_tmp — char_width clobbers it)
-        jsr char_width          ; A = tab width at current col
-        clc
-        adc @vw_save            ; A = new vcol
-        bcs @overflow
-        tax                     ; X = new vcol
-@advance:
+        jsr next_col            ; X = the column after it
+        beq @overflow           ; wrapped past 255
         inc ed_scr
         bne @loop
         inc ed_scr+1
@@ -923,10 +966,6 @@ tail:                           ; ed_scroll_down's too
 @done:
         txa
         rts
-
-        .segment "BSS"      ; CODE stays read-only
-@vw_save: .res 1
-        .segment "CODE"
 .endproc
 
 ; ── _ins_capped — gb_insert A, taken back when the cursor's line is
@@ -965,7 +1004,7 @@ tail:                           ; ed_scroll_down's too
 ; Walks back to the line start (without moving the gap), then
 ; calls line_vwidth from there.  Used by insert/tab cap checks.
 ; Output: A = visual width (0..254) or $FF on overflow
-; Clobbers: A, X, Y, ed_scr, ed_tmp
+; Clobbers: A, X, Y, ed_scr
 .proc cursor_line_vwidth
         jsr find_line_start
         jmp line_vwidth
@@ -1045,21 +1084,10 @@ tail:                           ; ed_scroll_down's too
 .proc advance_to_vcol
         sta @target
 @loop:
-        lda gap_hi+1            ; gap_hi at BUF_END → done
-        cmp #>BUF_END
-        bcs @done
-        ; Check *gap_hi != $0D
-        ldy #0
-        FAR_LDA gap_hi
-        cmp #$0D
+        jsr _at_eol             ; at the line's end → done
         beq @done
-
-        ; w = char_width(*gap_hi, ed_cur_col)
-        ldx ed_cur_col
-        jsr char_width          ; A = width
-        ; Check if ed_cur_col + w > target
-        clc
-        adc ed_cur_col
+        ldx ed_cur_col          ; the column after the byte at gap_hi
+        jsr next_col
         cmp @target
         beq @move               ; equal → move (adc result == target means exact)
         bcs @done               ; would overshoot
@@ -1079,89 +1107,48 @@ tail:                           ; ed_scroll_down's too
 ; ── ed_cursor_up ──────────────────────────────────────────────
 ; Output: C=1 if cursor moved, C=0 if no-op (already at line 0).
 .proc ed_cursor_up
-        ; if ed_cur_line == 0 → return refused
-        lda ed_cur_line
+        lda ed_cur_line         ; line 0 → refused
         ora ed_cur_line+1
-        beq @noop
-
-        lda ed_cur_col
-        sta @target
-
+        beq noop
+        lda ed_cur_col          ; the column aimed for
+        pha
         jsr gb_home             ; then left over the CR before (line > 0)
         jsr gb_cursor_left
-        ; --ed_cur_line
-        lda ed_cur_line
+        lda ed_cur_line         ; --ed_cur_line
         bne :+
         dec ed_cur_line+1
 :       dec ed_cur_line
-
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
-        lda @target
+        jsr ed_home
+aim:    pla                     ; ed_cursor_down's too
         jsr advance_to_vcol
         sec                     ; moved
         rts
-@noop:  clc                     ; refused
+noop:   clc                     ; refused
         rts
-
-        .segment "BSS"      ; CODE stays read-only
-@target: .res 1
-        .segment "CODE"
 .endproc
 
 ; ── ed_cursor_down ────────────────────────────────────────────
 ; Output: C=1 if cursor moved, C=0 if no-op (already on last line).
 .proc ed_cursor_down
-        ; if ed_cur_line + 1 >= ed_total_lines → return refused
-        lda ed_cur_line
-        clc
+        lda ed_cur_line         ; ed_cur_line + 1 >= ed_total_lines →
+        clc                     ;   refused
         adc #1
-        sta ed_tmp
+        tax
         lda ed_cur_line+1
         adc #0
-        sta ed_tmp+1
-        ; Compare ed_tmp >= ed_total_lines
-        lda ed_tmp+1
-        cmp ed_total_lines+1
-        bcc @ok
-        bne @noop               ; ed_tmp > total → refused
-        lda ed_tmp
-        cmp ed_total_lines
-        bcs @noop               ; ed_tmp >= total → refused
-@ok:
-        lda ed_cur_col
-        sta @target
-
-        ; Advance past current line's CR
-@skip:  ; while gap_hi < BUF_END && *gap_hi != $0D → cursor_right
-        lda gap_hi+1
-        cmp #>BUF_END
-        bcs @past_cr
-        ldy #0
-        FAR_LDA gap_hi
-        cmp #$0D
-        beq @step_cr
-        jsr gb_cursor_right
-        jmp @skip
-@step_cr:                       ; step over the CR
-        jsr gb_cursor_right
+        cpx ed_total_lines
+        sbc ed_total_lines+1
+        bcs ed_cursor_up::noop
+        lda ed_cur_col          ; the column aimed for
+        pha
+        jsr _line_end           ; on the line's CR (a line follows)
+        jsr gb_cursor_right     ; over it
         inc ed_cur_line
         bne :+
         inc ed_cur_line+1
 :       lda #0
         sta ed_cur_col
-@past_cr:
-        lda @target
-        jsr advance_to_vcol
-        sec                     ; moved
-        rts
-@noop:  clc                     ; refused
-        rts
-
-        .segment "BSS"      ; CODE stays read-only
-@target: .res 1
-        .segment "CODE"
+        jmp ed_cursor_up::aim
 .endproc
 
 ; ── ed_mark_edited — draw the dirty marker, update status ─────
@@ -1187,12 +1174,10 @@ tail:                           ; ed_scroll_down's too
 ; through to ed_mark_edited.
 ; Clobbers: A, X, Y.
 .proc render_current_row
-        jsr _ed_cur_row
-        tax                     ; from_row
-        inx                     ; to = from + 1
+        jsr _ed_cur_row         ; X = from_row
         txa
         tay
-        dex                     ; restore from
+        iny                     ; to = from + 1
         jsr ed_render_rows
         jmp ed_mark_edited
 .endproc
@@ -1329,9 +1314,7 @@ _mark_clear:
 .proc _to_line
         sta cb_line
         stx cb_line+1
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
+        jsr ed_home
 @up:    lda cb_line             ; target < cur → up
         cmp ed_cur_line
         lda cb_line+1
@@ -1346,21 +1329,6 @@ _mark_clear:
         bcs @r
         jsr ed_cursor_down
         bcs @down
-@r:     rts
-.endproc
-
-; ── _line_end — the cursor right to its line's end (a CR or the text's
-; end).  Clobbers A, Y.
-.proc _line_end
-@lp:    ldy #0
-        lda gap_hi+1
-        cmp #>BUF_END
-        beq @r                  ; the text's end
-        FAR_LDA gap_hi
-        cmp #$0D
-        beq @r
-        jsr gb_cursor_right
-        jmp @lp
 @r:     rts
 .endproc
 
@@ -1390,10 +1358,7 @@ _goto:  lda cb_sl
 .proc _view_fix
         lda #$FF                ; the key's end redraws (_sel_redraw)
         sta sel_m0+1
-        jsr _ed_cur_row         ; A = cur - top (low), C from it
-        tax
-        lda ed_cur_line+1
-        sbc ed_top_line+1
+        jsr _ed_cur_row         ; X = cur - top (low), A the high byte
         bcc @above              ; cur < top
         bne @below              ; 256 or more rows below
         cpx ED_ROWS
@@ -1402,25 +1367,21 @@ _goto:  lda cb_sl
         dex
         bne @move               ; (always: ED_ROWS > 1)
 @above: ldx #0                  ; above: onto the top row
-@move:  stx cb_col              ; top = cur - its row
-        lda ed_cur_line
+@move:  txa                     ; top = cur - its row (+ ~row + 1)
+        eor #$FF
         sec
-        sbc cb_col
+        adc ed_cur_line
         sta ed_top_line
         lda ed_cur_line+1
-        sbc #0
+        adc #$FF
         sta ed_top_line+1
-@walk:  stx cb_col              ; rows to walk back
-        jsr find_line_start     ; ed_scr = the cursor's line's start
-@back:  lda cb_col
+@walk:  jsr find_line_start     ; ed_scr = the cursor's line's start;
+@back:  txa                     ;   X rows to walk back (both keep X)
         beq @set
         jsr prev_line_start
-        dec cb_col
+        dex
         jmp @back
-@set:   lda ed_scr
-        sta ed_top_ptr
-        lda ed_scr+1
-        sta ed_top_ptr+1
+@set:   jsr _top_from_scr
         sec                     ; done (ed_clip_key's C)
         rts
 .endproc
@@ -1796,12 +1757,8 @@ _goto:  lda cb_sl
         lda #0
         sta PR_LEN
         jsr _sel_redraw         ; the mark's inversion gone (the policy
-        ldx #3                  ;   cleared it), and nothing left for the
-:       lda ed_cur_line,x       ;   key's end to redraw over the field
-        sta sel_l0,x
-        dex
-        bpl :-
-        jsr _pr_draw
+        jsr _sel_snap           ;   cleared it), and nothing left for the
+        jsr _pr_draw            ;   key's end to redraw over the field
         sec
         rts
 
@@ -2194,14 +2151,9 @@ _goto:  lda cb_sl
         CCALL ed_prompt_key
         jmp ed_sync_cursor
 @no_prompt:
-        ; Save key
         sta @key
-        ldx #3                  ; the cursor's line and the mark before the
-@sv:    lda ed_cur_line,x       ;   key (_sel_redraw)
-        sta sel_l0,x
-        dex
-        bpl @sv
-        lda @key
+        jsr _sel_snap           ; the cursor's line and the mark before the
+        lda @key                ;   key (_sel_redraw)
         jsr _mark_policy        ; other keys than the cursor keys clear the mark
                                 ;   (A kept)
 
@@ -2219,21 +2171,13 @@ _goto:  lda cb_sl
 @not_left:
         cmp #CH_CURS_RIGHT
         bne @not_right
-        ; if gap_hi < BUF_END && *gap_hi != $0D
-        lda gap_hi+1
-        cmp #>BUF_END
-        jcs @reject             ; at EOF
-        ldy #0
-        FAR_LDA gap_hi
-        cmp #$0D
-        jeq @reject             ; end of line
+        jsr _at_eol             ; at the line's end (a CR, EOF) → refuse
+        jeq @reject
         ; Refuse a step that ends past the last column: the column after
         ; it is ed_cur_col + the byte's width there (a tab crosses up to
         ; TAB_WIDTH columns at once: editor.md § Long lines)
         ldx ed_cur_col
-        jsr char_width
-        clc
-        adc ed_cur_col
+        jsr next_col
         cmp WIDTH               ; > LAST_COL → refuse
         jcs @reject
         jsr gb_cursor_right
@@ -2247,15 +2191,8 @@ _goto:  lda cb_sl
         bne @not_up
         jsr ed_cursor_up
         jcc @reject             ; no-op → top of buffer
-        ; if ed_cur_line < ed_top_line → scroll down
-        lda ed_cur_line+1
-        cmp ed_top_line+1
+        jsr _ed_cur_row         ; above the view (C=0) → scroll down
         bcc @do_scroll_down
-        bne @up_no_scroll
-        lda ed_cur_line
-        cmp ed_top_line
-        bcc @do_scroll_down
-@up_no_scroll:
         jmp @status_repos
 @do_scroll_down:
         jsr ed_scroll_down
@@ -2269,12 +2206,8 @@ _goto:  lda cb_sl
         jcc @reject             ; no-op → bottom of buffer
         ; if ed_cur_line >= ed_top_line + ED_ROWS → scroll up
         jsr _ed_cur_row
-        sta ed_tmp
-        lda ed_cur_line+1
-        sbc ed_top_line+1
         bne @do_scroll_up       ; hi byte nonzero → definitely >= ED_ROWS
-        lda ed_tmp
-        cmp ED_ROWS
+        cpx ED_ROWS
         bcs @do_scroll_up
         jmp @status_repos
 @do_scroll_up:
@@ -2285,9 +2218,7 @@ _goto:  lda cb_sl
 @not_down:
         cmp #CH_HOME
         bne @not_home
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
+        jsr ed_home
         jmp @status_repos
 
         ; ── CH_DEL ────────────────────────────────
@@ -2307,13 +2238,7 @@ _goto:  lda cb_sl
         jsr gb_backspace
         jsr visual_col
         sta ed_cur_col
-        ; Re-render from current row to bottom
-        jsr _ed_cur_row
-        tax                     ; from_row
-        ldy ED_ROWS
-        jsr ed_render_rows
-        jsr ed_mark_edited
-        jmp @repos
+        jmp @del_render         ; from the cursor's row to the bottom
 
 @del_join:
         ; Delete at col 0, line > 0 → join with previous line.
@@ -2323,15 +2248,12 @@ _goto:  lda cb_sl
         bne :+
         dec ed_cur_line+1
 :       dec ed_cur_line
-        jsr visual_col
-        sta ed_cur_col
-        sta @join_col
+        jsr visual_col          ; the join point's column
+        pha
 
         ; Restore the cursor to the join point.
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
-        lda @join_col           ; at most the last column (a wider
+        jsr ed_home
+        pla                     ; at most the last column (a wider
         cmp WIDTH               ;   previous line: editor.md § Long lines)
         bcc :+
         lda LAST_COL
@@ -2346,29 +2268,13 @@ _goto:  lda cb_sl
         ; points into the middle of what is now the joined
         ; line.  find_line_start walks back from gap_lo to the
         ; start of the cursor's line without moving the gap.
-        lda ed_cur_line+1
-        cmp ed_top_line+1
-        bcc @adj_top
-        bne @del_render
-        lda ed_cur_line
-        cmp ed_top_line
-        bcs @del_render
-@adj_top:
-        jsr find_line_start     ; ed_scr = start of cursor's line
-        lda ed_scr
-        sta ed_top_ptr
-        lda ed_scr+1
-        sta ed_top_ptr+1
-        lda ed_cur_line
-        sta ed_top_line
-        lda ed_cur_line+1
-        sta ed_top_line+1
-@del_render:
         jsr _ed_cur_row
-        tax                     ; from_row
+        bcs @del_render         ; not above the view
+        jsr _top_cur            ; the cursor's line the top
+@del_render:
+        jsr _ed_cur_row         ; X = from_row
         ldy ED_ROWS
         jsr ed_render_rows
-@del_edited:
         jmp @edited_repos
 
         ; ── CH_ENTER ──────────────────────────────
@@ -2382,27 +2288,21 @@ _goto:  lda cb_sl
         ;   3. If byte left of cursor is ':', strip a leading tab from line.
         ;   4. Insert CR + $A0 tab.
 
-        ; Step 1: BOL early-out
+        ; Step 1: BOL early-out — the CR alone (A = 0)
         lda ed_cur_col
-        jeq @bol_cr
+        beq @step4
 
         ; Step 2: strip tabs ($A0, $09) left of cursor
 @strip_left:
-        ; Peek gap_lo - 1
-        jsr gb_at_base
-        beq @strip_right        ; at buf_base → nothing left
-        lda gap_lo
+        jsr _peek_left
+        bcc @strip_right        ; at buf_base → nothing left
+        jsr io_is_tab
+        bne @strip_right
+        lda gap_lo              ; a tab → absorbed into the gap, loop
         bne :+
         dec gap_lo+1
 :       dec gap_lo
-        ldy #0
-        FAR_LDA gap_lo
-        jsr io_is_tab
-        beq @strip_left         ; a tab → absorbed into gap, loop
-        ; Not a tab — restore gap_lo (undo the dec)
-        inc gap_lo
-        bne @strip_right
-        inc gap_lo+1
+        jmp @strip_left
 
         ; Step 2b: strip tabs ($A0, $09) right of cursor
 @strip_right:
@@ -2421,73 +2321,45 @@ _goto:  lda cb_sl
 
         ; Step 3: if byte left of cursor is ':', strip leading $A0
 @step3:
-        ; Peek byte left of cursor (gap_lo - 1)
-        jsr gb_at_base
-        beq @step4              ; at buf_base → no byte to check
-        lda gap_lo
-        bne :+
-        dec gap_lo+1
-:       dec gap_lo
-        ldy #0
-        FAR_LDA gap_lo
-        ; restore gap_lo
-        inc gap_lo
-        bne :+
-        inc gap_lo+1
-:       cmp #':'
-        bne @step4
+        jsr _peek_left
+        bcc @step4i             ; at buf_base → no byte to check
+        cmp #':'
+        bne @step4i
         ; Colon found — strip leading $A0 unless line has ';'
         jsr _strip_label_tab
 
         ; Step 4: insert CR + $A0
-@step4:
+@step4i:
+        lda #$A0                ; the indent (0 at BOL: none)
+@step4: pha
         lda #$0D
         jsr gb_insert
+        pla                     ; (C kept)
         jcc @reject             ; full buffer → refuse newline (no col/line drift)
         inc ed_cur_line
         bne :+
         inc ed_cur_line+1
-:       lda #$A0
-        jsr _ins_capped         ; refused on the very last byte of
-                                ; capacity, or when the rest of the line
-                                ; would pass the cap: the CR stays, the
-        lda #TAB_WIDTH          ; line opens without its indent (col 0)
-        bcs :+
-        lda #0
-:       sta ed_cur_col
-        jmp @enter_render
-
-        ; Step 1 (BOL path): just insert CR
-@bol_cr:
-        lda #$0D
-        jsr gb_insert
-        jcc @reject             ; full → refuse
-        inc ed_cur_line
-        bne :+
-        inc ed_cur_line+1
-:       lda #0
+:       tax                     ; BOL: col 0 (A = 0)
+        beq @set_col
+        jsr _ins_capped         ; the $A0: refused on the very last byte
+        lda #TAB_WIDTH          ;   of capacity, or when the rest of the
+        bcs @set_col            ;   line would pass the cap: the CR stays,
+        lda #0                  ;   the line opens without its indent
+@set_col:
         sta ed_cur_col
-@enter_render:
 
         ; Scroll or re-render
         ; if ed_cur_line >= ed_top_line + ED_ROWS → scroll up
         jsr _ed_cur_row
-        sta ed_tmp
-        lda ed_cur_line+1
-        sbc ed_top_line+1
         bne @enter_scroll       ; hi nonzero → scroll
-        lda ed_tmp
-        cmp ED_ROWS
+        cpx ED_ROWS
         bcs @enter_scroll
-        ; No scroll — re-render from previous row
-        tax                     ; scr_row = ed_cur_line - ed_top_line
-        beq @enter_full         ; scr_row == 0 → full render
-        dex                     ; from scr_row - 1
-        ldy ED_ROWS
+        ; No scroll — re-render from the previous row (row 0: from row 0)
+        dex
+        bpl :+
+        inx
+:       ldy ED_ROWS
         jsr ed_render_rows
-        jmp @edited_repos
-@enter_full:
-        jsr ed_render
         jmp @edited_repos
 @enter_scroll:
         jsr ed_scroll_up
@@ -2508,23 +2380,20 @@ _goto:  lda cb_sl
         ; ── TAB: SHIFT+SPACE $A0 or the MEGA65's TAB $09, each inserting itself
         jsr io_is_tab
         bne @not_tab
-        ; Compute the new ed_cur_col: ed_cur_col + char_width(TAB, ed_cur_col).
+        ; The new ed_cur_col: the next tab stop (next_col)
         ldx ed_cur_col
-        jsr char_width
-        clc
-        adc ed_cur_col
-        sta @new_col
+        jsr next_col
+        pha
         lda @key                ; the tab typed: $A0 or $09
         jsr _ins_capped
+        pla                     ; (C kept)
         jcc @reject             ; over the cap or the buffer full → refuse TAB
-        lda @new_col
         sta ed_cur_col
         jsr render_current_row
         jmp @repos
 
         ; ── Default: printable character ──────────
-@not_tab:
-        lda @key
+@not_tab:                       ; A = the key still
         ldx ed_quote            ; F3, quote mode: no C= commands, the graphics typed
         bne @gfx
         ldx #CLIP_KEYS - 1      ; a C= key?
@@ -2548,8 +2417,7 @@ _goto:  lda cb_sl
         bcs @repos_jmp
 @hi:    cmp #$DB
         bcs @repos_jmp          ; $DB+ → ignore
-@printable:
-        lda @key
+@printable:                     ; A = the key
         jsr _ins_capped
         jcc @reject             ; over the cap or the buffer full → refuse char
         inc ed_cur_col
@@ -2557,15 +2425,8 @@ _goto:  lda cb_sl
         lda @key
         cmp #':'
         bne @print_done
-        ; Only at EOL (gap_hi is EOF or $0D)
-        lda gap_hi+1
-        cmp #>BUF_END
-        bcs @do_smart_colon
-        ldy #0
-        FAR_LDA gap_hi
-        cmp #$0D
+        jsr _at_eol             ; only at EOL (gap_hi is EOF or $0D)
         bne @print_done
-@do_smart_colon:
         jsr _strip_label_tab
 @print_done:       jsr render_current_row
         jmp @repos              ; skip over @reject — no blip on success
@@ -2596,8 +2457,6 @@ _goto:  lda cb_sl
 
         .segment "BSS"      ; CODE stays read-only
 @key:          .res 1
-@new_col:      .res 1
-@join_col: .res 1
         .segment "CODE"
 .endproc
 
@@ -2710,25 +2569,12 @@ _goto:  lda cb_sl
         lda LAST_COL
         cmp ed_cur_col
         bcs :+                  ; col ≤ the last
-        jsr gb_home
-        lda #0
-        sta ed_cur_col
-:       jsr _ed_cur_row
-        tax                     ; the row (low byte)
-        lda ed_cur_line+1
-        sbc ed_top_line+1
+        jsr ed_home
+:       jsr _ed_cur_row         ; X = the row (low byte)
         bne @top
         cpx ED_ROWS
         bcc @in_view
-@top:   jsr find_line_start     ; ed_scr = the cursor line's start
-        lda ed_scr
-        sta ed_top_ptr
-        lda ed_scr+1
-        sta ed_top_ptr+1
-        lda ed_cur_line
-        sta ed_top_line
-        lda ed_cur_line+1
-        sta ed_top_line+1
+@top:   jsr _top_cur            ; the cursor's line the top
 @in_view:
 .endif
 
@@ -2882,17 +2728,7 @@ _goto:  lda cb_sl
         ; Success
         lda #0
         sta ed_dirty
-        lda disk_seq_bytes
-        sta ed_save_bytes
-        lda disk_seq_bytes+1
-        sta ed_save_bytes+1
-        lda disk_seq_lines
-        sta ed_save_lines
-        lda disk_seq_lines+1
-        sta ed_save_lines+1
-        lda #0
-        tax
-        rts
+        jmp _seq_stats          ; the counts; A = X = 0
 @err:   rts                     ; A = error code (Z=0), X = 0
 .endproc
 
@@ -2938,10 +2774,8 @@ _goto:  lda cb_sl
         lda _load_overflow
         beq @no_overflow
         pla                     ; discard disk error
-        jsr ed_init             ; reset buffer
-        ldx #0
-        lda #2                  ; error: file too large (Z=0)
-        rts
+        lda #2                  ; error: file too large
+        bne @fail               ; (always)
 @no_overflow:
 
         ; Check for error or empty file
@@ -2958,41 +2792,19 @@ _goto:  lda cb_sl
         jsr gb_cursor_left
         jmp @rewind
 
-@at_start:
-        lda #0
-        sta ed_cur_line
-        sta ed_cur_line+1
-        sta ed_cur_col
-        sta ed_top_line
-        sta ed_top_line+1
+@at_start:                      ; the cursor and the view at line 1
+        lda #0                  ;   col 0 (ed_init's), the top the start
         sta ed_dirty
         lda buf_base
         sta ed_top_ptr
         lda buf_base+1
         sta ed_top_ptr+1
-
-        lda disk_seq_bytes
-        sta ed_save_bytes
-        lda disk_seq_bytes+1
-        sta ed_save_bytes+1
-        lda disk_seq_lines
-        sta ed_save_lines
-        lda disk_seq_lines+1
-        sta ed_save_lines+1
-
-        lda #0
-        tax
-        rts
+        jmp _seq_stats          ; the counts; A = X = 0
 
 @empty:
-        jsr ed_init
-        ldx #0
-        lda #1                  ; error: empty file (Z=0)
-        rts
-
-@fail:
-        pha
-        jsr ed_init
+        lda #1                  ; error: empty file
+@fail:  pha                     ; A = the error
+        jsr ed_init             ; the buffer left empty
         ldx #0
         pla                     ; error code (Z=0)
         rts
