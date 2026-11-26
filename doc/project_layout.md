@@ -48,7 +48,7 @@ cse/
 │   ├── zp.s                Central zero-page layout (all modules)
 │   ├── platform.inc        The platform layer: c64 / m65 constants and macros (KCALL…)
 │   ├── m45_ops.inc         45GS02 opcodes as .byte macros (MAP, TAB, …)
-│   ├── *.inc               Shared includes: macros.inc, log.inc, dbg_reason.inc, bp.inc
+│   ├── *.inc               Shared includes: macros.inc, log.inc, dbg_reason.inc, run_state.inc, bp.inc
 │   ├── mn6_tables.s        ┐
 │   ├── mn7_tables.s        │
 │   ├── mn_modes.s          │ GENERATED — do not edit

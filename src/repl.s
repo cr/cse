@@ -96,11 +96,8 @@
         .import cse_refresh, cse_end_debug
         .import end_debug_body
         .importzp warm_cont
-        ; MODE_NONE, MODE_JUMP, MODE_RESUME constants are defined in
-        ; main.s; redefine here (ca65 doesn't import equates).
-MODE_NONE   = 0
-MODE_JUMP   = 1
-MODE_RESUME = 2
+        ; The run states (ST_*) and run_user_pending's modes (MODE_*).
+        .include "run_state.inc"
 
         ; dbg_reason enum — one definition, shared with main.s.
         .include "dbg_reason.inc"
@@ -192,7 +189,6 @@ ERR_RANGE = 7                   ; expr.s's rc 7
 
 ; ── Constants ──────────────────────────────────────────────
 FILENAME_MAX  = 16
-ST_STOP       = 0
 
 ; ═══════════════════════════════════════════════════════════
 ; ZP: rp_ptr = q (parse pointer into line_buf or args)

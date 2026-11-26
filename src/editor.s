@@ -79,9 +79,8 @@ TAB_WIDTH = 8
 .endif
 TAB_MASK = TAB_WIDTH - 1
 
-; State constants
-ST_REPL      = 1
-ST_EDIT      = 2
+; The run states (ST_*)
+        .include "run_state.inc"
 
 ; Filename
 FILENAME_MAX_LEN = 16

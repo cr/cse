@@ -57,9 +57,6 @@
         .export bank_out_stub
 .endif
         .export setup_interrupts
-        ; MODE_NONE / MODE_JUMP / MODE_RESUME are equates — repl.s
-        ; redefines them locally (ca65 doesn't propagate `=` through
-        ; .export).  No external export needed.
 
 ; ── Runtime ZP ───────────────────────────────────────────────
         .importzp rp_ptr
@@ -118,16 +115,8 @@ P_B_FLAG     = $10            ; mask: bit 4 of stacked P
 ; Reason codes (dbg_reason) — one definition, shared with repl.s.
         .include "dbg_reason.inc"
 
-; run_user_pending values.  Set by command handlers; dispatched by
-; main_loop after exec_line rts's back.
-MODE_NONE   = 0
-MODE_JUMP   = 1       ; fresh execution: push sentinel → return_to_userland
-MODE_RESUME = 2       ; resume: restore_userland_state directly
-
-; Run states
-ST_STOP      = 0
-ST_REPL      = 1
-ST_EDIT      = 2
+; The run states (ST_*) and run_user_pending's modes (MODE_*).
+        .include "run_state.inc"
 
 ; Key codes
 CH_ENTER     = 13

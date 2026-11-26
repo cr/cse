@@ -7,6 +7,7 @@
 | File | Role |
 |------|------|
 | [`src/main.s`](../../src/main.s) | implementation (6502 assembly) |
+| [`src/run_state.inc`](../../src/run_state.inc) | the run states (`ST_STOP`, `ST_REPL`, `ST_EDIT`) and `run_user_pending`'s modes (`MODE_NONE`, `MODE_JUMP`, `MODE_RESUME`), the one definition, included by main.s, editor.s and repl.s |
 
 **Test coverage** — skip-reason pattern A (out-of-tier) per
 [testing.md § Principles](../testing.md#principles), item 9.  No dedicated test file
