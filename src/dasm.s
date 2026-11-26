@@ -204,11 +204,7 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
 ; ════════════════════════════════════════════════════════════
 .proc finish
         jsr print_mne           ; name (+ digit) + space
-        jsr format_operand      ; mode-driven operand output
-        ; NUL-terminate
-        ldx _dasm_wptr
-        lda #0
-        sta dasm_buf,x
+        jsr format_operand      ; mode-driven operand output + the NUL
         ; Return instruction length from mode
         ldx _dasm_mode
 .ifdef MEGA_SUPPORT
@@ -316,28 +312,64 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
 .endproc
 
 ; ════════════════════════════════════════════════════════════
-; format_operand — write operand based on _dasm_mode
+; format_operand — write operand based on _dasm_mode, then the NUL
+;   The format byte (dasm.md § Design, *Mode formatting*): high nybble
+;   the operand type, low nybble the suffix.  Every exit writes its
+;   suffix string with its NUL (0: the NUL alone); _dasm_wptr is not
+;   advanced past the operand's last buf_putc.
 ; ════════════════════════════════════════════════════════════
 .proc format_operand
         ldx _dasm_mode
         lda dasm_mode_fmt,x
-        bne :+
-        rts                     ; mode 0 = IMP → nothing
-:
+        bne @operand            ; mode 0 = IMP → the NUL alone (A = 0)
+@sfx:   tay                     ; A = the suffix (0-7)
+        ldx _sfx_off,y
+@putx:  ldy _dasm_wptr
+@puts:  lda _sfx_str,x          ; the suffix string, its NUL included
+        sta dasm_buf,y
+        beq @done
+        iny
+        inx
+        bne @puts               ; (always)
+@done:  rts
 
-        ; Save format byte
-        pha
-
-        ; Decode hi nybble (prefix + operand type)
+@operand:
+        pha                     ; the format byte: its suffix at the end
         lsr
         lsr
         lsr
         lsr
-        tax                     ; X = hi nybble
-
-        ; Dispatch on hi nybble
+        tax                     ; X = the operand type (buf_putc keeps X)
+.ifdef MEGA_SUPPORT
+        cpx #$06                ; Accumulator mode: bare (after a Q form `a`
+        beq @suffix             ;   would read back as a label; asm_line.md
+.else                           ;   § Mnemonic word)
         cpx #$06
         beq @acc
+.endif
+        ; The prefix: '#' (3, m65 9 IMM16), '(' (4, 5), then '$' for
+        ; every operand (a branch's: its target's)
+        lda #$23                ; '#'
+        cpx #$03
+        beq @pfx
+.ifdef MEGA_SUPPORT
+        cpx #$09
+        beq @pfx
+.endif
+        cpx #$04
+        bcc @dollar
+        cpx #$06
+        bcs @dollar
+.ifdef MEGA_SUPPORT
+        jsr _dasm_open          ; '(' or, far, '['
+        jmp @dollar
+.else
+        lda #$28                ; '('
+.endif
+@pfx:   jsr buf_putc
+@dollar:
+        lda #$24                ; '$'
+        jsr buf_putc
         cpx #$07
         beq @rel
         cpx #$08
@@ -346,80 +378,51 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         cpx #$0A
         beq @rel16
         cpx #$09
-        beq @hash               ; IMM16: '#$' and 16 bits
+        beq @op16               ; IMM16
 .endif
-
-        ; Regular prefixed operand
-        ; Emit prefix chars based on hi nybble
-        cpx #$04                ; ($+8bit or ($+16bit?
-        bcs @paren_prefix
-        cpx #$03                ; #$+8bit?
-        bcc @dollar
-@hash:  ; #$ prefix
-        lda #$23                ; '#'
-        jsr buf_putc
-@dollar:
-        lda #$24                ; '$'
-        jsr buf_putc
-        jmp @operand
-
-@paren_prefix:
-.ifdef MEGA_SUPPORT
-        jsr _dasm_open          ; '(' or, far, '['
-.else
-        lda #$28                ; '('
-        jsr buf_putc
-.endif
-        lda #$24                ; '$'
-        jsr buf_putc
-
-@operand:
-        ; Is operand 16-bit? Hi nybble 2 or 5 (m65 also 9, IMM16)
-        pla                     ; restore format byte
-        pha
-        lsr
-        lsr
-        lsr
-        lsr                     ; hi nybble again
-        cmp #$02
+        cpx #$02
         beq @op16
-        cmp #$05
-        beq @op16
-.ifdef MEGA_SUPPORT
-        cmp #$09
-        beq @op16
-.endif
-
-        ; 8-bit operand
-        ldy #1
-        lda _dasm_in,y
+        cpx #$05
+        bne @op8
+@op16:  lda _dasm_in+2          ; 16-bit: hi, then lo as the 8-bit one
         jsr buf_hex2
-        jmp @suffix
+@op8:   lda _dasm_in+1
+        bcc @hex                ; (always: C = 0 from cpx #$05, or buf_hex2's)
 
-@op16:  ; 16-bit operand (lo, hi)
-        ldy #2
-        lda _dasm_in,y          ; hi byte
-        jsr buf_hex2
-        ldy #1
-        lda _dasm_in,y          ; lo byte
-        jsr buf_hex2
-        jmp @suffix
-
-@acc:   ; Accumulator mode: print 'a' (m65: bare — after a Q form `a`
-        ; would read back as a label; asm_line.md § Mnemonic word)
 .ifndef MEGA_SUPPORT
-        lda #$41                ; 'a' PETSCII
+@acc:   lda #$41                ; Accumulator mode: 'a' (PETSCII)
         jsr buf_putc
+        bne @suffix             ; (always: _dasm_wptr > 0)
 .endif
-        pla                     ; discard format byte
-        rts
 
+@zprel: ; ZPREL: $XX,$XXXX (BBR/BBS) — the ZP byte, then the branch
+        ; target from PC+3 + signed offset at op+2.
+        lda _dasm_in+1
+        jsr buf_hex2
+        lda #$2C                ; ','
+        jsr buf_putc
+        lda #$24                ; '$'
+        jsr buf_putc
+        ldy #2
+        .byte $2C               ; BIT abs: skip @rel's ldy
 @rel:   ; Relative branch: target = PC + 2 + signed offset at op+1.
         ldy #1
         jsr _compute_branch_target
-        jmp _emit_target
+@target:                        ; A/X = the target: "XXXX"
+        pha
+        txa
+        jsr buf_hex2            ; hi
+        pla
+@hex:   jsr buf_hex2
 
+@suffix:
+        pla                     ; format byte
+        and #$0F                ; its suffix
 .ifdef MEGA_SUPPORT
+        cmp #$06
+        beq @paren_z
+        jmp @sfx
+
 @rel16: ; REL16: target = the instruction's last byte (PC + 2) + offset16
         clc
         lda _dasm_ptr
@@ -431,98 +434,21 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         tya
         clc
         adc #2
-        bcc :+
+        bcc @target
         inx
-:       jmp _emit_target
-.endif
-
-@zprel: ; ZPREL: $XX,$XXXX (BBR/BBS)
-        ; Emit "$XX," for the ZP byte first, then the branch target
-        ; from PC+3 + signed offset at op+2.
-        lda #$24                ; '$'
-        jsr buf_putc
-        ldy #1
-        lda _dasm_in,y
-        jsr buf_hex2
-        lda #$2C                ; ','
-        jsr buf_putc
-        ldy #2
-        jsr _compute_branch_target
-        jmp _emit_target
-
-@suffix:
-        ; Lo nybble of format byte → suffix
-        pla                     ; format byte
-        and #$0F
-        beq @done               ; 0 = no suffix
-        cmp #$01
-        beq @comma_x
-        cmp #$02
-        beq @comma_y
-        cmp #$03
-        beq @close_paren
-        cmp #$04
-        beq @comma_x_paren
-.ifdef MEGA_SUPPORT
-        cmp #$06
-        beq @paren_z
-        cmp #$07                ; 7: ,sp),y
-        bne :+
-        lda #$2C                ; ','
-        jsr buf_putc
-        lda #$53                ; 's'
-        jsr buf_putc
-        lda #$50                ; 'p'
-        jsr buf_putc
-:
-.endif
-        ; 5 (m65 also 7): ),y
-        lda #$29                ; ')'
-        jsr buf_putc
-        lda #$2C                ; ','
-        jsr buf_putc
-        lda #$59                ; 'y' PETSCII
-        jmp buf_putc
-
-@comma_x:
-        lda #$2C
-        jsr buf_putc
-        lda #$58                ; 'x' PETSCII
-        jmp buf_putc
-
-@comma_y:
-        lda #$2C
-        jsr buf_putc
-        lda #$59                ; 'y'
-        jmp buf_putc
-
-@close_paren:
-.ifdef MEGA_SUPPORT
-        jmp _dasm_close         ; ')' or, far, ']'
+        bcs @target             ; (always: C = 1)
 
 @paren_z:                       ; ),z — or ($nn) for a Q-map 2 form
         jsr _dasm_close         ;   (dasm.md § Design)
+        ldx #_SX_Z
         lda _dasm_pfx
         and #PFX_ASZPI
-        bne @done
-        lda #$2C                ; ','
-        jsr buf_putc
-        lda #$5A                ; 'z'
-        jmp buf_putc
+        beq :+
+        ldx #_SX_Z + 2          ; its NUL: no ,z
+:       jmp @putx
 .else
-        lda #$29                ; ')'
-        jmp buf_putc
+        bpl @sfx                ; (always)
 .endif
-
-@comma_x_paren:
-        lda #$2C
-        jsr buf_putc
-        lda #$58                ; 'x'
-        jsr buf_putc
-        lda #$29                ; ')'
-        jmp buf_putc
-
-@done:  rts
 .endproc
 
 .ifdef MEGA_SUPPORT
@@ -630,21 +556,6 @@ _dasm_close:
 ; callers just pass Y = 1 or 2.
 ; ════════════════════════════════════════════════════════════
 
-; _emit_target — print "$XXXX" and discard the stacked format byte.
-; In: A = target lo, X = target hi.
-_emit_target:
-        pha
-        txa
-        pha
-        lda #$24                ; '$'
-        jsr buf_putc
-        pla
-        jsr buf_hex2            ; hi
-        pla
-        jsr buf_hex2            ; lo
-        pla                     ; format byte pushed by caller
-        rts
-
 .proc _compute_branch_target
         ; In: Y = offset byte index (1 for REL, 2 for ZPREL).
         ; Out: A/X = target = PC + (Y + 1) + sign-extended offset.
@@ -669,21 +580,20 @@ _emit_target:
 ; Buffer write helpers
 ; ════════════════════════════════════════════════════════════
 
-; emit_alpha: A = 5-bit char code (1-26=A-Z, 27='.'), write PETSCII
+; emit_alpha: A = 5-bit char code (1-26=A-Z, 27='.'), write PETSCII;
+; falls into buf_putc
 .proc emit_alpha
-        cmp #27
-        beq @dot
-        clc
-        adc #$40                ; 1→$41='A', etc. (PETSCII uppercase)
-        jmp buf_putc
-@dot:   lda #$2E                ; '.'
-        jmp buf_putc
+        cmp #27                 ; C = 0 for a letter
+        bcc :+
+        lda #<($2E - $40 - 1)   ; '.': + $40 and the carry
+:       adc #$40                ; 1→$41='A', etc. (PETSCII uppercase)
 .endproc
 
-; buf_putc: write A to dasm_buf at current position, advance
+; buf_putc: write A to dasm_buf at current position, advance.
+; Clobbers Y; keeps A and X.
 .proc buf_putc
-        ldx _dasm_wptr
-        sta dasm_buf,x
+        ldy _dasm_wptr
+        sta dasm_buf,y
         inc _dasm_wptr
         rts
 .endproc
@@ -708,6 +618,36 @@ _emit_target:
 
 
 .segment "RODATA"
+
+; The operand suffixes (format byte low nybble 0-5, m65 also 7; 6 is
+; @paren_z's), NUL-terminated, the shorter ones inside the longer:
+; _sfx_off[n] is suffix n's offset in _sfx_str (0: the NUL alone).
+_sfx_str:
+.ifdef MEGA_SUPPORT
+_SX_SP = * - _sfx_str
+        .byte $2C, $53, $50     ; ",sp" (and its "),y")
+.endif
+_SX_PY = * - _sfx_str
+        .byte $29               ; "),y"
+_SX_Y  = * - _sfx_str
+        .byte $2C, $59          ; ",y"
+_SX_0  = * - _sfx_str
+        .byte 0                 ;   (and the NUL alone)
+_SX_XP = * - _sfx_str
+        .byte $2C, $58          ; ",x)"
+_SX_P  = * - _sfx_str
+        .byte $29, 0            ; ")"
+_SX_X  = * - _sfx_str
+        .byte $2C, $58, 0       ; ",x"
+.ifdef MEGA_SUPPORT
+_SX_Z  = * - _sfx_str
+        .byte $2C, $5A, 0       ; ",z"
+.endif
+_sfx_off:
+        .byte _SX_0, _SX_X, _SX_Y, _SX_P, _SX_XP, _SX_PY
+.ifdef MEGA_SUPPORT
+        .byte 0, _SX_SP         ; 6: @paren_z's; 7: ",sp),y"
+.endif
 
 .ifdef DASM_SUBSET_CPU
 ; Bit masks for an opcode's bit within its bitmap byte (opcode & 7).

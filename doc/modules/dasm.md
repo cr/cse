@@ -67,7 +67,9 @@ mapped out by accident.
 pointer), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1),
 `_dasm_mode` (1).
 
-**RODATA (8 bytes, where `DASM_SUBSET_CPU`):** `_bit_tab` — the bit
+**RODATA (17 bytes; 25 on m65; + 8 where `DASM_SUBSET_CPU`):**
+`_sfx_str` (11; m65 17) and `_sfx_off` (6; m65 8) — the operand
+suffixes (§ Design, *Mode formatting*); `_bit_tab` (8) — the bit
 mask of an opcode within its `dasm_view_bm` byte.
 
 **BSS:** `dasm_buf` (24) — output buffer for the disassembled
@@ -190,7 +192,14 @@ would read back as a label), 7 = branch target (REL), 8 = ZPREL,
 9 = `#$`+16 (IMM16), 10 = branch target (REL16); lo nybble 0 = none,
 1 = `,x`, 2 = `,y`, 3 = `)`, 4 = `,x)`, 5 = `),y`, 6 = `),z`,
 7 = `,sp),y`.  A far prefix prints `[` / `]` in place of `(` / `)`; a
-Q-map value 2 prints `ZPIZ` as `($nn)`.
+Q-map value 2 prints `ZPIZ` as `($nn)`.  The `$` is printed once for
+every operand type but 6 (a branch's is its target's; ZPREL prints a
+second before the target).  The suffixes are one RODATA table of
+NUL-terminated strings, the shorter ones inside the longer (`,y` in
+`),y`, `)` in `,x)`, `),y` in `,sp),y`), indexed by `_sfx_off[suffix]`
+(0: the NUL alone; 6 is code, its `)` the far-aware close).  The
+suffix is the last text of every instruction: it is copied with its
+NUL, which terminates `dasm_buf`.
 
 **Branch targets.**  REL: `PC + 2 + offset8`; ZPREL: `PC + 3 +
 offset8`; REL16: `PC + 2 + offset16` (the address of the
