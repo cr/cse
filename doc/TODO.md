@@ -651,12 +651,6 @@ marked.
 
 ### Both platforms
 
-- [ ] **`.const` takes any character after the name as the
-  separator.**  `.const x+5` and `.const x;5` define x = 5 silently
-  instead of `bad val`; assembler_syntax.md gives `.const name
-  expression`, the name and the expression separated by blanks.
-  Predates the code review.  Reproduced in the asm_src bundle
-  (2026-11-26 sweep, edge lens).
 ### Test gaps
 
 (None open.)
@@ -5085,6 +5079,18 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **`.const` took any
+  character after the name as the separator.**  `d_const` skipped the
+  byte after the name whatever it was, so `.const x+5`, `.const x=5`
+  and `.const x;5` defined x = 5 without a word.  Fix: white space
+  (`io_is_blank`) must part the name from the value, else `;?N: bad
+  val` (assembler_syntax.md § Constants).  +8 B on every build
+  (estimate +5: the moved `bcs` to `_bad_val_err` needed a local `jmp`).
+  Tests: test_asm_src.py's three separator cases (failed before).
+  *Escape.*  The error table tried a missing value and bad names, never
+  a missing separator; the grammar's "name expression" had no clause on
+  what lies between.
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **RETURN on the
   editor's bottom row left the row above stale.**  `@enter_scroll` ran

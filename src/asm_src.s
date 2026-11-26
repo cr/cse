@@ -597,6 +597,8 @@ _log_rts:
         beq _exp_name_err
         lda (expr_ptr),y        ; name ends the line → no value
         beq _bad_val_err        ; (and nothing past the NUL to read)
+        jsr io_is_blank         ; else white space must part it from the
+        bne _bad_val_err        ;   value (`.const k+5` is no `.const k 5`)
         jsr fold_block          ; fold (sym_name)[0..Y-1]; Y preserved
         lda #0
         sta (expr_ptr),y        ; NUL-terminate
@@ -610,7 +612,7 @@ _log_rts:
         jsr expr_eval
 .endif
         cmp #2
-        bcs _bad_val_err
+        bcs @badval             ; (_bad_val_err is out of reach here)
         lda asm_tmp             ; the name again
         sta sym_name
         lda asm_tmp2
@@ -640,6 +642,8 @@ _log_rts:
         jmp _sym_full_err
 @noname:
         jmp _exp_name_err
+@badval:
+        jmp _bad_val_err
 @r:     rts
 .endproc
 

@@ -74,8 +74,9 @@ instruction buffer; a longer one is `;?N: too long` as well.
 
 `.const name expression` defines a constant.  The name follows the
 global-label grammar ([§ Labels](#labels)): `.const 5 5` or
-`.const a.b 1` is `;?N: exp id`.  The expression is
-required (`.const k` alone is `;?N: bad val`) and evaluated
+`.const a.b 1` is `;?N: exp id`.  White space separates the name from
+the expression (`.const k+1` or `.const k=1` is `;?N: bad val`).  The
+expression is required (`.const k` alone is `;?N: bad val`) and evaluated
 immediately.  Width (ZP/ABS) is inherited from the
 expression.
 
