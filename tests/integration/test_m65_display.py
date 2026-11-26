@@ -308,3 +308,28 @@ def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
     call(emu, restore)
     _, width, height, _ = MODES[name]
     assert colours(emu, name) == bytes(pattern(k) for k in range(width * height))
+
+
+# ── the highlighting palette (screen.md § The highlighting palette; H2) ──
+
+LUMA = [0, 32, 10, 20, 12, 16, 8, 24, 12, 8, 16, 10, 15, 24, 15, 20]
+CANDIDATES = [None, (7, 8, 2), (14, 3, 6), (13, 5, 9), (10, 8, 4),
+              (11, 12, 15), (15, 12, 11), (12, 11, 15)]
+
+
+def palette_model(bg, fg):
+    """The documented rule: a class's first candidate 8 or more luma
+    levels from the background's, else the foreground."""
+    out = [fg]
+    for cands in CANDIDATES[1:]:
+        out.append(next((c for c in cands if abs(LUMA[c] - LUMA[bg]) >= 8), fg))
+    return out
+
+
+@pytest.mark.parametrize("bg", range(16))
+def test_restore_colors_computes_the_palette(emu, bg):
+    m = emu.memory
+    m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, 1 if bg != 1 else 0
+    call(emu, "restore_colors")
+    pal = emu.cell("hl_pal")
+    assert [m[pal + k] for k in range(8)] == palette_model(bg, m[emu.cell("theme_fg")])

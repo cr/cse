@@ -622,6 +622,12 @@ commit, the feature commit); estimates are the m65 PRG's:
   (all failed before); test_platform_audit's base-page floor 15 → 10.
 - **H2 — the palette (~80 B; BSS 7 B).**  `hl_pal`, recomputed by
   `theme_init` and the REPL's `C`.
+  **H2 done 2026-11-26** (screen.md § The highlighting palette,
+  `restore_colors`, BSS and RODATA).  **Measured:** m65 28 590 →
+  28 690 B (+100: the tables 40 B, the computation 60 B; BSS +8);
+  estimate ~80 B, within the bound.  C64 PRGs byte-identical.  Test:
+  test_m65_display.py `test_restore_colors_computes_the_palette` (all
+  sixteen backgrounds against the documented rule; failed before).
 - **H3 — the lexer and the editor (~250–300 B).**  `hl_row` (a new
   module, hilite.s) colours a screen row from its screen codes — label,
   mnemonic or directive, number, string, comment, the rest — and the

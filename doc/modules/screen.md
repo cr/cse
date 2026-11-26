@@ -38,7 +38,9 @@ text colour `$0286` (the colour CHROUT writes) = `theme_fg`; all 1024
 bytes of colour RAM from $D800 filled with `theme_fg`.  m65: border
 and background the same; the text colour as the colour code for
 `theme_fg` through `BSOUT`; `io_colour` = `theme_fg`
-([cse_io.md § Colour on m65](cse_io.md#colour-on-m65)); the mode's
+([cse_io.md § Colour on m65](cse_io.md#colour-on-m65)); the
+highlighting palette `hl_pal` from the theme (§ The highlighting
+palette); the mode's
 `scr_size` bytes of colour RAM filled with `theme_fg` by one DMA job
 (`colour_fill`, below).
 **Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
@@ -156,6 +158,32 @@ raster IRQ doesn't leave the REPL unreadable; and by
 CHROUT colour are (re)applied by `restore_colors`; this routine
 only handles the mode registers.
 
+### The highlighting palette (m65)
+
+`hl_pal` (BSS, 8 bytes, exported) holds one colour per highlighting
+class, recomputed by `restore_colors` whenever the theme is applied
+(cold start, `C`, the warm starts, the return from a program):
+
+| Index | Class | Candidates, most preferred first |
+|---|---|---|
+| 0 | the rest (default) | `theme_fg` |
+| 1 | label | 7 yellow, 8 orange, 2 red |
+| 2 | mnemonic, directive | 14 light blue, 3 cyan, 6 blue |
+| 3 | number | 13 light green, 5 green, 9 brown |
+| 4 | string | 10 light red, 8 orange, 4 purple |
+| 5 | comment | 11 dark grey, 12 grey, 15 light grey |
+| 6 | an address (the disassembler's rows) | 15 light grey, 12 grey, 11 dark grey |
+| 7 | instruction bytes (the disassembler's rows) | 12 grey, 11 dark grey, 15 light grey |
+
+A class takes its first candidate whose luma differs from the
+background's by 8 or more, else `theme_fg`.  The luma of the sixteen
+colours (the VIC-II's levels, 0–32): black 0; blue, brown 8; red, dark
+grey 10; purple, orange 12; grey, light blue 15; green, light red 16;
+cyan, light grey 20; yellow, light green 24; white 32.  The candidates
+and the contrast are tuned on the machine (Phase H5); every colour is
+below 16, because in CSE's modes the colour RAM's top four bits are the
+VIC-III attributes.
+
 ### scroll_up
 **In:** none
 **Out:** screen RAM scrolled up one row, the last row cleared with
@@ -225,7 +253,7 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 22 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 30 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
@@ -234,10 +262,13 @@ colour display.  BSS, not RODATA, so it stays writable on a CRT build
 display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
 both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
-time) and `sj_tmp` (1, `vic_reset`'s table offset, the loops' index
-and the saves' colour-buffer page).
+time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
+saves' colour-buffer page and the palette's background luma) and
+`hl_pal` (8, § The highlighting palette).
 
-**RODATA (m65 only, 100 bytes):** `pet_colour` (16, a colour index's
+**RODATA (m65 only, 140 bytes):** `hl_luma` (16) and `hl_cands` (24:
+three rows of eight, by class — § The highlighting palette),
+`pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
 × 20: `vic_reset`'s recorded register sets, held to
 `tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`),

@@ -14,7 +14,7 @@
 .ifdef PLATFORM_M65
         .export screen_mode_set, screen_save, screen_restore
         .export screen_stash, screen_unstash
-        .export colour_fill
+        .export colour_fill, hl_pal
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
         .import io_geometry, io_kbd_flush
 .endif
@@ -74,9 +74,21 @@ sj_dst:   .res 3
 sj_sub:   .res 1
 sj_mod:   .res 2
 sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
-                                ;   the saves' colour-buffer page
+                                ;   the saves' colour-buffer page, the
+                                ;   palette's background luma
+hl_pal:   .res 8                ; a colour per highlighting class (§ The
+                                ;   highlighting palette); 0 the default
 
         .segment "RODATA"
+; the highlighting palette's tables (screen.md § The highlighting
+; palette): each colour's luma (the VIC-II's levels), and per class
+; three candidates, most preferred in the first row (column 0, the
+; default class, unused: it is the foreground)
+hl_luma:  .byte 0, 32, 10, 20, 12, 16, 8, 24, 12, 8, 16, 10, 15, 24, 15, 20
+hl_cands: .byte 0, 7, 14, 13, 10, 11, 15, 12
+          .byte 0, 8,  3,  5,  8, 12, 12, 11
+          .byte 0, 2,  6,  9,  4, 15, 11, 15
+HL_CONTRAST = 8                 ; the least luma difference to the background
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -160,6 +172,37 @@ KSR_LEN = * - ksr_seq
         ldx theme_fg
         lda pet_colour,x        ; the KERNAL's text colour: a colour code
         KCALL CHROUT            ;   through BSOUT (A1)
+        ; the highlighting palette: every class the foreground, then each
+        ; readable candidate, the least preferred first (the most
+        ; preferred readable one is written last)
+        ldx theme_bg
+        lda hl_luma,x
+        sta sj_tmp              ; the background's luma
+        lda theme_fg
+        ldx #7
+@pfg:   sta hl_pal,x
+        dex
+        bpl @pfg
+        ldy #3 * 8 - 1
+@cand:  tya
+        and #7
+        beq @next               ; column 0: the default class
+        ldx hl_cands,y
+        lda hl_luma,x
+        sec
+        sbc sj_tmp
+        bcs :+
+        eor #$FF                ; |the difference| (C = 0: +1 below)
+        adc #1
+:       cmp #HL_CONTRAST
+        bcc @next
+        tya
+        and #7
+        tax
+        lda hl_cands,y
+        sta hl_pal,x
+@next:  dey
+        bpl @cand
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the
