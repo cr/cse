@@ -2062,6 +2062,37 @@ class TestReplInsKey:
         assert [e.memory[0x0800 + i] for i in range(256)] == work
 
 
+class TestReplDelKey:
+    """main.md § REPL mode keys: DEL deletes left of the cursor, shifting
+    the rest of the row left and blanking column 39; refused (the row
+    unchanged) at column 0, and below column 6 on an `AAAA:cmd` row."""
+
+    def _row(self, s, col, colon):
+        e = s.e
+        row = e.memory[0xD6]
+        base = 0x0400 + row * 40
+        text = [0x01 + (i % 26) for i in range(40)]
+        if colon:
+            text[4] = 0x3A
+        for i, c in enumerate(text):
+            e.memory[base + i] = c
+        e.memory[0xD3] = col
+        s.keys(b"\x14", max_steps=200_000)             # DEL
+        return text, [e.memory[base + i] & 0x7F for i in range(40)], e.memory[0xD3]
+
+    @pytest.mark.parametrize("col,colon", [(1, False), (20, False), (39, False),
+                                           (6, True), (7, True)])
+    def test_del_shifts_row(self, session, col, colon):
+        text, got, cx = self._row(session, col, colon)
+        assert got == text[:col - 1] + text[col:] + [0x20]
+        assert cx == col - 1
+
+    @pytest.mark.parametrize("col,colon", [(0, False), (0, True), (5, True), (1, True)])
+    def test_del_refused(self, session, col, colon):
+        text, got, cx = self._row(session, col, colon)
+        assert got == text and cx == col
+
+
 class TestIrqKeepsBanking:
     """userland_contract.md § 5.3: an IRQ during kernal-out user code
     returns with $01 exactly as the user had it."""

@@ -67,6 +67,8 @@
 ; ── Imports ──────────────────────────────────────────────────
         .import io_init, io_putc, io_sync, io_blip
         .import io_getc, io_clear_eol
+        .import _io_scr_setup           ; cse_io.s: the cursor row's pointer
+        .importzp _io_scr
         .import reset_screen, restore_colors, newline, theme_init
         .import cursor_show, cursor_hide
 .ifdef PLATFORM_M65
@@ -423,6 +425,56 @@ cse_end_debug:
         jsr end_debug_body
         jmp main_loop_top
 
+; ═════════════════════════════════════════════════════════════
+; cse_exit_to_basic — `Q`: main_loop finds state = ST_STOP (it sits
+; here, in main_loop's branch range)
+; ═════════════════════════════════════════════════════════════
+cse_exit_to_basic:
+.ifdef PLATFORM_M65
+        sei                     ; the Hypervisor reset: banks 2-3 reloaded,
+        HYPPO HYPPO_RESET, HYPPO_TRAP   ; the KERNAL boots BASIC 65
+.endif
+.ifdef PLATFORM_C64
+        sei
+        lda #$00
+        sta CHARSET_LOCK
+        KCALL RESTOR
+        BANK_FORCE_OUT          ; COLD_ZP is under the KERNAL
+        ldx #1
+@rzp:   lda COLD_ZP,x
+        sta CPU_PORT,x
+        inx
+        cpx #$7F
+        bne @rzp
+        lda COLD_ZP
+        sta CPU_PORT
+        cli
+        lda #0
+        sta BASIC_START - 1
+        KCALL CINT             ; KERNAL CINT
+        jmp (BASIC_WARM)
+.endif
+
+; ── run_line — line_buf through exec_line, then its run ─────
+; RETURN in the REPL (main_loop) and a gate's replay (main_loop_top,
+; warm_cont) alike: run_user_pending cleared first, so the dispatch
+; after exec_line sees only what this command set — MODE_JUMP a fresh
+; start (the sentinel), MODE_RESUME a resume; else the next prompt.
+run_line:
+        lda #0
+        sta run_user_pending
+        jsr exec_line
+        lda run_user_pending
+        beq @no_run
+        cmp #MODE_JUMP
+        bne @resume
+        jmp return_to_userland      ; fresh: sentinel + restore
+@resume:
+        jmp restore_userland_state
+@no_run:
+        jsr show_prompt
+        jmp main_loop
+
 ; ── cse_refresh — user asked for the view back ──────────────
 ; Keeps the debug session, so SP goes to reg_sp (the user's SP at the
 ; break; $FF without a session): the user's stack above it — the
@@ -445,41 +497,19 @@ cse_refresh:
 ; All are valid entries; main_loop's internal stack use is balanced.
 ; ═════════════════════════════════════════════════════════════
 main_loop_top:
-        cli
-        lda state
-        bne @live
-        jmp cse_exit_to_basic
-
-@live:
+        cli                     ; (state = ST_STOP: main_loop leaves)
         ; Warmstart continuation dispatch.  A gate may have set
         ; warm_cont before jumping to a warmstart entry point; honour
-        ; it by replaying line_buf through exec_line.  See
+        ; it by replaying line_buf as RETURN runs it (run_line), its
+        ; run dispatched there: back here with run_user_pending set,
+        ; @check_post_run would take it for "just returned from
+        ; userland" and report a break at the program's start.  See
         ; doc/modules/main.md § Layer 4.
         lda warm_cont
         beq @check_post_run
         lda #0
         sta warm_cont           ; consume
-        sta run_user_pending    ; clear before exec_line — mirror the
-                                ; main_loop RETURN-key convention so the
-                                ; post-exec dispatch below sees only what
-                                ; the replayed command set this cycle.
-        jsr exec_line           ; replay the gated command
-        ; If the replayed command was userland (j/g/c/t/o), it set
-        ; run_user_pending to MODE_JUMP / MODE_RESUME — dispatch the
-        ; same way main_loop's RETURN-key path does.  Without this
-        ; dispatch, the bare `jmp main_loop_top` would re-enter and
-        ; @check_post_run below would interpret run_user_pending as a
-        ; "just returned from userland" signal, running post_run_cleanup
-        ; against a fresh brk_pc=cur_addr and falsely reporting a brk
-        ; at the user's program start.
-        lda run_user_pending
-        beq :+
-        cmp #MODE_JUMP
-        bne @resume_warm
-        jmp return_to_userland
-@resume_warm:
-        jmp restore_userland_state
-:       jmp main_loop_top
+        beq run_line            ; (always) replay the gated command
 
 @check_post_run:
         ; Post-run cleanup if we just came back from userland.
@@ -513,9 +543,8 @@ main_loop_top:
 ; press is honoured.  No wait loops, no buffer drain.
 main_loop:
         lda state
-        bne :+
-        jmp cse_exit_to_basic
-:       ldx fk_chain            ; a key chain (F1 / F2): its next key
+        beq cse_exit_to_basic
+        ldx fk_chain            ; a key chain (F1 / F2): its next key
         beq @read               ;   instead of the keyboard (main.md
         lda fk_keys - 1,x       ;   § Layer 4)
         beq @chain_end
@@ -590,9 +619,7 @@ main_loop:
         bne @stop_edit
         jsr enter_editor
         jmp main_loop
-@stop_edit:
-        cmp #ST_EDIT
-        jne main_loop
+@stop_edit:                     ; state = ST_EDIT (0 left in main_loop)
         lda ed_prompt           ; a prompt open: RUN/STOP is the editor's,
         bne @to_editor          ;   which ends it (editor.md § Find and go-to)
         jsr leave_editor
@@ -631,13 +658,13 @@ main_loop:
 @to_editor:
         lda main_key
         jsr ed_handle_key
-        jmp main_loop
+@main:  jmp main_loop
 
 @repl_mode:
         lda main_key
 .ifdef PLATFORM_M65
         cmp #$09                ; TAB: nothing in the REPL, not a printable
-        jeq main_loop           ; (main.md § REPL mode keys; the editor's tab)
+        beq @main               ; (main.md § REPL mode keys; the editor's tab)
 .endif
 
         cmp #CH_ENTER
@@ -655,65 +682,36 @@ main_loop:
         ; Homing IO_CX=0 here would force log_open to see a
         ; "safe at col 0" state and skip its advance, overwriting
         ; the user's typed command line.
-        lda #0
-        sta run_user_pending    ; clear before exec_line
-        jsr exec_line
-        lda run_user_pending
-        beq @no_run
-        cmp #MODE_JUMP
-        bne @resume
-        jmp return_to_userland      ; fresh: sentinel + restore
-@resume:
-        jmp restore_userland_state
-@no_run:
-        jsr show_prompt
-        jmp main_loop
+        jmp run_line
 @not_enter:
 
         cmp #CH_DEL
         bne @not_del
-        ldx IO_CY
-        lda scr_lo,x
-        sta rp_ptr
-        lda scr_hi,x
-        sta rp_ptr+1
-        FAR_BANK_SCREEN rp_ptr
-        ldy #4
-        FAR_LDA rp_ptr
+        jsr _io_scr_setup       ; _io_scr = the cursor's row
+        ldx #0                  ; DEL needs IO_CX > 0, or > 5 on a line
+        ldy #4                  ;   with ':' in column 4 (the `.`
+        FAR_LDA _io_scr         ;   command's address prompt)
         cmp #$3A
-        bne @del_min0
-        lda IO_CX
-        cmp #6
-        jcc @reject
-        jmp @del_shift
-@del_min0:
-        lda IO_CX
-        jeq @reject
-@del_shift:
+        bne :+
+        ldx #5
+:       cpx IO_CX
+        bcs @reject
         dec IO_CX
         ldy IO_CX
 @del_loop:
         iny
-        FAR_LDA rp_ptr
+        FAR_LDA _io_scr
         dey
-        FAR_STA rp_ptr
+        FAR_STA _io_scr
         iny
         cpy LAST_COL
         bcc @del_loop
-        lda #$20
-        ldy LAST_COL
-        FAR_STA rp_ptr
-        jmp main_loop
+        bcs @blank_last         ; (always)
 @not_del:
 
         cmp #CH_INS
         bne @not_ins
-        ldx IO_CY
-        lda scr_lo,x
-        sta rp_ptr
-        lda scr_hi,x
-        sta rp_ptr+1
-        FAR_BANK_SCREEN rp_ptr
+        jsr _io_scr_setup       ; _io_scr = the cursor's row
 .ifdef PLATFORM_C64
         ldy #SCREEN_WIDTH - 2
 .else
@@ -721,11 +719,11 @@ main_loop:
         dey
 .endif
         cpy IO_CX
-        bcc @ins_pad            ; cursor at the last column: nothing to shift
+        bcc @blank_last         ; cursor at the last column: nothing to shift
 @ins_loop:                      ; move cols IO_CX..LAST_COL-1 one right
-        FAR_LDA rp_ptr
+        FAR_LDA _io_scr
         iny
-        FAR_STA rp_ptr
+        FAR_STA _io_scr
         dey
         cpy IO_CX
         beq @ins_blank          ; ends at IO_CX, also when it is 0
@@ -733,18 +731,22 @@ main_loop:
         bpl @ins_loop           ; always (Y <= LAST_COL-2)
 @ins_blank:
         lda #$20                ; Y = IO_CX: the opened space
-        FAR_STA rp_ptr
-@ins_pad:
+        FAR_STA _io_scr
+@blank_last:                    ; DEL and INS: the last column blank
         lda #$20
         ldy LAST_COL
-        FAR_STA rp_ptr
+        FAR_STA _io_scr
+        jmp main_loop
+
+@reject:                        ; (in every key's branch range)
+        jsr io_blip
         jmp main_loop
 @not_ins:
 
         cmp #CH_CURS_UP
         bne @not_up
         lda IO_CY
-        jeq @reject
+        beq @reject
         dec IO_CY
         jsr io_sync
         jmp main_loop
@@ -754,7 +756,7 @@ main_loop:
         bne @not_down
         lda IO_CY
         cmp LAST_ROW
-        jcs @reject
+        bcs @reject
         inc IO_CY
         jsr io_sync
         jmp main_loop
@@ -763,7 +765,7 @@ main_loop:
         cmp #CH_CURS_LEFT
         bne @not_left
         lda IO_CX
-        jeq @reject
+        beq @reject
         dec IO_CX
         jmp main_loop
 @not_left:
@@ -772,9 +774,9 @@ main_loop:
         bne @not_right
         lda IO_CX
         cmp LAST_COL
-        jcs @reject
+        bcs @reject
         inc IO_CX
-        jmp main_loop
+        bne @to_main            ; (always: IO_CX <= LAST_COL)
 @not_right:
 
         cmp #CH_HOME
@@ -798,13 +800,9 @@ main_loop:
 @default:
         lda IO_CX
         cmp LAST_COL
-        jcs @reject
+        bcs @reject
         lda main_key
         jsr io_putc
-        jmp main_loop
-
-@reject:
-        jsr io_blip
         jmp main_loop
 
 ; ═════════════════════════════════════════════════════════════
@@ -944,8 +942,7 @@ cse_brk_handler_early:
         ; [PChi, PClo, P] and A/X are in registers as entry.
         pla
         tax
-        pla
-        jmp @irq_path
+        pla                     ; on into @irq_path
 
         ; B=0 (real IRQ during kernal-out): surgery plan
         ;
@@ -1088,19 +1085,19 @@ cse_brk_handler:
         bcc @chain
         jmp handler_finalize
 .else
-        lda step_bp
+        ldx #4                  ; the two step slots, 4 bytes apart
+@slot:  lda step_bp,x
         cmp brk_pc
-        bne @chk_s1
-        lda step_bp+1
+        bne @next
+        lda step_bp+1,x
         cmp brk_pc+1
         beq @chain
-@chk_s1:
-        lda step_bp+4
-        cmp brk_pc
-        bne handler_finalize
-        lda step_bp+5
-        cmp brk_pc+1
-        bne handler_finalize
+@next:  dex
+        dex
+        dex
+        dex
+        bpl @slot
+        bmi handler_finalize    ; (always)
 .endif
 
 @chain:
@@ -1303,32 +1300,3 @@ refresh_body:
         lda LAST_ROW
         jsr splash_row
         jmp io_clear_eol                ; tail-call
-
-; ═════════════════════════════════════════════════════════════
-; cse_exit_to_basic
-; ═════════════════════════════════════════════════════════════
-cse_exit_to_basic:
-.ifdef PLATFORM_M65
-        sei                     ; the Hypervisor reset: banks 2-3 reloaded,
-        HYPPO HYPPO_RESET, HYPPO_TRAP   ; the KERNAL boots BASIC 65
-.endif
-.ifdef PLATFORM_C64
-        sei
-        lda #$00
-        sta CHARSET_LOCK
-        KCALL RESTOR
-        BANK_FORCE_OUT          ; COLD_ZP is under the KERNAL
-        ldx #1
-@rzp:   lda COLD_ZP,x
-        sta CPU_PORT,x
-        inx
-        cpx #$7F
-        bne @rzp
-        lda COLD_ZP
-        sta CPU_PORT
-        cli
-        lda #0
-        sta BASIC_START - 1
-        KCALL CINT             ; KERNAL CINT
-        jmp (BASIC_WARM)
-.endif

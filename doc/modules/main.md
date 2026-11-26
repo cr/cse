@@ -24,7 +24,7 @@ warmstart bodies (`TestWarmstartBodySubs`, `TestWarmCont`,
 `TestRecoverKeepsBreakpoints`, `TestRefreshKeepsSession`,
 `TestRefreshInEditor`, `TestRestoreDuringAssembly`), the IRQ
 early entry (`TestIrqKeepsBanking`), the REPL keys
-(`TestReplInsKey`; on m65 `test_esc_*`), the function keys and the key chain
+(`TestReplInsKey`, `TestReplDelKey`; on m65 `test_esc_*`), the function keys and the key chain
 (`TestFunctionKeys`; on m65 `test_m65_repl.py`'s `test_f1_*` /
 `test_f3_*`), `TestMainCodeReadOnly` and `TestExitToBasic`.  Its
 `Session` runs through the emulator's run loop (`run_until`), so the
@@ -234,12 +234,13 @@ display's.
 
 ### main_loop_top
 **In:** any SP the caller set (§ Longjmp SP convention).
-**Out:** does not return — `cli`, then: `state = ST_STOP` →
-`cse_exit_to_basic`; `warm_cont` set → consume it, replay `line_buf`
-through `exec_line` and dispatch its `run_user_pending`; otherwise
-`post_run_cleanup` if `dbg_reason`, `step_state` or
-`run_user_pending` is nonzero (the break panel), `show_prompt`, and
-into `main_loop`.
+**Out:** does not return — `cli`, then: `warm_cont` set → consume
+it and replay `line_buf` as RETURN runs it (`run_line`, § Layer 4:
+`exec_line`, the dispatch of its `run_user_pending`, else
+`show_prompt` and `main_loop`); otherwise `post_run_cleanup` if
+`dbg_reason`, `step_state` or `run_user_pending` is nonzero (the
+break panel), `show_prompt`, and into `main_loop` — which leaves for
+`cse_exit_to_basic` first thing when `state = ST_STOP`.
 **Clobbers:** everything.
 
 Reached from `_main`, `handler_finalize`, `cse_recover`,
@@ -416,8 +417,8 @@ entry point keeps (editor state, breakpoint table) are
 
 `main_loop_top` (Interface above) is the iteration entry after any
 non-local transfer; `main_loop` is the per-key loop.  RETURN runs
-`read_line` + `exec_line` with `run_user_pending = 0` first; after
-`exec_line` returns:
+`read_line`, then `run_line`: `exec_line` with `run_user_pending = 0`
+first; after `exec_line` returns:
 
 - `run_user_pending = MODE_JUMP` → `jmp return_to_userland` (fresh
   start: the `brk_stub` sentinel is pushed);
@@ -458,12 +459,13 @@ handlers.
 **Continuation flag (`warm_cont`).**  Set by a gate
 ([repl.md § Gating pattern](repl.md#gating-pattern)) before it jumps
 to `cse_end_debug`; consumed at the next `main_loop_top` pass, which
-replays `line_buf` through `exec_line` (`line_buf` survives every
-warmstart body, so the replayed command has the arguments the user
-typed) and dispatches the replayed command's `run_user_pending`
-itself.  It must not fall back to `main_loop_top` with
-`run_user_pending` set: that pass would read it as "just returned
-from userland" and show a break panel for a run that never happened.
+replays `line_buf` through `run_line`, as RETURN does (`line_buf`
+survives every warmstart body, so the replayed command has the
+arguments the user typed); `run_line` dispatches the replayed
+command's `run_user_pending` itself.  The replay must not fall back
+to `main_loop_top` with `run_user_pending` set: that pass would read
+it as "just returned from userland" and show a break panel for a run
+that never happened.
 
 ### Longjmp SP convention
 
@@ -627,7 +629,8 @@ out, I/O in) keeps its I/O — and RTIs the original frame.
 
 ### Exit path
 
-`cse_exit_to_basic` (reached when `state = ST_STOP`, set by `Q`):
+`cse_exit_to_basic` (reached when `main_loop` finds `state =
+ST_STOP`, set by `Q`):
 `sei`; `$0291 = 0` (charset toggle allowed again); KERNAL RESTOR
 (`$FF8A`: the $0314–$0333 vectors back to the KERNAL's — the
 $FFFA/$FFFE RAM shadows keep CSE's addresses but are not seen while

@@ -33,7 +33,7 @@ every module that `.importzp`s at least one of the block's variables
 | $27 | mn7 / mn6 | `mn7_h_tmp` / `mn6_h_tmp` (1, aliased — only one classifier is linked) | mn7 or mn6 |
 | $28–$2B | addr_mode | `asm_ptr` (2), `asm_opr` (2) | addr_mode, asm_line |
 | $2C | main | `main_key` (1) — the key `main_loop` dispatches (m65: zp.s's BSS) | main |
-| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, help (m65) |
+| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, main, help (m65) |
 | $31–$32 | disk | `disk_ptr` (2) | disk, editor, repl |
 | $33–$35 | expr | `_ex_tmp` (2), `_ex_digits` (1) (m65: expr.s's BSS) | expr |
 | $36 | main | `run_user_pending` (1) — `MODE_*` (`run_state.inc`, main.md § State; m65: zp.s's BSS) | main, repl |
@@ -85,7 +85,7 @@ above keep their order there, and the far pointers among them widen:
   — 16 pointers, 32 bytes more than on c64.
 - **Their banks.**  A screen pointer takes `FAR_BANK_SCREEN`
   (`scr_bank`) — also `rp_ptr` where it walks a screen row
-  (`read_line`, `main_loop`'s DEL / INS) —
+  (`read_line`) — and `_io_scr` in `main_loop`'s DEL / INS —
   a source pointer `BANK_SRC`, the screen save's `BANK_CSE`; `_io_tmp`
   is `BANK_CSE` in `io_puts` (a string in CSE's view).  The gap
   buffer's
@@ -106,8 +106,7 @@ above keep their order there, and the far pointers among them widen:
     `bp_to_flat`; a slot's own flat address, all four bytes, for the
     breakpoint table's targets (`patch_all`, `unpatch_all`:
     [breakpoints.md § unpatch_all](breakpoints.md#unpatch_all)); the
-    screen in `read_line` and `main_loop`'s INS / DEL
-    (`FAR_BANK_SCREEN`).  A user set never precedes a further
+    screen in `read_line` (`FAR_BANK_SCREEN`).  A user set never precedes a further
     read of the line within one command.
   - `rp_ptr2` — a user address (`FAR_USER`) in `step_next_pc`; the
     command's address (`FAR_CUR`, [repl.md § Banks](repl.md#banks-m65))
