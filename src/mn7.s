@@ -31,7 +31,7 @@
 ;      C = 1  →  not recognised;  A = undefined
 ;    On success the caller may index mn7_base_op / mn7_profile
 ;    (exported from mn7_tables.s) with the returned slot.
-; Clobbers: A, X, Y, mn7_h_tmp.
+; Clobbers: A, X, Y, mn7_h_tmp.  (A = X = the slot on both exits.)
 ;
 ; Hash arithmetic – carry analysis
 ; ---------------------------------
@@ -48,7 +48,7 @@
 ;   bits 2–0 ← c3>>2             (c3 ≤ 26 → c3>>2 ≤ 6; 3 bits)
 ; c2<<3 always has bits 0–2 clear; c3>>2 ≤ 6 < 8 so OR is a clean pack.
 ; c2 ≥ 1 ⟹ fp ≥ 8; the $00 empty-slot sentinel in mn7_fp is unreachable.
-; No carry, no CLC: 2 LSR + STA + 3 ASL + ORA + CMP (9 instructions total).
+; No carry, no CLC: 2 LSR + STA + 3 ASL + ORA + EOR + CMP (10 instructions).
 ; TYA saves one instruction since Y = mn_c2 after the hash table lookup.
 ; Zero false positives over all 17,576 three-letter strings.
 ;
@@ -99,13 +99,7 @@ mn7_classify:
         asl     a               ; c2<<2  (max 104, carry=0)
         asl     a               ; c2<<3  (max 208, carry=0)
         ora     mn7_h_tmp       ; | (c3>>2)
-        cmp     mn7_fp,x        ; compare with stored fingerprint
-        bne     @invalid
-
+        eor     mn7_fp,x        ; 0 exactly when the stored fp matches
+        cmp     #1              ; C = 0: recognised mnemonic
         txa                     ; A = slot
-        clc                     ; C=0: recognised mnemonic
-        rts
-
-@invalid:
-        sec                     ; C=1: not recognised
         rts

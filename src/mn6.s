@@ -28,7 +28,7 @@
 ;      C = 1  →  not recognised;  A = undefined
 ;    On success the caller may index mn6_base_op / mn6_profile
 ;    (exported from mn6_tables.s) with the returned slot.
-; Clobbers: A, X, Y, mn6_h_tmp.
+; Clobbers: A, X, Y, mn6_h_tmp.  (A = X = the slot on both exits.)
 ;
 ; Hash arithmetic – carry analysis
 ; ---------------------------------
@@ -109,24 +109,12 @@ mn6_classify:
         ; ── single-byte fingerprint: fp = (c1 + c2*218) & $FF ────
         ; A=1 ⟹ c1 term is free — load mn_c1 directly, no multiply.
         ; mn6_fp_c2[c2] = (c2*218)&$FF; Y still holds mn_c2 from above.
-        ;
-        ; Empty-slot guard: mn6_fp uses $00 as the empty-slot sentinel, but
-        ; fp=0 is reachable for (c1=J,c2=G) and (c1=T,c2=N).  No legal NMOS
-        ; mnemonic produces fp=0, so we can safely reject any slot whose
-        ; stored fingerprint is $00 before doing the comparison.
+        ; An empty slot holds a value no letter triple hashing into it
+        ; yields (the generator's fp_table_filled), so no empty-slot test.
         lda     mn_c1
         clc
         adc     mn6_fp_c2,y     ; A = computed fp = c1 + (c2×218 mod 256)
-        sta     mn6_h_tmp       ; save computed fp (c1×8 no longer needed)
-        lda     mn6_fp,x        ; stored fp  ($00 = empty slot)
-        beq     @invalid        ; empty slot — reject immediately
-        cmp     mn6_h_tmp       ; stored == computed?
-        bne     @invalid
-
+        eor     mn6_fp,x        ; 0 exactly when the stored fp matches
+        cmp     #1              ; C = 0: recognised legal NMOS mnemonic
         txa                     ; A = slot
-        clc                     ; C=0: recognised legal NMOS mnemonic
-        rts
-
-@invalid:
-        sec                     ; C=1: not recognised
         rts

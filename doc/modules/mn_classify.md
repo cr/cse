@@ -6,7 +6,7 @@
 
 | File | Role |
 |------|------|
-| [`src/mn_classify.s`](../../src/mn_classify.s) | implementation — dispatcher |
+| [`src/mn_classify.s`](../../src/mn_classify.s) | implementation — the selector (aliases, no code) |
 | [`src/mn7.s`](../../src/mn7.s) | implementation — 7-bit hash classifier (C64 `mn7` keys; the m65 key set uses it over its own tables) |
 | [`src/mn6.s`](../../src/mn6.s) | implementation — 6-bit hash classifier |
 | [`src/mn7_tables.s`](../../src/mn7_tables.s) | generated — one block per `mn7` CPU set: `mn7_hash_t` (27 B) + `mn7_fp` / `mn7_base_op` / `mn7_profile` (3×128 B), produced by [`dev/mnemonic_tables.py`](../../dev/mnemonic_tables.py); back-link-exempt (generated) |
@@ -15,8 +15,8 @@
 
 ## Interface
 
-### mn_classify (dispatcher, mn_classify.s)
-A `jmp` to `mn6_classify` (build define `USE_MN6`, the c64-6502
+### mn_classify (selector, mn_classify.s)
+An alias of `mn6_classify` (build define `USE_MN6`, the c64-6502
 build) or `mn7_classify` (every other build); In / Out / Clobbers are
 the classifier's.
 
@@ -24,7 +24,7 @@ the classifier's.
 **In:** `mn_c1`, `mn_c2`, `mn_c3` (ZP, normalized 1–26: A=1..Z=26);
 KERNAL banked out (the fingerprint tables are KDATA).
 **Out:** C=0 → recognized, A = X = hash slot.  C=1 → unrecognized
-(A undefined).
+(A = X = the slot the triple hashed to, of no use).
 **Clobbers:** A, X, Y (Y = `mn_c2`), `mn7_h_tmp` / `mn6_h_tmp`
 
 On success, index `mn_base_op[slot]` and `mn_profile[slot]` for
@@ -106,9 +106,13 @@ lookup in RODATA (index 0 = unused, 1–26 = A–Z); mn6 adds its
 1. Compute hash from the three normalized character values (1–26)
 2. Index the fingerprint table at the hash slot
 3. Compare computed fingerprint against stored fingerprint
-4. Match → C=0, return slot in A (and X).  Mismatch → C=1.  mn6
-   rejects a slot whose stored fingerprint is `$00` (empty) first: its
-   computed fingerprint can be 0; mn7's is never below 8.
+4. Match → C=0, return slot in A (and X).  Mismatch → C=1.  The
+   compare is `EOR` then `CMP #1` (C = 0 exactly on a zero), with no
+   empty-slot test: the generator fills each empty slot with the
+   smallest value no letter triple hashing into it yields
+   (`fp_table_filled`, asserted) — for mn7 that is `$00`, its computed
+   fingerprint being never below 8; mn6's can be 0, so its empty slots
+   hold other values.
 
 The fingerprint check eliminates false positives (mn7 has zero;
 mn6 has 16, all requiring two simultaneous typos from any legal

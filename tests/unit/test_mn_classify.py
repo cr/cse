@@ -6,7 +6,7 @@ Owner: doc/modules/mn_classify.md
 Covers the four source files that the mn_classify module groups together
 ([doc/modules/mn_classify.md](../../doc/modules/mn_classify.md)):
 
-    src/mn_classify.s   build-time dispatcher forwarding to mn6/mn7
+    src/mn_classify.s   build-time selector: mn_classify aliases mn6/mn7
     src/mn7.s           7-bit-hash classifier (the set's keys: 102 on the
                         6510 set, 68 in the CMOS mode, 98 on m65; default)
     src/mn6.s           6-bit-hash classifier (56 legal NMOS, -D USE_MN6)
@@ -16,15 +16,16 @@ Coverage of the documented contract
 * classify entry point for both variants — full 26³ = 17 576 three-letter
   sweep against the Python reference in `dev/hashes.py`.  Asserts carry
   (recognised vs. rejected) and slot on every input.
-* `mn_classify` dispatcher — forwards identically to the selected
-  classifier under both build flavours (default mn7 / `-D USE_MN6`).
+* `mn_classify` selector — the alias behaves identically to the
+  selected classifier under both build flavours (default mn7 /
+  `-D USE_MN6`).
 * `mn_base_op[slot]` / `mn_profile[slot]` — every recognised slot's
   table entries cross-checked against the Python generator
   (`dev/mnemonic_tables.py`).  The `mn_profile` byte's packed format
   (bits 7:6=cat, bit 5=dir, bits 4:0=profile) is verified bit-for-bit.
 * Y-clobber contract — doc says both classifiers clobber Y; verified.
 * Encoding-agnostic input — the classifier sees only 1–26 (its caller,
-  asm_line's `_asm_rd_upper`, folds letters with `AND #$5F` and maps
+  asm_line's key loop, folds letters with `AND #$5F` and maps
   them to 1–26, refusing anything else; mn_classify.md § Design).  Here
   PETSCII-upper, PETSCII-lower and VICII screencodes are each reduced
   to 1–26 by the tests' own `& $1F`; the classifier's output is

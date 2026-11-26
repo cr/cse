@@ -653,6 +653,29 @@ def write_asm_tables(models):
     print(f"wrote {path}  ({', '.join(f'{m.cpu_set}: {len(m.rows)}×{m.n_modes}' for m in models)})")
 
 
+def fp_table_filled(k):
+    """The classifier's fingerprint table with every empty slot holding the
+    smallest value no letter triple (c1, c2, c3 in 1..26) hashing into that
+    slot yields: the routine compares without an empty-slot test
+    (mn_classify.md § Design).  Asserted: a slot with no such value stops
+    the generator."""
+    fp, slots = k.fingerprint_table(), k.build_slot_map()
+    mask = (1 << k.BITS) - 1
+    reach = [set() for _ in range(k.SLOTS)]
+    for c1 in range(1, 27):
+        for c2 in range(1, 27):
+            for c3 in range(1, 27):
+                h = (c1 * k.C1 + c3 * k.C3 + k.T[c2]) & mask
+                reach[h].add(k.fingerprint(c1, c2, c3))
+    for h in range(k.SLOTS):
+        if h not in slots:
+            free = sorted(set(range(256)) - reach[h])
+            if not free:
+                raise ModelError(f"{k.__name__}: empty slot {h} has no unused fingerprint")
+            fp[h] = free[0]
+    return fp
+
+
 def write_classifier_tables(cls, models, extra_rodata=()):
     """mn6_tables.s / mn7_tables.s — hash T, fingerprint, base opcode, profile
     byte (on m65 over mn7gs, in mn7_tables.s)."""
@@ -668,7 +691,7 @@ def write_classifier_tables(cls, models, extra_rodata=()):
         for label, data in extra_rodata:
             out += _bytes(label, data, per=9)
         out += (['.segment "KDATA"']
-                + _bytes(f'{prefix}_fp', k.fingerprint_table(), names=names)
+                + _bytes(f'{prefix}_fp', fp_table_filled(k), names=names)
                 + _bytes(f'{prefix}_base_op', base, names=names)
                 + _bytes(f'{prefix}_profile', prof, names=names))
         return out

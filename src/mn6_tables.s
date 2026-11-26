@@ -25,10 +25,10 @@ mn6_fp:
         .byte   $46,$15,$2F,$74,$D8,$46,$BE,$44  ; DEX CMP ASL LDX ROL DEC BVS BEQ
         .byte   $48,$1B,$A3,$56,$55,$3B,$42,$46  ; PLA STY CPY BRK SED CLD TSX DEY
         .byte   $14,$1A,$74,$EE,$E0,$84,$BE,$55  ; BMI RTI LDY BNE PHP TXA BVC SEI
-        .byte   $3B,$C7,$00,$3B,$EE,$63,$D8,$00  ; CLI SBC --- CLV TAX ORA ROR ---
-        .byte   $D4,$1B,$00,$84,$38,$90,$00,$1A  ; NOP STA --- TXS JSR BCS --- RTS
-        .byte   $F5,$48,$74,$EE,$5E,$F5,$00,$00  ; INX PLP LDA TAY TYA INC --- ---
-        .byte   $69,$00,$00,$E0,$3A,$90,$CB,$F5  ; ADC --- --- PHA LSR BCC EOR INY
+        .byte   $3B,$C7,$02,$3B,$EE,$63,$D8,$05  ; CLI SBC --- CLV TAX ORA ROR ---
+        .byte   $D4,$1B,$03,$84,$38,$90,$04,$1A  ; NOP STA --- TXS JSR BCS --- RTS
+        .byte   $F5,$48,$74,$EE,$5E,$F5,$05,$00  ; INX PLP LDA TAY TYA INC --- ---
+        .byte   $69,$03,$05,$E0,$3A,$90,$CB,$F5  ; ADC --- --- PHA LSR BCC EOR INY
 mn6_base_op:
         .byte   $24,$4C,$86,$E4,$25,$38,$18,$10  ; BIT JMP STX CPX AND SEC CLC BPL
         .byte   $CA,$C5,$06,$A6,$26,$C6,$70,$F0  ; DEX CMP ASL LDX ROL DEC BVS BEQ
