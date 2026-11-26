@@ -16,8 +16,8 @@ Replace `jsr SUB; rts` with `jmp SUB`.  Saves 1 byte (the `rts`).
         rts
 ```
 
-Used in: `emit_error` → `_bank_out_tmp`, `_emit_word` → `_emit_byte`,
-`_emit_byte` → `inc_pc_size`.
+Used in: `_emit_word` → `_emit_byte`, `set_cpu` → `expr_add_y`,
+`_str_body` → `expr_adv`.
 
 ## 2. Extract shared inline sequences
 
@@ -39,7 +39,10 @@ _bank_in_tmp:
         rts
 ```
 
-Used in: `_bank_in_tmp`/`_bank_out_tmp` (3 call sites each).
+Used in: `expr_add_y` (expr.s; asm_src's line scanner and directives,
+the m65's `_ex_flat`), `_word_end` (asm_src.s).  The example's bank
+pair is inline again (`BANK_FORCE_IN` / `BANK_FORCE_OUT`): two sites
+each are below break-even.
 
 ## 3. Downward loop with `dex; bpl`
 
@@ -180,9 +183,10 @@ When a new helper is created (e.g. `_emit_byte`), audit ALL existing
 code for inline patterns that the helper replaces.  Old code written
 before the helper exists will still have the inline version.
 
-Used in: `emit_data_bytes`, `emit_string`, `emit_reserve`, `emit_align`
-all had inline emit+pass-check patterns that were replaced with
-`jsr _emit_byte` after `_emit_byte` was introduced for `.bas`.
+Used in: `emit_data_bytes`, `_str_body`, `_fill` (`.res`, `.align`)
+— their sites all had inline emit+pass-check patterns that were
+replaced with `jsr _emit_byte` after `_emit_byte` was introduced for
+`.bas`.
 
 ## 11. DRY within a module
 
@@ -191,8 +195,8 @@ it into a local subroutine — even if it's only 2 call sites.  Unlike
 cross-module extraction (which adds export/import overhead), within
 a module the `jsr` is the only cost.
 
-Used in: `skipws_as` extracted from two inline whitespace-skip loops
-in `process_line` (label scan + mnemonic/operand separator).
+Used in: `_fill` in asm_src.s, the one fill loop of `.res` and
+`.align`.
 
 ## 12. Design helpers for maximum reuse
 
@@ -203,7 +207,7 @@ BSS location) may cost 1-2 extra bytes in the helper but save
 many more across call sites.
 
 Example: `_emit_byte` takes the byte in A, checks `asm_pass`
-internally, and calls `inc_pc_size`.  This interface is generic
+internally, and advances `asm_pc` and `asm_size` itself.  This interface is generic
 enough for every byte the assembler writes — instructions, `.db`,
 `.dw`, `.str`, `.scr`, `.res`, `.align`, `.bas` — so one helper is
 also the single place the workspace range gate lives.

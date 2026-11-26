@@ -313,7 +313,7 @@ is `BANK_PUSH` · `BANK_IN_A` … `BANK_POP`):
 | `BANK_PUSH` | A ← the caller's configuration, pushed | `lda $01` · `pha` (symtab.s `sym_define`, `sym_lookup`; addr_mode.s) | empty |
 | `BANK_POP` | the pushed configuration back; C kept | `pla` · `sta $01` (the same sites) | empty |
 | `BANK_IN_A` | bank the KERNAL in from the configuration in A | `ora #$02` · `sta $01` (addr_mode.s) | empty |
-| `BANK_FORCE_IN` / `BANK_FORCE_OUT` | bank the KERNAL in / out regardless of `kernal_out` | `lda $01` · `ora #$02` / `and #$FD` · `sta $01` (asm_src.s `_bank_in_tmp`, `_bank_out_tmp`; `BANK_FORCE_OUT` also main.s `cse_exit_to_basic`, which reads `COLD_ZP`) | empty |
+| `BANK_FORCE_IN` / `BANK_FORCE_OUT` | bank the KERNAL in / out regardless of `kernal_out` | `lda $01` · `ora #$02` / `and #$FD` · `sta $01` (asm_src.s `_log_msg` and `_seg_log_close`; `BANK_FORCE_OUT` also main.s `cse_exit_to_basic`, which reads `COLD_ZP`) | empty |
 | `BANK_KERNEL` | the kernel's configuration: KERNAL in, BASIC out | `lda #$36` · `sta $01` (main.s `hw_reinit_body`, `refresh_body`) | empty |
 | `CCALL target` | call cold code (KCODE); A, X, Y and the routine's P kept; the cold code calls no KERNAL routine | `jsr cold_enter` · `jsr target` · `jsr cold_leave` (mem.s: the KERNAL out around the call) | `jsr target`: KCODE is in CSE's window |
 

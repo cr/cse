@@ -6,13 +6,15 @@
 ; Pass 1: resolve references, emit bytes.
 ;
 ; Internal calling convention:
-;   _as_ptr  — active parse pointer into current line
-;   _as_wsize — word size (1/2) for emit_data_bytes; reused as scratch elsewhere
-;   All emit_* helpers read from expr_ptr; set expr_ptr before calling them.
+;   expr_ptr  — the parse pointer: process_line walks the line with it
+;               (expr.s's expr_skip_ws / expr_adv / expr_add_y), and a
+;               directive's handler reads its arguments from it
+;   _as_wsize — word size (1/2/4) for emit_data_bytes; .res/.align's
+;               fill byte
+;   _as_ptr   — .res/.align: the complement of the fill count (_fill)
 
         .setcpu         "6502"
         .include "platform.inc"
-        .macpack longbranch
         .include "macros.inc"
 
         .export         asm_assemble
@@ -26,13 +28,14 @@
         .import         io_is_blank, pet_to_scr             ; cse_io.s
         .import         asm_line                            ; asm_line.s
         .import         asm_err_code, asm_pass              ; asm_err.s
-        .import         expr_error_str, expr_eval           ; expr.s
+        .import         expr_error_str, expr_eval, expr_fwd ; expr.s
+        .import         expr_skip_ws, expr_adv, expr_add_y  ; expr.s
+        .import         fold_char_a, is_ident               ; expr.s
 .ifdef PLATFORM_M65
         .import         expr_eval32, expr_bank              ; expr.s
         .import         info_bank                           ; log.s
 .endif
         .import         sym_define, sym_clear, sym_stamp    ; symtab.s
-        .import         expr_fwd, fold_char_a, is_ident     ; expr.s
 SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp)
         .import         kernal_bank_out, kernal_bank_in     ; mem.s
         .importzp       kernal_out                          ; zp.s
@@ -80,7 +83,6 @@ _scope_name:    .res MAX_LABEL+1        ; last global label (for .local expansio
 _full_label:    .res 2*MAX_LABEL+2      ; scratch: "scope.local"
 _insn_out       = _full_label   ; asm_line output scratch (process_line)
 _insn_buf:      .res INSN_MAX+1 ; instruction text for asm_line, locals expanded
-_as_conv:       .res 1          ; emit_string convert-to-screen-code flag
 _eb_idx:        .res 1          ; .bas string length
 _eb_end:        .res 1          ; .bas: from the string's start past its close
 _ib_idx:        .res 1          ; write index into _insn_buf
@@ -97,34 +99,66 @@ _oor:           .res 1          ; non-zero: this line dropped a byte (range)
 _org_set:       .res 1          ; non-zero after first .org on pass 0
 _dir_errs:      .res 1          ; asm_errors (low) before a directive
 
-; ── RODATA ────────────────────────────────────────────────────────────────
-.segment "RODATA"
-
-
 ; ═══════════════════════════════════════════════════════════════════════════
 .segment "CODE"
 ; ═══════════════════════════════════════════════════════════════════════════
 
         .include "log.inc"      ; LOG_ERR / LOG_WARN / LOG_INFO
 
+; ── The error tails ────────────────────────────────────────────────────────
+; Each loads its message and enters emit_error: reached by jmp (a tail
+; call — emit_error's rts returns to the handler's caller) or by jsr
+; (returns to the handler).  A message's high byte is never 0.
+_bad_insn_err:                  ; bad insn: a syntax error, an unknown directive
+        lda #<s_bad_insn
+        ldx #>s_bad_insn
+        bne emit_error
+_exp_quot_err:                  ; exp ": a string directive without its quote
+        lda #<s_exp_quot
+        ldx #>s_exp_quot
+        bne emit_error
+_exp_name_err:                  ; exp id: a missing or malformed name
+        lda #<s_exp_name
+        ldx #>s_exp_name
+        bne emit_error
+_too_long_err:                  ; too long: a label over MAX_LABEL, an
+        lda #<s_too_long        ;   instruction text over INSN_MAX
+        ldx #>s_too_long
+        bne emit_error
+_fwd_ref_err:                   ; fwd ref
+        lda #<s_fwd_ref
+        ldx #>s_fwd_ref
+        bne emit_error
+_sym_full_err:                  ; sym full
+        lda #<s_sym_full
+        ldx #>s_sym_full
+        bne emit_error
+_bad_val_err:                   ; bad val: a directive's value
+        lda #<s_bad_val
+        ldx #>s_bad_val
+        ; fall through
+
 ; ── emit_error ─────────────────────────────────────────────────────────────
 ; Print error on pass 1 and increment error count.
 ;   In: A/X = PETSCII message pointer
-.proc emit_error
-        pha                     ; save msg lo BEFORE pass check
-        lda asm_pass
-        beq @skip
-        txa
-        pha                     ; save msg hi
+emit_error:
+        ldy asm_pass
+        beq _log_rts            ; pass 0: silent, not counted
         inc asm_errors
         bne :+
         inc asm_errors+1
-        ; Bank KERNAL in for screen output (newline → io_sync
-        ; needs KERNAL PLOT at $FFF0).  Direct $01 manipulation
-        ; because kernal_out flag makes bank_in a no-op.
-:       jsr _bank_in_tmp
-        ldy #LOG_ERR
-        jsr log_open        ; ";?"
+:       ldy #LOG_ERR
+; _log_msg — the line `;?N: msg` (Y = LOG_ERR) or `;!N: msg` (LOG_WARN),
+; N the line number.  In: Y = the tag, A/X = msg.  The KERNAL is banked
+; in for the print through $01 directly — kernal_bank_in is a no-op
+; while kernal_out = 1 — and out again after (the $FFFE RAM vector
+; handles an IRQ meanwhile).  m65: no banking.
+_log_msg:
+        pha                     ; msg lo
+        txa
+        pha                     ; msg hi
+        BANK_FORCE_IN
+        jsr log_open            ; ";?" / ";!"
         lda _line_num
         ldx _line_num+1
         jsr io_putdec
@@ -132,83 +166,11 @@ _dir_errs:      .res 1          ; asm_errors (low) before a directive
         pla
         tax                     ; msg hi
         pla                     ; msg lo
-        jsr io_puts             ; error message
+        jsr io_puts
         jsr log_close           ; clear_eol
-        jmp _bank_out_tmp       ; tail call (bank out + rts)
-@skip:  pla                     ; discard saved msg lo
-        rts
-.endproc
-
-; ── _bank_in_tmp / _bank_out_tmp ───────────────────────────────────────────
-; Temporarily bank KERNAL in (for screen I/O during an assembly pass)
-; or back out.  Used by emit_error and segment logging.
-;
-; These bypass mem.s's kernal_bank_in/out on purpose: asm_assemble
-; sets `kernal_out = 1` for the duration of the passes so that the
-; flag-gated helpers no-op — but emit_error / seg logging need real
-; banking to reach the screen.  No SEI/CLI is needed: the $FFFE RAM
-; vector (cse_brk_handler_early) handles IRQs while KERNAL is banked
-; out.
-_bank_in_tmp:
-        BANK_FORCE_IN
-        rts
-_bank_out_tmp:
         BANK_FORCE_OUT
+_log_rts:
         rts
-
-; ── skipws_ep ──────────────────────────────────────────────────────────────
-; Advance expr_ptr past whitespace ($20/$A0/$09).  A = first non-ws char on return.
-.proc skipws_ep
-        ldy #0
-@lp:    lda (expr_ptr),y
-        jsr io_is_blank         ; space, $A0, $09
-        bne :+
-@eat:   inc expr_ptr
-        bne @lp
-        inc expr_ptr+1
-        jmp @lp
-:       rts
-.endproc
-
-
-; ── skipws_as ──────────────────────────────────────────────────────────────
-; Advance _as_ptr past whitespace ($20/$A0/$09). A = first non-ws char on return.
-.proc skipws_as
-        ldy #0
-@lp:    lda (_as_ptr),y
-        jsr io_is_blank         ; space, $A0, $09
-        bne :+
-@eat:   inc _as_ptr
-        bne @lp
-        inc _as_ptr+1
-        jmp @lp
-:       rts
-.endproc
-
-; ── set_expr_off ───────────────────────────────────────────────────────────
-; expr_ptr = _as_ptr + A  (skip A bytes of keyword)
-.proc set_expr_off
-        clc
-        adc _as_ptr
-        sta expr_ptr
-        lda _as_ptr+1
-        adc #0
-        sta expr_ptr+1
-        rts
-.endproc
-
-; ── inc_pc_size ────────────────────────────────────────────────────────────
-; Increment asm_pc and asm_size by 1; an asm_pc wrap past $FFFF sets _pc_wrap.
-inc_pc_size:
-        inc asm_pc
-        bne :+
-        inc asm_pc+1
-        bne :+
-        inc _pc_wrap            ; $FFFF → $0000: later bytes are refused
-:       inc asm_size
-        bne :+
-        inc asm_size+1
-:       rts
 
 ; ── _emit_byte ────────────────────────────────────────────────────────────
 ; Emit byte in A to (asm_pc) on pass 1; advance asm_pc+asm_size always.
@@ -217,10 +179,10 @@ inc_pc_size:
 ; HIMEM: workstart..workend, as bp_range_check),
 ; and never after a wrap past $FFFF (_pc_wrap).  Otherwise the byte is
 ; dropped and _oor set — do_pass reports `range` once for the line.
-; Preserves X.
+; An asm_pc wrap past $FFFF sets _pc_wrap.  Preserves A and X.
 _emit_byte:
         ldy asm_pass
-        beq @skip
+        beq @adv
         ldy _pc_wrap
         bne @oor
 .ifdef PLATFORM_M65
@@ -244,7 +206,7 @@ _emit_byte:
         cpy #>WORKSTART
         bcc @oor                ; below the workspace
         cpy #>HIMEM
-        bcs @oor                ; at/above the program region's end
+        bcc @ok                 ; below the program region's end
 .else
         ldy asm_pc+1
         cpy #>WORKSTART
@@ -254,14 +216,22 @@ _emit_byte:
         bne @oor                ; at/above the clipboard and the source text
         ldy asm_pc
         cpy clip_base
-        bcs @oor
+        bcc @ok
 .endif
-@ok:    ldy #0
-        FAR_STA asm_pc
-@skip:  jmp inc_pc_size
 @oor:   ldy #1
         sty _oor
-        bne @skip               ; always
+        bne @adv                ; always
+@ok:    ldy #0
+        FAR_STA asm_pc
+@adv:   inc asm_pc              ; asm_pc and asm_size += 1
+        bne :+
+        inc asm_pc+1
+        bne :+
+        inc _pc_wrap            ; $FFFF → $0000: later bytes are refused
+:       inc asm_size
+        bne :+
+        inc asm_size+1
+:       rts
 
 ; ── _emit_word ────────────────────────────────────────────────────────────
 ; Emit 16-bit little-endian word from A (lo) / X (hi).
@@ -270,33 +240,15 @@ _emit_word:
         txa
         jmp _emit_byte          ; emit hi byte
 
-; ── _bad_val_err ──────────────────────────────────────────────────────────
-; Shared "bad value" error tail for the directive handlers in this
-; module.  Works equivalently when reached via JMP (tail-call: returns
-; to the caller's caller via emit_error's rts) or JSR (returns to the
-; caller after the jsr — emit_error's rts pops the saved return).
-_bad_val_err:
-        lda #<s_bad_val
-        ldx #>s_bad_val
-        jmp emit_error
-
-; ── adv_pc_size ────────────────────────────────────────────────────────────
-; asm_pc += _as_wsize;  asm_size += _as_wsize
-.proc adv_pc_size
-        lda _as_wsize
-        clc
-        adc asm_pc
-        sta asm_pc
-        bcc :+
-        inc asm_pc+1
-:       lda asm_size
-        clc
-        adc _as_wsize
-        sta asm_size
-        bcc :+
-        inc asm_size+1
-:       rts
-.endproc
+; ── _word_end ─────────────────────────────────────────────────────────────
+; Z=1 iff A ends a word: NUL, white space ($20/$A0/$09) or ';'.  The
+; flags on entry are A's load's (its NUL test).  Keeps A, X, Y.
+_word_end:
+        beq @r
+        cmp #';'
+        beq @r
+        jmp io_is_blank
+@r:     rts
 
 ; ── fold_block ─────────────────────────────────────────────────────────────
 ; Fold shifted letters in (sym_name)[0..Y-1] to $41-$5A in place.
@@ -315,41 +267,30 @@ _bad_val_err:
         rts
 .endproc
 
-; ── emit_data_bytes ────────────────────────────────────────────────────────
-; Emit comma-separated byte/word values from expression list.
-;   In: expr_ptr = operand start; _as_wsize = 1 (byte) or 2 (word)
-.proc emit_data_bytes
-@loop:  jsr skipws_ep
-        beq @rts
+; ── .db / .dw / .dd, emit_data_bytes ───────────────────────────────────────
+; Emit comma-separated values from expr_ptr, _as_wsize bytes each (1 / 2
+; / 4), low first; in .db also quoted strings (_str_body, raw).
+d_db:   lda #1
+        .byte $2C               ; BIT abs: skip the next lda
+.ifdef PLATFORM_M65
+d_dd:   lda #4
+        .byte $2C               ; BIT abs: skip lda #2
+.endif
+d_dw:   lda #2
+        sta _as_wsize
+emit_data_bytes:
+_edb_loop:
+        jsr expr_skip_ws
         cmp #';'
-        bne :+
-@rts:   rts
-:       cmp #'"'
-        bne @expr
-        lda _as_wsize
-        cmp #1
-        bne @expr
-        ; Quoted string (only in .db)
-        inc expr_ptr
-        bne @ql
-        inc expr_ptr+1
-@ql:    ldy #0
-        lda (expr_ptr),y
-        beq @open               ; the line ends inside the string
+        beq _edb_rts
         cmp #'"'
-        beq @qc
-        jsr _emit_byte
-        inc expr_ptr
-        bne @ql
-        inc expr_ptr+1
-        jmp @ql
-@open:  lda #<s_exp_quot        ; no closing quote
-        ldx #>s_exp_quot
-        jmp emit_error
-@qc:    inc expr_ptr            ; skip closing '"'
-        bne @comma
-        inc expr_ptr+1
-        bne @comma
+        bne @expr
+        ldx _as_wsize           ; a quoted string only in .db
+        dex
+        bne @expr
+        jsr _str_body           ; X = 0: raw
+        bcc _edb_comma
+        jmp _exp_quot_err       ; the line ends inside the string
 @expr:
 .ifdef PLATFORM_M65
         lda _as_wsize
@@ -362,260 +303,178 @@ _bad_val_err:
         jsr expr_eval
 @rc:    ; .db/.dw size is value-independent: every arg occupies
         ; exactly _as_wsize bytes whether the expression resolves
-        ; or not.  Skip the rc check on pass 0; let _emit_byte's
-        ; pass-aware advance handle size.  Pass 1 reports a refused
+        ; or not.  Pass 0 ignores the rc; pass 1 reports a refused
         ; value and still lays out its _as_wsize bytes (whatever
         ; expr_val holds), so the layout pass 0 counted holds and the
         ; line's later values follow.
         ldy asm_pass
         beq @emit               ; pass 0: any rc → advance PC
         cmp #2
-        bcc @emit               ; pass 1 success → emit
-        jsr _bad_val_err        ; reported (returns here)
-        lda _as_wsize
-        cmp #2
-        beq @word               ; no `.db` range check on top of it
-.ifdef PLATFORM_M65
-        cmp #4
-        beq @dword
-.endif
-        bne @byte               ; always
-@emit:  lda _as_wsize
-        cmp #2
-        beq @word
-.ifdef PLATFORM_M65
-        cmp #4
-        beq @dword
-.endif
-        ldy asm_pass            ; .db on pass 1: the value must fit a
-        beq @byte               ; byte, $00xx or -128..-1 ($FF80..)
+        bcs @bad                ; no `.db` range check on top of it
+        ldx _as_wsize           ; .db on pass 1: the value must fit a
+        dex                     ; byte, $00xx or -128..-1 ($FF80..)
+        bne @emit
         ldx expr_val+1
-        beq @byte
+        beq @emit
         inx
         bne @ovfl
         bit expr_val
-        bmi @byte
+        bmi @emit
 @ovfl:  lda #<err_overflow      ; reported; the low byte is still
         ldx #>err_overflow      ; emitted so the layout does not move
-        jsr emit_error
-@byte:  lda expr_val
-        jsr _emit_byte
-        jmp @comma
-@word:  lda expr_val
-        jsr _emit_byte
-        lda expr_val+1
-        jsr _emit_byte
-@comma: jsr skipws_ep
-        cmp #','
-        bne @done
-        inc expr_ptr
-        bne :+
-        inc expr_ptr+1
-:       jmp @loop
-@done:  rts
-.ifdef PLATFORM_M65
-@dword: ldx #0                  ; .dd: 4 bytes, low first
+        bne @err
+@bad:   lda #<s_bad_val
+        ldx #>s_bad_val
+@err:   jsr emit_error
+@emit:  ldx #0                  ; _as_wsize bytes, low first
 :       lda expr_val,x
         jsr _emit_byte          ; (preserves X)
         inx
-        cpx #4
+        cpx _as_wsize
         bne :-
-        jmp @comma
-.endif
-.endproc
+_edb_comma:
+        jsr expr_skip_ws
+        cmp #','
+        bne _edb_rts
+        jsr expr_adv
+        jmp _edb_loop
+_edb_rts:
+        rts
 
-; ── emit_string ────────────────────────────────────────────────────────────
-; Emit PETSCII string, optionally converting to C64 screen codes.
-;   In: expr_ptr = text start; A = 0 (raw) or 1 (screen codes)
-.proc emit_string
-        sta _as_conv
-        jsr skipws_ep
-        cmp #'"'
-        beq :+
-        lda #<s_exp_quot
-        ldx #>s_exp_quot
-        jmp emit_error
-:       inc expr_ptr
-        bne @lp
-        inc expr_ptr+1
-@lp:    ldy #0
+; ── .str / .scr ────────────────────────────────────────────────────────────
+; A quoted string, raw (.str) or as screen codes (.scr), then .db's list.
+d_str:  ldx #0                  ; no screen-code conversion
+        .byte $2C               ; BIT abs: skip ldx #1
+d_scr:  ldx #1                  ; convert to screen codes
+        lda #1
+        sta _as_wsize           ; the list after the string: .db's
+        ldy #0
         lda (expr_ptr),y
-        beq @open               ; the line ends inside the string
+        cmp #'"'
+        bne :+
+        jsr _str_body
+        bcc _edb_comma
+:       jmp _exp_quot_err
+
+; ── _str_body ──────────────────────────────────────────────────────────────
+; The quoted string at expr_ptr (on its opening quote), each byte through
+; _emit_byte: raw (X = 0) or as the screen code CSE writes the character
+; with (X ≠ 0; cse_io.md § pet_to_scr, assembler_syntax.md § .scr).
+; C=0: expr_ptr past the closing quote.  C=1: the line ends inside the
+; string (expr_ptr on the NUL).  Keeps X.
+_str_body:
+@lp:    jsr expr_adv
+        ldy #0
+        lda (expr_ptr),y
+        beq @open
         cmp #'"'
         beq @close
-        ; .scr: the screen code CSE writes the character with
-        ; (cse_io.md § pet_to_scr; assembler_syntax.md § .scr)
-        ldx _as_conv
-        beq @ec
-        jsr pet_to_scr          ; A = the screen code; Y kept
-@ec:    jsr _emit_byte
-        inc expr_ptr
-        bne @lp
-        inc expr_ptr+1
+        cpx #0
+        beq @raw
+        jsr pet_to_scr          ; A = the screen code
+@raw:   jsr _emit_byte
         jmp @lp
-@close: inc expr_ptr
-        bne :+
-        inc expr_ptr+1
-:       jsr skipws_ep
-        cmp #','
-        bne @done
-        inc expr_ptr
-        bne :+
-        inc expr_ptr+1
-:       lda #1
-        sta _as_wsize
-        jsr emit_data_bytes     ; handle trailing bytes (e.g. ,0)
-@done:  rts
-@open:  lda #<s_exp_quot        ; no closing quote
-        ldx #>s_exp_quot
-        jmp emit_error
-.endproc
+@close: clc
+        jmp expr_adv            ; past the closing quote
+@open:  sec
+        rts
 
-; ── _vocal_fwd_err ─────────────────────────────────────────────────────────
-; Forward-reference error reporter for .res / .align — directives whose
-; pass-0 size depends on the expression value and so cannot tolerate an
-; unresolved symbol the way .db / .dw can.  Bypasses emit_error's
-; silent-pass-0 guard by temporarily setting asm_pass=1 across the
-; call.  Caller is expected to abort the directive after this returns.
-.proc _vocal_fwd_err
-        lda asm_pass            ; pass 1: already reported and counted on
-        bne @r                  ;   pass 0 (a symbol defined nowhere too)
-        pha
-        lda #1
-        sta asm_pass
-        lda #<s_fwd_ref
-        ldx #>s_fwd_ref
-        jsr emit_error
-        pla
-        sta asm_pass
-@r:     rts
-.endproc
-
-; ── emit_reserve ───────────────────────────────────────────────────────────
-; .res count [,fill]  In: expr_ptr = operand start
-;
-; The count expression must resolve on pass 0 — its value drives the
-; directive's pass-0 size.  A forward ref there is reported (and
-; counted) on pass 0 via _vocal_fwd_err and lays out nothing; on pass 1
-; the symbol is defined, so the count is used — the assembly has
-; already failed (asm_src.md § Design).  Other expression errors
-; (parse, paren, overflow, divzero) follow the usual silent-pass-0 /
-; vocal-pass-1 convention via emit_error.
-.proc emit_reserve
+; ── _eval_strict ───────────────────────────────────────────────────────────
+; expr_eval for a value that sizes pass 0 (.res's count and fill,
+; .align's boundary).  C=0: expr_val.  Else the directive is abandoned —
+; the return goes to its caller — and the error reported: an undefined
+; symbol (a forward reference on pass 0) is `fwd ref` even on pass 0
+; (_vocal_fwd_err, counted); on pass 1 the symbol is defined, so the
+; value is used — the assembly has already failed (asm_src.md § Design).
+; Other errors follow the silent-pass-0 / vocal-pass-1 convention.
+_eval_strict:
         jsr expr_eval
         cmp #2
-        bcc :+
-        cmp #5                  ; ERR_UNDEFINED?
-        bne @gen_err
-        jsr _vocal_fwd_err      ; force vocal on both passes; rts to here
-        rts                     ; abort the directive (no PC advance)
-@gen_err:
-        jmp _bad_val_err
-:       lda expr_val
-        sta _as_ptr             ; count lo
-        lda expr_val+1
-        sta _as_ptr+1           ; count hi
-        lda #0
-        sta _as_wsize           ; fill = 0 (default)
-        jsr skipws_ep
-        cmp #','
-        bne @go
-        inc expr_ptr
-        bne :+
-        inc expr_ptr+1
-:       jsr expr_eval
-        cmp #2
-        bcc :+
-        cmp #5                  ; ERR_UNDEFINED in fill expr?
-        bne @gen_err2
-        jsr _vocal_fwd_err
+        bcs :+
         rts
-@gen_err2:
+:       tax
+        pla                     ; abandon the directive
+        pla
+        cpx #5                  ; ERR_UNDEFINED?
+        beq _vocal_fwd_err
         jmp _bad_val_err
-:       lda expr_val
-        sta _as_wsize           ; fill byte
-@go:    lda _as_ptr
-        ora _as_ptr+1
-        beq @done
-@lp:    lda _as_wsize
-        jsr _emit_byte
-        lda _as_ptr
-        bne :+
-        dec _as_ptr+1
-:       dec _as_ptr
-        lda _as_ptr
-        ora _as_ptr+1
-        bne @lp
-@done:  rts
-.endproc
+
+; ── _vocal_fwd_err ─────────────────────────────────────────────────────────
+; `fwd ref` on pass 0 too: asm_pass is 1 for the emit_error call.  On
+; pass 1 nothing — reported and counted on pass 0 already (a symbol
+; defined nowhere too).
+_vocal_fwd_err:
+        lda asm_pass
+        bne @r
+        inc asm_pass
+        jsr _fwd_ref_err
+        dec asm_pass
+@r:     rts
 
 ; ── emit_align ─────────────────────────────────────────────────────────────
 ; .align boundary   In: expr_ptr = operand start
-;
-; Like .res, the boundary value drives pass-0 size (padding count).
-; A forward ref in the boundary is reported on pass 0 — see
-; emit_reserve.
-.proc emit_align
-        jsr expr_eval
-        cmp #2
-        bcc :+
-        cmp #5                  ; ERR_UNDEFINED?
-        bne @gen_err
-        jsr _vocal_fwd_err
-        rts
-@gen_err:
-        jmp _bad_val_err
-:       lda expr_val
+; The pad is (-pc) mod b: x = pc - 1 - k*b, the first such value below
+; 0, is its complement — _fill's count form.
+emit_align:
+        jsr _eval_strict        ; the boundary
+        lda expr_val
         ora expr_val+1
         bne :+
-        jmp _bad_val_err
-:       ; remainder = asm_pc % boundary (repeated subtraction; boundary in expr_val)
-        lda asm_pc
+        jmp _bad_val_err        ; .align 0
+:       lda asm_pc
+        clc
+        sbc #0                  ; x = pc - 1
         sta _as_ptr
         lda asm_pc+1
+        sbc #0
         sta _as_ptr+1
-@mod:   lda _as_ptr+1
-        cmp expr_val+1
-        bcc @rem
-        bne @sub
-        lda _as_ptr
-        cmp expr_val
-        bcc @rem
-@sub:   lda _as_ptr
-        sec
+        bcc @pad                ; pc = 0: x = -1, no pad
+@mod:   lda _as_ptr             ; x -= b until it borrows
         sbc expr_val
         sta _as_ptr
         lda _as_ptr+1
         sbc expr_val+1
         sta _as_ptr+1
-        jmp @mod
-@rem:   lda _as_ptr
-        ora _as_ptr+1
-        beq @done               ; already aligned (remainder = 0)
-        ; pad = boundary - remainder; store pad in _as_ptr
+        bcs @mod
+@pad:   lda #0                  ; the pad is $00
+        sta _as_wsize
+        beq _fill               ; always
+
+; ── emit_reserve ───────────────────────────────────────────────────────────
+; .res count [,fill]  In: expr_ptr = operand start
+emit_reserve:
+        jsr _eval_strict        ; the count
         lda expr_val
-        sec
-        sbc _as_ptr
-        sta _as_ptr
+        eor #$FF
+        sta _as_ptr             ; ~count: _fill counts it up to 0
         lda expr_val+1
-        sbc _as_ptr+1
+        eor #$FF
         sta _as_ptr+1
-@lp:    lda _as_ptr
-        ora _as_ptr+1
-        beq @done
         lda #0
-        jsr _emit_byte
-        lda _as_ptr
+        sta _as_wsize           ; fill = 0 (default)
+        jsr expr_skip_ws
+        cmp #','
+        bne _fill
+        jsr expr_adv
+        jsr _eval_strict        ; the fill
+        lda expr_val
+        sta _as_wsize           ; fill byte
+; _fill — emit _as_wsize while _as_ptr, counted up, stays below 0
+; (_as_ptr = the complement of the count)
+_fill:
+@lp:    inc _as_ptr
         bne :+
-        dec _as_ptr+1
-:       dec _as_ptr
+        inc _as_ptr+1
+        beq @r
+:       lda _as_wsize
+        jsr _emit_byte
         jmp @lp
-@done:  rts
-.endproc
+@r:     rts
 
 ; ── The build's CPU set (build_system.md § Builds and CPU sets) ────────────
 ; Each member: its asm_cpu value, its name, NUL; $FF ends the list.
-; `.cpu` and the REPL's `u` accept exactly these names.
+; `.cpu` and the REPL's `u` accept exactly these names.  The directive
+; names follow in the same format (name_lookup).
 .segment "RODATA"
 cpu_names:
         .byte 0, "6502", 0
@@ -630,16 +489,40 @@ cpu_names:
         .byte 4, "45gs02", 0
 .endif
         .byte $FF
+; The directives (assembler_syntax.md § Directives): each its handler's
+; index into _dir_lo / _dir_hi, its name, NUL.
+_dir_names:
+        .byte 0, "align", 0, 1, "bas", 0, 2, "cpu", 0, 3, "const", 0
+        .byte 4, "db", 0, 5, "dw", 0, 6, "org", 0, 7, "res", 0
+        .byte 8, "str", 0, 9, "scr", 0
+.ifdef PLATFORM_M65
+        .byte 10, "dd", 0       ; 32-bit words (assembler_syntax.md)
+.endif
+        .byte $FF
+_dir_lo:
+        .lobytes emit_align-1, d_bas-1, set_cpu-1, d_const-1, d_db-1
+        .lobytes d_dw-1, d_org-1, emit_reserve-1, d_str-1, d_scr-1
+.ifdef PLATFORM_M65
+        .lobytes d_dd-1
+.endif
+_dir_hi:
+        .hibytes emit_align-1, d_bas-1, set_cpu-1, d_const-1, d_db-1
+        .hibytes d_dw-1, d_org-1, emit_reserve-1, d_str-1, d_scr-1
+.ifdef PLATFORM_M65
+        .hibytes d_dd-1
+.endif
 .segment "CODE"
 
-; ── cpu_lookup ─────────────────────────────────────────────────────────────
-; In: expr_ptr → a word.  Out: C = 0 and A = the asm_cpu value when the
-; word (ended by NUL, whitespace or ';') names a member of the build's
-; CPU set; else C = 1.  Clobbers X, Y, asm_tmp.
+; ── cpu_lookup / name_lookup ───────────────────────────────────────────────
+; In: expr_ptr → a word; name_lookup: X = the table's offset from
+; cpu_names.  Out: C = 0, A = the entry's value and Y = the name's length
+; when the word (ended by NUL, whitespace or ';') is a name of the table;
+; else C = 1.  cpu_lookup: the build's CPU set.  Clobbers X, Y, asm_tmp.
 cpu_lookup:
         ldx #0
+name_lookup:
 @entry: lda cpu_names,x
-        bmi @none               ; $FF: no member has that name
+        bmi @none               ; $FF: no entry has that name
         sta asm_tmp
         ldy #0
 @char:  inx
@@ -651,17 +534,13 @@ cpu_lookup:
         bne @char
 @name_end:
         lda (expr_ptr),y        ; the word must end with the name
+        jsr _word_end
         beq @hit
-        jsr io_is_blank         ; space, $A0, $09
-        beq @hit
-        cmp #';'
-        beq @hit
-        inx                     ; past the NUL: the next member
-        bne @entry
+        dex                     ; (X on the NUL: @skip stops there)
 @skip:  inx                     ; to the name's NUL
         lda cpu_names,x
         bne @skip
-        inx
+        inx                     ; past it: the next entry
         bne @entry
 @hit:   lda asm_tmp
         clc
@@ -671,118 +550,180 @@ cpu_lookup:
 
 ; ── set_cpu ────────────────────────────────────────────────────────────────
 ; `.cpu NAME` (assembler_syntax.md § .cpu): a member of the build's set.
-.proc set_cpu
-        jsr skipws_ep
+set_cpu:
         jsr cpu_lookup
-        bcs @bad
-        sta asm_cpu
-        tya                     ; expr_ptr past the name (the line's
-        clc                     ;   end check follows)
-        adc expr_ptr
-        sta expr_ptr
         bcc :+
-        inc expr_ptr+1
-:       rts
-@bad:   jmp _bad_val_err
+        jmp _bad_val_err
+:       sta asm_cpu
+        jmp expr_add_y          ; past the name (the line's end check follows)
+
+; ── process_directive ──────────────────────────────────────────────────────
+; expr_ptr = first char of keyword (after '.').
+; The word must be one of _dir_names exactly, ending at whitespace, ';'
+; or NUL (assembler_syntax.md § Directives).  expr_ptr is set past it and
+; its blanks, and the handler entered through _dir_lo/_dir_hi (RTS
+; dispatch); it returns to our caller.  An unknown word is `bad insn`.
+process_directive:
+        ldx #_dir_names-cpu_names
+        jsr name_lookup
+        bcc :+
+        jmp _bad_insn_err       ; unknown directive
+:       jsr expr_add_y          ; past the name
+        jsr expr_skip_ws        ; to the arguments
+        ldx asm_tmp             ; the directive's index
+        lda _dir_hi,x
+        pha
+        lda _dir_lo,x
+        pha
+        rts
+
+; ── .const name expr ───────────────────────────────────────────────────────
+; The name is NUL-terminated in the line buffer (nothing reads that byte
+; again) and kept in asm_tmp/asm_tmp2 across expr_eval, whose label
+; lookups repoint sym_name.  Defined on both passes (pass 1 re-stamps).
+.proc d_const
+        lda expr_ptr            ; sym_name = the name
+        sta sym_name
+        sta asm_tmp
+        lda expr_ptr+1
+        sta sym_name+1
+        sta asm_tmp2
+        ldy #0                  ; its length into Y
+@scan:  lda (expr_ptr),y
+        jsr is_ident
+        bcs @end
+        iny
+        bne @scan
+@end:   tya
+        beq @noname
+        lda (expr_ptr),y        ; name ends the line → no value
+        bne :+                  ; (and nothing past the NUL to read)
+        jmp _bad_val_err
+:       jsr fold_block          ; fold (sym_name)[0..Y-1]; Y preserved
+        lda #0
+        sta (expr_ptr),y        ; NUL-terminate
+        iny
+        jsr expr_add_y          ; expr_ptr past the name and its NUL
+        jsr _name_ok            ; global-label grammar (no 5, no a.b)
+        bcs @noname
+.ifdef PLATFORM_M65
+        jsr expr_eval32         ; a constant takes 32 bits (no range check)
+.else
+        jsr expr_eval
+.endif
+        cmp #2
+        bcc :+
+        jmp _bad_val_err
+:       lda asm_tmp             ; the name again
+        sta sym_name
+        lda asm_tmp2
+        sta sym_name+1
+        lda asm_pass
+        beq @def                ; define on both passes (pass 1 re-stamps)
+        lda expr_fwd            ; pass 1: read a later-defined symbol?
+        beq @def                ; → undefined on pass 0: fwd ref
+        jmp _fwd_ref_err
+@def:
+.ifdef PLATFORM_M65
+        ldx #3                  ; the constant's 32 bits
+:       lda expr_val,x
+        sta sym_val,x
+        dex
+        bpl :-
+.else
+        lda expr_val
+        sta sym_val
+        lda expr_val+1
+        sta sym_val+1
+.endif
+        lda expr_wide
+        sta sym_wide
+        jsr sym_define
+        bcc @r
+        jmp _sym_full_err
+@noname:
+        jmp _exp_name_err
+@r:     rts
 .endproc
 
-
-; ── Segment logging (streaming during pass 1) ───────────────────────────
-; Print segment info during pass 1 as .org/.bas directives are encountered.
-; Temporarily banks KERNAL in for screen output (same as emit_error).
-; Pass 0: tracking only, no I/O.
-;
-; _seg_log_close — close current segment: print "-BBBB  NNb", update _max_pc.
-;   Suppresses empty segments (asm_pc == _seg_pc).
-_seg_log_close:
-        lda _seg_open
-        bne :+
-        rts                     ; not open → early out
-:       ; Empty check: asm_pc == _seg_pc → suppress
-        lda asm_pc
-        cmp _seg_pc
-        bne @nonempty
-        lda asm_pc+1
-        cmp _seg_pc+1
-        bne @nonempty
-        jmp @clear
-@nonempty:
+; ── .org / .bas: a new segment at expr_val ─────────────────────────────────
+; .bas is an implicit .org BASIC_START (BASIC's program start; on m65
+; bank 0's), then the stub (emit_bas).
+d_bas:  lda #<BASIC_START
+        sta expr_val
+        lda #>BASIC_START
+        sta expr_val+1
 .ifdef PLATFORM_M65
-        lda asm_pc+2            ; a flat segment: not in the save range
-        ora asm_pc+3            ; (`s` saves CPU memory)
-        bne @print
-.endif
-        ; Update _max_pc (exclusive end = asm_pc)
-        lda asm_pc+1
-        cmp _max_pc+1
-        bcc @no_max
-        bne @set_max
-        lda asm_pc
-        cmp _max_pc
-        bcc @no_max
-        beq @no_max
-@set_max:
-        lda asm_pc
-        sta _max_pc
-        lda asm_pc+1
-        sta _max_pc+1
-@no_max:
-        ; Update _min_pc (only non-empty segments reach here)
-        lda _seg_pc+1
-        cmp _min_pc+1
-        bcc @new_min
-        bne @print
-        lda _seg_pc
-        cmp _min_pc
-        bcs @print
-@new_min:
-        lda _seg_pc
-        sta _min_pc
-        lda _seg_pc+1
-        sta _min_pc+1
-@print:
-        ; Print on pass 1 only
-        lda asm_pass
-        beq @clear
-        ; Compute inclusive end = asm_pc - 1
-        lda asm_pc
-        sec
-        sbc #1
-        sta asm_tmp             ; end_lo
-        lda asm_pc+1
-        sbc #0
-        sta asm_tmp2            ; end_hi
-        jsr _bank_in_tmp
-.ifdef PLATFORM_M65
-        lda asm_pc+2            ; the segment's bank: "b."
-        sta info_bank
-.endif
-        ; Print "; org  AAAA-BBBB NNNNNb" via shared formatter
         lda #0
-        sta rp_save2            ; no highlight
-        lda #<str_tag_org
-        sta rp_ptr2
-        lda #>str_tag_org
-        sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE
-        lda _seg_pc
-        sta rp_addr
-        lda _seg_pc+1
-        sta rp_addr+1
-        lda asm_tmp             ; end_lo (asm_pc-1)
-        sta rp_cnt
-        lda asm_tmp2            ; end_hi
-        sta rp_cnt+1
-        jsr seg_line
-.ifdef PLATFORM_M65
-        lda #0                  ; info_bank is 0 outside a range row
-        sta info_bank           ; (prg_line reads it)
+        sta expr_val+2
+        sta expr_val+3
 .endif
-        jsr _bank_out_tmp
-@clear: lda #0
-        sta _seg_open
-@ret:   rts
+        jsr _set_org
+        jmp emit_bas
 
+d_org:
+.ifdef PLATFORM_M65
+        jsr expr_eval32         ; a 28-bit address: flat above $FFFF
+        cmp #2
+        bcs @bad
+        lda expr_val+2          ; -$FFFF..-1: its low word, bank 0, as
+        and expr_val+3          ; the 16-bit consumers take it (expr.md)
+        cmp #$FF
+        bne @chk28
+        lda expr_val
+        ora expr_val+1
+        beq @bad                ; $FFFF0000: no
+        lda #0
+        sta expr_val+2
+        sta expr_val+3
+@chk28: lda expr_val+3
+        cmp #$10
+        bcc _set_org
+@bad:   jmp _bad_val_err
+.else
+        jsr expr_eval
+        cmp #2
+        bcc _set_org
+        jmp _bad_val_err
+.endif
+
+; _set_org — close the segment, set asm_pc from expr_val (m65: the
+; bank too, and expr_bank: the 16-bit consumers take this bank's values
+; as their low words), clear the wrap state, take asm_org from the first
+; .org/.bas of pass 0 (unless bytes came before it), open a segment.
+_set_org:
+        jsr _seg_log_close      ; the previous segment (old asm_pc;
+                                ;   expr_val kept)
+.ifdef PLATFORM_M65
+        ldx #3
+:       lda expr_val,x
+        sta asm_pc,x            ; the new origin, its bank in asm_pc+2/+3
+        dex
+        bpl :-
+        lda asm_pc+2
+        sta expr_bank
+        lda asm_pc+3
+        sta expr_bank+1
+.else
+        lda expr_val
+        sta asm_pc
+        lda expr_val+1
+        sta asm_pc+1
+.endif
+        lda #0
+        sta _pc_wrap
+        lda asm_pass
+        ora _org_set
+        bne _seg_log_open       ; pass 1, or not the first
+        inc _org_set
+        lda asm_size            ; bytes before the first .org: the
+        ora asm_size+1          ; default segment is the first one
+        bne _seg_log_open
+        lda asm_pc
+        sta asm_org
+        lda asm_pc+1
+        sta asm_org+1
+        ; fall through
 ; _seg_log_open — open a new segment at current asm_pc.
 ;   No screen I/O — segment line printed at close time.
 _seg_log_open:
@@ -794,50 +735,79 @@ _seg_log_open:
         sta _seg_open
         rts
 
-; _org_set_pc — .org/.bas just set asm_pc: clear the wrap state, then
-;   fall into _set_first_org.
-_org_set_pc:
-        lda #0
-        sta _pc_wrap
-; _set_first_org — set asm_org from asm_pc on pass 0, first time only.
-;   Called by .org and .bas handlers after setting asm_pc.
-_set_first_org:
-        lda asm_pass
-        bne @ret
-        lda _org_set
-        bne @ret
-        inc _org_set
-        lda asm_size            ; bytes before the first .org: the
-        ora asm_size+1          ; default segment is the first one
-        bne @ret
-        lda asm_pc
-        sta asm_org
+; ── Segment logging (streaming during pass 1) ───────────────────────────
+; _seg_log_close — close current segment: update _min_pc / _max_pc and,
+; on pass 1, print "; org  AAAA-BBBB NNNNNb" via the shared formatter,
+; the KERNAL banked in around it (as _log_msg).  Suppresses empty
+; segments (asm_pc == _seg_pc).
+_seg_log_close:
+        lda _seg_open
+        bne :+
+        rts                     ; not open
+:       lda asm_pc
+        cmp _seg_pc
+        bne @nonempty
         lda asm_pc+1
-        sta asm_org+1
-@ret:   rts
-
+        cmp _seg_pc+1
+        beq @clear              ; empty: suppressed
+@nonempty:
 .ifdef PLATFORM_M65
-; _bank_0 — asm_pc's bank and expr_bank to 0: a CPU segment, and the
-;   16-bit consumers take no bank's values.  Clobbers A.
-_bank_0:
-        lda #0
-        sta asm_pc+2
-        sta asm_pc+3
-        sta expr_bank
-        sta expr_bank+1
-        rts
+        lda asm_pc+2            ; a flat segment: not in the save range
+        ora asm_pc+3            ; (`s` saves CPU memory)
+        bne @print
 .endif
-
-; _seg_init — reset segment logging state.
-_seg_init:
-        lda #0
-        sta _seg_open
-        sta _org_set
+        lda _max_pc             ; _max_pc := asm_pc (the exclusive
+        cmp asm_pc              ;   end) when above it
+        lda _max_pc+1
+        sbc asm_pc+1
+        bcs @no_max
+        lda asm_pc
         sta _max_pc
+        lda asm_pc+1
         sta _max_pc+1
-        lda #$FF
+@no_max:
+        lda _seg_pc             ; _min_pc := _seg_pc when below it
+        cmp _min_pc
+        lda _seg_pc+1
+        sbc _min_pc+1
+        bcs @print
+        lda _seg_pc
         sta _min_pc
+        lda _seg_pc+1
         sta _min_pc+1
+@print: lda asm_pass
+        beq @clear              ; print on pass 1 only
+        BANK_FORCE_IN
+.ifdef PLATFORM_M65
+        lda asm_pc+2            ; the segment's bank: "b."
+        sta info_bank
+.endif
+        lda #0
+        sta rp_save2            ; no highlight
+        lda #<str_tag_org
+        sta rp_ptr2
+        lda #>str_tag_org
+        sta rp_ptr2+1
+        FAR_BANK rp_ptr2, BANK_CSE
+        lda _seg_pc
+        sta rp_addr
+        lda _seg_pc+1
+        sta rp_addr+1
+        lda asm_pc              ; the inclusive end, asm_pc - 1
+        sec
+        sbc #1
+        sta rp_cnt
+        lda asm_pc+1
+        sbc #0
+        sta rp_cnt+1
+        jsr seg_line
+.ifdef PLATFORM_M65
+        lda #0                  ; info_bank is 0 outside a range row
+        sta info_bank           ; (prg_line reads it)
+.endif
+        BANK_FORCE_OUT
+@clear: lda #0
+        sta _seg_open
         rts
 
 ; seg_print_save — print executable save command.
@@ -853,23 +823,20 @@ seg_print_save:
         lda _min_pc
         and _min_pc+1
         cmp #$FF
-        beq @ret                ; @ret is a few bytes below — short branch fits
+        beq @ret
         lda _min_pc
         ldx _min_pc+1
         jsr io_puthex4
         lda #':'
         jsr io_putc
         puts s_save_s           ; "s ""
-        ; Filename: cur_project_name if non-empty, else "out"
-        lda cur_project_name
-        bne @have_name
-        puts s_save_default     ; "out"
-        jmp @name_done
-@have_name:
-        lda #<cur_project_name
-        ldx #>cur_project_name
-        jsr io_puts
-@name_done:
+        lda #<cur_project_name  ; the filename: cur_project_name, or
+        ldx #>cur_project_name  ;   "out" while it is empty
+        ldy cur_project_name
+        bne :+
+        lda #<s_save_default
+        ldx #>s_save_default
+:       jsr io_puts
         puts s_save_q_sp        ; "" $"
         ; _max_pc is the first byte PAST the assembled range (exclusive
         ; end).  The `s` command uses the INCLUSIVE-end convention for
@@ -890,7 +857,7 @@ seg_print_save:
 
 ; ── emit_bas ──────────────────────────────────────────────────────────────
 ; Emit a single-line BASIC SYS stub at asm_pc.
-; expr_ptr points past the ".bas" keyword.
+; expr_ptr points at the argument (past ".bas" and its blanks).
 ;
 ; Without string: `0 SYS NNNNN`
 ; With string:    `0 SYS NNNNN:REM TEXT`
@@ -904,44 +871,33 @@ BASIC_SYS = $9E
 BASIC_REM = $8F
 
 .proc emit_bas
-        ; ── Parse optional string argument ─────────────────────────────
         lda #$FF
         sta _eb_end             ; no string
-        jsr skipws_ep           ; expr_ptr is past "bas" (process_directive)
-        lda #0
-        sta _eb_idx             ; string length = 0 (no REM)
         ldy #0
+        sty _eb_idx             ; string length = 0 (no REM)
         lda (expr_ptr),y
         cmp #'"'
         bne @no_str
-        iny
-@slen:  lda (expr_ptr),y
+@slen:  iny
+        lda (expr_ptr),y
         beq @slen_done
         cmp #'"'
-        beq @slen_done
-        iny
         bne @slen
 @slen_done:
         sta _eb_end             ; the closing quote, or 0: the line's end
         dey
         sty _eb_idx
-        inc expr_ptr            ; skip opening quote
-        bne :+
-        inc expr_ptr+1
-:
 @no_str:
-        ; ── Compute SYS address ────────────────────────────────────────
-        ; Always 5 digits.  No string: 13 bytes.  With string: 16 + len
-        ; (13 + ':' + REM_tok + ' ' + len).
+        ; ── SYS address: always 5 digits; 13 bytes on without a string,
+        ; 16 + len with one (13 + ':' + REM_tok + ' ' + len)
         lda _eb_idx
         beq @no_rem
         clc
-        adc #16
-        bne @calc               ; always taken
+        adc #16-13
 @no_rem:
-        lda #13
-@calc:  clc
-        adc asm_pc
+        clc
+        adc #13
+        adc asm_pc              ; (C=0: len is short)
         sta asm_tmp             ; SYS addr lo
         lda asm_pc+1
         adc #0
@@ -987,336 +943,20 @@ BASIC_REM = $8F
         jsr _emit_byte
         lda #' '                ; space after REM for readable LIST
         jsr _emit_byte
-        ; Copy string bytes
-        ldx #0
-@str:   cpx _eb_idx
-        beq @no_tail
-        txa
-        tay
-        lda (expr_ptr),y
-        jsr _emit_byte
-        inx
-        bne @str                ; always (len < 256)
 @no_tail:
-
+        bit _eb_end
+        bmi @no_body            ; no string
+        ldx #0                  ; raw
+        jsr _str_body           ; the text; expr_ptr past its quote
+@no_body:
         lda #0
         jsr _emit_byte          ; NUL terminator
-        lda #0
         tax
         jsr _emit_word          ; end of BASIC ($0000)
-        ; expr_ptr past the string and its closing quote (the line's
-        ; end check follows); an unterminated one is `exp "`
-        lda _eb_end
-        bmi @r                  ; no string
-        ldy _eb_idx             ; at the closing quote (or the NUL)
-        tax
+        lda _eb_end             ; an unterminated string: `exp "`
         beq @open
-        iny
-        tya
-        clc
-        adc expr_ptr
-        sta expr_ptr
-        bcc @r
-        inc expr_ptr+1
-@r:     rts
-@open:  lda #<s_exp_quot
-        ldx #>s_exp_quot
-        jmp emit_error
-.endproc
-
-
-; ── process_directive ──────────────────────────────────────────────────────
-; _as_ptr = first char of keyword (after '.').
-; The word must be one of _dir_names exactly, ending at whitespace, ';'
-; or NUL (assembler_syntax.md § Directives).  expr_ptr is set past it and
-; the handler entered through _dir_lo/_dir_hi (RTS dispatch).
-; Out: C=0 recognized (handled); C=1 unknown word.
-.proc process_directive
-        ldx #0                  ; offset into _dir_names
-        stx asm_tmp             ; directive index
-@name:  ldy #0
-@cmp:   lda _dir_names,x
-        beq @end                ; table name complete
-        cmp (_as_ptr),y
-        bne @next
-        inx
-        iny
-        bne @cmp
-@end:   lda (_as_ptr),y         ; the word must end here
-        beq @hit
-        jsr io_is_blank         ; space, $A0, $09
-        beq @hit
-        cmp #';'
-        beq @hit
-@next:  lda _dir_names,x        ; skip the rest of this name + NUL
-        inx
-        cmp #0
-        bne @next
-        inc asm_tmp
-        lda _dir_names,x
-        bpl @name               ; $FF ends the table
-        sec                     ; unknown directive
         rts
-@hit:   tya
-        jsr set_expr_off        ; expr_ptr = past the name
-        ldx asm_tmp
-        lda _dir_hi,x
-        pha
-        lda _dir_lo,x
-        pha
-        rts
-
-d_align:
-        jsr skipws_ep
-        jsr emit_align
-        clc
-        rts
-d_bas:
-        ; .bas is an implicit .org BASIC_START (BASIC's program start)
-        jsr _seg_log_close      ; close previous segment
-.ifdef PLATFORM_M65
-        jsr _bank_0             ; BASIC's program start is bank 0's
-.endif
-        lda #<BASIC_START
-        sta asm_pc
-        lda #>BASIC_START
-        sta asm_pc+1
-        jsr _org_set_pc
-        jsr _seg_log_open           ; open .bas segment at BASIC_START
-        jsr emit_bas
-        clc
-        rts
-d_cpu:
-        jsr set_cpu
-        clc
-        rts
-d_const:
-        jsr skipws_ep           ; skip spaces; A = first char of name
-        jsr is_ident
-        bcc :+
-        jmp @const_noname
-:
-        ; sym_name = expr_ptr (name start); asm_tmp/2 keep it across
-        ; expr_eval, whose label lookups repoint sym_name
-        lda expr_ptr
-        sta sym_name
-        sta asm_tmp
-        lda expr_ptr+1
-        sta sym_name+1
-        sta asm_tmp2
-        ; Scan name length into Y
-        ldy #0
-@cscan: lda (sym_name),y
-        jsr is_ident
-        bcs @cend
-        iny
-        bne @cscan
-@cend:  cpy #0
-        bne :+
-        jmp @const_noname
-:       lda (sym_name),y        ; name ends the line → no value
-        bne :+                  ; (and nothing past the NUL to read)
-        jsr _bad_val_err
-        clc
-        rts
-:
-        ; Fold name in-place, save length, NUL-terminate temporarily
-        jsr fold_block          ; fold (sym_name)[0..Y-1]; Y preserved
-        sty _as_wsize           ; save name length
-        lda (sym_name),y        ; char after name
-        pha                     ; save displaced char
-        lda #0
-        sta (sym_name),y        ; NUL-terminate
-        jsr _name_ok            ; global-label grammar (no 5, no a.b)
-        bcc @cname_ok
-        ldy _as_wsize           ; restore the displaced char
-        pla
-        sta (sym_name),y
-        jmp @const_noname
-@cname_ok:
-        ; Advance expr_ptr past name+NUL, skip remaining spaces to expression
-        ; (+1 to step over the NUL we placed at the space position)
-        lda _as_wsize
-        clc
-        adc #1
-        adc expr_ptr
-        sta expr_ptr
-        lda expr_ptr+1
-        adc #0
-        sta expr_ptr+1
-        jsr skipws_ep           ; expr_ptr now at expression
-.ifdef PLATFORM_M65
-        jsr expr_eval32         ; a constant takes 32 bits (no range check)
-.else
-        jsr expr_eval          ; evaluate; rc in A
-.endif
-        sta _as_ptr             ; save rc (lo byte of _as_ptr used as scratch)
-        lda asm_tmp             ; the name again (a symbol in the value
-        sta sym_name            ; expression moved sym_name)
-        lda asm_tmp2
-        sta sym_name+1
-        ; Check eval result
-        lda _as_ptr
-        cmp #2
-        bcc @cok
-        ; Restore displaced char before error return
-        ldy _as_wsize
-        pla
-        sta (sym_name),y
-        jsr _bad_val_err
-        clc
-        rts
-@cok:   lda asm_pass
-        beq @cdef               ; define on both passes (pass 1 re-stamps)
-        lda expr_fwd            ; pass 1: read a later-defined symbol?
-        bne @cfwd               ; → undefined on pass 0: fwd ref
-@cdef:
-.ifdef PLATFORM_M65
-        ldx #3                  ; the constant's 32 bits
-:       lda expr_val,x
-        sta sym_val,x
-        dex
-        bpl :-
-.else
-        lda expr_val
-        sta sym_val
-        lda expr_val+1
-        sta sym_val+1
-.endif
-        lda expr_wide
-        sta sym_wide
-        jsr sym_define         ; name is still NUL-terminated here
-        ; Restore displaced char
-        ldy _as_wsize
-        pla
-        sta (sym_name),y
-        bcc @cret
-        lda #<s_sym_full
-        ldx #>s_sym_full
-        jsr emit_error
-        clc
-        rts
-@cfwd:  ldy _as_wsize            ; restore displaced char
-        pla
-        sta (sym_name),y
-        lda #<s_fwd_ref
-        ldx #>s_fwd_ref
-        jsr emit_error
-@cret:  clc
-        rts
-@const_noname:
-        jsr _exp_name_err
-        clc
-        rts
-d_db:   lda #1
-        .byte $2C               ; BIT abs: skip lda #2
-.ifdef PLATFORM_M65
-d_dd:   lda #4
-        .byte $2C               ; BIT abs: skip lda #2
-.endif
-d_dw:  lda #2
-        sta _as_wsize
-        jsr emit_data_bytes
-        clc
-        rts
-d_org:
-        jsr skipws_ep
-.ifdef PLATFORM_M65
-        jsr expr_eval32         ; a 28-bit address: flat above $FFFF
-        cmp #2
-        bcs @bad
-        lda expr_val+2          ; -$FFFF..-1: its low word, bank 0, as
-        and expr_val+3          ; the 16-bit consumers take it (expr.md)
-        cmp #$FF
-        bne @chk28
-        lda expr_val
-        ora expr_val+1
-        beq @bad                ; $FFFF0000: no
-        lda #0
-        sta expr_val+2
-        sta expr_val+3
-@chk28: lda expr_val+3
-        cmp #$10
-        bcc @org_ok
-@bad:   jsr _bad_val_err
-        clc
-        rts
-@org_ok:
-        ldx #3                  ; save it — _seg_log_close clobbers asm_tmp
-:       lda expr_val,x
-        pha
-        dex
-        bpl :-
-        jsr _seg_log_close      ; the previous segment (old asm_pc)
-        ldx #0
-:       pla
-        sta asm_pc,x            ; the new origin, its bank in asm_pc+2/+3
-        inx
-        cpx #4
-        bne :-
-        lda asm_pc+2            ; the 16-bit consumers take this bank's
-        sta expr_bank           ; values as their low words
-        lda asm_pc+3
-        sta expr_bank+1
-.else
-        jsr expr_eval
-        cmp #2
-        bcc :+
-        jsr _bad_val_err
-        clc
-        rts
-:       ; Save new origin on stack — _seg_log_close clobbers asm_tmp
-        lda expr_val+1
-        pha
-        lda expr_val
-        pha
-        ; Close previous segment (uses old asm_pc, clobbers asm_tmp)
-        jsr _seg_log_close
-        ; Set new origin from stack
-        pla
-        sta asm_pc
-        pla
-        sta asm_pc+1
-.endif
-        jsr _org_set_pc
-        ; Open new segment (uses new asm_pc)
-        jsr _seg_log_open
-        clc
-        rts
-d_res:
-        jsr skipws_ep
-        jsr emit_reserve
-        clc
-        rts
-d_str: lda #0                  ; no screen-code conversion
-        .byte $2C               ; BIT abs: skip lda #1
-d_scr: lda #1                  ; convert to screen codes
-        jsr emit_string
-        clc
-        rts
-
-; Name table and handlers, in the same order.
-.segment "RODATA"
-_dir_names:
-        .byte "align", 0, "bas", 0, "cpu", 0, "const", 0, "db", 0
-        .byte "dw", 0, "org", 0, "res", 0, "str", 0, "scr", 0
-.ifdef PLATFORM_M65
-        .byte "dd", 0           ; 32-bit words (assembler_syntax.md)
-.endif
-        .byte $FF
-_dir_lo:
-        .lobytes d_align-1, d_bas-1, d_cpu-1, d_const-1, d_db-1
-        .lobytes d_dw-1, d_org-1, d_res-1, d_str-1, d_scr-1
-.ifdef PLATFORM_M65
-        .lobytes d_dd-1
-.endif
-_dir_hi:
-        .hibytes d_align-1, d_bas-1, d_cpu-1, d_const-1, d_db-1
-        .hibytes d_dw-1, d_org-1, d_res-1, d_str-1, d_scr-1
-.ifdef PLATFORM_M65
-        .hibytes d_dd-1
-.endif
-.segment "CODE"
+@open:  jmp _exp_quot_err
 .endproc
 
 ; ── _name_ok ───────────────────────────────────────────────────────────────
@@ -1365,10 +1005,19 @@ _dir_hi:
 :       ldy #0
         lda (sym_name),y
         cmp #'.'
-        bne @global
-        ; Local label: build "scope.name" in _full_label
+        beq @local
+        ; Global: update the scope (copy sym_name → _scope_name)
+@gs:    lda (sym_name),y
+        sta _scope_name,y
+        beq @set_val
+        iny
+        cpy #MAX_LABEL+1
+        bne @gs
+        lda #0                  ; 24th char copied → too long:
+        sta _scope_name         ; drop the scope, define nothing
+@long:  jmp _too_long_err
+@local: ; Local label: build "scope.name" in _full_label
         ldx #0
-        ldy #0
 @sc:    lda _scope_name,y
         beq @sc_done
         sta _full_label,x
@@ -1395,193 +1044,111 @@ _dir_hi:
         sta sym_name
         lda #>_full_label
         sta sym_name+1
-        jmp @set_val
-@global:
-        ; Update scope (copy sym_name → _scope_name)
-        ldy #0
-@gs:    lda (sym_name),y
-        sta _scope_name,y
-        beq @set_val
-        iny
-        cpy #MAX_LABEL+1
-        bne @gs
-        lda #0                  ; 24th char copied → too long:
-        sta _scope_name         ; drop the scope, define nothing
-@long:  jmp _too_long_err
 @set_val:
-        lda asm_pc
-        sta sym_val
-        lda asm_pc+1
-        sta sym_val+1
 .ifdef PLATFORM_M65
         lda asm_pc+2            ; flat: the segment's bank
         sta sym_val+2
         lda asm_pc+3
         sta sym_val+3
 .endif
-        lda #0
-        ldx asm_pc+1
-        beq :+
+        lda asm_pc
+        sta sym_val
+        lda asm_pc+1
+        sta sym_val+1
+        beq :+                  ; wide when asm_pc > $FF
         lda #1
 :       sta sym_wide
         jsr sym_define          ; both passes: pass 1 re-stamps
         bcc @done
-        lda #<s_sym_full
-        ldx #>s_sym_full
-        jsr emit_error
+        jmp _sym_full_err
 @done:  rts
 .endproc
 
-; ── _exp_name_err ──────────────────────────────────────────────────────────
-; Shared "exp id" error tail: `.const` without a name, and a ':' with no
-; label name in front of it (process_line).  Tail-calls emit_error.
-_exp_name_err:
-        lda #<s_exp_name
-        ldx #>s_exp_name
-        jmp emit_error
-
-; ── _too_long_err ──────────────────────────────────────────────────────────
-; Shared "too long" error tail: a label over MAX_LABEL characters
-; (define_label) or instruction text over INSN_MAX (process_line @put).
-_too_long_err:
-        lda #<s_too_long
-        ldx #>s_too_long
-        jmp emit_error
-
 ; ── process_line ───────────────────────────────────────────────────────────
 ; Parse and assemble one source line.
-;   In: _as_ptr = NUL-terminated line text
+;   In: expr_ptr = NUL-terminated line text.  Nothing reads the line
+;   after it: a name's NUL is never restored.
 .proc process_line
 
 ; ── 1. Label loop ──────────────────────────────────────────────────────────
-@lbl:   jsr skipws_as
-        bne :+
-        jmp @done               ; NUL = blank line
-:
-        cmp #';'
-        bne :+
-        jmp @done               ; comment
-:
-
-        ; Scan word (stop at whitespace/NUL/';')
-        ldy #0
-@wscan: lda (_as_ptr),y
-        beq @wend
-        jsr io_is_blank         ; space, $A0, $09
-        beq @wend
-        cmp #';'
+@lbl:   jsr expr_skip_ws        ; (Y = 0)
+@wscan: lda (expr_ptr),y        ; the word: up to white space, NUL or ';'
+        jsr _word_end
         beq @wend
         iny
         bne @wscan
-@wend:  ; Y = word length (Z flag from cmp, NOT from Y — must test Y explicitly)
-        cpy #0
-        bne :+
-        jmp @done               ; empty word (should not happen after skip)
-:
-
-        ; Check last char for ':'
+@wend:  tya
+        beq @rts                ; a blank line or a comment: done
         dey                     ; Y = last char index
-        lda (_as_ptr),y
-        iny                     ; Y = word length
+        lda (expr_ptr),y
         cmp #':'
         bne @dispatch
-
         ; It's a label.  Define without the ':'.
-        dey                     ; Y = name length (index of ':')
-        beq _exp_name_err       ; zero-length (lone ':') → exp id, line done
-        lda _as_ptr
+        tya                     ; Y = name length (index of ':')
+        bne :+
+        jmp _exp_name_err       ; zero-length (lone ':') → exp id, line done
+:       lda expr_ptr
         sta sym_name
-        lda _as_ptr+1
+        lda expr_ptr+1
         sta sym_name+1
         jsr fold_block
-        lda (_as_ptr),y
-        pha
         lda #0
-        sta (_as_ptr),y
-        tya
-        pha
-        jsr define_label
-        pla
-        tay
-        pla
-        sta (_as_ptr),y
+        sta (expr_ptr),y        ; NUL on the ':'
         iny
-@adv_lbl:
-        tya
-        clc
-        adc _as_ptr
-        sta _as_ptr
-        bcc :+
-        inc _as_ptr+1
-:       jmp @lbl
+        jsr expr_add_y          ; the line goes on past the ':'
+        jsr define_label
+        jmp @lbl
+@rts:   rts
 
 ; ── 2. Dispatch ────────────────────────────────────────────────────────────
 @dispatch:
         ldy #0
-        lda (_as_ptr),y
+        lda (expr_ptr),y
         cmp #'.'
         bne @insn
-        inc _as_ptr
-        bne :+
-        inc _as_ptr+1
-:       lda asm_errors
+        jsr expr_adv            ; past the dot
+        lda asm_errors
         sta _dir_errs
         jsr process_directive
-        bcc :+
-        jmp @bad_syn            ; unknown directive → bad insn
-:       ; The directive's arguments end the line (pass 1, when it said
+        ; The directive's arguments end the line (pass 1, when it said
         ; nothing itself): whitespace, then the end, `;` or `//` —
         ; else `bad val` (assembler_syntax.md § Directives).
         lda asm_pass
-        beq @dir_r
+        beq @rts
         lda asm_errors
         cmp _dir_errs
-        bne @dir_r
-        jsr skipws_ep
-        tax                     ; (skipws_ep's Z is its compare's)
-        beq @dir_r              ; NUL
+        bne @rts
+        jsr expr_skip_ws
+        tax                     ; (expr_skip_ws's Z is its compare's)
+        beq @rts                ; NUL
         cmp #$0D                ; CR, LF: the line's end too (as
-        beq @dir_r              ;   addr_mode's _au_is_end)
+        beq @rts                ;   addr_mode's _au_is_end)
         cmp #$0A
-        beq @dir_r
+        beq @rts
         cmp #';'
-        beq @dir_r
+        beq @rts
         cmp #'/'
         bne @dir_bad
-        ldy #1
+        iny                     ; (Y = 0)
         cmp (expr_ptr),y
-        beq @dir_r              ; `//`
+        beq @rts                ; `//`
 @dir_bad:
         jmp _bad_val_err
-@dir_r: rts
 
 ; ── 3. Instruction ─────────────────────────────────────────────────────────
-@insn:
-        ldx #0
-@insn2: ldy #0
-@mne2:  lda (_as_ptr),y
+@insn:  ; Y = 0: the mnemonic word, at most 8 characters
+@mne:   lda (expr_ptr),y
+        jsr _word_end
         beq @mne_done
-        jsr io_is_blank         ; space, $A0, $09
+        cpy #8
         beq @mne_done
-        cmp #';'
-        beq @mne_done
-        cpx #8
-        beq @mne_done
-        sta _insn_buf,x
-        inx
+        sta _insn_buf,y
         iny
-        bne @mne2
+        bne @mne
 @mne_done:
-        stx _ib_idx
-        tya
-        clc
-        adc _as_ptr
-        sta _as_ptr
-        bcc :+
-        inc _as_ptr+1
-:
-        jsr skipws_as
-        beq @asm_insn
+        sty _ib_idx
+        jsr expr_add_y
+        jsr expr_skip_ws
         cmp #';'
         beq @asm_insn
 
@@ -1596,7 +1163,7 @@ _too_long_err:
         lda #0                  ; outside quotes
         sta _as_q
 @exp:   ldy #0
-        lda (_as_ptr),y
+        lda (expr_ptr),y
         beq @asm_insn
         ldx _as_q               ; in quotes: copied as is
         bne @inq
@@ -1614,7 +1181,7 @@ _too_long_err:
         jsr is_ident
         bcc @ecp
         iny
-        lda (_as_ptr),y
+        lda (expr_ptr),y
         jsr is_ident
         bcs @ecp
         ldy #0
@@ -1630,11 +1197,9 @@ _too_long_err:
         inx                     ; else still inside (X = 1)
 @q1:    stx _as_q
 @ecp:   ldy #0
-        lda (_as_ptr),y
+        lda (expr_ptr),y
         jsr @put
-        inc _as_ptr
-        bne @exp
-        inc _as_ptr+1
+        jsr expr_adv
         jmp @exp
 
 ; @put — append A to _insn_buf; on overflow drop the return address and
@@ -1670,7 +1235,7 @@ _too_long_err:
         inx
         cpx asm_len
         bne @emit
-@done:  rts
+        rts
 @bad:   ; Dispatch error tag from asm_err_code (asm_err.s):
         ;   0 = ;?<line>: bad insn   (syntax)
         ;   1 = ;?<line>: <detail>   (expr_error_str text, no prefix)
@@ -1682,9 +1247,7 @@ _too_long_err:
         jsr expr_error_str      ; A/X = expr error string
         jmp emit_error
 @bad_syn:
-        lda #<s_bad_insn
-        ldx #>s_bad_insn
-        jmp emit_error
+        jmp _bad_insn_err
 @bad_cpu:
         lda #<str_cpu_err
         ldx #>str_cpu_err
@@ -1729,25 +1292,19 @@ _too_long_err:
         beq @no_trunc
         lda asm_pass
         beq @no_trunc
-        jsr _bank_in_tmp
-        ldy #'!'                ; LOG_WARN
-        jsr log_open
-        lda _line_num
-        ldx _line_num+1
-        jsr io_putdec
-        puts s_trunc
-        jsr log_close
-        jsr _bank_out_tmp
+        ldy #LOG_WARN           ; `;!N: truncated` (s_trunc is
+        lda #<(s_trunc+2)       ;   ": truncated": its text after
+        ldx #>(s_trunc+2)       ;   the ": " _log_msg prints)
+        jsr _log_msg
 @no_trunc:
         lda #<_line_buf
-        sta _as_ptr
+        sta expr_ptr
         lda #>_line_buf
-        sta _as_ptr+1
+        sta expr_ptr+1
         jsr process_line
         lda _oor                ; a byte of this line was dropped?
         beq @loop
-        lda #0
-        sta _oor
+        dec _oor                ; (1 → 0)
         lda #<str_range
         ldx #>str_range
         jsr emit_error
@@ -1769,15 +1326,15 @@ _too_long_err:
         lda #0
         sta asm_errors
         sta asm_errors+1
-        sta asm_size
-        sta asm_size+1
-        sta _scope_name
-        jsr _seg_init           ; reset segment logging state
+        sta _org_set            ; reset segment logging state
+        sta _max_pc
+        sta _max_pc+1
+        sta asm_pass            ; pass 0 first
+        lda #$FF
+        sta _min_pc
+        sta _min_pc+1
         ; Clear symbol table (heap at fixed $E600 under KERNAL)
-        lda #SYM_P0
-        sta sym_stamp           ; pass-0 stamp for every define below
         jsr sym_clear
-        jsr define_ws_syms     ; pre-define workstart/workend
 
         ; Bank out KERNAL for both passes — KDATA tables and sym_table
         ; are both in RAM under KERNAL.  Order matters: do the actual
@@ -1791,26 +1348,31 @@ _too_long_err:
         lda #1
         sta kernal_out
 
-        ; Pass 0: collect labels/constants
-        lda #0
-        sta asm_pass
-        jsr do_pass                 ; starts at _def_org, default segment open
-        jsr _seg_log_close          ; close final segment from pass 0
-
-        ; Pass 1: emit code — reset seg table so pass 1 re-records
-        lda #1
-        sta asm_pass
+        ; Pass 0 collects labels/constants, pass 1 emits code; each
+        ; starts at _def_org with the default segment open, re-records
+        ; the segments and stamps its symbols (pass 0 SYM_P0, pass 1 0:
+        ; also the stamp after), the built-ins first.
+        lda #SYM_P0
+@pass:  sta sym_stamp
         lda #0
         sta asm_size
         sta asm_size+1
         sta _scope_name
-        sta _seg_open
-        sta sym_stamp           ; pass-1 stamp (also the stamp after)
-        jsr define_ws_syms      ; re-stamp the built-ins
-        jsr do_pass                 ; starts at _def_org, default segment open
-        jsr _seg_log_close          ; close final segment from pass 1
+        jsr define_ws_syms      ; workstart / workend
+        jsr do_pass
+        jsr _seg_log_close      ; close the pass's final segment
+        ldx asm_pass
+        bne @end
+        inc asm_pass
+        txa                     ; pass 1's stamp: 0
+        beq @pass               ; always
+@end:
 .ifdef PLATFORM_M65
-        jsr _bank_0                 ; no bank outlives the assembly
+        lda #0                  ; no bank outlives the assembly: asm_pc's
+        sta asm_pc+2            ; bank bytes and expr_bank to 0
+        sta asm_pc+3
+        sta expr_bank
+        sta expr_bank+1
 .endif
 
         ; Bank in KERNAL — clear flag FIRST so the bank_in actually fires.

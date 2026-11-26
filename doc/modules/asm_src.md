@@ -49,11 +49,14 @@ caller's again (`.cpu` never leaks).  The KERNAL is banked in
 ([build_system.md § Builds and CPU sets](../build_system.md#builds-and-cpu-sets)):
 per member its `asm_cpu` value, its name and a NUL, `$FF` at the
 end — selected by the build's `CPU_<top>` define.  `cpu_lookup`
-(**In:** `expr_ptr` → a word; **Out:** C = 0 and A = the member's
-`asm_cpu` value when the word, ended by NUL, whitespace or `;`, names
-a member, else C = 1; **Clobbers:** X, Y, `asm_tmp`) serves `.cpu`
-and the REPL's `u`, which also lists `cpu_names`
-([repl.md § `u`](repl.md#u--cpu-mode)).
+(**In:** `expr_ptr` → a word; **Out:** C = 0, A = the member's
+`asm_cpu` value and Y = the name's length when the word, ended by NUL,
+whitespace or `;`, names a member, else C = 1; **Clobbers:** X, Y,
+`asm_tmp`) serves `.cpu` and the REPL's `u`, which also lists
+`cpu_names` ([repl.md § `u`](repl.md#u--cpu-mode)).  The directive
+names (`_dir_names`) follow `cpu_names` in the same format, an entry's
+value its handler's index, and `process_directive` looks a word up in
+them through the same routine (`name_lookup`, the table's offset in X).
 
 ### seg_print_save
 Prints the executable save line `AAAA:s "NAME" $BBBB` for the
@@ -86,8 +89,9 @@ the error and warning lines are specified in
 [§ Error and warning lines](#error-and-warning-lines) below.
 
 **Depends on:** asm_line (`asm_line`), asm_err (`asm_err_code`,
-`asm_pass`), expr (`expr_eval`, `expr_error_str`, `expr_fwd`; on m65
-also `expr_eval32`, `expr_bank`), symtab (`sym_define`, `sym_clear`,
+`asm_pass`), expr (`expr_eval`, `expr_error_str`, `expr_fwd`, the
+scanner helpers `expr_skip_ws`, `expr_adv`, `expr_add_y`,
+`fold_char_a`, `is_ident`; on m65 also `expr_eval32`, `expr_bank`), symtab (`sym_define`, `sym_clear`,
 `sym_stamp`), gap_buffer (`define_ws_syms`, `ed_read_line`,
 `ed_read_rewind`, `clip_base`), log (`log_open`, `log_close`, `seg_line`,
 `puts_imm`; on m65 also `info_bank`), mem (`kernal_bank_out`,
@@ -120,7 +124,7 @@ source text) and has not wrapped past `$FFFF` (`_pc_wrap` = 0), the byte
 is stored at `(asm_pc)`.  Otherwise, on pass 1, it is dropped and `_oor`
 is set — `do_pass` reports `;?N: range` once for the line.  On pass 0
 nothing is written and nothing is checked.  Always: `asm_pc` += 1,
-`asm_size` += 1 (`inc_pc_size`); an `asm_pc` wrap from `$FFFF` to
+`asm_size` += 1; an `asm_pc` wrap from `$FFFF` to
 `$0000` sets `_pc_wrap` (cleared by `.org`/`.bas` and at each pass
 start).
 **Clobbers:** Y, flags; on m65 also Z (`FAR_STA`).  Preserves A and
@@ -131,7 +135,8 @@ X (callers loop on X).
 **On m65** `asm_pc` is a far pointer whose bank
 bytes (`asm_pc+2/+3`) are the segment's bank — 0 for a CPU segment,
 set by `.org` from its 28-bit value, by each pass start from
-`asm_def_bank`, and to 0 by `.bas` —
+`asm_def_bank`, and to 0 by `.bas` (an `.org` to bank 0's
+`BASIC_START`) —
 and `_emit_byte` stores through it.  The gate: megabyte 0 only —
 bank 0 `$2000–$BFFF` (`WORKSTART`..`HIMEM` − 1), bank 1
 `$2000–$F6FF`, or the whole of bank 4 or 5
@@ -144,35 +149,45 @@ their low words; each pass starts it at the default bank and
 bank through `info_bank`, which it sets back to 0 (`prg_line` reads
 it), and keeps a flat segment out of `_min_pc` / `_max_pc`, the save
 suggestion's range.  `.dd` is `emit_data_bytes` with a word size of 4,
-through `expr_eval32`.  `_bank_0` zeroes `asm_pc`'s bank bytes and
-`expr_bank`.
+through `expr_eval32`.  `asm_assemble` zeroes `asm_pc`'s bank bytes and
+`expr_bank` at its end.
 
 ### emit_error
 **In:** A/X = pointer to a NUL-terminated message; `asm_pass`,
 `_line_num`.  Called with the KERNAL banked out (inside the passes).
 **Out:** on pass 0 nothing (silent, not counted).  On pass 1:
 `asm_errors` += 1 and the line `;?N: msg` is printed
-([§ Error and warning lines](#error-and-warning-lines)); for the print
-it sets `$01` bit 1 directly on the c64 (`_bank_in_tmp` —
-`kernal_bank_in` is a no-op while `kernal_out` = 1) and clears it again
-afterwards (`_bank_out_tmp`).  Returns normally, so it may be reached by
-`jsr` or as a tail `jmp`.
+([§ Error and warning lines](#error-and-warning-lines)) through
+`_log_msg` (Y = the tag, A/X = the message — the truncation warning's
+`;!N:` line enters it too): for the print it sets `$01` bit 1 directly
+on the c64 (`BANK_FORCE_IN` — `kernal_bank_in` is a no-op while
+`kernal_out` = 1) and clears it again afterwards (`BANK_FORCE_OUT`;
+both empty on m65).  Returns normally, so it may be reached by `jsr` or
+as a tail `jmp`.
 **Clobbers:** A, X, Y and what `log_open`, `io_putdec`, `io_puts`,
 `log_close` clobber.
 
-### _bad_val_err
-`lda #<s_bad_val / ldx #>s_bad_val / jmp emit_error`: the shared
-`bad val` error.  Reached by `jmp` (a tail call — `emit_error`'s `rts`
-returns to the handler's caller) or by `jsr` (returns to the handler).
-`_exp_name_err` (`exp id`) and `_too_long_err` (`too long`) are the
-same shape.
+### The error tails
+`_bad_val_err` — `lda #<s_bad_val / ldx #>s_bad_val`, into
+`emit_error`: the shared `bad val` error.  Reached by `jmp` (a tail
+call — `emit_error`'s `rts` returns to the handler's caller) or by
+`jsr` (returns to the handler).  `_bad_insn_err` (`bad insn`),
+`_exp_quot_err` (`exp "`), `_exp_name_err` (`exp id`),
+`_too_long_err` (`too long`), `_fwd_ref_err` (`fwd ref`) and
+`_sym_full_err` (`sym full`) are the same shape.
 
 ### _vocal_fwd_err
 `emit_error(s_fwd_ref)` with `asm_pass` forced to 1 for the call and
 restored afterwards, so `;?N: fwd ref` is printed and counted even on
-pass 0.  Used by `.res` (count and fill) and `.align`, whose pass-0
-size depends on the value; the caller then abandons the directive
-(nothing laid out).
+pass 0; on pass 1 it does nothing.  Used by `.res` (count and fill)
+and `.align`, whose pass-0 size depends on the value, through
+`_eval_strict`: `expr_eval`, and on an error the directive is abandoned
+(nothing laid out; the return goes to the handler's caller) — rc 5
+(undefined) through `_vocal_fwd_err`, any other through `_bad_val_err`.
+`.res` and `.align` lay out their bytes through one `_fill` loop
+(`_as_wsize` the byte, `_as_ptr` the complement of the count); `.align`'s
+count is `(−pc) mod b`, the complement of the first `pc − 1 − k·b`
+below 0.
 **Clobbers:** as `emit_error`.
 
 ## Design
@@ -265,8 +280,9 @@ jsr kernal_bank_in       ; real bank-in (flag=0, fires)
 ```
 
 **Screen output during assembly:** `emit_error`, the truncation
-warning and `_seg_log_close` bank the KERNAL in through `$01`
-directly (`_bank_in_tmp` / `_bank_out_tmp`) around their output,
+warning (both `_log_msg`) and `_seg_log_close` bank the KERNAL in
+through `$01` directly (`BANK_FORCE_IN` / `BANK_FORCE_OUT`) around
+their output,
 because screen output calls `io_sync` → KERNAL PLOT at `$FFF0`.  No
 SEI is needed (the RAM IRQ vector handles an IRQ while banked out —
 [memory_design.md](../memory_design.md)).
@@ -284,6 +300,12 @@ any of them.
 
 **Line parser (`process_line`):** each line is split into words.
 `;` or end-of-line terminates the line.
+
+The line is walked with `expr_ptr` (expr.s's `expr_skip_ws`,
+`expr_adv`, `expr_add_y`), so a directive's handler reads its arguments
+from where the parser stopped.  Nothing reads the line again after
+`process_line`: a name NUL-terminated in place (a label's `:`, the byte
+after a `.const` name) is not restored.
 
 1. **Label loop.**  A word whose last character is `:` is a label:
    the name is folded (`fold_block`), NUL-terminated in place,
@@ -306,17 +328,18 @@ any of them.
    1 → the `expr_error_str` text, 2 → `cpu`.
 
 **Directive recognition.**  `process_directive` is entered with
-`_as_ptr` on the first character after the dot.  It compares the word
-byte for byte against the names in `_dir_names` (`align`, `bas`, `cpu`,
-`const`, `db`, `dw`, `org`, `res`, `str`, `scr` and on m65 `dd`,
-NUL-separated, `$FF`-terminated).  A name matches only when the word
+`expr_ptr` on the first character after the dot.  It looks the word up
+in `_dir_names` (`align`, `bas`, `cpu`, `const`, `db`, `dw`, `org`,
+`res`, `str`, `scr` and on m65 `dd`; each its handler's index, the
+name, NUL; `$FF`-terminated — `cpu_names`' format, through
+`name_lookup`).  A name matches only when the word
 also ends there — at whitespace ($20, $A0, $09), `;` or NUL — so `.co`,
 `.oops`, `.dbx` match nothing.  The comparison does not fold case: a
 directive is written with the unshifted letter keys.  On a match
-`expr_ptr` is set past the name (`set_expr_off`) and the handler at the
-same index of `_dir_lo`/`_dir_hi` is entered by the RTS trick; every
-handler returns C=0.  An unknown word returns C=1 and `process_line`
-reports `bad insn`.  On pass 1, when the handler reported nothing
+`expr_ptr` is set past the name and its blanks and the handler at the
+same index of `_dir_lo`/`_dir_hi` is entered by the RTS trick; it
+returns to `process_line`.  An unknown word is `bad insn`
+(`_bad_insn_err`).  On pass 1, when the handler reported nothing
 (`asm_errors` unchanged, `_dir_errs`), `process_line` checks the line's
 end at `expr_ptr`: whitespace, then NUL, CR, LF, `;` or `//`, else
 `bad val` — so a handler leaves `expr_ptr` just past what it read
@@ -326,8 +349,9 @@ to `_dir_lo` and `_dir_hi` at the same position.  Each directive's
 syntax and per-pass behaviour is
 [assembler_syntax.md § Directives](../assembler_syntax.md#directives).
 
-**ZP locals:** `_as_ptr` (2B, parse pointer; `.res` reuses it as the
-count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
+**ZP locals:** `_as_ptr` (2B, `.res`/`.align`: the complement of the
+count `_fill` counts up), `_as_wsize` (1B, `.db`/`.dw`/`.dd` word size
+1/2/4; `.res`/`.align`'s fill byte).  The line pointer is `expr_ptr`.
 
 **BSS:**
 
@@ -344,7 +368,6 @@ count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
 | `_scope_name` | 24 | last global label (≤ 23 chars + NUL) |
 | `_full_label` | 48 | `scope.local` (≤ 23 + `.` + ≤ 23 + NUL); also `_insn_out`, `asm_line`'s output scratch |
 | `_insn_buf` | 58 | instruction text: mnemonic word ≤ 8 + space + operand with locals expanded, NUL — `@put` refuses the 58th byte with `too long` |
-| `_as_conv` | 1 | `.scr` screen-code conversion flag |
 | `_eb_idx` | 1 | `.bas` string length |
 | `_eb_end` | 1 | `.bas`: the string's closing quote, 0 when the line ends inside it, $FF without a string; an instruction's operand copy reuses it as `_as_q`, its quote state (never live at once) |
 | `_ib_idx` | 1 | write index into `_insn_buf` |
@@ -357,7 +380,7 @@ count), `_as_wsize` (1B, `.db`/`.dw` word size; scratch elsewhere).
 | `_org_set` | 1 | nonzero after the first `.org`/`.bas` of pass 0 |
 | `_dir_errs` | 1 | `asm_errors` (low byte) before a directive: the line-end check runs only when the directive reported nothing |
 
-Total 196 bytes; on m65 238 (`asm_def_bank` and the 40 more bytes of
+Total 195 bytes; on m65 237 (`asm_def_bank` and the 40 more bytes of
 `_line_buf`).
 
 `asm_pass` is not asm_src's: it is BSS of asm_err.s
@@ -418,12 +441,13 @@ convention.  The `;?` / `;!` / `; ` prefixes come from `log_open`
 - `fold_block` folds shifted letters ($C1–$DA) in a label or `.const`
   name to $41–$5A **in the source line buffer**; other bytes are
   unchanged.
-- The `.const` handler NUL-terminates the name in the line buffer,
+- The `.const` handler NUL-terminates the name in the line buffer
+  (the byte after it is not restored: nothing reads it again),
   then advances `expr_ptr` by name_len+1 to skip past the NUL before
   evaluating the value expression.  It keeps the name pointer in
   `asm_tmp`/`asm_tmp2` across `expr_eval` — a symbol in the value
   (`.const border vic + $20`) repoints `sym_name` — and restores it
-  before defining the name and restoring the displaced byte.  A name
+  before defining the name.  A name
   that ends the line (no value) is `bad val`.
 - `.db` on pass 1 checks each value against a byte ($00–$FF or
   −128..−1): a wider value is `ovfl`, and its low byte is still
