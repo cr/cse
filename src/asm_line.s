@@ -54,7 +54,7 @@
 
         ; addr_mode.s interface
         .importzp asm_ptr, asm_opr
-        .import   mode_parse, asm_skip_ws
+        .import   mode_parse, asm_skip_ws, _au_commit
         .import   _au_no_acc            ; we set this before mode_parse
 
         ; mnemonic classifier
@@ -193,21 +193,6 @@ _asm_skip_sp:
         iny
         bne _asm_skip_sp        ; (Y wraps at 256 – safe for any sane line)
 :       rts
-
-; ── _asm_adv ─────────────────────────────────────────────────────────────────
-; Advance asm_ptr by Y bytes; reset Y to 0.
-; Used to commit consumed characters from the mnemonic + whitespace scan.
-_asm_adv:
-        tya
-        beq @done               ; nothing to advance
-        clc
-        adc asm_ptr
-        sta asm_ptr
-        bcc :+
-        inc asm_ptr+1
-:
-@done:  ldy #0
-        rts
 
 ; ── _asm_emit ────────────────────────────────────────────────────────────────
 ; Write A to [asm_out]; advance asm_out; increment asm_len.
@@ -440,14 +425,10 @@ _asm_line_core:
         beq @word_ok
         jmp asm_error
 @word_ok:
-        ; Advance asm_ptr past the mnemonic (Y bytes consumed so far).
-        jsr _asm_adv            ; asm_ptr += Y; Y = 0
-
-        ; Skip whitespace between mnemonic and operand.
-        jsr asm_skip_ws         ; Y = offset of first operand character
-
-        ; Advance asm_ptr to the start of the operand; reset Y=0 for mode_parse.
-        jsr _asm_adv            ; asm_ptr += Y; Y = 0
+        ; Skip the whitespace after the word; asm_ptr to the operand's
+        ; start (mode_parse reads from Y = 0).
+        jsr asm_skip_ws
+        jsr _au_commit          ; asm_ptr += Y; Y = 0
 
         ; ── classify mnemonic ─────────────────────────────────────────────────
         jsr mn_classify
@@ -587,10 +568,12 @@ _asm_line_core:
 
 ; ── Zone G/H: multi-mode (pidx >= ASM_ZONE_G) ────────────────────────────────
         ; Parse the addressing-mode argument.
-        jsr mode_parse
-        sta asm_mode
+        jsr mode_parse          ; X = the mode
+        stx asm_mode
 .ifdef MEGA_SUPPORT
         jsr _asm_m65_mode       ; far, IMM16; A = asm_mode
+.else
+        txa
 .endif
         cmp #MODE_IMM
         bne :+
@@ -676,7 +659,7 @@ _asm_line_core:
 ; ── Zone D/E: bit-ops — the digit (asm_tmp) is the bit ────────────────────────
                                 ; zone D: RMB / SMB zp
         jsr mode_parse
-        cmp #MODE_ZP
+        cpx #MODE_ZP
         bne @err
         lda asm_base
         ora asm_tmp
@@ -686,7 +669,7 @@ _asm_line_core:
         jmp _asm_emit           ; tail-call; _asm_emit preserves C
 @zone_e:                        ; BBR / BBS zp,target
         jsr mode_parse          ; ZPREL: asm_opr = target, asm_tmp2 = zp
-        cmp #MODE_ZPREL
+        cpx #MODE_ZPREL
         bne @err
         lda asm_base
         ora asm_tmp             ; the opcode, before the offset takes asm_tmp
@@ -713,9 +696,9 @@ _asm_line_core:
         jsr mode_parse
         ; The operand is the target, wide (MODE_ABS) or narrow (MODE_ZP —
         ; a zero-page target; asm_opr[1] is already 0 for a narrow value).
-        cmp #MODE_ABS
+        cpx #MODE_ABS
         beq @rel_abs
-        cmp #MODE_ZP
+        cpx #MODE_ZP
         bne @err                ; neither ABS nor ZP
 @rel_abs:
 .ifdef MEGA_SUPPORT

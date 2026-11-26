@@ -173,7 +173,7 @@ caller's width request for a branch, `$80`
 unwind included — leaves it set.
 
 **Depends on:** cse_io (`io_is_blank`), expr (`last_err`,
-`expr_fwd`), addr_mode (`mode_parse`, `asm_skip_ws`, `_au_no_acc`;
+`expr_fwd`), addr_mode (`mode_parse`, `asm_skip_ws`, `_au_commit`, `_au_no_acc`;
 `_au_far` on `MEGA_SUPPORT`), opcode_lookup (`asm_opcode_lookup`),
 mn_asm_tables (`asm_oplen`, `ASM_ZONE_G`, `ASM_ZONE_D`; on m65
 `ASM_ZONE_Q`, `ASM_ZONE_H`), mn_classify (`mn_classify`,

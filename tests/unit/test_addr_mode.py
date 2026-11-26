@@ -19,8 +19,7 @@ Coverage of the documented contract
 
 Each test calls mode_parse with a PETSCII-encoded argument string and
 verifies:
-  A           = mode index (0=IMP .. 15=ZPREL)
-  X           = operand byte count (0, 1, or 2)
+  X           = mode index (0=IMP .. 15=ZPREL)
   asm_opr[0]  = first / lo operand byte
   asm_opr[1]  = second / hi operand byte (ABS hi; ZPREL: asm_opr is the
                 branch target, both bytes, and asm_tmp2 the zero-page byte)
@@ -69,112 +68,112 @@ ZPREL = 15
 
 
 # ── Test vectors ──────────────────────────────────────────────────────────────
-# Format: (arg_string, mode, x, opr0, opr1)
+# Format: (arg_string, mode, opr0, opr1)
 # arg_string uses ASCII; sc() converts to PETSCII before the call.
 CASES = [
     # ── IMP ──────────────────────────────────────────────────────────────────
-    ("",               IMP,   0, 0x00, 0x00),  # empty
-    ("   ",            IMP,   0, 0x00, 0x00),  # whitespace only
-    ("; comment",      IMP,   0, 0x00, 0x00),  # semicolon comment
-    ("// comment",     IMP,   0, 0x00, 0x00),  # double-slash comment
-    ("#",              IMP,   0, 0x00, 0x00),  # bare '#' → IMP (not IMM)
+    ("",               IMP,   0x00, 0x00),  # empty
+    ("   ",            IMP,   0x00, 0x00),  # whitespace only
+    ("; comment",      IMP,   0x00, 0x00),  # semicolon comment
+    ("// comment",     IMP,   0x00, 0x00),  # double-slash comment
+    ("#",              IMP,   0x00, 0x00),  # bare '#' → IMP (not IMM)
     # "# $FF" has '#' then space then '$FF': asm_skip_ws after '#'
     # brings us to '$FF', so this IS IMM — tested below.
 
     # ── ACC ──────────────────────────────────────────────────────────────────
-    ("A",              ACC,   0, 0x00, 0x00),
-    ("A ; comment",    ACC,   0, 0x00, 0x00),
-    ("A // end",       ACC,   0, 0x00, 0x00),
-    ("A #ann",         ACC,   0, 0x00, 0x00),  # trailing '#' = end
+    ("A",              ACC,   0x00, 0x00),
+    ("A ; comment",    ACC,   0x00, 0x00),
+    ("A // end",       ACC,   0x00, 0x00),
+    ("A #ann",         ACC,   0x00, 0x00),  # trailing '#' = end
     # $A0 (SHIFT+SPACE, the tab) is whitespace everywhere a space is
-    ("\xa0A",          ACC,   0, 0x00, 0x00),
-    ("A\xa0; c",       ACC,   0, 0x00, 0x00),
-    ("\xa0#$42",       IMM,   1, 0x42, 0x00),
-    ("#\xa0$42",       IMM,   1, 0x42, 0x00),
-    ("\xa0$1234\xa0,\xa0X", ABX, 2, 0x34, 0x12),
-    ("(\xa0$42\xa0),\xa0Y", INY, 1, 0x42, 0x00),
-    ("(\xa0$1234\xa0)", IND,  2, 0x34, 0x12),
-    ("\xa0 \xa0$42",   ZP,    1, 0x42, 0x00),   # mixed leading ws
-    ("\xa0",           IMP,   0, 0x00, 0x00),   # tab only
+    ("\xa0A",          ACC,   0x00, 0x00),
+    ("A\xa0; c",       ACC,   0x00, 0x00),
+    ("\xa0#$42",       IMM,   0x42, 0x00),
+    ("#\xa0$42",       IMM,   0x42, 0x00),
+    ("\xa0$1234\xa0,\xa0X", ABX, 0x34, 0x12),
+    ("(\xa0$42\xa0),\xa0Y", INY, 0x42, 0x00),
+    ("(\xa0$1234\xa0)", IND,  0x34, 0x12),
+    ("\xa0 \xa0$42",   ZP,    0x42, 0x00),   # mixed leading ws
+    ("\xa0",           IMP,   0x00, 0x00),   # tab only
     # leading whitespace before `A`, and CR/LF after it (the ACC test is
     # relative to the operand start, not offset 0 — addr_mode.md § ACC)
-    (" A",             ACC,   0, 0x00, 0x00),
-    ("  A ; c",        ACC,   0, 0x00, 0x00),
-    ("A\r",            ACC,   0, 0x00, 0x00),
-    ("A\n",            ACC,   0, 0x00, 0x00),
+    (" A",             ACC,   0x00, 0x00),
+    ("  A ; c",        ACC,   0x00, 0x00),
+    ("A\r",            ACC,   0x00, 0x00),
+    ("A\n",            ACC,   0x00, 0x00),
 
     # ── IMM ──────────────────────────────────────────────────────────────────
-    ("#$00",           IMM,   1, 0x00, 0x00),
-    ("#$FF",           IMM,   1, 0xFF, 0x00),
-    ("#$42",           IMM,   1, 0x42, 0x00),
-    ("# $A0",          IMM,   1, 0xA0, 0x00),  # space tolerated after '#'
-    ("#$A0 ; note",    IMM,   1, 0xA0, 0x00),  # trailing comment
+    ("#$00",           IMM,   0x00, 0x00),
+    ("#$FF",           IMM,   0xFF, 0x00),
+    ("#$42",           IMM,   0x42, 0x00),
+    ("# $A0",          IMM,   0xA0, 0x00),  # space tolerated after '#'
+    ("#$A0 ; note",    IMM,   0xA0, 0x00),  # trailing comment
 
     # ── ZP ───────────────────────────────────────────────────────────────────
-    ("$00",            ZP,    1, 0x00, 0x00),
-    ("$FF",            ZP,    1, 0xFF, 0x00),
-    ("$42",            ZP,    1, 0x42, 0x00),
-    ("$42 ; ok",       ZP,    1, 0x42, 0x00),
+    ("$00",            ZP,    0x00, 0x00),
+    ("$FF",            ZP,    0xFF, 0x00),
+    ("$42",            ZP,    0x42, 0x00),
+    ("$42 ; ok",       ZP,    0x42, 0x00),
 
     # ── ZPX / ZPY ────────────────────────────────────────────────────────────
-    ("$42,X",          ZPX,   1, 0x42, 0x00),
-    ("$42 , X",        ZPX,   1, 0x42, 0x00),  # spaces around ','
-    ("$00,X",          ZPX,   1, 0x00, 0x00),
-    ("$42,Y",          ZPY,   1, 0x42, 0x00),
-    ("$FF,Y",          ZPY,   1, 0xFF, 0x00),
+    ("$42,X",          ZPX,   0x42, 0x00),
+    ("$42 , X",        ZPX,   0x42, 0x00),  # spaces around ','
+    ("$00,X",          ZPX,   0x00, 0x00),
+    ("$42,Y",          ZPY,   0x42, 0x00),
+    ("$FF,Y",          ZPY,   0xFF, 0x00),
 
     # ── ABS ──────────────────────────────────────────────────────────────────
-    ("$0000",          ABS,   2, 0x00, 0x00),
-    ("$1234",          ABS,   2, 0x34, 0x12),  # little-endian: lo=$34, hi=$12
-    ("$FFFF",          ABS,   2, 0xFF, 0xFF),
-    ("$C000",          ABS,   2, 0x00, 0xC0),
-    ("$1234 ; ok",     ABS,   2, 0x34, 0x12),
+    ("$0000",          ABS,   0x00, 0x00),
+    ("$1234",          ABS,   0x34, 0x12),  # little-endian: lo=$34, hi=$12
+    ("$FFFF",          ABS,   0xFF, 0xFF),
+    ("$C000",          ABS,   0x00, 0xC0),
+    ("$1234 ; ok",     ABS,   0x34, 0x12),
 
     # ── ABX / ABY ────────────────────────────────────────────────────────────
-    ("$1234,X",        ABX,   2, 0x34, 0x12),
-    ("$1234 , X",      ABX,   2, 0x34, 0x12),
-    ("$1234,Y",        ABY,   2, 0x34, 0x12),
-    ("$0000,X",        ABX,   2, 0x00, 0x00),
+    ("$1234,X",        ABX,   0x34, 0x12),
+    ("$1234 , X",      ABX,   0x34, 0x12),
+    ("$1234,Y",        ABY,   0x34, 0x12),
+    ("$0000,X",        ABX,   0x00, 0x00),
 
     # ── IND ($nnnn) ──────────────────────────────────────────────────────────
-    ("($1234)",        IND,   2, 0x34, 0x12),
-    ("( $1234 )",      IND,   2, 0x34, 0x12),  # spaces inside parens
-    ("($FFFE)",        IND,   2, 0xFE, 0xFF),
+    ("($1234)",        IND,   0x34, 0x12),
+    ("( $1234 )",      IND,   0x34, 0x12),  # spaces inside parens
+    ("($FFFE)",        IND,   0xFE, 0xFF),
 
     # ── AIX ($nnnn,X) ────────────────────────────────────────────────────────
-    ("($1234,X)",      AIX,   2, 0x34, 0x12),
-    ("( $1234 , X )",  AIX,   2, 0x34, 0x12),
+    ("($1234,X)",      AIX,   0x34, 0x12),
+    ("( $1234 , X )",  AIX,   0x34, 0x12),
 
     # ── INX ($nn,X) ──────────────────────────────────────────────────────────
-    ("($42,X)",        INX,   1, 0x42, 0x00),
-    ("( $42 , X )",    INX,   1, 0x42, 0x00),
-    ("($00,X)",        INX,   1, 0x00, 0x00),
+    ("($42,X)",        INX,   0x42, 0x00),
+    ("( $42 , X )",    INX,   0x42, 0x00),
+    ("($00,X)",        INX,   0x00, 0x00),
 
     # ── INY ($nn),Y ──────────────────────────────────────────────────────────
-    ("($42),Y",        INY,   1, 0x42, 0x00),
-    ("( $42 ) , Y",    INY,   1, 0x42, 0x00),
-    ("($FF),Y",        INY,   1, 0xFF, 0x00),
+    ("($42),Y",        INY,   0x42, 0x00),
+    ("( $42 ) , Y",    INY,   0x42, 0x00),
+    ("($FF),Y",        INY,   0xFF, 0x00),
 
     # ── ZPI ($nn) ────────────────────────────────────────────────────────────
-    ("($42)",          ZPI,   1, 0x42, 0x00),
-    ("( $42 )",        ZPI,   1, 0x42, 0x00),
+    ("($42)",          ZPI,   0x42, 0x00),
+    ("( $42 )",        ZPI,   0x42, 0x00),
 
     # ── ZPREL $nn,target: asm_opr = the target (zero page: asm_tmp2) ────────
-    ("$42,$10",        ZPREL, 2, 0x10, 0x00),
-    ("$00,$00",        ZPREL, 2, 0x00, 0x00),
-    ("$FF,$1280",      ZPREL, 2, 0x80, 0x12),
+    ("$42,$10",        ZPREL, 0x10, 0x00),
+    ("$00,$00",        ZPREL, 0x00, 0x00),
+    ("$FF,$1280",      ZPREL, 0x80, 0x12),
 
     # ── Expression operands (expr_eval integration) ──────────────────────
-    ("#42",            IMM,   1, 0x2A, 0x00),  # bare decimal
-    ("#%11111111",     IMM,   1, 0xFF, 0x00),  # binary
-    ("#$40+2",         IMM,   1, 0x42, 0x00),  # arithmetic
-    ("$40+2",          ZP,    1, 0x42, 0x00),  # ZP via expression
-    ("$40+2,X",        ZPX,   1, 0x42, 0x00),  # ZPX via expression
-    ("$C000+$20",      ABS,   2, 0x20, 0xC0),  # ABS via expression
-    ("$C000+$20,X",    ABX,   2, 0x20, 0xC0),  # ABX via expression
-    ("($40+2,X)",      INX,   1, 0x42, 0x00),  # INX via expression
-    ("($40+2),Y",      INY,   1, 0x42, 0x00),  # INY via expression
-    ("($C000+$34)",    IND,   2, 0x34, 0xC0),  # IND via expression
+    ("#42",            IMM,   0x2A, 0x00),  # bare decimal
+    ("#%11111111",     IMM,   0xFF, 0x00),  # binary
+    ("#$40+2",         IMM,   0x42, 0x00),  # arithmetic
+    ("$40+2",          ZP,    0x42, 0x00),  # ZP via expression
+    ("$40+2,X",        ZPX,   0x42, 0x00),  # ZPX via expression
+    ("$C000+$20",      ABS,   0x20, 0xC0),  # ABS via expression
+    ("$C000+$20,X",    ABX,   0x20, 0xC0),  # ABX via expression
+    ("($40+2,X)",      INX,   0x42, 0x00),  # INX via expression
+    ("($40+2),Y",      INY,   0x42, 0x00),  # INY via expression
+    ("($C000+$34)",    IND,   0x34, 0xC0),  # IND via expression
 ]
 
 
@@ -199,11 +198,11 @@ _MAX_STEPS = 20_000  # safety limit
 
 
 def _run(asm_syms, arg: str):
-    """Call mode_parse with `arg`.  Return (mode, x, opr0, opr1) on
-    clean exit; raise SyntaxError when the assembler's error path
-    fires."""
-    mode, x, opr0, opr1, _effective_off = _run_full(asm_syms, arg)
-    return (mode, x, opr0, opr1)
+    """Call mode_parse with `arg`.  Return (mode, opr0, opr1) on clean
+    exit (the mode from X); raise SyntaxError when the assembler's error
+    path fires."""
+    mode, opr0, opr1, _effective_off = _run_full(asm_syms, arg)
+    return (mode, opr0, opr1)
 
 
 def _run_full(asm_syms, arg: str, keep=False):
@@ -231,7 +230,7 @@ def _run_full(asm_syms, arg: str, keep=False):
         final_ptr = (mem[asm_syms.asm_ptr] |
                      (mem[asm_syms.asm_ptr + 1] << 8))
         effective_off = (final_ptr - _TEST_BUF) + cpu.y
-        out = (cpu.a, cpu.x, mem[asm_syms.asm_opr], mem[asm_syms.asm_opr + 1],
+        out = (cpu.x, mem[asm_syms.asm_opr], mem[asm_syms.asm_opr + 1],
                effective_off)
         return out + (mem,) if keep else out
     raise SyntaxError(f"{'asm_syntax_error' if hit == asm_syms.asm_syntax_error else 'asm_expr_error'} reached for {arg!r}")
@@ -239,12 +238,11 @@ def _run_full(asm_syms, arg: str, keep=False):
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("arg,mode,x,opr0,opr1", CASES,
+@pytest.mark.parametrize("arg,mode,opr0,opr1", CASES,
                          ids=[c[0] or "(empty)" for c in CASES])
-def test_parse_ok(asm_syms, arg, mode, x, opr0, opr1):
-    got_mode, got_x, got_opr0, got_opr1 = _run(asm_syms, arg)
-    assert got_mode == mode,  f"mode: got {got_mode}, expected {mode}"
-    assert got_x    == x,     f"byte count: got {got_x}, expected {x}"
+def test_parse_ok(asm_syms, arg, mode, opr0, opr1):
+    got_mode, got_opr0, got_opr1 = _run(asm_syms, arg)
+    assert got_mode == mode,  f"mode (X): got {got_mode}, expected {mode}"
     assert got_opr0 == opr0,  f"opr[0]: got ${got_opr0:02X}, expected ${opr0:02X}"
     assert got_opr1 == opr1,  f"opr[1]: got ${got_opr1:02X}, expected ${opr1:02X}"
 
@@ -307,7 +305,7 @@ class TestModeParseStopContract:
     def test_stop_position(self, asm_syms, arg, mode, effective_off, note):
         """The effective stop position (asm_ptr + Y) must land on the
         first byte beyond the operand: NUL, ';', or post-leading-ws NUL."""
-        got_mode, _x, _o0, _o1, got_off = _run_full(asm_syms, arg)
+        got_mode, _o0, _o1, got_off = _run_full(asm_syms, arg)
         assert got_mode == mode, \
             f"{note}: mode got {got_mode}, expected {mode}"
         assert got_off == effective_off, \

@@ -16,9 +16,9 @@
 NUL-terminated), Y = 0 (offset); `_au_no_acc` (BSS, set by the
 caller); `asm_pass` (asm_err.s) and `asm_pc` for the forward-reference
 rule; KERNAL banked out (it calls `expr_eval_nb`).
-**Out:** A = mode index (0–15 on C64 builds; 0–19 on the m65 build —
+**Out:** X = mode index (0–15 on C64 builds; 0–19 on the m65 build —
 [opcode_lookup.md § Mode constants](opcode_lookup.md#mode-constants)),
-X = operand byte count (0–2), `asm_opr[0..1]` = operand bytes
+`asm_opr[0..1]` = operand bytes
 (little-endian; for ZPREL `asm_opr` is the second value, the branch
 target, both bytes, and `asm_tmp2` the first, the zero-page byte);
 `asm_ptr` advanced past the consumed text; on `MEGA_SUPPORT` also
@@ -45,7 +45,7 @@ clobber.
 ### asm_skip_ws
 **In:** `asm_ptr`, Y = current offset
 **Out:** Y advanced past spaces ($20) and the tabs $A0 and $09
-(`io_is_blank`); A = the first other byte.
+(`io_is_blank`); A = the first other byte, N and Z from it.  X kept.
 **Partial-result state** (Principle 13): `asm_skip_ws` is itself a
 partial-result function (Y is the ancillary state); its contract is
 pinned transitively by every `test_parse_ok` case in
@@ -54,6 +54,11 @@ trailing, or embedded whitespace (spaces, `$A0` and `$09`), and by
 `TestModeParseStopContract`'s offsets (`TestAsmSkipWs` is a vocal
 skip that says so).
 **Clobbers:** A
+
+### _au_commit
+**In:** `asm_ptr`, Y = offset.  **Out:** `asm_ptr` += Y, Y = 0.
+**Clobbers:** A.  Exported for asm_line, which commits the mnemonic
+word and its trailing white space with it before `mode_parse`.
 
 ### _au_no_acc
 Exported BSS byte, the caller's ACC signal for the next `mode_parse`:
@@ -110,6 +115,15 @@ mode syntaxes:
 REL (12) is never returned: a branch target is returned as ZP (3) or
 ABS (6) and asm_line's zone B computes the offset
 ([asm_line.md § Branches](asm_line.md#branches-zone-b)).
+
+Each form loads its mode into X and leaves through `_au_check_end`
+(the end test), which with every scanning helper keeps X: the helpers
+chain into one another — `_au_next_ws` (`iny`, then `asm_skip_ws`),
+`_au_next_end` / `_au_ws_end` (`iny` / skip, then `_au_is_end`),
+`_au_rpar_end` (require `)`, then `_au_iny_check`: `iny`, then
+`_au_check_end`).  ZP ZPX ZPY and ABS ABX ABY are three apart, so the
+direct forms share one path: the width picks ZP or ABS, `,X` adds 1,
+`,Y` 2; `($nnnn,X)` and `($nn,X)` share their `X)` tail.
 
 On `MEGA_SUPPORT` (the m65-45gs02 build) also:
 
