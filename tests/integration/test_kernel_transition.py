@@ -748,7 +748,7 @@ class TestKernelStackBudget:
 #
 # Tests A/1-5 per the Step-3 TDD plan.  Body subs are balanced
 # jsr-subs — SP discipline is the entry point's responsibility.
-# Entry points reset SP via `ldx #$FF / txs` (or `ldx kernel_init_sp`)
+# Entry points reset SP via `ldx #STACK_TOP / txs`
 # before jsr'ing bodies.
 
 class TestWarmstartBodySubs:

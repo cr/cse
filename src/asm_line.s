@@ -6,7 +6,7 @@
 ;
 ; Format: MNEMONIC [OPERAND]
 ;   - MNEMONIC: 3 letters (PETSCII $41–$5A, $61–$7A or $C1–$DA; AND #$5F
-;               folds them, _asm_rd_upper maps them to 1–26 for the hash
+;               folds them, the key loop maps them to 1–26 for the hash
 ;               classifier), then a bit digit (RMB/SMB/BBR/BBS) or, on
 ;               m65, a `q` suffix (asm_line.md § Mnemonic word);
 ;               whitespace, end of line or ';' must follow

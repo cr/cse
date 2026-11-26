@@ -16,7 +16,9 @@ It prints, per build, each macro's sites (those that emit bytes), its
 total bytes and its
 smallest and largest expansion; a macro whose expansions total more
 than THUNK_AT (128 B) on a build, where a thunk would still save bytes
-(each site a 3-byte call, one body added), is marked as a thunk candidate (platform_layer.md § Gates, *Macro cost*).
+(each site a 3-byte call, one body added) and whose expansion is not a
+call already (a JSR or JMP first: `puts`, `KCALL`), is marked as a thunk
+candidate (platform_layer.md § Gates, *Macro cost*).
 
 Run after the release builds exist (`make macro-cost` builds them).
 """
@@ -59,6 +61,15 @@ def build_flags(args):
     return aflags.split(), srcs.split()
 
 
+CALL_OPCODES = {"20", "4C"}    # JSR, JMP: an expansion that is a call already
+
+
+def listing_first_byte(line):
+    """The first byte ca65 lists on a line, or None."""
+    m = re.search(r"[0-9A-F]{2}|rr", line[11:24])
+    return m.group(0) if m else None
+
+
 def listing_bytes(line):
     """The bytes ca65 lists on one listing line (ca65's fixed columns:
     the address 0-6, the bytes 11-23, the source from 24)."""
@@ -66,7 +77,8 @@ def listing_bytes(line):
 
 
 def listing_costs(lst_text, names):
-    """[(macro, bytes)] for each invocation in one ca65 listing."""
+    """[[macro, bytes, first byte]] for each invocation in one ca65
+    listing (the first byte None when the expansion is empty)."""
     sites = []
     cur = None
     in_def = False      # inside a .macro body: text, not an expansion
@@ -78,6 +90,8 @@ def listing_costs(lst_text, names):
         if not src:
             if cur is not None:
                 sites[-1][1] += nbytes
+                if sites[-1][2] is None:
+                    sites[-1][2] = listing_first_byte(line)
             continue
         word = LABEL.sub("", src).split()
         word = word[0] if word else ""
@@ -89,7 +103,7 @@ def listing_costs(lst_text, names):
             cur = None
             continue
         if word in names:
-            sites.append([word, nbytes])
+            sites.append([word, nbytes, listing_first_byte(line)])
             cur = word
         else:
             cur = None
@@ -108,9 +122,9 @@ def measure(args, names):
                            cwd=ROOT, check=True, capture_output=True)
             # A site of 0 bytes is a line in a false conditional (ca65
             # lists it) or an expansion empty on this build: no cost.
-            for name, n in listing_costs(open(lst).read(), names):
+            for name, n, first in listing_costs(open(lst).read(), names):
                 if n:
-                    per.setdefault(name, []).append(n)
+                    per.setdefault(name, []).append((n, first))
     return per
 
 
@@ -119,15 +133,18 @@ def main():
     for build, args in BUILDS.items():
         per = measure(args, names)
         print(f"\n{build}:  macro            sites  bytes  min  max")
-        for name, sizes in sorted(per.items(), key=lambda kv: -sum(kv[1])):
+        for name, sites in sorted(per.items(),
+                                  key=lambda kv: -sum(n for n, _ in kv[1])):
+            sizes = [n for n, _ in sites]
             total = sum(sizes)
-            if total == 0:
-                continue
+            # An expansion that starts with a JSR or JMP is a call already
+            # (puts, KCALL, a KC_THUNK body): a thunk would not shrink it.
+            calls = all(first in CALL_OPCODES for _, first in sites)
             # A thunk turns each site into a 3-byte call and adds one
             # body (the largest expansion and an rts): the most it saves.
             saves = total - 3 * len(sizes) - (max(sizes) + 1)
             mark = (f"  <- thunk candidate, saves <= {saves} B"
-                    if total > THUNK_AT and saves > 0 else "")
+                    if total > THUNK_AT and saves > 0 and not calls else "")
             print(f"  {name:<24s} {len(sizes):5d} {total:6d} {min(sizes):4d} "
                   f"{max(sizes):4d}{mark}")
     return 0

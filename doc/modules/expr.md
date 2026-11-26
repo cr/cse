@@ -164,7 +164,8 @@ the result in `expr_val`, ORs the result's class into `expr_wide`
 (`_ex_class`: ABS above $FF, on m65 FAR above $FFFF) and returns C = 0
 to the parser's loop — or C = 1 with the error in A (`/` by zero).
 The c64 keeps a pending left operand on the hardware stack (4 bytes:
-width, value, operator), m65 on its operand stack
+width, value, operator — 8 a pending operator with `_ex_binop`'s and
+`_ex_right`'s return addresses), m65 on its operand stack
 ([§ 32-bit values](#32-bit-values-m65)).
 
 The literal parsers share `_ex_zero` (value and digit count 0),
@@ -190,7 +191,7 @@ expression level (one each in `parse_expr`, `parse_add`,
 bytes); a guard answers `ovfl` past them.  An error returns at once,
 leaving the stack to the next evaluation's reset.  The m65 evaluator
 therefore pushes only return addresses: its hardware-stack use is
-below the c64's 4 bytes a pending operand
+below the c64's 8 bytes a pending operator
 ([memory_design.md § Kernel stack budget](../memory_design.md#kernel-stack-budget)).
 
 | Factor (m65) | Value | Width |

@@ -826,8 +826,9 @@ code.
    macro's sites and expanded bytes per release build
    (`dev/macro_cost.py`, from ca65 listings made with the build's own
    flags); a macro whose expansions total more than 128 B on a build,
-   where a thunk would still save bytes, is marked a thunk candidate
-   for the Code Review to weigh against its cycles.  The numbers live
+   where a thunk would still save bytes and the expansion is not a
+   call already (`puts`, `KCALL`), is marked a thunk candidate for the
+   Code Review to weigh against its cycles.  The numbers live
    in the tool's output, not here.  Cautionary example: the m65's
    `KCALL` was 13 B inline at every site until the code review made
    it a 3-byte call of a thunk (f03084e, −497 B).

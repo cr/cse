@@ -8,7 +8,8 @@ Contract source: [platform_layer.md § Gates](../../doc/platform_layer.md#gates)
 ca65 listings made with the build's own flags.  The tool is only as
 good as its reading of the listing, so the bytes it reads from each
 source's listing must equal that module's bytes in the release map,
-and an invocation's continuation lines must count to it.
+and an invocation's continuation lines must count to it, its first
+byte recorded (a JSR or JMP first: a call already, no thunk candidate).
 """
 
 import os
@@ -66,4 +67,5 @@ def test_continuation_lines_count_to_the_invocation():
         "000006r 1  20 rr rr             TWO rr",
         "000009r 1  60                   rts",
     ])
-    assert macro_cost.listing_costs(lst, {"TWO"}) == [["TWO", 5], ["TWO", 3]]
+    assert macro_cost.listing_costs(lst, {"TWO"}) == [["TWO", 5, "A9"],
+                                                       ["TWO", 3, "20"]]

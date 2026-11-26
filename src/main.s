@@ -482,7 +482,7 @@ cse_refresh:
 ;
 ; main_loop_top is the target of:
 ;   * cse_brk_handler's longjmp (handler_finalize) — SP = reg_sp.
-;   * cse_recover (STACK_TOP) and cse_end_debug (kernel_init_sp) — warmstart
+;   * cse_recover and cse_end_debug (both SP = STACK_TOP) — warmstart
 ;     `jmp`s; cse_refresh (SP = reg_sp) falls through directly above.
 ;   * `_main`'s final jmp (SP = STACK_TOP).
 ; All are valid entries; main_loop's internal stack use is balanced.

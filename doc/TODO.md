@@ -560,7 +560,11 @@ where listed under *Behaviour* below.
   "with no caller left", was refuted on 2026-11-26 by the test-only
   audit: `?`'s signed column calls it.)  `scroll_up`'s one-row case
   landed 2026-11-26 under A14 (testing.md § Test-only surface): 6510
-  −37 B, 6502 −37 B, m65 −31 B.
+  −37 B, 6502 −37 B, m65 −31 B.  Added by B5's first `make
+  macro-cost` (2026-11-26): the m65's `FAR_LDA` (56 sites, 280 B) and
+  `FAR_STA` (49 sites, 245 B), 5 B a site — a thunk per pointer saves
+  at most ≈ 100 B each and costs ≈ 12 cycles an access, so it is for a
+  Code Review round to weigh against the m65 asm sweep's speed gate.
 
 ### Status
 
@@ -617,15 +621,37 @@ The queue, in order.
 ## Bugs
 
 Open bugs, by where they bite; each is its own CDD cycle.  Fixed bugs
-are under [§ Records](#records).  The last full CDD Quality Sweep
-(2026-11-21, [CDD Log](cdd_log.md)) filed 21 code and test findings,
-all fixed since (§ Records › Fixed bugs).  Each entry here was
+are under [§ Records](#records).  The 2026-11-21 Quality Sweep's 21
+findings are all fixed (§ Records › Fixed bugs); the 2026-11-26 sweep
+([CDD Log](cdd_log.md)) filed the entries below.  Each entry here was
 reproduced live (C64Emu / M65Emu) or confirmed in the source, as
 marked.
 
 ### C64
 
-(None open.)
+- [ ] **The assembler's deep-nesting stack use exceeds its stated
+  160 B ceiling.**  The one operator engine (e24eada, the code review)
+  holds a pending binary operator in 8 hardware-stack bytes, not 5 (4
+  pushed, `_ex_binop`'s and `_ex_right`'s return addresses), so a
+  39-character line of pending operators — `.db
+  1+1*(1+1*(1*(1*(1*(1*(1*(1*(1*(1*(1` — takes 200 B from SP = `$FF`
+  through `a` (170 B closed), and `?` with such a line 198 B;
+  userland_contract.md § Kernel stack budget states 160 B for deeply
+  nested expressions.  No wrap from a fresh SP (the C64's line holds
+  39 characters), but the margin is gone and a `?` at a break with the
+  user's SP below about `$D8` (was about `$B0`) now underruns.  The
+  escape: `TestKernelStackDepth` nests plain parentheses only (no
+  pending operator), so the 8-byte cost never showed.  Reproduced on
+  C64Emu (2026-11-26 sweep, edge lens).  Decide: take the cost back
+  (keep the operator in the engine's frame, not on the stack) or
+  restate the ceiling; either way the test nests operators.
+- [ ] **`Q` leaves every key repeating in BASIC.**  Cold init sets
+  `KEY_REPEAT` (`$028A`) to `$80`; `cse_exit_to_basic` restores `$0291`
+  but not `$028A`, and the KERNAL's `CINT` does not reset it, so after
+  `Q` every key auto-repeats in BASIC.  Predates the code review (it
+  set bit 7 by `ora` before).  Reproduced on C64Emu (2026-11-26 sweep,
+  lifecycle lens: `$028A` = `$80` after `Q`).  Restore the byte the
+  session found (COLD_ZP-style save) or BASIC's `$00`.
 
 ### m65
 
@@ -633,7 +659,50 @@ marked.
 
 ### Both platforms
 
-(None open.)
+- [ ] **RETURN on the editor's bottom row leaves the row above
+  stale.**  With the cursor on the last source row (not at the end of
+  the text), RETURN splits the line and scrolls the view
+  (`@enter_scroll` → `ed_scroll_up`), which renders only the new
+  bottom row: the row above keeps showing the whole pre-split line
+  instead of its first half (or an empty line at column 0).  The buffer
+  is right; the screen is wrong until the next redraw.  Predates the
+  code review.  `editor_seq.py` checks the buffer and the view's
+  numbers, not the rows, so the model test misses it.  Reproduced on
+  C64Emu (2026-11-26 sweep, edge lens: an editor fuzzer, 3 of 5 cases);
+  editor.s is shared, m65 not run.
+- [ ] **`.const` takes any character after the name as the
+  separator.**  `.const x+5` and `.const x;5` define x = 5 silently
+  instead of `bad val`; assembler_syntax.md gives `.const name
+  expression`, the name and the expression separated by blanks.
+  Predates the code review.  Reproduced in the asm_src bundle
+  (2026-11-26 sweep, edge lens).
+- [ ] **RUN/STOP+RESTORE during disk I/O leaves the KERNAL's channel
+  and the file open.**  `cse_refresh` (`refresh_body`,
+  `hw_reinit_body`) calls neither `CLRCHN` nor `CLOSE`: after RESTORE
+  during `l` of a SEQ file, `DFLTN` stays the drive (C64 `$08`) and
+  LFN 2 stays open, so `main_loop`'s next `GETIN` reads the rest of
+  the file from the drive and runs it line by line as REPL commands
+  (on m65 without a key pressed, since `io_kbhit` calls `GETIN` on
+  every poll; a fragment `a #$2c` ran `a`).  During `s`, the next `s`
+  fails with a misleading `; 00, ok` and leaves the partial file on
+  the disk.  The same gap holds for `$` (LFN 3, inferred) and, by
+  reading, for `cse_recover` after a BRK in kernel code during I/O.
+  This is the VICE plan's G3 (vice_test_plan.md), still unchecked.
+  Reproduced on C64Emu and M65Emu (2026-11-26 sweep, lifecycle lens);
+  predates the code review.  Fix: the warm starts run `CLRCHN` and
+  `CLALL` (or close CSE's LFNs) before the prompt; a test per platform
+  that RESTOREs mid-`l` and mid-`s`.
+- [ ] **`.cpu` leaks into the REPL when an assembly is abandoned.**
+  `asm_assemble` restores `asm_cpu` from `_cpu_save` only at its
+  normal end; `refresh_body` and `cse_recover` never do, and
+  `DEFAULT_CPU` is applied at cold init only.  After RUN/STOP+RESTORE
+  during `a` past a `.cpu` line, `u` shows the source's CPU and `.`
+  and `d` use its set — against asm_src.md (`.cpu` "never leaks into
+  the REPL").  Reproduced on C64Emu (`; cpu: 6502 6510*` after the
+  abort, default 6502) and M65Emu (2026-11-26 sweep, lifecycle lens);
+  predates the code review.  Fix: the warm starts restore the REPL's
+  CPU (save it where `asm_assemble` does, or keep the REPL's CPU in a
+  cell `.cpu` never writes).
 
 ### Test gaps
 
@@ -642,6 +711,14 @@ marked.
 ### Latent
 
 Real in the code but unreachable today, or theoretical.
+
+- [ ] **m65: `esc_armed` survives `cse_refresh`.**  ESC, then
+  RUN/STOP+RESTORE, then `4` switches to 40 columns instead of typing
+  `4` (M65Emu, 2026-11-26 sweep).  On the machine the held RUN/STOP
+  probably reaches `main_loop` as a key first and clears it; the
+  harness cannot deliver STOP as a key, so unconfirmed there.  Clear it
+  in `refresh_body` with the other key state, or close with a hardware
+  check.
 
 - [ ] **`io_puthex2` writes past the last column.**  It stores its two
   digits at Y and Y + 1 with no bound, so a hex pair started in the

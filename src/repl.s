@@ -3446,7 +3446,7 @@ rp_add_cnt:
 ; the flag after `jsr exec_line` returns and does the actual
 ; `jmp return_to_userland` or `jmp restore_userland_state`.  This
 ; avoids RTI-from-within-a-jsr-frame — the gate primitives run at
-; top level where the SP is naturally at kernel_init_sp-equivalent.
+; top level, where the SP is at STACK_TOP.
 ;
 ; `post_run_cleanup` is the inverse: called by `main_loop_top` after
 ; a break has longjmped back.  Shows break result, re-enables any

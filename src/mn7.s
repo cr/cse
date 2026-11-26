@@ -18,7 +18,7 @@
 ;
 ; Character encoding
 ; ------------------
-; Normalized values:  A=1 .. Z=26  (asm_line's _asm_rd_upper maps the
+; Normalized values:  A=1 .. Z=26  (asm_line's key loop maps the
 ; PETSCII letters onto them and refuses anything else; see mn_classify.md)
 ; mn7_hash_t[0] = $FF fills the never-read index 0.
 ;

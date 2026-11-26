@@ -476,7 +476,7 @@ class TestYClobber:
 
 # ─── Encoding-agnostic input ─────────────────────────────────────────────────
 #
-# The classifier sees only 1–26: its caller, asm_line's `_asm_rd_upper`,
+# The classifier sees only 1–26: its caller, asm_line's key loop,
 # folds letters with `AND #$5F` and maps them to 1–26, refusing anything
 # else (mn_classify.md § Design).  These tests reduce three encodings of
 # the same letter to 1–26 with their own `& $1F`:

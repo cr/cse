@@ -122,7 +122,7 @@ _as_wsize:      .res 1          ; word size or general byte scratch
 
 ; ── mn_classify: mnemonic classifier inputs ──────────────────────────── $24
         .exportzp mn_c1, mn_c2, mn_c3
-mn_c1:          .res 1          ; first letter (1–26: _asm_rd_upper's A–Z)
+mn_c1:          .res 1          ; first letter (1–26: asm_line's key loop)
 mn_c2:          .res 1          ; middle letter
 mn_c3:          .res 1          ; last letter
 
