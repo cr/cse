@@ -56,7 +56,7 @@
         .import kernal_screen_reset
         .import theme_border, theme_bg, theme_fg
 
-; _hex_val, _is_hex, _hex_val_to_char are local (below)
+; _hex_val, _hex_val_to_char are local (below)
 
 ; ── Imports: assembler / disassembler ──────────────────────
         .import asm_line, asm_err_code, asm_pass
@@ -666,14 +666,13 @@ lens_at_y:
 ; advanced.  Out: C=0, Y = its length, rp_addr = the offset, rp_bank =
 ; the bank word; C=1: no flat literal there (rp_addr, rp_bank kept).
 ; (An argument's flat literal is the expression evaluator's, F5c:
-; try_addr_or_err.)  Clobbers: A, X, Y, rp_tmp2.
+; try_addr_or_err.)  Clobbers: A, X, Y, rp_tmp.
 ; ───────────────────────────────────────────────────────────
 parse_flat_ptr1:
         ldy #0
         sty fl_acc
         sty fl_acc+1
-@dig:   jsr hex_val_at_ptr1     ; A = the nibble, $FF if none
-        cmp #$10
+@dig:   jsr is_hex_at_ptr1      ; A = the nibble; C=1 none
         bcs @dot
         ldx #4
 @sh:    asl fl_acc
@@ -698,12 +697,12 @@ parse_flat_ptr1:
         sty fl_y
         ldx #4
 @h4:    jsr is_hex_at_ptr1
-        beq flat_no
+        bcs flat_no
         iny
         dex
         bne @h4
         jsr is_hex_at_ptr1      ; a fifth digit: not this shape
-        bne flat_no
+        bcc flat_no
         lda rp_ptr              ; parse the offset where it begins
         pha
         lda rp_ptr+1
@@ -869,8 +868,7 @@ parse_hexn:
         lda #0
         sta fl_acc
         sta fl_acc+1
-@d:     jsr hex_val_at_ptr1
-        cmp #$10
+@d:     jsr is_hex_at_ptr1
         bcs @r
         pha
         lda #4
@@ -1418,13 +1416,11 @@ warn_if_debug:
 ; ───────────────────────────────────────────────────────────
 skip_sp_ptr1:
         ldy #0
-@lp:    FAR_LDA rp_ptr
+        FAR_LDA rp_ptr
         jsr io_is_blank         ; space, $A0, $09
         bne @done
-        inc rp_ptr
-        bne @lp
-        inc rp_ptr+1
-        bne @lp
+        jsr inc_ptr1
+        jmp skip_sp_ptr1
 @done:  rts
 
 ; ───────────────────────────────────────────────────────────
@@ -1470,46 +1466,6 @@ is_eow_at_ptr1_y:
 @r:     rts
 
 ; ───────────────────────────────────────────────────────────
-; _hex_val — PETSCII char in A → nibble (0-15), or $FF if not hex
-;   Preserves Y.
-; ───────────────────────────────────────────────────────────
-_hex_val:
-        cmp #'0'
-        bcc @bad
-        cmp #'9'+1
-        bcc @digit
-        ; PETSCII letters: a-f = $41-$46 (lowercase), A-F = $C1-$C6 (uppercase)
-        cmp #'a'                ; $41
-        bcc @bad
-        cmp #'f'+1              ; $47
-        bcc @alpha
-        ; try uppercase shifted range $C1-$C6
-        cmp #$C1
-        bcc @bad
-        cmp #$C7
-        bcs @bad
-        sbc #$C0-10             ; C=0 from bcs: A - ($C0-10) - 1 = A - $B7
-        rts
-@digit: sbc #'0'-1              ; C=1 from cmp: A - '0'
-        rts
-@alpha: sbc #'a'-10-1           ; C=1 from cmp: A - ($41-10) = A - $37
-        rts
-@bad:   lda #$FF
-        rts
-
-; ───────────────────────────────────────────────────────────
-; _is_hex — PETSCII char in A → A=1 (Z=0) if hex, A=0 (Z=1) if not
-;   Preserves Y.
-; ───────────────────────────────────────────────────────────
-_is_hex:
-        jsr _hex_val
-        cmp #$10                ; valid nibbles are 0..15, invalid is $FF
-        lda #0
-        adc #0                  ; A=1 if invalid, A=0 if valid
-        eor #1                  ; A=1 if valid, A=0 if invalid; Z follows A
-        rts
-
-; ───────────────────────────────────────────────────────────
 ; _hex_val_to_char — nibble (0-15) in A → PETSCII hex char
 ;   Preserves Y.
 ; ───────────────────────────────────────────────────────────
@@ -1522,104 +1478,90 @@ _hex_val_to_char:
         rts
 
 ; ───────────────────────────────────────────────────────────
-; is_hex_at_ptr1 — test if byte at (rp_ptr)+Y is hex
-;   Returns: Z=0 if hex, Z=1 if not. Preserves Y.
-; ───────────────────────────────────────────────────────────
-is_hex_at_ptr1:
-        FAR_LDA rp_ptr
-        jmp _is_hex             ; tail call; Z flag set on return
-
-; ───────────────────────────────────────────────────────────
-; is_hex4_at_ptr1 — are rp_ptr[0..3] all hex digits?
-;   Returns: Z=0 if all four are hex, Z=1 if any isn't.
-;   On failure Y holds the first non-hex position (3..0).
-;   On success Y=$FF, A=$01.  Callers that need Y afterwards
-;   must set it themselves.
+; is_hex4_at_ptr1 — are rp_ptr[0..3] all hex digits?  C=0 yes, C=1
+; no.  Clobbers A, Y.
 ; ───────────────────────────────────────────────────────────
 is_hex4_at_ptr1:
         ldy #3
 @l:     jsr is_hex_at_ptr1
-        beq @r                  ; Z=1 → fail, return Z=1
+        bcs @r
         dey
         bpl @l
-        lda #1                  ; success: force Z=0
 @r:     rts
 
 ; ───────────────────────────────────────────────────────────
-; hex_val_at_ptr1 — get hex value of byte at (rp_ptr)+Y
-;   Returns nibble in A (0-15). Preserves Y.
+; pair_at_ptr1 — rp_ptr[0..1] a hex pair and rp_ptr[2] an end of word
+; (is_eow_at_ptr1_y)?  hex2_at_ptr1 — rp_ptr[0..1] hex digits?  Both:
+; C=0 yes, C=1 no.  Clobber A, Y; keep X.
+; ───────────────────────────────────────────────────────────
+pair_at_ptr1:
+        jsr hex2_at_ptr1
+        bcs @r
+        iny                     ; Y = 2
+        jsr is_eow_at_ptr1_y
+        clc
+        beq @r
+        sec
+@r:     rts
+hex2_at_ptr1:
+        ldy #0
+        jsr is_hex_at_ptr1
+        bcs hex_r
+        iny
+        ; fall through: the second digit
+; ───────────────────────────────────────────────────────────
+; is_hex_at_ptr1 — is the byte at (rp_ptr)+Y a hex digit?  C=0 yes,
+; A = its value; C=1 no.  Preserves X, Y.
+; ───────────────────────────────────────────────────────────
+is_hex_at_ptr1:
+        jsr hex_val_at_ptr1
+        cmp #$10
+hex_r:  rts
+
+; ───────────────────────────────────────────────────────────
+; hex_val_at_ptr1 — the byte at (rp_ptr)+Y as a nibble (0-15), $FF if
+; not hex (_hex_val: the same for the byte in A).  Preserves X, Y.
 ; ───────────────────────────────────────────────────────────
 hex_val_at_ptr1:
         FAR_LDA rp_ptr
-        jmp _hex_val
-
-; ───────────────────────────────────────────────────────────
-; parse_hex2_ptr1 — parse 2 hex digits at rp_ptr, advance rp_ptr
-;   Returns byte in A.
-; ───────────────────────────────────────────────────────────
-parse_hex2_ptr1:
-        ldy #0
-        FAR_LDA rp_ptr
-        jsr _hex_val
-        asl
-        asl
-        asl
-        asl
-        sta rp_tmp
-        ldy #1
-        FAR_LDA rp_ptr
-        jsr _hex_val
-        ora rp_tmp
-        pha
-        lda rp_ptr
-        clc
-        adc #2
-        sta rp_ptr
-        bcc :+
-        inc rp_ptr+1
-:       pla
+_hex_val:
+        cmp #'0'
+        bcc @bad
+        cmp #'9'+1
+        bcc @digit
+        and #$7F                ; SHIFTed A-F ($C1-$C6) as a-f ($41-$46)
+        cmp #'a'
+        bcc @bad
+        cmp #'f'+1
+        bcs @bad
+        sbc #'a'-10-1           ; C=0 from bcs: A - ('a'-10)
+        rts
+@digit: sbc #'0'-1              ; C=0 from bcc: A - '0'
+        rts
+@bad:   lda #$FF
         rts
 
 ; ───────────────────────────────────────────────────────────
-; parse_hex4_ptr1 — parse 4 hex digits at rp_ptr, advance rp_ptr
-;   Returns value in A (lo) / X (hi).
+; parse_hex2_ptr1 — the two hex digits at rp_ptr as a byte in A, rp_ptr
+; advanced past them.  parse_hex4_ptr1 — the four as A (lo) / X (hi).
+; Clobber Y, rp_tmp; parse_hex2_ptr1 keeps X.
 ; ───────────────────────────────────────────────────────────
 parse_hex4_ptr1:
+        jsr parse_hex2_ptr1
+        tax
+parse_hex2_ptr1:
         ldy #0
-        FAR_LDA rp_ptr
-        jsr _hex_val
-        asl
-        asl
-        asl
-        asl
-        sta rp_tmp2                ; hi nibble of high byte
-        ldy #1
-        FAR_LDA rp_ptr
-        jsr _hex_val
-        ora rp_tmp2
-        sta rp_tmp2                ; high byte complete
-        ldy #2
-        FAR_LDA rp_ptr
-        jsr _hex_val
+        jsr hex_val_at_ptr1
         asl
         asl
         asl
         asl
         sta rp_tmp
-        ldy #3
-        FAR_LDA rp_ptr
-        jsr _hex_val
-        ora rp_tmp                ; A = lo byte
-        pha
-        lda rp_ptr
-        clc
-        adc #4
-        sta rp_ptr
-        bcc :+
-        inc rp_ptr+1
-:       pla                     ; A = lo
-        ldx rp_tmp2                ; X = hi
-        rts
+        iny
+        jsr hex_val_at_ptr1
+        ora rp_tmp
+        jsr inc_ptr1
+        jmp inc_ptr1
 
 
 
@@ -2814,39 +2756,16 @@ mem_row:
         sta rp_cnt              ; nbytes
 
 @hex_lp:
-        lda rp_cnt
-        cmp #INSN_MAX
-        bcs @hex_full
-        ldy #0
-        jsr is_hex_at_ptr1
-        beq @hex_done
-        ldy #1
-        jsr is_hex_at_ptr1
-        beq @hex_done
-        ; check rp_ptr[2] is end-of-word (space/NUL/;)
-        ldy #2
-        jsr is_eow_at_ptr1_y
-        bne @hex_done
-@parse_b:
-        jsr parse_hex2_ptr1
-        ldx rp_cnt
+        jsr pair_at_ptr1        ; a pair, then an end of word?
+        bcs @hex_done
+        ldx rp_cnt              ; one more than the longest instruction:
+        cpx #INSN_MAX           ;   ;?syntax, nothing written (a `d` row's
+        jcs _syntax_err         ;   mnemonic column is never a hex pair)
+        jsr parse_hex2_ptr1     ; (keeps X)
         sta rp_hexbuf,x
-        inx
-        stx rp_cnt
+        inc rp_cnt
         jsr skip_sp_ptr1
         jmp @hex_lp
-
-@hex_full:                      ; another pair: more bytes than the
-        ldy #0                  ; longest instruction — ;?syntax, nothing
-        jsr is_hex_at_ptr1      ; written (a `d` row's mnemonic column
-        beq @hex_done           ; is never a hex pair)
-        ldy #1
-        jsr is_hex_at_ptr1
-        beq @hex_done
-        ldy #2
-        jsr is_eow_at_ptr1_y
-        bne @hex_done
-        jmp _syntax_err
 @hex_done:
         lda rp_cnt
         jeq @try_mne
@@ -3056,19 +2975,12 @@ mem_row:
         ; The first word (repl.md § Banks): four hex digits a CPU
         ; address, two the edit bytes, anything else an expression
         jsr is_hex4_at_ptr1
-        beq @m_two
+        bcs @m_two
         ldy #4
         jsr is_eow_at_ptr1_y
         beq @addr_ok
-@m_two: ldy #0
-        jsr is_hex_at_ptr1
-        beq @m_expr
-        ldy #1
-        jsr is_hex_at_ptr1
-        beq @m_expr
-        ldy #2
-        jsr is_eow_at_ptr1_y
-        jeq @no_addr            ; the edit bytes at the current address
+@m_two: jsr pair_at_ptr1
+        jcc @no_addr            ; the edit bytes at the current address
 @m_expr:
         lda #$80
         sta ta_flat             ; an address: rp_addr / rp_flat / rp_bank
@@ -3081,7 +2993,7 @@ mem_row:
 .else
         ; Check for 4-digit hex address override
         jsr is_hex4_at_ptr1
-        beq @no_addr
+        bcs @no_addr
         ; check q[4] is end-of-word (space/NUL/;)
         ldy #4
         jsr is_eow_at_ptr1_y
@@ -3098,38 +3010,22 @@ mem_row:
         jsr skip_sp_ptr1
 
 @no_addr:
-        ; Check for 2-digit hex edit bytes
-        ldy #0
-        jsr is_hex_at_ptr1
-        jeq @dump
-        ldy #1
-        jsr is_hex_at_ptr1
-.ifdef PLATFORM_M65
-        jeq @dump
-.else
-        beq @dump
-.endif
-        ldy #2
-        jsr is_eow_at_ptr1_y
-        jne @dump
+        ; A hex pair: the edit bytes
+        jsr pair_at_ptr1
+        jcs @dump
 
 @edit:  ; Parse every edit byte into zp_stage_buf first, check the
         ; line's end, then (m65) the whole run, then write: a refused
         ; line writes nothing.
         lda #0
         sta rp_cnt              ; nbytes
-@ed_lp: lda rp_cnt
-        cmp #MEM_ROW_MAX
+@ed_lp: ldx rp_cnt
+        cpx #MEM_ROW_MAX
         bcs @ed_done
-        ldy #0
-        jsr is_hex_at_ptr1
-        beq @ed_done
-        ldy #1
-        jsr is_hex_at_ptr1
-        beq @ed_done
-        jsr parse_hex2_ptr1
-        ldy rp_cnt
-        sta zp_stage_buf,y
+        jsr hex2_at_ptr1
+        bcs @ed_done
+        jsr parse_hex2_ptr1     ; (keeps X)
+        sta zp_stage_buf,x
         inc rp_cnt
         jsr skip_sp_ptr1
         jmp @ed_lp
@@ -3389,21 +3285,18 @@ hft_pattern:
         beq @end
         cmp #$22                ; "
         beq @text
-        jsr is_hex_at_ptr1
-        beq @bad
-        iny
-        jsr is_hex_at_ptr1
-        beq @bad
+        jsr hex2_at_ptr1
+        bcs @bad
         jsr parse_hex2_ptr1
         ldx hft_len
 @put:   sta line_buf,x
         inx
         bne @item               ; always
-@text:  jsr @adv
+@text:  jsr inc_ptr1
 @tl:    ldy #0
         FAR_LDA rp_ptr
         beq @bad                ; no closing quote
-        jsr @adv
+        jsr inc_ptr1
         ldx hft_len
         cmp #$22
         beq @item               ; (X = the length)
@@ -3416,11 +3309,6 @@ hft_pattern:
         clc
         rts
 @bad:   sec
-        rts
-@adv:   pha
-        lda #1
-        jsr adv_ptr1
-        pla
         rts
 
 ; dest_ok — may f / T write the range's bytes from the record at X?
@@ -4393,9 +4281,7 @@ set_run_mode:
         sta rp_tmp
         sta rp_tmp2
         tay
-@dig:   FAR_LDA rp_ptr
-        jsr _hex_val
-        cmp #$10
+@dig:   jsr is_hex_at_ptr1
         bcs @err
         sta rp_save
         lda rp_tmp
@@ -4444,6 +4330,13 @@ adv_ptr1:
         adc rp_ptr
         sta rp_ptr
         bcc :+
+        inc rp_ptr+1
+:       rts
+
+; ── inc_ptr1 — rp_ptr += 1.  Preserves A, X, Y. ──────────────────────
+inc_ptr1:
+        inc rp_ptr
+        bne :+
         inc rp_ptr+1
 :       rts
 
@@ -4533,11 +4426,8 @@ adv_ptr1:
         FAR_LDA rp_ptr
         cmp #$22                ; quote char
         bne @fail               ; no quote → no filename
-        ; skip opening quote
-        inc rp_ptr
-        bne :+
-        inc rp_ptr+1
-:       lda rp_ptr
+        jsr inc_ptr1            ; past the opening quote
+        lda rp_ptr
         sta rp_ptr2
         lda rp_ptr+1
         sta rp_ptr2+1
@@ -4556,12 +4446,8 @@ adv_ptr1:
         FAR_STA rp_ptr
         iny
         tya
-        clc
-        adc rp_ptr
-        sta rp_ptr
-        bcc @done
-        inc rp_ptr+1
-@done:  jsr skip_sp_ptr1
+        jsr adv_ptr1
+        jsr skip_sp_ptr1
         ; check if name is empty (e.g. "")
         ldy #0
         FAR_LDA rp_ptr2
@@ -5523,7 +5409,7 @@ cmd_info = cmd_info_cold
 .endif
         ; ── Parse optional AAAA: prefix → sets cur_addr ──
         jsr is_hex4_at_ptr1
-        beq @no_prefix
+        bcs @no_prefix
         ldy #4
         FAR_LDA rp_ptr
         cmp #':'
@@ -5536,11 +5422,7 @@ cmd_info = cmd_info_cold
         lda #0
         sta cur_flat            ; a CPU address
 .endif
-        ; skip ':'
-        inc rp_ptr
-        bne :+
-        inc rp_ptr+1
-:
+        jsr inc_ptr1            ; past the ':'
 @no_prefix:
         jsr skip_sp_ptr1
 
@@ -5575,11 +5457,8 @@ cmd_info = cmd_info_cold
         jmp nl_clear
 
 @have_cmd:
-        ; skip command letter
-        inc rp_ptr
-        bne :+
-        inc rp_ptr+1
-:       ; skip optional space after command
+        jsr inc_ptr1            ; past the command letter
+        ; skip optional space after command
         ldy #0
         FAR_LDA rp_ptr
         jsr io_is_blank         ; space, $A0, $09
@@ -5786,58 +5665,27 @@ cmd_info = cmd_info_cold
 
 @h_col: ; C (PETSCII $C3) — color
         jsr skip_sp_ptr1
-        ldx #0
-@C_count:
-        txa
-        tay
+@C_count:                       ; Y = the hex digits, at most 3
         jsr is_hex_at_ptr1
-        beq @C_eoi
-        inx
-        cpx #3
+        bcs @C_eoi
+        iny
+        cpy #3
         bcc @C_count
 @C_eoi:
-        ; Reject trailing garbage BEFORE any color is applied (Escape
-        ; Analysis class-wide via shared helper).  X = digit count;
-        ; check the region from rp_ptr+X onward for NUL/';' (with
-        ; optional whitespace).  Non-whitespace after the digits is
-        ; a syntax error — discards the command without touching theme.
-        stx rp_save
-        txa
-        tay
+        ; Reject trailing garbage BEFORE any color is applied: from
+        ; rp_ptr+Y only white space, then NUL or ';' (pop-trick) — a
+        ; syntax error discards the command without touching the theme.
+        sty rp_save
         jsr _require_eoi_or_err
-        ldx rp_save             ; restore digit count for apply dispatch
-@C_apply:
-        cpx #1
-        beq @C_one
-        cpx #2
-        beq @C_two
-        cpx #3
-        bne @C_show
-        ; three digits: border bg fg
-        ldy #0
-        jsr hex_val_at_ptr1
-        sta theme_border
-        iny
-        jsr hex_val_at_ptr1
-        sta theme_bg
-        iny
-        jsr hex_val_at_ptr1
-        sta theme_fg
-        jsr restore_colors
-        jmp @C_show
-@C_two:
-        ldy #0
-        jsr hex_val_at_ptr1
-        sta theme_bg
-        iny
-        jsr hex_val_at_ptr1
-        sta theme_fg
-        jsr restore_colors
-        jmp @C_show
-@C_one:
-        ldy #0
-        jsr hex_val_at_ptr1
-        sta theme_fg
+        ldy rp_save             ; N digits: the last N of border bg fg
+        beq @C_show
+        ldx #2
+@C_lp:  dey
+        jsr hex_val_at_ptr1     ; (keeps X, Y)
+        sta theme_border,x
+        dex
+        tya
+        bne @C_lp
         jsr restore_colors
 @C_show:
         jsr show_theme_colors
@@ -6107,9 +5955,7 @@ cmd_info = cmd_info_cold
         adc rp_tmp2
 @dev_set:
         sta rp_tmp2
-        inc rp_ptr
-        bne @dev_lp
-        inc rp_ptr+1
+        jsr inc_ptr1
         jmp @dev_lp
 @dev_done:
         ; validate: 4-30
@@ -6161,6 +6007,8 @@ cmd_info = cmd_info_cold
         ; Resume (reuse the sentinel from the session's fresh start),
         ; or a fresh start if a cold preview set the session up.
         jmp set_run_mode
+
+        .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2, error, "C: the theme bytes in a row"
 
 ; ── Command dispatch table (parallel arrays) ──
 @cmd_chars:

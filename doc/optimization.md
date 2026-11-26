@@ -443,8 +443,9 @@ if carry was set (>= threshold), A=0 otherwise.  Follow with
 
 Saves 2 bytes and eliminates the branch penalty.
 
-Used in: `_is_hex` — converting `_hex_val` result ($00-$0F valid,
-$FF invalid) to a Z-flag boolean.
+Not used in the current source: repl.s's hex tests return their
+answer in C (`is_hex_at_ptr1`: `cmp #$10` after `_hex_val`), which
+needs no conversion at all.
 
 ## 22. Extract semantic helpers (compound operations)
 

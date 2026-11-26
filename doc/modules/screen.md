@@ -213,7 +213,8 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 destination row pointer is cse_io's transient `_io_scr`.
 
 **BSS (4 bytes):** `theme_border` (1), `theme_bg` (1),
-`theme_fg` (1) — runtime color theme, set by `theme_init`, rewritten
+`theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
+asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
 (TODO.md § R5), where RODATA lives in ROM.  c64: also `scroll_up`'s

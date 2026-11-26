@@ -6,8 +6,9 @@ The REPL command interpreter: it reads a screen row, parses an
 optional `AAAA:` address prefix and a one-character command, and
 dispatches to the command's handler.  It also owns the break panel
 that follows a run of user code and the cleanup that runs after it.
-Hex parsing helpers (`_hex_val`, `_is_hex`, `_hex_val_to_char`) are
-local to repl.s.
+Hex parsing helpers (`_hex_val`, `is_hex_at_ptr1` — C=0 a digit —,
+`hex2_at_ptr1` / `pair_at_ptr1` for a byte pair, `parse_hex2_ptr1` /
+`parse_hex4_ptr1`, `_hex_val_to_char`) are local to repl.s.
 
 The REPL is the body of CSE's ISR-style kernel.  `main_loop`
 ([main.md](main.md)) calls `read_line` / `exec_line` /
@@ -1309,7 +1310,9 @@ an `m` row with a three-digit prefix, is 75 columns.
 
 ### `C` — Color (uppercase)
 
-Takes 1, 2 or 3 adjacent hex digits and applies them at once
+Takes 1, 2 or 3 adjacent hex digits — the last one, two or three of
+border, background, foreground, one loop over screen.s's three theme
+bytes (in that order, asserted) — and applies them at once
 (`restore_colors`: border, background, colour RAM); anything after
 the digits other than spaces / `;` is `;?syntax` and changes nothing.
 Every form ends with `; color: BGF` (border, background, foreground).
