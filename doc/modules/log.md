@@ -40,17 +40,19 @@ stop at the first `;?` row, whichever command printed it.
 **In:**  Y = level char, A/X = content string pointer
 **Out:** complete `;<level><content>` line, cleared to end of line,
 then newline
-**Clobbers:** as `log_open` + `log_close`, plus `rp_tmp` / `rp_tmp+1`
-and `_io_tmp`
+**Clobbers:** as `log_open` + `log_close`, plus `_io_tmp`
 
-Composes `log_open` + `io_puts(content)` + `log_close`.
+Composes `log_open` + `io_puts(content)` + `log_close`; the content
+pointer waits on the 6502 stack across `log_open`, so `rp_tmp` is
+kept.
 
 ### log_err / log_warn / log_info
 **In:**  A/X = content string pointer
 **Out:** same as `log_line` with Y preset to the matching level
 **Clobbers:** same as `log_line`
 
-Convenience entry points that save `ldy #LOG_*` at each call site.
+Convenience entry points that save `ldy #LOG_*` at each call site
+(chained by `.byte $2C`: each skips the next one's `ldy`).
 
 ### puts_imm
 **In:**  inline `.word str` argument following the `jsr puts_imm` call
@@ -187,10 +189,9 @@ matches their "end address" convention.
 
 ## Caveats
 
-- `log_line` (and so `log_err` / `log_warn` / `log_info`) and
-  `puts_imm` clobber `rp_tmp` / `rp_tmp+1` (they park a pointer
-  there).  Callers holding a pointer in `rp_tmp` across one of them
-  must save it to the 6502 stack first.
+- `puts_imm` (and so every `puts`) clobbers `rp_tmp` / `rp_tmp+1`
+  (it parks a pointer there).  Callers holding a pointer in `rp_tmp`
+  across one must save it to the 6502 stack first.
 - `log_close` ends with `newline` which scrolls if the cursor is on
   the last row.  Callers that want the cursor left exactly where
   `log_open`'s content ended must inline a `log_open` + content

@@ -216,7 +216,8 @@ ZP of its own: the user's free `$FB`–`$FE` stay untouched
 
 **Depends on:** log (puts_imm, log_close), screen (newline), cse_io
 (io_putc, io_putdec, io_getc, io_kbhit, _io_scr), strings
-(str_dname, str_dir_brk, str_semi_sp, str_blk_suf, str_free_suf),
+(str_dname, str_dir_brk, str_dir_l, str_semi_sp, str_blk_suf,
+str_free_suf),
 zp (disk_ptr, _io_tmp, cur_device),
 KERNAL (the file I/O calls, § Design).
 

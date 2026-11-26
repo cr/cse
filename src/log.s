@@ -69,13 +69,15 @@ INFO_INV_END    = 16            ; cols 7–15
 .segment "CODE"
 
 ; ── Convenience entry points ─────────────────────────────
-; Avoid `ldy #LOG_*` at every call site.  A/X = content ptr.
+; Avoid `ldy #LOG_*` at every call site.  A/X = content ptr.  Each
+; `.byte $2C` (BIT abs) skips the next entry's `ldy #` — it reads
+; $21A0 / $20A0, plain RAM (N, V, Z only).
 log_err:
         ldy #LOG_ERR
-        jmp log_line
+        .byte $2C
 log_warn:
         ldy #LOG_WARN
-        jmp log_line
+        .byte $2C
 log_info:
         ldy #LOG_INFO
         ; fall through to log_line
@@ -83,16 +85,17 @@ log_info:
 ; ═══════════════════════════════════════════════════════════
 ; log_line — complete log line
 ;   Y = level char, A/X = content string ptr
-;   Clobbers: A, X, Y, rp_tmp / rp_tmp+1
-;     (log_open itself is rp_tmp-safe; log_line parks the content
-;      pointer there across the log_open call.)
+;   Clobbers: A, X, Y (the content pointer waits on the stack
+;     across log_open)
 ; ═══════════════════════════════════════════════════════════
 .proc log_line
-        sta rp_tmp
-        stx rp_tmp+1
+        pha
+        txa
+        pha
         jsr log_open
-        lda rp_tmp
-        ldx rp_tmp+1
+        pla
+        tax
+        pla
         jsr io_puts
         jmp log_close
 .endproc
@@ -272,19 +275,18 @@ _range_core:
         lda rp_cnt
         sec
         sbc rp_addr
-        pha
+        tay
         lda rp_cnt+1
         sbc rp_addr+1
         tax
-        pla
-        clc
-        adc #1
-        bcc :+
+        iny
+        bne :+
         inx
 .ifdef PLATFORM_M65
         beq @bank               ; X wrapped: a whole bank, 65536
 .endif
-:       sec                     ; right-aligned
+:       tya
+        sec                     ; right-aligned
         jsr io_putdec_pd
         lda #'b'
         jmp io_putc

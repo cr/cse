@@ -423,9 +423,9 @@ io_utoa:
 io_clear_eol:
         jsr _io_scr_setup
         ldy IO_CX
+        lda #$20                ; space screen code
 @loop:  cpy WIDTH
         bcs @done
-        lda #$20                ; space screen code
         FAR_STA _io_scr
         iny
         bne @loop               ; always (Y < 256)

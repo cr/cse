@@ -91,7 +91,8 @@ are `"cse v" + VERSION_STRING + " by cr"`.  See
 
 #### disk group
 
-`str_dname`, `str_dir_brk`, `str_semi_sp` (`"; "`, a row's start:
+`str_dname`, `str_dir_brk`, `str_dir_l` (`"l "`, an entry's load
+command), `str_semi_sp` (`"; "`, a row's start:
 the header and `; N blocks`), `str_blk_suf` (`" blocks"`).  The last
 line's `" free"` is the log group's `str_free_suf`, its `.` a
 character.
@@ -118,6 +119,7 @@ or suffix/prefix substrings:
 | `s_bad_val` | `str_bad_val` | duplicate `"bad val"` |
 | `s_err_sep` | `str_colon_sp` | duplicate `": "` |
 | `str_dots` | `str_asm_ing + 3` | suffix — `"..."` within `"asm..."` |
+| `str_dir_l` | `str_lines` | duplicate `"l "` |
 | `str_full` | `s_sym_full + 4` | suffix — `"full"` within `"sym full"` |
 | `str_tag_src` | `str_del_src + 4` | suffix — `"src"` within `"del src"` |
 | `str_dname` | `str_dashes` | prefix — `"$"` within `"$----"` |

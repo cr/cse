@@ -21,7 +21,8 @@
         .import newline
         .importzp cur_device                    ; zp.s
         .importzp disk_ptr
-        .import str_dname, str_dir_brk, str_semi_sp, str_blk_suf, str_free_suf
+        .import str_dname, str_dir_brk, str_dir_l, str_semi_sp, str_blk_suf
+        .import str_free_suf
 
 CH_STOP = 3
 
@@ -379,9 +380,7 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
         cmp #$A0                ; shifted space → regular space
         bne :+
         lda #' '
-:       stx @fn_tmp
-        jsr @putc_inv
-        ldx @fn_tmp
+:       jsr @putc_inv
 @hdr_next:
         inx
         bne @hdr_inv
@@ -440,10 +439,7 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
         sty @fn_trimmed_end
 
         ; Output: l "filename
-        lda #'l'
-        jsr io_putc
-        lda #' '
-        jsr io_putc
+        puts str_dir_l          ; "l "
         lda #'"'
         jsr io_putc
 
@@ -451,9 +447,7 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
 @fname: cpx @fn_trimmed_end
         bcs @fname_done
         lda fl_buf,x
-        stx @fn_tmp
-        jsr io_putc
-        ldx @fn_tmp
+        jsr @putc_x
         inx
         bne @fname
 @fname_done:
@@ -558,12 +552,19 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
 
 ; Helper: print char in A inverted: io_putc, then bit 7 set on the
 ; cell it wrote — io_putc leaves _io_scr on the row and Y = IO_CX.
+; Both helpers keep X.
 @putc_inv:
-        jsr io_putc
+        jsr @putc_x
         dey
         FAR_LDA _io_scr
         ora #$80
         FAR_STA _io_scr
+        rts
+
+@putc_x:
+        stx @fn_tmp
+        jsr io_putc
+        ldx @fn_tmp
         rts
 
 ; Helper: "; N blocks", N = @blocks.

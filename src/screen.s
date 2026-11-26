@@ -338,31 +338,23 @@ _scr_buf:
 ; reset_screen — clear screen + restore colors
 ; ═════════════════════════════════════════════════════════
 .proc reset_screen
-.ifdef PLATFORM_C64
         jsr restore_colors
-        ; fill screen with spaces
-        lda #$20
+        lda #$20                ; fill screen with spaces
         ldx #0
+.ifdef PLATFORM_C64
 @clr:   sta SCREEN,x
         sta SCREEN+$100,x
         sta SCREEN+$200,x
         sta SCREEN+$300,x
         inx
         bne @clr
-        lda #0
-        sta IO_CX
-        sta IO_CY
-        jmp io_sync
 .else
-        jsr restore_colors
-        lda #$20                ; the whole screen, one DMA fill
-        ldx #0
-        jsr fill_rows_from
+        jsr fill_rows_from      ; the whole screen, one DMA fill
+.endif
         lda #0
         sta IO_CX
         sta IO_CY
         jmp io_sync
-.endif
 .endproc
 
 .ifdef PLATFORM_M65
