@@ -570,12 +570,12 @@ where listed under *Behaviour* below.
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
 code review after them (§ Code review) and its cold-init ZP fix, the
-CDD amendments it motivated and the Maintenance round that landed them
-(PRGs 6510 20 355 B, 6502 20 087 B, m65 28 346 B; workspace 33 792 B
-on both C64 builds); open: A3
+CDD amendments it motivated, the Maintenance round that landed them and
+the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B, m65
+28 390 B; workspace 33 792 B on both C64 builds); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
-v1.1 keys and commands (B9 seen on the device), the bugs the
-2026-11-26 sweep filed (§ Bugs), the merge of `dev` into `main` and the
+v1.1 keys and commands (B9 seen on the device), the merge of `dev`
+into `main` and the
 v1.1 tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review
 found (an instruction operand's quoted `;`) is fixed (§ Records ›
 Fixed bugs).
@@ -591,10 +591,10 @@ The queue, in order.
 
 - [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
   and commands (§ v1.1 — plan › Status) — on a real MEGA65 it can
-  answer O1 and O3 too (§ M65 › The first release) — and the bugs
-  the milestone's CDD Maintenance round and Quality Sweep filed
-  (2026-11-26, [CDD Log](cdd_log.md); § Bugs): the merge of `dev`
-  into `main`,
+  answer O1 and O3 too (§ M65 › The first release); the milestone's
+  CDD Maintenance round and Quality Sweep ran 2026-11-26 and their
+  bugs are fixed ([CDD Log](cdd_log.md)): the merge of `dev` into
+  `main`,
   the tag `v1.1`, `make bundle`.
 
 - [ ] **README theme gallery: equal tiles.**  The eighteen screenshots
@@ -622,14 +622,22 @@ The queue, in order.
 
 Open bugs, by where they bite; each is its own CDD cycle.  Fixed bugs
 are under [§ Records](#records).  The 2026-11-21 Quality Sweep's 21
-findings are all fixed (§ Records › Fixed bugs); the 2026-11-26 sweep
-([CDD Log](cdd_log.md)) filed the entries below.  Each entry here was
+findings are all fixed (§ Records › Fixed bugs), as are the 2026-11-26
+sweep's ([CDD Log](cdd_log.md)).  Each entry here was
 reproduced live (C64Emu / M65Emu) or confirmed in the source, as
 marked.
 
 ### C64
 
+(None open.)
+
+### m65
+
+(None open.)
+
 ### Both platforms
+
+(None open.)
 
 ### Test gaps
 
