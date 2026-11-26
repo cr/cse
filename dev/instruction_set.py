@@ -516,28 +516,16 @@ OPCODES = {
 }
 
 # ============================================================
-# Base-opcode overrides
-# Mnemonics where the general AND-reduce formula cannot be applied.
-# _compute_base_opcode() returns these values verbatim; see that
-# function in mnemonic_tables.py for full rationale.
+# The bit-digit mnemonics' digit-0 opcodes
+# RMB / SMB / BBR / BBS have one opcode per bit digit d (OPCODES holds
+# None for them): digit d's is base | (d << 4).  _cse_rows() expands
+# them into their RMB0..RMB7 (etc.) rows.
 # ============================================================
 _BASE_OPCODE_OVERRIDES = {
-    'RMB': 0x07,  # Zone D: digit-0 ($07,$17,...,$77);  runtime = $07|(bit<<4)
-    'SMB': 0x87,  # Zone D: digit-0 ($87,$97,...,$F7);  runtime = $87|(bit<<4)
-    'BBR': 0x0F,  # Zone E: digit-0 ($0F,$1F,...,$7F);  runtime = $0F|(bit<<4)
-    'BBS': 0x8F,  # Zone E: digit-0 ($8F,$9F,...,$FF);  runtime = $8F|(bit<<4)
-    'JMP': 0x4C,  # ABS opcode; IND = base|$20, AIX = base|$30
-    # TRB and TSB both AND-reduce to $00 (they share aaa=0,cc=0 with all bbb bits
-    # cleared), making them indistinguishable at runtime if we store $00 for both.
-    # Override to the minimum (ZP) opcode so the assembler can distinguish them:
-    #   opcode_lookup pidx=29 special path: ZP → base, ABS → base|$08
-    'TRB': 0x14,  # ZP opcode; ABS = $14|$08 = $1C
-    'TSB': 0x04,  # ZP opcode; ABS = $04|$08 = $0C
-    # AHX (ABY only, opcode $9F, cc=11 zone): AND-reduce gives $83, which
-    # shares base with TAS ($9B).  Storing $9F lets the zone=3/ABY runtime
-    # exception in opcode_lookup.s produce the correct opcode: $9F|$18=$9F
-    # (the pre-set bbb=7 bits absorb the bbb=6 OR harmlessly).
-    'AHX': 0x9F,
+    'RMB': 0x07,  # $07,$17,...,$77
+    'SMB': 0x87,  # $87,$97,...,$F7
+    'BBR': 0x0F,  # $0F,$1F,...,$7F
+    'BBS': 0x8F,  # $8F,$9F,...,$FF
 }
 
 # ============================================================

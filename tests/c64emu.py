@@ -252,8 +252,6 @@ class C64Emu(EmuBase):
         entry, to one of KCODE's labels.  A trap on a jump-table entry
         (a virtual drive's) runs the routine without a step and returns
         into the ROM at the same step: the ROM's flow too."""
-        if pc >= 0xFFFA:
-            return
         lo, hi = self._kcode
         inside = lo <= pc < hi
         if self._mem.hiram:

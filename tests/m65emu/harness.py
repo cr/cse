@@ -247,7 +247,7 @@ class M65Emu(EmuBase):
         cpu.sp = 0x0100 | STACK_TOP
         cpu.p |= 0x04
         cpu.mapl, cpu.maph = CSE_MAP
-        _, x, y, z = MAP_CSE
+        y, z = MAP_CSE[2:]
         self._ram[0x0100 | STACK_TOP] = STUB_COLD_INDEX
         self._run_leaves()
         cpu.a, cpu.x, cpu.y, cpu.z, cpu.b = STUB_COLD_INDEX, STUB_COLD_INDEX, y, z, CSE_BP

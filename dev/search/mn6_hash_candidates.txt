@@ -116,7 +116,7 @@ Rank  C1   C3    A    B    FPs  6502 notes
   (ranks 57-113 omitted; all have FPs > 26 with no compensating simplicity advantage)
 
 ================================================================================
-ALTERNATIVE CLASSES (mn6c, mn6d) — documented in dev/hashes.py
+ALTERNATIVE CLASSES (mn6c, mn6d) — not adopted; their tables are recorded here only
 ================================================================================
 
 mn6c: rank 12, C1=11, C3=1, A=1, B=97, FPs=18

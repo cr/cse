@@ -9,8 +9,9 @@
 #   bundle       The release bundle in build/bundle/: both platforms'
 #                release PRGs and disk images, named for release
 #   debug        Build the platform's targets with -g (full symbols)
-#   tables       Regenerate the generated tables in src/ (both generators:
-#                dev/mnemonic_tables.py, dev/dasm_tables.py)
+#   tables       Regenerate the generated tables in src/ (the three
+#                generators: dev/mnemonic_tables.py, dev/dasm_tables.py,
+#                dev/help_text.py)
 #   test         Build debug + release, check the ROMs, run all pytest tests
 #   check-roms   Fail with copy instructions when rom/kernal_cbm.bin is missing
 #   m65-rom      Copy the MEGA65 ROM from xmega65's data into rom/mega65.rom
@@ -556,7 +557,7 @@ help:
 	@printf "%-15s %s\n" ""             "  build/debug/{6510,6502}/cse*.prg"
 	@printf "%-15s %s\n" "disk"         "Create D64 with compressed PRG (CPU=6510|6502); PLATFORM=m65: the D81"
 	@printf "%-15s %s\n" "run"          "Build release + launch in VICE (CPU=, ROMSET=cbm|mega); PLATFORM=m65: xmega65"
-	@printf "%-15s %s\n" "tables"       "Regenerate the generated tables in src/ (both generators)"
+	@printf "%-15s %s\n" "tables"       "Regenerate the generated tables in src/ (the three generators)"
 	@printf "%-15s %s\n" "test"         "Run all pytest tests (builds both debug + release)"
 	@printf "%-15s %s\n" "check-roms"   "Fail with copy instructions if rom/kernal_cbm.bin is missing"
 	@printf "%-15s %s\n" "size"         "Size breakdown of selected PRG (CPU=)"
@@ -570,6 +571,6 @@ help:
 	@printf "  %-20s %s\n" "CPU=6510|6502" "target CPU (default: 6510)"
 	@printf "  %-20s %s\n" "THEME=NAME|BGF"      "colour theme (default: CLOUDY)"
 	@printf "  %-20s %s\n" "TAB_WIDTH=N"         "editor tab width, 1|2|4|8|16|32 (default: 8)"
-	@printf "  %-20s %s\n" "VERSION=STRING"      "version string (default: 1.1)"
+	@printf "  %-20s %s\n" "VERSION=STRING"      "version string (default: $(VERSION))"
 	@printf "  %-20s %s\n" "ROMSET=cbm|mega"     "KERNAL set for 'run' (default: cbm)"
 	@printf "  %-20s %s\n" "INTROSPECT=1"        "disable user-ZP redirect in m/. (CSE devs only)"
