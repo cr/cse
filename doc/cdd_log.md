@@ -34,6 +34,275 @@ is per-session, the project's working state recap.
 
 ---
 
+## v1.1 code review — the 4 KB: a size escape analysis (2026-11-26)
+
+The operator's question after the review (TODO § Code review): a
+code base held to be highly optimized, written under the standing
+rule of small, efficient code, gave up 4 112 B on the 6510 (16.8 %),
+4 032 B on the 6502 and 4 785 B on the m65 with every message,
+opcode, KERNAL sequence and frame unchanged.  How was that possible,
+and what stops it from happening again?  This entry is the first
+*size* escape analysis: the review's commits are the evidence, read
+as a bug's escape is read — which lens missed, which step should have
+asked, which rule follows.
+
+**Where the bytes were** (6510 PRG bytes, read from the rounds'
+commit messages, not re-measured; the per-round table is in TODO
+§ Code review):
+
+| Class | ≈ B | Share | The review's instances |
+|---|---|---|---|
+| A second implementation of one thing | 1 900 | 46 % | the c64's and the m65's operator engines (e24eada, −387); the directives' own scanners, prologues and tails (c3060e2, −629); four hand-written KERNAL open sequences (0916452, −233); the REPL's `jmp` trampolines and per-handler blank skips (8e6d9a3, −112); message tails (b13b235, −86); the render paths beside `ed_render_line` (b9a23e2, −192); the c64's `i` rows as code beside the m65's table (9784b27, −115) |
+| The shape of a contract or of its data | 700 | 17 % | hex tests answering in C, one pair test (3e63430, −235); `mode_parse`'s mode in X through one tail (d9b7261, −192); a tag by `dbg_reason` index (08c8ba6, −98); the dasm suffixes as one string table (2b802a9, −102); a fixed status field as a RODATA template, `st_hex4` by arithmetic (26c89b4, −107) |
+| Checks of invariants already held; dead state; unread returns | 500 | 12 % | thirteen `BUF_END` low-byte compares on a page-aligned bound (1b6a72c, −295 with `gb_home`); `oplen_tbl` beside a disassembler that knows the length (558a88e, −134); `dbg_bp_count`, zones F and C, `FAR_BANK`s nobody read, `kernel_init_sp`, a `cmp #0` after `dex` |
+| Layout: tails within branch reach, fall-throughs | 100 | 2 % | asm_src's error tails beside the directive lookup (2851067, −17); `cse_exit_to_basic` in `main_loop`'s branch range; `@reject` in every key's range |
+| The rest: the editor's helpers, 16-bit rows, columns in registers | 900 | 22 % | ad5235d (−352), 24880c8 (−80) |
+| m65 only: `KCALL` 13 B inline at every site → a 3 B thunk | 497 | — | f03084e |
+
+Five sixths of the saving is structure — the first four rows and
+the thunks — and almost none of it is the peephole class
+optimization.md catalogues (a tail call, a `dex; bpl`, a branch over
+a `jmp`: 1–3 B a site).
+
+**When the bytes were written.**  A `git blame` of the lines the
+review removed from `src/`, at the review's base `aa58026`
+(6 894 lines of 26 342):
+
+| Written | Lines removed | Of that month's surviving lines |
+|---|---|---|
+| 2026-03 | 1 794 (26 %) | 53 % |
+| 2026-04 | 3 008 (44 %) | 30 % |
+| 2026-11 | 2 069 (30 %) | 16 % |
+
+Seventy per cent of what the review took out predates v1.1, and the
+oldest code was the loosest.  The top origin commits are the ports:
+Phase 7 (editor.c → editor.s, 531 lines), the asm_src port (423),
+Phase 6 (repl.c → repl.s, 285), the expression parser (245 + 181 +
+152).  The "highly optimized" state of April 2026 was measured
+against cc65's output (R6: −25.6 %) and then tightened at the
+instruction level — the optimization rounds of 2026-04-12/28 are
+−3, −4, −11, −27, −51, −131 and one −660 B — while the C shape
+stayed: a proc per C function, a result in a memory cell, a compare
+chain per `if`, a prologue and an epilogue per directive.
+
+**What v1.1 added.**  Every phase overshot its own estimate and
+said so: Phase B 171 B against ~67, Phase C 943 B of KCODE against
+~550, Phase D 109 against ~60, Phase E 543 against ~340, Phase F
+227 against ~170 (TODO § v1.1 — plan, the *Measured* lines).  On
+2026-11-18 about forty budget raises of +1 to +118 B landed in one
+day, ≈ +700 B, each justified on its own.  Between Phase 8
+(21 077 B) and the review (24 540 B) the 6510 grew 3 463 B with the
+m65 port, the clipboard, undo, find and the fixes; no step of the
+Method and no gate asked whether that was the price.  The one size
+review before this one, A3, was the operator's own call after
+Phase B's miss.
+
+### What worked
+
+- **The goldens made an aggressive review safe.**  The asm/dasm
+  goldens, the virtual drive's KERNAL traps, the frame goldens and
+  the PRG hashes held every message, opcode, KERNAL sequence and
+  frame byte for byte through fifty commits; two differential sweeps
+  (76 sources and 7 781 expressions against `aa58026`; every key ×
+  51 operands × each CPU) proved the two biggest rewrites.  Without
+  the test corpus the review would have been a dozen cautious cuts.
+- **The ratchet made each landing measurable.**  Every commit
+  carries its three sizes; the floors rose with the rounds; the
+  budget never moved inside a commit that caused it.  The data this
+  entry is built on exists because the gate demanded the numbers.
+- **The brief's lenses were new and they paid.**  Size and
+  efficiency first, then cycles, then simpler and more elegant,
+  readability, stale comments, dead code, duplication, algorithms —
+  and *across* modules and platforms, not per proc.  The P4b entry
+  had already recorded that a cross-module reviewer found what a
+  per-module review missed twice; this round found it nine times.
+- **Contract loosenings went tests-first**, each listed in the
+  delta, each test changed before the code (`mode_parse`'s X,
+  `_asm_emit`'s C, `dbg_bp_count`, the zone F/C categories).
+- **Two real bugs fell out of a structural read** (`prev_line_start`
+  reading the gap's first byte; a selected trailing empty line not
+  inverted) and went through Escape Analysis as any bug does.  A
+  structural review is a correctness lens too.
+
+### What didn't
+
+- ***"Optimized" meant the instruction level.***  optimization.md's
+  38 strategies are a peephole catalog with April byte counts; the
+  classes that gave five sixths of the review — one engine for N
+  variants, answers in flags and registers, data in place of code,
+  invariants moved to link time — have no entry, so no survey was
+  asked to look for them.  *Gap:* no yield ladder; no survey method;
+  the catalog is a list of tricks, not a way of looking.  *Evidence:*
+  optimization.md; the April commit list; the table above.
+- ***A hand port was taken for a baseline.***  The ports were
+  measured against the C they replaced and the result was called
+  optimized; nothing scheduled the structural pass a port needs.
+  *Gap:* no status marks a module "ported, structural review
+  pending".  *Evidence:* the blame table — 70 % of the removed lines
+  from the March/April ports.
+- ***The size gate records and never asks.***  Shrink lowers, growth
+  raises in its own commit with a reason; v1.1's estimate misses
+  (1.3–2.6×) were written down with nothing attached to them; the
+  per-module breakdown `make size` prints is recorded nowhere
+  between milestones.  *Gap:* no threshold, no trigger, no trend.
+  *Evidence:* 2026-11-18's ≈ +700 B in forty commits; 21 077 →
+  24 540 B with no review until the operator ordered one.
+- ***The Method has no cost step.***  Steps 1–7 move docs, tests and
+  code; the Quality Sweep's four criteria are correctness,
+  readability, duplication *of docs* and layering.  Size, cycles and
+  duplicated code appear in no step and no criterion, and a code
+  review has no process home: Maintenance audits the corpus, the
+  Sweep the corpus from another angle, the Log the process.
+  *Gap:* a code-side gate.  *Evidence:* README § The CDD Method,
+  § CDD Quality Sweep.
+- ***The byte-identity gate froze the fork.***  Platform gate 1
+  forbade any C64 change while the m65 was ported — right for
+  safety — so the m65 got the better shape (one `_ex_binop`, the
+  table-driven `i` rows, one slot compare) and the c64 kept the old
+  one; the review's two largest commits are "the c64 takes the m65's
+  shape".  *Gap:* a gate against change with no scheduled backport
+  institutionalizes two implementations.  *Evidence:* e24eada,
+  9784b27, dc747ee; platform_layer.md § Gates.
+- ***Tests pinned surface nobody used.***  `mode_parse`'s operand
+  count, `dbg_bp_count`, `io_repc`, the zone F/C error categories,
+  `scroll_up`'s n rows, `_au_is_end`'s CR/LF test — each kept alive
+  by its test alone.  TDD Principle 2 forbids asserting internal
+  state and is silent on *exported* surface whose only consumer is a
+  test.  *Gap:* test-only surface is not recognised as dead.
+  *Evidence:* TODO § Code review › Contracts loosened and Deferred.
+- ***A macro's cost was invisible.***  `KCALL` expanded to 13 B at
+  every m65 site; no tool sums a macro's expansions and `make size`
+  stops at modules.  *Gap:* seam cost accounting.  *Evidence:*
+  f03084e, −497 B in one commit.
+- ***The one rule about optimization surveys is a brake.***
+  Step 4's *Agent-finding verification* (from Phase 25's three false
+  positives) teaches to distrust a survey's findings; nothing taught
+  the survey to look elsewhere, so it kept the per-proc lens.
+  *Gap:* verification without a better survey.  *Evidence:* README
+  § The CDD Method Step 4; the Phase 26 entry.
+
+### Suggested amendments
+
+- **A10. A cost line in every cycle.**  Step 1's delta states the
+  expected cost of the change (resident and KCODE bytes per build;
+  cycles where a hot path is touched); Step 7's report states the
+  measured cost beside it, and the budget-raise commit carries both.
+  A miss beyond 50 % or 64 B, whichever is larger, is a Scope Creep
+  trigger: the shape is reviewed before Step 6, not recorded and
+  passed.  Home: README § The CDD Method, Step 1, Step 4 (the Scope
+  Creep paragraph) and Step 7.  Evidence: v1.1 Phases B–F.  Tier A.
+- **A11. CDD Code Review, a standing gate.**  A new README section
+  after § CDD Quality Sweep: the code-side parallel of CDD
+  Maintenance, cadenced at every milestone and triggered by A12, by
+  module on every platform.  Fixed objectives in order — size and
+  efficiency, cycles, simpler and more elegant, readability, stale
+  comments, dead code, duplication, better algorithms — and fixed
+  lenses: *who else does this* (cross-module), *does the other body
+  do it better* (cross-platform), *who reads this return*
+  (cross-caller), *data or code*, *invariant or check*, *what does
+  this macro cost at its sites*.  Output: one commit per item with
+  its sizes, contract loosenings tests-first, behaviour changes
+  deferred to their own decision, a Log entry.  The Escape Analysis
+  relationship table gets its row.  Home: README; glossary.
+  Evidence: this review; the P4b entry.  Tier A.
+- **A12. The size gate gets a trigger and a trend.**  Beside the
+  ratchet: `dev/size_report.py` records a per-module snapshot at
+  each milestone (committed, as the hashes are) and diffs against
+  it; CDD Maintenance gains item 11, *size trend*, which prints the
+  per-module deltas.  Threshold: a build grown 4 % (≈ 800 B on the
+  C64 builds) since the last Code Review, or one module grown 10 %,
+  puts a Code Review round of the grown modules on the next
+  milestone gate.  Home: build_system.md § Size gate; README § CDD
+  Maintenance; dev/.  Evidence: 2026-11-18; 21 077 → 24 540 B.
+  Tier A (the rule), Tier C (the tool).
+- **A13. Size escape analysis.**  README § Escape Analysis gains the
+  size escape: a review that removes more than 5 % of a module
+  traces the miss as a bug's is traced — which optimization.md class
+  (or none: a new class), which Code Review lens, which Method step
+  should have asked — and ends in an amendment or a catalog entry.
+  This entry is the first instance.  Home: README § Escape Analysis.
+  Tier A.
+- **A14. Test-only surface is dead surface.**  testing.md Principle
+  2 gains the clause: an export, return value, flag or count whose
+  only consumer is a test is not a contract; the TDD Analysis
+  (Step 3) names every test-only consumer a change adds, and
+  Maintenance item 7 sweeps `.export`s with no product `.import`
+  (a dev/ audit).  A test that pins such surface is retired with it,
+  as *Anti-patterns* already says of implementation-detail tests.
+  Home: testing.md § The TDD Method, § Anti-patterns; README § CDD
+  Maintenance item 7.  Evidence: `dbg_bp_count`, `io_repc`,
+  `mode_parse`'s count.  Tier A.
+- **B3. A byte-identity gate comes with a backport round.**  When a
+  port gives the new platform a shape the old one lacks (one engine,
+  a table, a helper), the port files a *shape backport* item at
+  once, and the port's close schedules a Code Review round of the
+  forked modules under the normal size gate (growth refused, shrink
+  welcome).  Home: platform_layer.md § Gates; TODO § M65.  Evidence:
+  e24eada, 9784b27, dc747ee.  Tier B (any multi-platform or
+  multi-variant project).
+- **B4. A port is a baseline, not an optimized state.**  A module
+  ported from another language or shape carries "ported YYYY-MM,
+  structural review pending" in its module doc's status until a Code
+  Review round has had it; the saving against the source is the
+  port's yield, not the module's state.  Home: templates/module.md;
+  README § The CDD Method Step 7.  Evidence: the blame table.
+  Tier B.
+- **B5. Macro and seam cost accounting.**  Every macro that expands
+  to more than a 3-byte call states its expansion size per platform
+  and its site count in platform_layer.md; `dev/size_report.py` sums
+  macro expansions per build from the listing; a macro whose
+  expansions exceed 128 B on a build is a thunk candidate.  Home:
+  platform_layer.md; build_system.md § make size; dev/.  Evidence:
+  f03084e.  Tier B.
+- **C4. optimization.md by yield class.**  Restructure the catalog
+  as a way of looking, largest yield first.  Part I, *the yield
+  ladder*, one section per class with the review's measured
+  instances and typical yields: (1) a second implementation of one
+  thing — platform bodies, per-command and per-directive handlers,
+  repeated KERNAL and I/O sequences, scanner copies, render paths,
+  message tails; (2) contract shape — answers in C or in N/Z from
+  the load, results in registers, the callee clears once, unread
+  returns removed, variant entries by `.byte $2C`, RTS dispatch on
+  addresses − 1, an alias instead of a `jmp`; (3) data in place of
+  code — index-selected tags, NUL string tables with shared
+  suffixes, RODATA templates copied, one writer over per-platform
+  tables — and its inverse, arithmetic in place of a 16-byte table;
+  (4) invariants to link time — `.assert` page alignment, contiguity
+  and adjacency, and the runtime checks go; loops over asserted
+  blocks; (5) dead state — write-only cells, banks set for nobody,
+  counts kept for nobody, guards after a transfer; (6) layout —
+  tails beside their densest users, fall-throughs, branches over
+  `jmp`s; (7) macro and seam cost; (8) the peephole catalog, today's
+  38 entries renumbered under it, the April byte counts marked
+  historical and the *Used in* lines kept by Maintenance item 3 or
+  dropped.  Part II, *the survey*: the Code Review lenses as
+  questions per module and per proc, measure first (listing, map,
+  `make size`), a differential sweep as the proof of a rewrite.
+  Home: optimization.md (a CDD cycle of its own); build_system.md's
+  index row.  Tier C.
+- **C5. The TODO's *Measured* lines carry the verdict.**  Each
+  phase's *Measured* line states the estimate, the measured cost
+  and A10's verdict (within bound, or the Scope Creep round it
+  opened).  Home: TODO § v1.1 — plan and its successors.  Tier C.
+
+### Closing summary
+
+The Method held the corpus and the tests held the behaviour, which is
+what let the review cut a sixth of the code without a regression;
+the Method had no eye for cost, so the sixth accumulated — most of it
+in the ported code it had declared optimized seven months earlier,
+the rest in v1.1 phases whose estimate misses it recorded and
+ignored.  Two eyes are proposed: a cost line in every cycle with a
+trigger on a miss (A10, C5), and a standing Code Review with a size
+trend and threshold behind it (A11, A12), fed by a catalog
+reorganised to look for structure before idiom (C4) and by rules
+that stop a port or a platform gate from freezing a shape (B3, B4,
+B5) and tests from keeping dead surface alive (A14).  The next
+Maintenance round triages them from TODO § CDD amendments pending;
+the first size escape analysis is this entry (A13).
+
+---
+
 ## Full CDD Maintenance and Quality Sweep (2026-11-21)
 
 The first whole-repository round since 2026-11-18, after slice 3 and

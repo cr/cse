@@ -834,6 +834,62 @@ source.  *Universal* amendments tighten the CDD/TDD method itself;
 *domain-class* amendments apply only to projects of a particular
 shape; *project-specific* items belong to CSE alone.
 
+- [ ] **Universal — A10, a cost line in every cycle.**  Step 1's
+  delta states a change's expected cost (resident and KCODE bytes per
+  build, cycles on a touched hot path); Step 7 and the budget-raise
+  commit state the measured cost beside it; a miss beyond 50 % or
+  64 B is a Scope Creep trigger before Step 6.  From the v1.1 code
+  review's CDD Log entry (2026-11-26): Phases B–F overshot their
+  estimates 1.3–2.6× with nothing attached to the miss.
+- [ ] **Universal — A11, CDD Code Review as a standing gate.**  A
+  README section after § CDD Quality Sweep: the code-side parallel of
+  CDD Maintenance, per milestone and on A12's trigger, by module on
+  every platform, with the review's fixed objective order (size and
+  efficiency, cycles, simpler and more elegant, readability, stale
+  comments, dead code, duplication, better algorithms) and its lenses
+  (cross-module, cross-platform, cross-caller, data or code,
+  invariant or check, macro cost).  Same entry.
+- [ ] **Universal — A12, the size gate gets a trigger and a trend.**
+  `dev/size_report.py` records a committed per-module snapshot at
+  each milestone and diffs against it (Maintenance item 11, *size
+  trend*); a build grown 4 % since the last Code Review, or a module
+  grown 10 %, puts a Code Review round of the grown modules on the
+  next milestone gate (build_system.md § Size gate).  Same entry.
+- [ ] **Universal — A13, size escape analysis.**  README § Escape
+  Analysis: a review that removes more than 5 % of a module traces
+  the miss (the optimization.md class, the Code Review lens, the
+  Method step) to an amendment or a catalog entry.  Same entry, its
+  first instance.
+- [ ] **Universal — A14, test-only surface is dead surface.**
+  testing.md Principle 2: an export, return, flag or count whose only
+  consumer is a test is not a contract; the TDD Analysis names every
+  test-only consumer a change adds; Maintenance item 7 sweeps
+  `.export`s with no product `.import`.  Same entry (`dbg_bp_count`,
+  `io_repc`, `mode_parse`'s operand count).
+- [ ] **Domain-class — B3, a byte-identity gate comes with a backport
+  round.**  A port that gives the new platform a better shape files a
+  *shape backport* item at once; the port's close schedules a Code
+  Review round of the forked modules (platform_layer.md § Gates,
+  § M65).  Same entry (e24eada, 9784b27, dc747ee).
+- [ ] **Domain-class — B4, a port is a baseline.**  A ported module's
+  doc carries "ported YYYY-MM, structural review pending" until a
+  Code Review round has had it (templates/module.md; README Step 7).
+  Same entry (70 % of the review's removed lines were the March/April
+  ports').
+- [ ] **Domain-class — B5, macro and seam cost accounting.**  A macro
+  expanding to more than a 3-byte call states its expansion size and
+  site count in platform_layer.md; `dev/size_report.py` sums macro
+  expansions per build; over 128 B on a build is a thunk candidate.
+  Same entry (f03084e, −497 B).
+- [ ] **Project-specific — C4, optimization.md by yield class.**  The
+  catalog restructured largest yield first — second implementations,
+  contract shape, data in place of code, invariants to link time,
+  dead state, layout, macro cost, then the peephole entries — with a
+  survey method in front and the April counts marked historical; a
+  CDD cycle of its own.  Same entry.
+- [ ] **Project-specific — C5, the *Measured* lines carry A10's
+  verdict** (estimate, measured, within bound or the round it
+  opened).  Same entry.
 - [ ] **Universal — a fix's Step 5 greps the old fact.**  Before a
   change that alters a stated value (an address, a size, a range, a
   mechanism) is committed, grep the corpus for the old value and its
