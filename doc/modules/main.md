@@ -148,7 +148,7 @@ interrupt frame below it.
 ### cse_recover
 **In:** any state — reached by `jmp` from `cse_brk_handler` on a BRK
 in kernel code (`in_userland = 0`).
-**Out:** does not return.  SP = `kernel_init_sp` = `STACK_TOP`,
+**Out:** does not return.  SP = `STACK_TOP`,
 `hw_reinit_body`, `end_debug_body`, `refresh_body`, then
 `main_loop_top`.  A second entry before the first finished
 (`warm_guard`) jumps to the platform's cold-start fallback,
@@ -159,7 +159,7 @@ in kernel code (`in_userland = 0`).
 ### cse_end_debug
 **In:** a gate set `warm_cont` (or not) and jumped here — `repl.s`'s
 `a` and `j`/`g` gates on "yes".
-**Out:** does not return.  SP = `kernel_init_sp`, `end_debug_body`,
+**Out:** does not return.  SP = `STACK_TOP`, `end_debug_body`,
 `main_loop_top`.
 **Clobbers:** everything.
 
@@ -246,14 +246,14 @@ break panel), `show_prompt`, and into `main_loop` — which leaves for
 Reached from `_main`, `handler_finalize`, `cse_recover`,
 `cse_end_debug` and (falling through) `cse_refresh`.
 
-**State** — **BSS (2 bytes):** on c64; 57 on m65, which has no
+**State** — **BSS (1 byte):** on c64; 56 on m65, which has no
 `_irq_saved_a` and adds `vec_buf` (main.s keeps no mutable byte in
 CODE — [memory_design.md](../memory_design.md): no self-modifying
-code)
+code).  The warmstart SP is the constant `STACK_TOP`, the SP cold
+init enters the REPL with.
 
 | Variable | Exported | Purpose |
 |---|---|---|
-| `kernel_init_sp` | no | SP for `cse_end_debug`; `tsx` at the end of cold init (`STACK_TOP`), `STACK_TOP` again by `cse_recover`. |
 | `_irq_saved_a` | no | (c64 only) A while `cse_brk_handler_early` / `bank_out_stub` work. |
 | `vec_buf` | no | (m65 only, `VEC_SIZE` = 56 bytes) the KERNAL's vector table, read and written through `VECTOR` by `setup_interrupts`. |
 
@@ -299,8 +299,9 @@ Runs once after `loader.s` jumps to `_main`.  Sequence is
 ordered by dependency: each step's prerequisites are satisfied
 by earlier steps, with no hidden cross-subsystem reach-ins.
 
-1. **Keyboard / charset-switch setup.**  `KEY_REPEAT` |= $80;
-   `$0291` = $80 (disable C= + SHIFT charset toggle).
+1. **Keyboard / charset-switch setup.**  `KEY_REPEAT` = $80 (every
+   key repeats; with bit 7 set the KERNAL ignores bit 6); `$0291` =
+   $80 (disable C= + SHIFT charset toggle).
 2. **Save $01-$7F to `COLD_ZP`** (RAM under the KERNAL) so
    `cse_exit_to_basic` can restore BASIC's ZP and CPU port; then
    `warm_guard` and `stop_cooldown` = 0 — CSE's ZP holds BASIC's
@@ -322,21 +323,21 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 8. **`define_ws_syms`** — register `workstart` and `workend`
    (`clip_base - 1`, so after step 7).
 9. **CPU-mode default** — `asm_cpu = DEFAULT_CPU`.
-10. **Free-ZP fill** — `$FF` from `cse_zp_end` up to `ZP_FILL_END`
-    − 1, compared before each store: none on c64 (CSE's ZP is full,
-    `__ZP_LAST__` = `$80`, so the user's `$80` is never written).
+10. **Free-ZP fill** — absent on c64: CSE's ZP is full
+    (`__ZP_LAST__` = `ZP_FILL_END` = `$80`, asserted at link time), so
+    there is nothing to fill and the user's `$80` is never written.
 11. **Workspace fill** — `$00` from `$0800` up to the page of
-    `cse_start` (this also wipes the BASIC stub and the loader).
+    `cse_start`, by pages (this also wipes the BASIC stub and the
+    loader).
 12. **I/O + screen** — `io_init`, `theme_init`, `reset_screen`,
     `set_charset` (the lower/upper-case set, as in `hw_reinit_body`).
 13. **Global state** — `reset_globals` (as in `hw_reinit_body`).
 14. **Splash** — version line, `cmd_info` in splash mode (its rows:
     [repl.md § Splash screen](repl.md#splash-screen)), manual line,
-    cursor to the prompt row.
-15. **Capture `kernel_init_sp`** — `tsx; stx kernel_init_sp`.
-16. **`jmp main_loop_top`** — enter the REPL.  The screen is not
-    cleared again, so the splash stays; the prompt is drawn by
-    `main_loop_top`'s `show_prompt`.
+    cursor to the prompt row (`prompt_row`, `refresh_body`'s tail).
+15. **`jmp main_loop_top`** — enter the REPL, SP = `STACK_TOP`.  The
+    screen is not cleared again, so the splash stays; the prompt is
+    drawn by `main_loop_top`'s `show_prompt`.
 
 **On m65** the steps differ as follows; the others run as they are.
 
@@ -347,7 +348,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 | 3 | absent: no BASIC ROM to unmap — the CSE map is in place since `stub_cold` |
 | 4 | `setup_interrupts`' m65 body (Interface above) |
 | 5 | `dbg_init` without the CPU-port seeds: there are no ZP save buffers ([mem.md § ZP swap on m65](mem.md#zp-swap-on-m65)) |
-| 10 | the free part of CSE's base page is filled, from `cse_zp_end` up to the stub (`ZP_FILL_END` = `<STUB_BASE`); base page 0, the user's, is not touched |
+| 10 | `$FF` over the free part of CSE's base page, from `cse_zp_end` up to the stub (`ZP_FILL_END` = `<STUB_BASE`), compared before each store (a full page writes nothing); base page 0, the user's, is not touched |
 | 11 | `$00` over the program region (`PROG_LO`–`PROG_HI`) by one DMA fill job (this wipes the PRG image and the loader, as on the C64) |
 | 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` is screen.s's m65 body ([screen.md](screen.md)); `set_charset` sends `$0E` through `BSOUT` |
 | 13 | `reset_globals` sets `cur_addr` to `workstart` (`$2000`): `$0800` is the screen |
@@ -380,13 +381,13 @@ triggering event), not what it does:
 They compose the three body subroutines (Interface above):
 
 ```
-cse_recover:     ldx #STACK_TOP / txs / stx kernel_init_sp
+cse_recover:     ldx #STACK_TOP / txs
                  jsr hw_reinit_body
                  jsr end_debug_body
                  jsr refresh_body
                  jmp main_loop_top
 
-cse_end_debug:   ldx kernel_init_sp / txs
+cse_end_debug:   ldx #STACK_TOP / txs
                  jsr end_debug_body
                  jmp main_loop_top
 
@@ -478,7 +479,7 @@ once and the loop's own stack use is balanced:
 | `handler_finalize` (end of every userland break) | `reg_sp` — the user's SP at the break |
 | `cse_refresh` | `reg_sp` (`STACK_TOP` without a session) |
 | `cse_recover` | `STACK_TOP` |
-| `cse_end_debug` | `kernel_init_sp` (`STACK_TOP`) |
+| `cse_end_debug` | `STACK_TOP` |
 
 The kernel runs on the user's stack page below `reg_sp`, so the
 user's frames — the `brk_stub` sentinel among them — survive a break

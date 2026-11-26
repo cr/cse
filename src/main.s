@@ -153,10 +153,6 @@ CH_ESC       = $1B
 ; hygiene_after_userland on an NMI break (STOP was held to cause it; the
 ; stale CH_STOP in the buffer is swallowed); cleared by main_loop's
 ; @wait poll as soon as the STOP key is up, so the next press counts.
-kernel_init_sp:    .res 1      ; setjmp SP target for cse_recover /
-                                ; cse_end_debug / cse_refresh; also
-                                ; captured once by cold init.  Normal
-                                ; break/resume longjmps to reg_sp.
 .ifdef PLATFORM_C64
 _irq_saved_a:      .res 1      ; scratch for cse_brk_handler_early's
                                 ; @irq_path: user A is saved here
@@ -234,10 +230,8 @@ FK_F2 = * - fk_keys + 1
 .proc _main
         ; ── 1. Keyboard / charset-switch setup ──
 .ifdef PLATFORM_C64
-        lda KEY_REPEAT
-        ora #$80
-        sta KEY_REPEAT
-        lda #$80
+        lda #$80                ; every key repeats (bit 7 set: the
+        sta KEY_REPEAT          ;   KERNAL ignores bit 6 then)
         sta CHARSET_LOCK
 .else
         jsr io_cse_keys         ; SYSFLAGS: raw F-keys, Mega+Shift locked
@@ -248,17 +242,16 @@ FK_F2 = * - fk_keys + 1
         ; m65: both absent — Q is a Hypervisor reset, and the CSE map
         ; has no BASIC ROM in it (doc/modules/main.md § Layer 1).
 .ifdef PLATFORM_C64
-        ldx #0
+        ldx #$7E
 @save_zp:
         lda CPU_PORT,x
         sta COLD_ZP,x
-        inx
-        cpx #$7F
-        bne @save_zp
+        dex
+        bpl @save_zp
         ; The ZP cells in the old holes hold BASIC's bytes; the two read
         ; before any write start at 0 (main_key and run_user_pending are
         ; written first: main_loop, reset_globals).
-        ldx #0
+        inx                     ; X = 0
         stx warm_guard
         stx stop_cooldown
 
@@ -294,16 +287,22 @@ FK_F2 = * - fk_keys + 1
         lda #DEFAULT_CPU
         sta asm_cpu
 
-        ; ── 10. Fill free ZP with $FF ──
+        ; ── 10. Fill free ZP with $FF (m65: CSE's base page; c64:
+        ;       none is free, zp.md) ──
+.ifdef PLATFORM_M65
         jsr cse_zp_end
         tax
         lda #$FF
-@zp:    cpx #ZP_FILL_END        ; compared first: none may be free (c64,
-        bcs @zp_done            ;   zp.md), and $80 is the user's
+@zp:    cpx #ZP_FILL_END        ; compared first: the page may be full
+        bcs @zp_done
         sta ZP_BASE,x
         inx
         bcc @zp                 ; (always: C=0 from the cpx)
 @zp_done:
+.else
+        .import __ZP_LAST__
+        .assert __ZP_LAST__ = ZP_FILL_END, error, "c64: a free ZP byte, which cold init would fill"
+.endif
 
         ; ── 11. Fill free workspace with $00 ──
 .ifdef PLATFORM_M65
@@ -316,19 +315,20 @@ FK_F2 = * - fk_keys + 1
         lda #<prog_fill_job
         sta DMA_START_ENH
 .else
-        lda #<WORKSTART
-        sta rp_ptr
+        ; by pages, up to cse_start's
+        jsr cse_start           ; X = its page
+        ldy #<WORKSTART         ; (0: page-aligned)
+        sty rp_ptr
         lda #>WORKSTART
         sta rp_ptr+1
-        jsr cse_start
-        ldy #0
         tya
-@work:  FAR_STA rp_ptr
-        inc rp_ptr
-        bne :+
-        inc rp_ptr+1
-:       cpx rp_ptr+1
+@work:  sta (rp_ptr),y
+        iny
         bne @work
+        inc rp_ptr+1
+        cpx rp_ptr+1
+        bne @work
+        .assert <WORKSTART = 0, error, "the workspace fill goes by pages"
 .endif
 
         ; ── 12. I/O + screen ──
@@ -359,17 +359,11 @@ FK_F2 = * - fk_keys + 1
         lda #<s_manual
         ldx #>s_manual
         jsr log_info
-        ; Prompt row
-        lda LAST_ROW
-        jsr splash_row
-        jsr io_clear_eol
+        jsr prompt_row
 
-        ; ── 15. Capture kernel_init_sp (fault-recovery target only) ──
-        tsx
-        stx kernel_init_sp
-
-        ; ── 16. Enter the REPL.  Splash is already drawn; the prompt
-        ;       is drawn by main_loop_top's first `jsr show_prompt`.
+        ; ── 15. Enter the REPL (SP = STACK_TOP).  Splash is already
+        ;       drawn; the prompt is drawn by main_loop_top's first
+        ;       `jsr show_prompt`.
         jmp main_loop_top
 .endproc
 
@@ -404,9 +398,6 @@ cse_recover:
 
         ldx #STACK_TOP
         txs
-        stx kernel_init_sp              ; X=STACK_TOP, captured for end_debug
-                                        ; / refresh; SP doesn't change
-                                        ; across the balanced jsrs below
         jsr hw_reinit_body
         jsr end_debug_body              ; fault → context is suspect
         jsr refresh_body
@@ -420,7 +411,7 @@ cse_recover:
 
 ; ── cse_end_debug — explicit debug-session termination ──────
 cse_end_debug:
-        ldx kernel_init_sp
+        ldx #STACK_TOP
         txs
         jsr end_debug_body
         jmp main_loop_top
@@ -440,14 +431,11 @@ cse_exit_to_basic:
         sta CHARSET_LOCK
         KCALL RESTOR
         BANK_FORCE_OUT          ; COLD_ZP is under the KERNAL
-        ldx #1
-@rzp:   lda COLD_ZP,x
+        ldx #$7E
+@rzp:   lda COLD_ZP,x           ; $7F down to $02, then $01 last
         sta CPU_PORT,x
-        inx
-        cpx #$7F
-        bne @rzp
-        lda COLD_ZP
-        sta CPU_PORT
+        dex
+        bpl @rzp
         cli
         lda #0
         sta BASIC_START - 1
@@ -1297,6 +1285,9 @@ refresh_body:
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
 .endif
         jsr reset_screen
+; prompt_row — the cursor to the last row, column 0, that row cleared
+; (_main's splash too).  Clobbers A, X, Y.
+prompt_row:
         lda LAST_ROW
         jsr splash_row
         jmp io_clear_eol                ; tail-call

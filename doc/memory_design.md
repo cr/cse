@@ -317,7 +317,7 @@ recopy).  Their bodies and order are owned by
 | Entry point | Reason | Composes |
 |-------------|--------|----------|
 | `cse_recover` | Internal CSE fault (unexpected BRK in kernel code) | hw_reinit + end_debug + refresh; SP := `STACK_TOP` |
-| `cse_end_debug` | The user ended the debug session (a `y` at a gate) | end_debug; SP := `kernel_init_sp` |
+| `cse_end_debug` | The user ended the debug session (a `y` at a gate) | end_debug; SP := `STACK_TOP` |
 | `cse_refresh` | The user asked for the view back (RUN/STOP+RESTORE in kernel mode, CLR, `R`, the m65 ESC 4 / 5 / 8 switch) | refresh; SP := `reg_sp` (the session's user stack is kept) |
 
 A fault recovery also resets the REPL globals (`state`, `cur_addr`,
