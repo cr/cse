@@ -1578,3 +1578,18 @@ def test_restore_mid_assembly_keeps_the_repls_cpu(s):
     e.press_stop(); e.press_restore(); e.run_steps(2000); e.release_stop()
     s.idle()
     assert s.v("asm_cpu") == 4
+
+
+def test_restore_disarms_esc(s):
+    """ESC, then RUN/STOP+RESTORE: refresh_body clears esc_armed (main.md
+    § refresh_body), so the next `4` is a typed character, not the 40 ×
+    25 switch.  Before, the mode switched."""
+    e = s.e
+    width = s.width
+    s.keys(bytes([0x1B]))
+    assert s.v("esc_armed") == 1
+    e.press_stop(); e.press_restore(); e.run_steps(2000); e.release_stop()
+    s.idle()
+    assert s.v("esc_armed") == 0
+    s.keys(b"4")
+    assert s.width == width

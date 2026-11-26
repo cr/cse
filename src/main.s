@@ -1287,6 +1287,7 @@ refresh_body:
         sta ed_prompt           ; a prompt does not outlive the editor's view
         sta fk_chain            ; a key chain ends (main.md § Layer 4)
 .ifdef PLATFORM_M65
+        sta esc_armed           ; an ESC before the RESTORE arms nothing
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
 .endif
         jsr asm_abort           ; nor an abandoned assembly's .cpu

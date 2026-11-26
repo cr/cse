@@ -684,14 +684,6 @@ marked.
 
 Real in the code but unreachable today, or theoretical.
 
-- [ ] **m65: `esc_armed` survives `cse_refresh`.**  ESC, then
-  RUN/STOP+RESTORE, then `4` switches to 40 columns instead of typing
-  `4` (M65Emu, 2026-11-26 sweep).  On the machine the held RUN/STOP
-  probably reaches `main_loop` as a key first and clears it; the
-  harness cannot deliver STOP as a key, so unconfirmed there.  Clear it
-  in `refresh_body` with the other key state, or close with a hardware
-  check.
-
 - [ ] **`io_puthex2` writes past the last column.**  It stores its two
   digits at Y and Y + 1 with no bound, so a hex pair started in the
   last column puts its second digit into the next row's first cell
@@ -5113,6 +5105,15 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
 
 ### Fixed bugs
 
+- [x] (fixed 2026-11-26, the sweep's bug round) **m65: `esc_armed`
+  survived `cse_refresh`.**  ESC, then RUN/STOP+RESTORE, then `4`
+  switched to 40 columns instead of typing `4` (filed as latent: on the
+  machine the held RUN/STOP may reach `main_loop` as a key first).  Fix:
+  `refresh_body` clears it with the other key state (main.md §
+  refresh_body), +2 B m65.  Test: test_m65_repl.py
+  `test_restore_disarms_esc` (failed before).  *Escape.*  As the
+  `.cpu` leak's: the warm starts' reset set was never enumerated (C7).
+
 - [x] (fixed 2026-11-26, the sweep's bug round) **`.cpu` leaked into
   the REPL when an assembly was abandoned.**  `asm_assemble` put the
   caller's CPU back only at its normal end, so RUN/STOP+RESTORE during
@@ -5120,8 +5121,9 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   `.` and `d` used its set (against asm_src.md's `.cpu` scope).  Fix:
   asm_src.s keeps the REPL's CPU in `_cpu_save` outside an assembly —
   `asm_set_cpu` sets both (cold init, `u`), `asm_abort` puts it back
-  (main.s's `refresh_body`).  +14 B on both C64 builds; m65 unchanged
-  (estimate +14).  Tests: test_kernel_transition.py
+  (main.s's `refresh_body`).  +14 B on every build (estimate +14; the
+  m65's +14 B was budgeted a commit late, a stale m65 object having hid
+  it).  Tests: test_kernel_transition.py
   `TestRestoreKeepsTheReplsCpu` (the mid-assembly case failed before;
   `u`'s choice survives a RESTORE at the prompt), test_m65_repl.py
   `test_restore_mid_assembly_keeps_the_repls_cpu` (both ROMs; failed

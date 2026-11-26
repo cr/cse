@@ -214,7 +214,8 @@ Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`.
 **In:** none
 **Out:** `state = ST_REPL`; `$01 = $36` and `kernal_out = 0` (an NMI
 can land inside a bank-out window, e.g. RUN/STOP+RESTORE during `a`,
-which abandons the assembly); on m65 `expr_reset` (expr.md: the
+which abandons the assembly); on m65 `esc_armed = 0` (an ESC before
+RUN/STOP+RESTORE arms nothing after it) and `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
 cleared); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
 24), column 0, that row cleared.  Also `ed_prompt = 0` (a find or
