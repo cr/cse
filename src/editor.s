@@ -470,105 +470,57 @@ _ed_cur_row:
 @done:  rts
 .endproc
 
-; ── prev_line_start — retreat ed_scr to start of previous line ─
-; Input/Output: ed_scr
-; Clobbers: A, Y
-.proc prev_line_start
-        FAR_BANK ed_tmp, BANK_SRC       ; ed_tmp walks the buffer here
-        ; If ed_scr == gap_hi → set to gap_lo
+; ── _ed_scr_back — ed_scr one byte back in the text, over the gap: at
+; gap_hi it continues from gap_lo (the same place), so only the text's
+; bytes are read.  C=1: A = the byte now at ed_scr; C=0: ed_scr was at
+; buf_base (page-aligned: a zero low byte, then the high byte), kept.
+; Clobbers A, Y.
+.proc _ed_scr_back
         lda ed_scr
         cmp gap_hi
-        bne @not_gap1
+        bne @base
         lda ed_scr+1
         cmp gap_hi+1
-        bne @not_gap1
-        jsr _ed_scr_glo
-@not_gap1:
-        ; If ed_scr <= buf_base → return buf_base
+        bne @base
+        jsr _ed_scr_glo         ; at gap_hi: from gap_lo
+@base:  lda ed_scr
+        bne @lo                 ; not on a page start: past buf_base
         lda ed_scr+1
         cmp buf_base+1
-        bcc @at_base
-        bne @step_back
-        lda ed_scr
-        cmp buf_base
-        bcc @at_base
-        beq @at_base
-@step_back:
-        ; --ed_scr (step back over $0D of current line end)
-        lda ed_scr
-        bne :+
+        clc
+        beq @r                  ; at buf_base (C=0)
         dec ed_scr+1
-:       dec ed_scr
-        ; Skip gap backwards
-        lda ed_scr
-        cmp gap_hi
-        bne @scan_back
-        lda ed_scr+1
-        cmp gap_hi+1
-        bne @scan_back
-        jsr _ed_scr_glo
-@scan_back:
-        ; Scan backwards to previous $0D or buf_base
-@bloop:
-        ; Check ed_scr > buf_base
-        lda ed_scr+1
-        cmp buf_base+1
-        bcc @at_base
-        bne @check_prev
-        lda ed_scr
-        cmp buf_base
-        bcc @at_base
-        beq @done               ; at buf_base → this is the start
-@check_prev:
-        ; Look at byte before ed_scr
-        ; prev = ed_scr - 1
-        lda ed_scr
-        sec
-        sbc #1
-        sta ed_tmp
-        lda ed_scr+1
-        sbc #0
-        sta ed_tmp+1
-        ; Skip gap for prev
-        lda ed_tmp
-        cmp gap_hi
-        bne @no_gap_prev
-        lda ed_tmp+1
-        cmp gap_hi+1
-        bne @no_gap_prev
-        lda gap_lo
-        sta ed_tmp
-        lda gap_lo+1
-        sta ed_tmp+1
-@no_gap_prev:
-        ; Check prev < buf_base
-        lda ed_tmp+1
-        cmp buf_base+1
-        bcc @done               ; prev < buf_base → stop
-        bne @check_cr
-        lda ed_tmp
-        cmp buf_base
-        bcc @done
-@check_cr:
-        ; Check if *prev == $0D
+@lo:    dec ed_scr
         ldy #0
-        FAR_LDA ed_tmp
-        cmp #$0D
-        beq @done               ; found previous line's CR
-        ; ed_scr = prev
-        lda ed_tmp
-        sta ed_scr
-        lda ed_tmp+1
-        sta ed_scr+1
-        jmp @bloop
-
-@at_base:
-        lda buf_base
-        sta ed_scr
-        lda buf_base+1
-        sta ed_scr+1
-@done:  rts
+        FAR_LDA ed_scr
+        sec
+@r:     rts
 .endproc
+
+; ── prev_line_start — ed_scr (a line's start) back to the previous
+; line's start (buf_base stays).  Clobbers A, Y.
+prev_line_start:
+        jsr _ed_scr_back        ; over the CR that ends the line before
+        bcs _line_back
+        rts                     ; at buf_base
+
+; ── find_line_start — ed_scr = the start of the cursor's line (just
+; past the preceding $0D, or buf_base at the top of the buffer).  Does
+; NOT move the gap.  Shared by visual_col, cursor_line_vwidth, the
+; tab strips (_strip_label_tab, _strip_leading_tab), _view_fix,
+; ed_handle_key and enter_editor.
+; Clobbers: A, Y.  Preserves X.
+find_line_start:
+        jsr _ed_scr_glo
+_line_back:                     ; ed_scr back to its line's start
+        jsr _ed_scr_back
+        bcc @r                  ; buf_base
+        cmp #$0D
+        bne _line_back
+        inc ed_scr              ; past the CR (at most gap_lo)
+        bne @r
+        inc ed_scr+1
+@r:     rts
 
 ; ── st_hex4 — write 4 reversed hex digits to screen ──────────
 ; Input: ed_scr = screen destination, ed_tmp = 16-bit value
@@ -1158,46 +1110,6 @@ _ed_cur_row:
         .segment "BSS"      ; CODE stays read-only
 @vw_save: .res 1
         .segment "CODE"
-.endproc
-
-; ── find_line_start — walk gap_lo back to the line start ──────
-; Sets ed_scr to the start of the cursor's line (just past the
-; preceding $0D, or buf_base at the top of the buffer).  Does
-; NOT move the gap.  Shared by visual_col, cursor_line_vwidth, the
-; tab strips (_strip_label_tab, _strip_leading_tab), _view_fix,
-; ed_handle_key and enter_editor.
-; Clobbers: A, Y, ed_tmp.  Preserves X.
-.proc find_line_start
-        jsr _ed_scr_glo
-        FAR_BANK ed_tmp, BANK_SRC       ; ed_tmp walks the buffer here
-@back:
-        lda ed_scr+1
-        cmp buf_base+1
-        bcc @done
-        bne @check_lo
-        lda ed_scr
-        cmp buf_base
-        bcc @done
-        beq @done
-@check_lo:
-        ; Look at byte before ed_scr
-        lda ed_scr
-        sec
-        sbc #1
-        sta ed_tmp
-        lda ed_scr+1
-        sbc #0
-        sta ed_tmp+1
-        ldy #0
-        FAR_LDA ed_tmp
-        cmp #$0D
-        beq @done               ; CR found → ed_scr is line start
-        lda ed_tmp
-        sta ed_scr
-        lda ed_tmp+1
-        sta ed_scr+1
-        jmp @back
-@done:  rts
 .endproc
 
 ; ── _ins_capped — gb_insert A, taken back when the cursor's line is

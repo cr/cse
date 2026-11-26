@@ -760,6 +760,57 @@ class TestStatusLineNumber:
         assert row[29:33] != "    ", "free address overwritten"
 
 
+class TestLineStartsOverTheGap:
+    """prev_line_start / find_line_start step back over the gap through
+    _ed_scr_back: every byte they read is the text's, never one of the
+    gap's interior (stale copies — poisoned with CRs here)."""
+
+    @staticmethod
+    def _setup(emu, lefts):
+        insert_text(emu, b"AB\rCDE\rFG")
+        for _ in range(lefts):
+            emu.jsr(emu.sym("gb_cursor_left"))
+        w = lambda n: emu.memory[emu.sym(n)] | (emu.memory[emu.sym(n) + 1] << 8)
+        lo, hi = w("gap_lo"), w("gap_hi")
+        for a in range(lo, hi):
+            emu.memory[a] = 0x0D
+        return lo, hi
+
+    @staticmethod
+    def _scr(emu, val=None):
+        a = emu.sym("ed_scr")
+        if val is not None:
+            emu.memory[a], emu.memory[a + 1] = val & 0xFF, val >> 8
+        return emu.memory[a] | (emu.memory[a + 1] << 8)
+
+    @pytest.mark.parametrize("lefts", [3, 4, 5, 6])
+    def test_prev_line_start_from_after_the_gap(self, cse_prg, lefts):
+        """From line 3's start (after the gap) to line 2's, the gap in
+        line 2 (after C, D or E) or at its end."""
+        emu = make_emu(cse_prg)
+        lo, hi = self._setup(emu, lefts)
+        cr = hi + (lefts - 3)                  # line 2's CR, after the gap
+        self._scr(emu, cr + 1)                 # line 3 "FG"
+        emu.jsr(emu.sym("prev_line_start"))
+        start = lo - (6 - lefts)               # "C", before the gap
+        assert self._scr(emu) == start
+
+    def test_prev_line_start_from_the_gap(self, cse_prg):
+        """From line 2's start at gap_hi (the cursor on its first byte)."""
+        emu = make_emu(cse_prg)
+        lo, hi = self._setup(emu, 6)           # the cursor before "C"
+        self._scr(emu, hi)
+        emu.jsr(emu.sym("prev_line_start"))
+        assert self._scr(emu) == lo - 3        # "A"
+
+    @pytest.mark.parametrize("lefts", [3, 4, 5])
+    def test_find_line_start(self, cse_prg, lefts):
+        emu = make_emu(cse_prg)
+        lo, _ = self._setup(emu, lefts)
+        emu.jsr(emu.sym("find_line_start"))
+        assert self._scr(emu) == lo - (6 - lefts)
+
+
 class TestCodeReadOnly:
     """memory_design.md § Design Principles: no self-modifying code —
     editing, cursor movement and rendering write no byte of editor.s's

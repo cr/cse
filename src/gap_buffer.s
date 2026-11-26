@@ -780,10 +780,10 @@ _back_n:
 .endproc
 
 ; ── gb_at_base — Z=1 when the cursor is at the text's start (gap_lo =
-; buf_base).  Clobbers: A
+; buf_base; buf_base is page-aligned: a zero low byte, then the high
+; byte).  Clobbers: A
 .proc gb_at_base
         lda gap_lo
-        cmp buf_base
         bne @r
         lda gap_lo+1
         cmp buf_base+1

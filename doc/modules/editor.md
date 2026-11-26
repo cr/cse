@@ -192,8 +192,9 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `ed_render` / `ed_render_rows` | — / X, Y | — | all `ED_ROWS` rows / a range, then the full status bar |
 | `ed_scroll_up` / `ed_scroll_down` | — | — | § Rendering |
 | `skip_one_line` | `ed_scr` | `ed_scr` (advanced) | advance `ed_scr` past one line |
-| `prev_line_start` | `ed_scr` | `ed_scr` (retreated) | retreat `ed_scr` to previous line start |
-| `find_line_start` | — | `ed_scr` = start of the cursor's line | does not move the gap; preserves X |
+| `_ed_scr_back` | `ed_scr` | C=1: `ed_scr` one byte back, A = that byte; C=0: at `buf_base` | over the gap: at `gap_hi` it continues from `gap_lo`, so it reads the text's bytes only, never the gap's |
+| `prev_line_start` | `ed_scr` = a line's start | `ed_scr` (retreated) | retreat `ed_scr` to previous line start (`_ed_scr_back`); clobbers A, Y |
+| `find_line_start` | — | `ed_scr` = start of the cursor's line | does not move the gap (`_ed_scr_back` from `gap_lo`); clobbers A, Y, preserves X |
 | `visual_col` | — | A = column | visual column of the cursor (0..254) |
 | `line_vwidth` | `ed_scr` = line start | A = width | visual width up to CR/EOF; `$FF` on 8-bit overflow |
 | `cursor_line_vwidth` | — | A = width | `find_line_start` + `line_vwidth`; `_ins_capped`'s measure |

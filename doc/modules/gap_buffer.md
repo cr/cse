@@ -83,8 +83,8 @@ wherever they are set into the text (`FAR_BANK`): `gap_lo`, `gap_hi`,
 `buf_base` and `ed_top_ptr` live in the text, so `gb_init` sets their
 banks once and every other site rewrites their offsets only; the
 shared scratch pointers get theirs in the routine that points them —
-`ed_tmp` in editor.s's `find_line_start` and `prev_line_start`,
-`ed_scr` / `save_ptr` in `gb_ensure_room`'s copy
+`ed_tmp` in editor.s's find (`_match`), `ed_scr` / `save_ptr` in
+`gb_ensure_room`'s copy
 and the clipboard routines, and `read_ptr` in `ed_read_rewind`
 (`BANK_SRC`); `ed_read_line`'s
 destination and `ed_insert_string`'s text are in CSE's view
@@ -210,7 +210,8 @@ across the gap.  No-op at the respective buffer end (`buf_base` /
 ### gb_at_base
 **In:** none
 **Out:** Z=1 when the cursor is at the text's start (`gap_lo =
-buf_base`), Z=0 otherwise.  The test of `gb_backspace`,
+buf_base`), Z=0 otherwise — `buf_base` page-aligned: a zero low byte
+and the high byte equal.  The test of `gb_backspace`,
 `gb_cursor_left`, `gb_home` and editor.s's.
 **Clobbers:** A.
 
