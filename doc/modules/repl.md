@@ -78,6 +78,8 @@ flat current address as `H.AAAA:`, [§ Banks](#banks-m65)); cursor
 after the colon (column 5 for `AAAA:`).  Nothing else on the row
 changes (clearing the row is the previous handler's job,
 [§ Command handler principles](#command-handler-principles)).
+`rp_addr` (on m65 also `rp_flat` / `rp_bank`) = the current address:
+the row is `io_addr_cmd`'s writer, the command's `AAAA:` prefix.
 **Clobbers:** A, X, Y (and cse_io's screen pointer).
 
 ### cmd_info

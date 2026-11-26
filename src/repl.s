@@ -216,7 +216,7 @@ cur_addr:      .res 2          ; current memory address (init by main.s)
 ; The address spaces (repl.md § Banks): the current address's and the
 ; command's (rp_addr's).  A flag is $80 for a flat address (bit 7: bit /
 ; bmi keep A), 0 for a CPU address; a bank word is a flat address's
-; bits 16-27 (bank, megabyte).  SPC_CUR / SPC_RP index the block.
+; bits 16-27 (bank, megabyte).  SPC_RP / SPC_TMP index the block.
 spc:
 cur_flat:       .res 1
 cur_bank:       .res 2
@@ -224,7 +224,6 @@ rp_flat:        .res 1
 rp_bank:        .res 2
 tmp_flat:       .res 1          ; `M`'s rows: a flat address to print
 tmp_bank:       .res 2
-SPC_CUR = cur_flat - spc
 SPC_RP  = rp_flat - spc
 SPC_TMP = tmp_flat - spc
 map_start:      .res 1          ; `M`: the run's first and last 4 K page,
@@ -365,21 +364,11 @@ nl_clear:
 
 ; ───────────────────────────────────────────────────────────
 ; io_addr_cmd — print "XXXX:C" at column 0
-;   rp_addr = address, A = command char
+;   rp_addr = address, A = command char.  Clobbers A, X, Y.
 ; ───────────────────────────────────────────────────────────
 io_addr_cmd:
         pha
-        lda #0
-        sta IO_CX
-.ifdef PLATFORM_M65
-        ldx #SPC_RP
-        jsr put_bank
-.endif
-        lda rp_addr
-        ldx rp_addr+1
-        jsr io_puthex4
-        lda #':'
-        jsr io_putc
+        jsr io_addr
         pla
         jmp io_putc
 
@@ -611,7 +600,7 @@ lens_at_y:
 
 ; ───────────────────────────────────────────────────────────
 ; put_bank — the flat prefix `H.` of an address, if it is flat.
-; In: X = SPC_CUR or SPC_RP.  Prints the bank word's digits (one to
+; In: X = SPC_RP or SPC_TMP.  Prints the bank word's digits (one to
 ; three: the megabyte nibble when nonzero, then the bank — one digit
 ; below $10) and the dot; nothing for a CPU address.
 ; Clobbers: A, X, Y.
@@ -1913,10 +1902,14 @@ try_addr_or_err:
 .endproc
 
 ; ───────────────────────────────────────────────────────────
-; sym_set_curaddr — sym_lookup(sym_name), copy sym_val to cur_addr on hit
-;   Returns C=0 if symbol found and cur_addr updated, C=1 otherwise.
+; sym_set_curaddr — sym_lookup("main"), copy sym_val to cur_addr on hit
+;   (`g`, `a`).  Returns C=0 if found and cur_addr updated, C=1 otherwise.
 ; ───────────────────────────────────────────────────────────
 .proc sym_set_curaddr
+        lda #<str_main
+        sta sym_name
+        lda #>str_main
+        sta sym_name+1
         jsr sym_lookup
         bcs @r
         lda sym_val
@@ -1959,17 +1952,6 @@ try_addr_or_err:
         jmp log_close
 .endproc
 
-; ───────────────────────────────────────────────────────────
-; calc_put_u8_hex — print small-value form "  $XX" from expr_val
-; ───────────────────────────────────────────────────────────
-.proc calc_put_u8_hex
-        puts str_2sp
-        lda #'$'
-        jsr io_putc
-        lda expr_val
-        jmp io_puthex2
-.endproc
-
 ; ═══════════════════════════════════════════════════════════
 ; read_line — read current screen row into line_buf
 ;
@@ -1980,15 +1962,11 @@ try_addr_or_err:
 ;   line_buf  = NUL-terminated text, trailing spaces trimmed
 ;
 ; Notes:
-; - Reverse-video bit is stripped.
-; - CSE uses the lower/upper character set:
-;     $00-$1F = lowercase/symbol block
-;     $20-$3F = space, digits, punctuation
-;     $40-$5F = uppercase/symbol block
-;     $60-$7F = special-character / graphics block
-; - For line-buffer text we normalize only the first block:
-;     screen $00-$1F -> text $40-$5F
-;   Everything else is kept as-is after stripping bit 7.
+; - Reverse-video bit is stripped; scr_to_pet turns each screen code
+;   into PETSCII (the lowercase set: lowercase letters $41-$5A,
+;   SHIFTed letters $C1-$DA, graphics and SHIFT+SPACE $A0-$BF).
+; - All WIDTH columns are read (m65: 40 or 80, the mode's).
+; Clobbers: A, X, Y, rp_ptr.
 ; ═══════════════════════════════════════════════════════════
 .proc read_line
         ldx IO_CY
@@ -2021,21 +1999,24 @@ try_addr_or_err:
 .endproc
 
 ; ═══════════════════════════════════════════════════════════
-; show_prompt — print "AAAA:" at cursor
+; show_prompt — print "AAAA:" for cur_addr at column 0 of the cursor
+; row; io_addr — the same for rp_addr.  rp_addr (m65: and its space)
+; := the current address.  Clobbers A, X, Y.
 ; ═══════════════════════════════════════════════════════════
-.proc show_prompt
+show_prompt:
+        jsr load_curaddr
+io_addr:
         lda #0
         sta IO_CX
 .ifdef PLATFORM_M65
-        ldx #SPC_CUR
+        ldx #SPC_RP
         jsr put_bank
 .endif
-        lda cur_addr
-        ldx cur_addr+1
+        lda rp_addr
+        ldx rp_addr+1
         jsr io_puthex4
         lda #':'
         jmp io_putc
-.endproc
 
 ; ═══════════════════════════════════════════════════════════
 ; zp_stage_prep — user-ZP read redirect for m/. displays.
@@ -3871,15 +3852,11 @@ set_run_mode:
 .proc cmd_brk
         ldy #0
         lda (rp_ptr),y
-        bne :+
-        jmp @list_all
-:       cmp #'*'
-        bne :+
-        jmp @clear_all
-:       cmp #'-'
-        bne :+
-        jmp @delete_one
-:
+        jeq @list_all
+        cmp #'*'
+        jeq @clear_all
+        cmp #'-'
+        jeq @delete_one
 
         ; b ADDR — set breakpoint.  try_expr_or_err parses AND
         ; rejects trailing garbage via the pop-trick — so a bad
@@ -3920,20 +3897,17 @@ set_run_mode:
         jcs _range_err
         lda expr_val
         ldx expr_val+1
-        jsr dbg_bp_set         ; returns slot in A ($FF=full)
+        jsr dbg_bp_set          ; returns slot in A ($FF=full)
 .ifdef PLATFORM_M65
 @echo:  cmp #$FF                ; rp_ptr: the slot's flat address
-        bne :+
-        jmp @full
-:       jsr bp_open_slot
+        jeq @full
+        jsr bp_open_slot
         puts str_colon_sp
         jsr put_rp_flat
         jmp log_close
 .else
         cmp #$FF
-        bne :+
-        jmp @full
-:
+        jeq @full
         jsr bp_open_slot
         puts str_colon_sp
         lda #'$'
@@ -3948,9 +3922,7 @@ set_run_mode:
         ldx #0                  ; slot index
 @list:
         cpx #8
-        bcc :+
-        jmp @done
-:
+        jcs @done
         stx rp_save
         txa
         jsr bp_open_slot
@@ -5320,11 +5292,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
 
 @h_g:   ; g — go (sym_lookup "main")
         jsr cur_stash           ; (as `j`)
-        lda #<str_main
-        sta sym_name
-        lda #>str_main
-        sta sym_name+1
-        jsr sym_set_curaddr
+        jsr sym_set_curaddr     ; main
         jmp cmd_jmp
 
 @h_k:   ; k — delete source (warn + confirm)
@@ -5454,12 +5422,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         jsr log_info            ; "; ok" on its own line
         ; Print executable save command (handles its own newline)
         jsr seg_print_save
-        ; sym_lookup("main") — ZP interface
-        lda #<str_main
-        sta sym_name
-        lda #>str_main
-        sta sym_name+1
-        jsr sym_set_curaddr
+        jsr sym_set_curaddr     ; cur_addr := main
         jmp @a_tail
 @a_errors:
         ldy #LOG_INFO
@@ -5508,16 +5471,17 @@ cmd_info_full:                  ; `i`: C=0, the full map
         ora expr_val+3
         jne calc_32             ; outside 16 bits: the 32-bit row
 .endif
-        lda expr_val+1
-        bne @calc_16bit         ; >= 256: $xxxx, whatever the low byte
-        jsr calc_put_u8_hex
-        jmp @calc_dec
+        lda expr_val+1          ; < 256: "  $xx"; else "$xxxx", whatever
+        bne @calc_16bit         ;   the low byte
+        puts str_2sp
 @calc_16bit:
         lda #'$'
         jsr io_putc
-        lda expr_val
-        ldx expr_val+1
-        jsr io_puthex4
+        lda expr_val+1
+        beq :+
+        jsr io_puthex2
+:       lda expr_val
+        jsr io_puthex2
 
 @calc_dec:
         ; decimal: "  " then 5-digit space-padded
