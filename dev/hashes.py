@@ -254,6 +254,158 @@ class mn6(_MnHash):
 
 
 # ====================================================================
+# mn6c — rank 12 candidate: C1=11, C3=1, A=1, B=97
+# ====================================================================
+
+class mn6c(_MnHash):
+    """Candidate 6-bit hash (rank 12): C1=11, C3=1, fp=(c1+c2×97)&$FF.
+
+    Hash formula:        h = (c1*11 + c3*1 + T[c2]) & 0x3F
+    Fingerprint formula: fp = (c1 + c2*97) & 0xFF
+
+    6502 arithmetic cost:
+        c3*1  — completely free (C3=1; just add c3 directly)
+        fp c1 — completely free (A=1; just load c1, no multiply)
+        c1*11 — 11 = 8+2+1: LDA c1; STA tmp; ASL; STA tmp2; ASL; ASL; CLC;
+                ADC tmp2; ADC tmp  (three-term; costs ~6 instructions after load)
+
+    C3=1 and A=1 eliminate two of the three multiply steps entirely.
+    18 false positives; all at min_wdl=1.5.
+    """
+
+    BITS       = 6
+    SLOTS      = 64
+    C1         = 11
+    C3         = 1
+    CATEGORIES = frozenset({'legal'})
+
+    T = [
+        0x00,  # 0   @ guard
+        0x14,  # 1   A
+        0x0D,  # 2   B
+        0x03,  # 3   C
+        0x02,  # 4   D
+        0x00,  # 5   E
+        0x00,  # 6   F
+        0x00,  # 7   G
+        0x0C,  # 8   H
+        0x06,  # 9   I
+        0x00,  # 10  J
+        0x00,  # 11  K
+        0x00,  # 12  L
+        0x01,  # 13  M
+        0x00,  # 14  N
+        0x10,  # 15  O
+        0x09,  # 16  P
+        0x00,  # 17  Q
+        0x12,  # 18  R
+        0x01,  # 19  S
+        0x04,  # 20  T
+        0x00,  # 21  U
+        0x10,  # 22  V
+        0x00,  # 23  W
+        0x17,  # 24  X
+        0x06,  # 25  Y
+        0x00,  # 26  Z
+    ]
+
+    FP_C1_COEFF = 1
+    FP_C2_COEFF = 97
+    FP_MAX      = 18
+
+    @classmethod
+    def fingerprint(cls, c1, c2, c3):
+        """fp = (c1 + c2*97) & 0xFF."""
+        return (c1 * cls.FP_C1_COEFF + c2 * cls.FP_C2_COEFF) & 0xFF
+
+    @classmethod
+    def verify_fingerprint(cls):
+        false_positives = super().verify_fingerprint()
+        assert len(false_positives) <= cls.FP_MAX, (
+            f"{cls.__name__}.verify_fingerprint: "
+            f"{len(false_positives)} false positives exceed bound of {cls.FP_MAX}")
+        return false_positives
+
+
+# ====================================================================
+# mn6d — rank 56 candidate: C1=3, C3=1, A=4, B=11
+# ====================================================================
+
+class mn6d(_MnHash):
+    """Candidate 6-bit hash (rank 56): C1=3, C3=1, fp=(c1×4+c2×11)&$FF.
+
+    Hash formula:        h = (c1*3 + c3*1 + T[c2]) & 0x3F
+    Fingerprint formula: fp = (c1*4 + c2*11) & 0xFF
+
+    6502 arithmetic cost:
+        c3*1  — completely free (C3=1; just add c3 directly)
+        c1*3 and fp c1*4 share computation:
+            LDA c1 / STA tmp       ; save c1
+            ASL / ASL              ; A = c1*4  ← store for fingerprint
+            STA fp_tmp
+            SEC / SBC tmp          ; A = c1*4 - c1 = c1*3  ← use for hash
+        The fingerprint c1 term (c1*4) costs zero extra instructions —
+        it is a by-product of computing c1*3 for the hash.
+
+    26 false positives; all at min_wdl=1.5.
+    Most compact combined hash+fingerprint computation of the three candidates.
+    """
+
+    BITS       = 6
+    SLOTS      = 64
+    C1         = 3
+    C3         = 1
+    CATEGORIES = frozenset({'legal'})
+
+    T = [
+        0x00,  # 0   @ guard
+        0x00,  # 1   A
+        0x0E,  # 2   B
+        0x0A,  # 3   C
+        0x02,  # 4   D
+        0x00,  # 5   E
+        0x00,  # 6   F
+        0x00,  # 7   G
+        0x04,  # 8   H
+        0x03,  # 9   I
+        0x00,  # 10  J
+        0x00,  # 11  K
+        0x00,  # 12  L
+        0x17,  # 13  M
+        0x00,  # 14  N
+        0x01,  # 15  O
+        0x08,  # 16  P
+        0x00,  # 17  Q
+        0x0B,  # 18  R
+        0x02,  # 19  S
+        0x07,  # 20  T
+        0x00,  # 21  U
+        0x12,  # 22  V
+        0x00,  # 23  W
+        0x11,  # 24  X
+        0x24,  # 25  Y
+        0x00,  # 26  Z
+    ]
+
+    FP_C1_COEFF = 4
+    FP_C2_COEFF = 11
+    FP_MAX      = 26
+
+    @classmethod
+    def fingerprint(cls, c1, c2, c3):
+        """fp = (c1*4 + c2*11) & 0xFF."""
+        return (c1 * cls.FP_C1_COEFF + c2 * cls.FP_C2_COEFF) & 0xFF
+
+    @classmethod
+    def verify_fingerprint(cls):
+        false_positives = super().verify_fingerprint()
+        assert len(false_positives) <= cls.FP_MAX, (
+            f"{cls.__name__}.verify_fingerprint: "
+            f"{len(false_positives)} false positives exceed bound of {cls.FP_MAX}")
+        return false_positives
+
+
+# ====================================================================
 # mn7 — 7-bit hash, all 114 mnemonics
 # ====================================================================
 
