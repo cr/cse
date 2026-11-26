@@ -76,6 +76,10 @@ class Table:
     def slot(self, k):
         return list(self.m.peek(self.syms.bp_table + k * SLOT, SLOT))
 
+    def count(self):
+        """The set user slots: offset or bank not 0 (breakpoints.md)."""
+        return sum(1 for k in range(BP_SLOTS) if any(self.slot(k)[:3]))
+
     def far_map(self, bank):
         """The program's map: $2000-$7FFF to bank.2000 (a far start's)."""
         self.m.poke(self.syms.um_map, 0xE0 | bank, 0, 0, 0, 0, 0)
@@ -121,19 +125,19 @@ def test_set_flat_takes_the_address_as_it_is(t):
 
 
 def test_a_bank_with_offset_zero_is_a_breakpoint(t):
-    """dbg_bp_count / set's empty-slot test read the bank: 1.0000 is not
-    an empty slot."""
+    """dbg_bp_set's empty-slot test reads the bank: 1.0000 is not an
+    empty slot."""
     t.set_flat(0x0010000)
-    assert t.call("dbg_bp_count")[0] == 1
+    assert t.count() == 1
     assert t.set(0x3000) == (1, False)
-    assert t.call("dbg_bp_count")[0] == 2
+    assert t.count() == 2
 
 
 def test_table_full_after_eight(t):
     for k in range(BP_SLOTS):
         assert t.set(0x3000 + k) == (k, False)
     assert t.set(0x4000) == (0xFF, True)
-    assert t.call("dbg_bp_count")[0] == BP_SLOTS
+    assert t.count() == BP_SLOTS
 
 
 @pytest.mark.parametrize("k", range(BP_SLOTS))
@@ -144,7 +148,7 @@ def test_del_zeroes_exactly_its_six_bytes(t, k):
     for j in range(BP_SLOTS + STEP_SLOTS):
         empty = j == k or j >= BP_SLOTS
         assert (t.slot(j) == [0] * SLOT) == empty, (j, t.slot(j))
-    assert t.call("dbg_bp_count")[0] == BP_SLOTS - 1
+    assert t.count() == BP_SLOTS - 1
 
 
 def test_del_bad_slot_and_the_hit(t):
@@ -159,7 +163,7 @@ def test_clear_keeps_the_step_slots(t):
     t.set(0x3000)
     t.call("step_bp_arm", 0x00, 0x31, y=0)
     t.call("dbg_bp_clear")
-    assert t.call("dbg_bp_count")[0] == 0
+    assert t.count() == 0
     assert t.slot(BP_SLOTS)[:4] == [0x00, 0x31, 0, 0]
 
 
@@ -184,7 +188,7 @@ def test_step_bp_arm_fills_step_slot_y(t, y, k):
     t.call("step_bp_arm", 0x10, 0x30, y=y)
     assert t.slot(BP_SLOTS + k) == [0x10, 0x30, 0x05, 0x00, 0, 1]
     assert t.slot(BP_SLOTS + 1 - k) == [0] * SLOT
-    assert t.call("dbg_bp_count")[0] == 0         # not a user breakpoint
+    assert t.count() == 0         # not a user breakpoint
 
 
 def test_step_find_matches_either_step_slot_only(t):

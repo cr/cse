@@ -57,7 +57,7 @@ on c64, 10 × 6 = 60 on m65.
 
 | Slots | Role | Manipulated by |
 |---|---|---|
-| 0–7 | User-visible breakpoints | `b` command via `dbg_bp_set` / `dbg_bp_del` / `dbg_bp_clear` / `dbg_bp_find` / `dbg_bp_count` |
+| 0–7 | User-visible breakpoints | `b` command via `dbg_bp_set` / `dbg_bp_del` / `dbg_bp_clear` / `dbg_bp_find` |
 | 8–9 | Step-BP pair (alias `step_bp = bp_table + 8 × SLOT_SIZE`: `+ 32` on c64, `+ 48` on m65) | `debugger.s::arm_step_bp` (writes directly; m65 through `step_bp_arm`) + `dbg_step_clear` |
 
 Slot format on c64 (4 bytes; m65's is § Purpose's table):
@@ -92,7 +92,8 @@ and `end_debug_body` (`$FF`).  Readers (`repl.s`): the break panel
 **Out:** `bp_table` zeroed (all 40 bytes; 60 on m65); `dbg_bp_hit = $FF`.
 **Clobbers:** A, X.
 
-Cold-init entry for the table.  Called once at boot by `main.s`'s
+Cold-init entry for the table: `dbg_bp_clear` over all ten slots (the
+two share one body).  Called once at boot by `main.s`'s
 `_main`, never on a warmstart: the table survives `cse_recover`
 ([memory_design.md § Breakpoint invariant](../memory_design.md#breakpoint-invariant)).
 `debugger.s::dbg_init` handles step-state zeroing and ZP-buffer
@@ -107,7 +108,9 @@ If a user-visible slot already holds `addr`, return that slot (C=0)
 and change nothing — an address has at most one breakpoint, so `c`
 past it never re-breaks at the same place.  Otherwise find the first
 empty user-visible slot and install `(addr, saved=0, flags=1)`
-(enabled, not patched).  Search is linear over slots 0–7.
+(enabled, not patched); the saved byte is not written, an empty slot
+being all zero (every routine that empties a slot zeroes all of it).
+Search is linear over slots 0–7.
 
 `addr = $0000` matches the first empty slot as an "existing"
 breakpoint: the call returns C=0 with that slot in A and stores
@@ -116,7 +119,7 @@ nothing (C=1 only when all eight slots are in use).
 ### dbg_bp_del
 **In:** A = slot number (0–7)
 **Out:** C=0 success; C=1 invalid slot (A=$FF)
-**Clobbers:** A, X; on m65 also `bp_tmp`.
+**Clobbers:** A, X, Y; on m65 also `bp_tmp`.
 
 Zero all `SLOT_SIZE` bytes of the indexed slot (4 / 6).  If the slot
 is the one `dbg_bp_hit` names, `dbg_bp_hit` becomes `$FF`: the hit
@@ -128,11 +131,6 @@ slot later.
 **Out:** slots 0–7 zeroed, `dbg_bp_hit = $FF`.  Slots 8–9 (step)
 untouched.
 **Clobbers:** A, X.
-
-### dbg_bp_count
-**In:** none
-**Out:** A = count of non-empty user-visible slots (0–8).
-**Clobbers:** A, X, Y.
 
 ### dbg_bp_find
 **In:** A = addr lo, X = addr hi
@@ -239,7 +237,8 @@ minimal stub (c64), and on m65 with `mem` and no stub.
   returns the existing slot.
 - `TestBpHitInvalidation` — deleting the hit slot, or clearing the
   table, sets `dbg_bp_hit = $FF`.
-- `TestBpCount` — 0/1/many cases.
+- `TestBpCount` — the set slots after set / del / clear, table
+  full (the tests count the slots in `bp_table` themselves).
 - `TestBpPatch` / `TestBpUnpatch` / `TestBpPatchedFlag` — round-trip
   invariant (patch → unpatch → original bytes restored), the
   patched bit.

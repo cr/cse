@@ -8,7 +8,6 @@ Covers the pure-data-structure surface of breakpoints.s (L3):
   * dbg_bp_set   — find empty slot, install (addr, saved, flags)
   * dbg_bp_del   — slot-number delete
   * dbg_bp_clear — wipe all user slots (0–7)
-  * dbg_bp_count — count non-empty slots
   * patch_all    — write $00 at every armed BP addr, save original byte
   * unpatch_all  — restore saved bytes (reverse order for overlap safety)
   * dbg_bp_find  — address → slot lookup
@@ -129,9 +128,10 @@ def cmd_bp_clear(mpu, syms):
     call(mpu, syms.entry)
 
 def cmd_bp_count(mpu, syms):
-    mpu.memory[CMD] = 0x04
-    call(mpu, syms.entry)
-    return mpu.memory[RVAL]
+    """The set user slots, counted here: a slot is set when its address
+    is not $0000 (breakpoints.md § Table layout)."""
+    return sum(1 for i in range(BP_SLOTS)
+               if read_bp_slot(mpu, syms, i)[:2] != (0, 0))
 
 def read_bp_slot(mpu, syms, slot):
     """Read a breakpoint slot: (addr_lo, addr_hi, saved, flags)."""

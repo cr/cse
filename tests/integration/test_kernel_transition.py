@@ -72,6 +72,14 @@ def emu_per_cpu(cse_prg_per_cpu):
     return e
 
 
+def _bp_count(e):
+    """The set user breakpoints (slots 0-7 of bp_table, 4 bytes each), counted
+    here: a slot is set when its address is not $0000 (breakpoints.md
+    § Table layout)."""
+    t = e.sym("bp_table")
+    return sum(1 for k in range(8) if e.memory[t + 4 * k] | e.memory[t + 4 * k + 1])
+
+
 def _cold_init_to_prompt(emu):
     """Run cold init up to the first main_loop_top (i.e. past the
     cold-init userland handoff, splash drawn, ready for input).
@@ -1607,8 +1615,7 @@ class TestRecoverKeepsBreakpoints:
         e.run_until(e.sym("main_loop_top"), start_at=e.sym("cse_recover"),
                     max_cycles=500_000)
         assert e.memory[0x3000] == 0xA9, "patched $00 left in user code"
-        e.jsr(e.sym("dbg_bp_count"))
-        assert e.a == 1, "breakpoint table wiped by cse_recover"
+        assert _bp_count(e) == 1, "breakpoint table wiped by cse_recover"
 
 
 class TestColdPreviewSession:
@@ -2007,8 +2014,7 @@ class TestDuplicateBreakpoint:
         e.memory[0x3001] = 0x60
         s.type("b $3000")
         s.type("b $3000")
-        s.call("dbg_bp_count")
-        assert e.a == 1
+        assert _bp_count(e) == 1
         s.type("j $3000")
         assert s.v("dbg_reason") == DBG_BRK
         s.type("c")
@@ -2249,8 +2255,7 @@ class TestContinueCommand:
         assert s.w("brk_pc") == 0x3001
         s.type("c")
         assert s.v("dbg_reason") == DBG_RTS and s.v("reg_x") == 1
-        s.call("dbg_bp_count")
-        assert e.a == 0, "the hit breakpoint was not deleted"
+        assert _bp_count(e) == 0, "the hit breakpoint was not deleted"
         assert e.memory[0x3001] == 0xE8
 
     def test_c_skips_user_brk(self, session):

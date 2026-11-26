@@ -21,20 +21,19 @@
 ;   $01 = bp_set:   addr at $0B01/$0B02 (lo/hi)
 ;   $02 = bp_del:   slot# at $0B01
 ;   $03 = bp_clear
-;   $04 = bp_count
+;   $04 = (unused: the tests count the slots themselves)
 ;   $05 = bp_patch
 ;   $06 = bp_unpatch
 ;   $07 = bp_find:  addr at $0B01/$0B02 (lo/hi)
 ;   $08 = dbg_step_clear
 ;
 ; Result: A on return; $0B03 = flags (bit 0 = carry)
-;         $0B04 = result value (slot#, count, etc.)
+;         $0B04 = result value (slot#)
 
         .export bp_test_entry
 
         .import bp_init
         .import dbg_bp_set, dbg_bp_del, dbg_bp_clear
-        .import dbg_bp_count
         .import patch_all, unpatch_all
         .import dbg_bp_find
         .import dbg_step_clear
@@ -57,8 +56,6 @@ RVAL    = $0B04
         beq @del
         cmp #$03
         beq @clear
-        cmp #$04
-        beq @count
         cmp #$05
         beq @patch
         cmp #$06
@@ -99,10 +96,6 @@ RVAL    = $0B04
         rts
 
 @clear: jmp dbg_bp_clear
-
-@count: jsr dbg_bp_count
-        sta RVAL
-        rts
 
 @patch: jmp patch_all
 

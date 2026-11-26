@@ -11,8 +11,7 @@
 ; Owns:
 ;   * `bp_table`: unified 10-slot breakpoint table.
 ;     Slots 0–7: user-visible breakpoints (managed by the `b` command
-;                via dbg_bp_set / dbg_bp_del / dbg_bp_clear / dbg_bp_find
-;                / dbg_bp_count).
+;                via dbg_bp_set / dbg_bp_del / dbg_bp_clear / dbg_bp_find).
 ;     Slots 8–9: ad-hoc step BRKs (alias `step_bp`).  patch_all /
 ;                unpatch_all iterate all 10 slots.
 ;     Slot format (bp.inc): c64 4 bytes [addr_lo, addr_hi, saved_byte,
@@ -24,8 +23,9 @@
 ;     end_debug_body in main.s, and by dbg_bp_del / dbg_bp_clear
 ;     here; read by repl.s (break panel, `t`/`o`, `c`).  Lives here
 ;     because its semantics index into bp_table.
-;   * `bp_init`: zeros the table and sets dbg_bp_hit = $FF.  Called
-;     once by _main at cold init (the table survives warmstarts).
+;   * `bp_init`: zeros the table and sets dbg_bp_hit = $FF (dbg_bp_clear
+;     over all 10 slots).  Called once by _main at cold init (the table
+;     survives warmstarts).
 ;   * `patch_all` / `unpatch_all`: iterate all 10 slots, save the
 ;     original byte and overwrite with $00 (BRK opcode) — or restore.
 ;     The shared 10-slot iteration is why the step slots live
@@ -45,7 +45,6 @@
         .export bp_table, step_bp
         .export dbg_bp_hit
         .export dbg_bp_set, dbg_bp_del, dbg_bp_clear
-        .export dbg_bp_count
         .export dbg_bp_find
         .export patch_all, unpatch_all
         .export dbg_step_clear
@@ -65,7 +64,7 @@ PATCHED     = $80                       ; flags bit 7: $00 is in memory
 
 ; Unified breakpoint table — 10 slots × SLOT_SIZE (40 / 60 bytes).
 ; patch_all / unpatch_all iterate all 10 in one loop.
-; bp_set / bp_del / bp_clear / bp_count / bp_find address slots 0–7.
+; bp_set / bp_del / bp_clear / bp_find address slots 0–7.
 bp_table:      .res (BP_SLOTS + STEP_SLOTS) * SLOT_SIZE
 
 ; `step_bp` = slots 8–9 of bp_table; addressed directly by cmd_step
@@ -121,22 +120,6 @@ bp_tmp:        .res 1          ; dbg_bp_del: slot × 2
 ; ── CODE ───────────────────────────────────────────────────────────────
 .segment "CODE"
 
-; ── bp_init ──────────────────────────────────────────────────────────
-; Zero the full breakpoint table (TOTAL_SLOTS x SLOT_SIZE: 40 bytes, m65 60); set dbg_bp_hit = $FF.
-; Called once by _main at cold init, before dbg_init (which handles
-; the step state and the ZP-buffer seed).
-; Clobbers: A, X.
-;
-bp_init:
-        ldx #TOTAL_SLOTS * SLOT_SIZE - 1       ; 39 (m65 59)
-        lda #0
-@z:     sta bp_table,x
-        dex
-        bpl @z
-        lda #$FF
-        sta dbg_bp_hit
-        rts
-
 ; ── dbg_bp_set ────────────────────────────────────────────────────────
 ; Set a breakpoint at the given address (user-visible slots 0–7).  An
 ; address that already has a breakpoint keeps its slot (no duplicate).
@@ -178,10 +161,8 @@ dbg_bp_set_flat:
         lda rp_ptr+3
         sta bp_table+3,x
 .endif
-        lda #0
-        sta bp_table+BP_SAVED,x
-        lda #1
-        sta bp_table+BP_FLAGS,x
+        lda #1                  ; enabled; the saved byte is 0 already
+        sta bp_table+BP_FLAGS,x ;   (an empty slot is all zero)
         tya
         clc
         rts
@@ -191,7 +172,7 @@ dbg_bp_set_flat:
 ; names sets dbg_bp_hit = $FF (the hit breakpoint is gone).
 ; In:  A = slot number (0–7)
 ; Out: C=0 success, C=1 invalid slot.
-; Clobbers: A, X.
+; Clobbers: A, X, Y.
 ;
 dbg_bp_del:
         cmp #BP_SLOTS
@@ -206,66 +187,42 @@ dbg_bp_del:
         sta bp_tmp
         asl
         adc bp_tmp              ; slot × 6 (C=0: slot < 8)
-        tax
-        lda #0
-        sta bp_table,x
-        sta bp_table+1,x
-        sta bp_table+2,x
-        sta bp_table+3,x
-        sta bp_table+4,x
-        sta bp_table+5,x
 .else
         asl
-        asl
+        asl                     ; slot × 4
+.endif
         tax
         lda #0
-        sta bp_table,x
-        sta bp_table+1,x
-        sta bp_table+2,x
-        sta bp_table+3,x
-.endif
+        ldy #SLOT_SIZE
+@z:     sta bp_table,x
+        inx
+        dey
+        bne @z
         clc
         rts
 @bad:   lda #$FF
         sec
         rts
 
-; ── dbg_bp_clear ──────────────────────────────────────────────────────
-; Delete all user-visible breakpoints (slots 0–7), dbg_bp_hit = $FF.
-; Step slots untouched.
+; ── dbg_bp_clear / bp_init ──────────────────────────────────────────
+; dbg_bp_clear: delete all user-visible breakpoints (slots 0–7); the
+; step slots untouched.  bp_init: zero the full table (TOTAL_SLOTS ×
+; SLOT_SIZE: 40 bytes, m65 60).  Both set dbg_bp_hit = $FF.
+; bp_init is called once by _main at cold init, before dbg_init (which
+; handles the step state and the ZP-buffer seed).
 ; Clobbers: A, X.
 ;
 dbg_bp_clear:
+        ldx #BP_SLOTS * SLOT_SIZE - 1
+        .byte $2C               ; BIT abs: skip bp_init's ldx
+bp_init:
+        ldx #TOTAL_SLOTS * SLOT_SIZE - 1        ; 39 (m65 59)
         lda #$FF
         sta dbg_bp_hit
-        ldx #BP_SLOTS * SLOT_SIZE - 1
         lda #0
 @z:     sta bp_table,x
         dex
         bpl @z
-        rts
-
-; ── dbg_bp_count ──────────────────────────────────────────────────────
-; Count non-empty user-visible slots.
-; Out: A = count (0–8).
-; Clobbers: A, X, Y.
-;
-dbg_bp_count:
-        lda #0
-        ldy #0
-@cnt:   ldx bp_table,y
-        bne @hit
-.ifdef PLATFORM_M65
-        ldx bp_table+2,y        ; the bank
-        bne @hit
-.endif
-        ldx bp_table+1,y
-        beq @skip
-@hit:   clc
-        adc #1
-@skip:  NEXT_SLOT_Y
-        cpy #BP_SLOTS * SLOT_SIZE
-        bne @cnt
         rts
 
 ; ── dbg_bp_find ───────────────────────────────────────────────────────
