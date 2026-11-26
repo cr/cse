@@ -2461,8 +2461,7 @@ mem_row:
 .ifdef PLATFORM_M65
         bit scr_width
         bvs @eol
-        jsr io_clear_eol        ; 40 columns: "r z:xx b:xx ml:… mh:…" below
-        jsr newline
+        jsr log_close           ; 40 columns: "r z:xx b:xx ml:… mh:…" below
         lda #'r'
         jsr io_putc
         jsr @zb
@@ -2487,117 +2486,50 @@ mem_row:
 ; a lookahead disassembly.  See doc/modules/debugger.md § Break
 ; panel for the panel anatomy.
 ;
-; Tag classification — one-tier from dbg_reason (NO opcode peek):
+; The tag by dbg_reason (brk_tags; NO opcode peek):
 ;
 ;   DBG_NMI → "; nmi at $PC"
-;   DBG_RTS → "; rts"               (no address — handler retconned
-;                                    brk_pc := cur_addr for clean
-;                                    exit, so the displayed value
-;                                    would be the j-target, not the
-;                                    rts location.  See debugger.md
-;                                    § Break panel.)
-;   DBG_BRK → "; brk at $PC"        (default — step trap, user BP,
-;                                    or unplanned user BRK).  If
-;                                    dbg_bp_hit != $FF, appends the
-;                                    slot number: "; brk N at $PC".
-;   DBG_NONE → "; brk at $PC"       (defensive; not normally reached
-;                                    via this path — DBG_NONE means
-;                                    no session, panel shouldn't fire).
+;   DBG_RTS → "; rts"               (no address — the handler retconned
+;                                    brk_pc := cur_addr for the clean
+;                                    exit, so the value would be the
+;                                    j-target, not the rts location.
+;                                    See debugger.md § Break panel.)
+;   DBG_BRK → "; brk at $PC"        (step trap, user BP, or an
+;                                    unplanned user BRK — also a step
+;                                    landing AT an rts/rti opcode: we
+;                                    trapped there, it has not run);
+;                                    a user bp slot hit (dbg_bp_hit !=
+;                                    $FF) appends it: "; brk N at $PC".
+;   DBG_NONE → "; brk at $PC"       (defensive; DBG_NONE means no
+;                                    session, the panel should not fire).
 ;
-; DBG_RTS variant additionally suppresses the lookahead disas (the
-; program ended; nothing to step to) and ends with nl_clear (newline
-; + clreol) so show_prompt lands on a fresh row.
+; show_cold_preview — first t/o with no resumable session (DBG_NONE):
+; the same panel with the "dbg" tag, at brk_pc := cur_addr
+; (brk_at_cur).  No user code runs.  The caller (cmd_step) then sets
+; dbg_reason := DBG_BRK and cold_preview_done := 1, so the next real
+; step pushes a fresh sentinel via MODE_JUMP.  "dbg" is distinct from
+; "; brk" / "; rts": a *preview*, not the result of an instruction.
+;
+; Then the registers, cur_addr := brk_pc, and the lookahead disas at
+; it — none for DBG_RTS (the program ended; nothing to step to); the
+; panel ends with nl_clear so show_prompt lands on a fresh row.
 ;
 ; Colours/VIC state are already restored by hygiene_after_userland
 ; in handler_finalize (called before main_loop_top → post_run_cleanup
 ; → here), so no restore_colors at entry.
 ; ═══════════════════════════════════════════════════════════
-
-; ═══════════════════════════════════════════════════════════
-; show_cold_preview — first t/o with no resumable session.
-;
-; Emits "; dbg at $PC" + regs + disas at brk_pc.  No user code
-; runs.  Caller (cmd_step) sets dbg_reason := DBG_BRK and
-; cold_preview_done := 1 so the next real step pushes a fresh
-; sentinel via MODE_JUMP.
-;
-; The "dbg" tag is intentionally distinct from "; brk"/"; rts"
-; — the user wants to know this is a *preview*, not the result
-; of an instruction having executed.
-; ═══════════════════════════════════════════════════════════
-.proc show_cold_preview
-        ldy #' '
-        jsr log_open            ; "; "
-        lda #<str_dbg
-        ldx #>str_dbg
-        jsr io_puts             ; "dbg"
-        puts str_at             ; " at $"
-        lda brk_pc
-        ldx brk_pc+1
-        jsr io_puthex4
-        jsr io_clear_eol
-        jsr newline
-        jsr emit_reg
-        jsr newline
-        ; Disas at brk_pc (also updates cur_addr).
-        lda brk_pc
-        sta cur_addr
-        sta rp_addr
-        lda brk_pc+1
-        sta cur_addr+1
-        sta rp_addr+1
-        SPACE_CPU
-        jsr emit_dot
-        jmp nl_clear
-.endproc
-
-.proc show_break_result
+show_cold_preview:
+        jsr brk_at_cur
+        ldy #BRK_TAG_DBG
+        .byte $2C               ; BIT abs: skips the ldy below
+show_break_result:
+        ldy dbg_reason
         ; log_open auto-advances if cursor is mid-line (userland
         ; return may leave it anywhere); no manual newline needed.
-
-        ; Tag classification by dbg_reason ONLY:
-        ;   DBG_NMI → "; nmi"
-        ;   DBG_RTS → "; rts"  (handler-classified clean exit via
-        ;                       brk_stub — user's top-level RTS popped
-        ;                       the sentinel; brk_pc already reset to
-        ;                       cur_addr by the handler)
-        ;   DBG_BRK / DBG_NONE → "; brk"  (any other trap, including
-        ;                                  step landing AT an rts/rti
-        ;                                  opcode — we trapped there,
-        ;                                  haven't executed the rts
-        ;                                  yet, so "brk" is correct)
-        ;
-        ; Step-INTO can follow rts/rti naturally now (step_next_pc
-        ; @rts/@rti peek user stack), so the user reaches the post-
-        ; rts location on their next t — "; rts" is reserved for
-        ; the clean-exit case where the program actually returned.
-        lda dbg_reason
-        cmp #DBG_NMI
-        bne @not_nmi
-        lda #<str_nmi
-        ldx #>str_nmi
-        jmp @have_tag
-@not_nmi:
-        cmp #DBG_RTS
-        beq @is_rts
-        ; DBG_BRK or DBG_NONE → "; brk"
-        lda #<str_brk
-        ldx #>str_brk
-        jmp @have_tag
-@is_rts:
-        lda #<str_rts
-        ldx #>str_rts
-
-@have_tag:
-        sta rp_ptr2
-        stx rp_ptr2+1
-
-        ; "; " + tag
-        ldy #' '
-        jsr log_open
-        lda rp_ptr2
-        ldx rp_ptr2+1
-        jsr io_puts
+        lda brk_tags_lo,y
+        ldx brk_tags_hi,y
+        ldy #LOG_INFO
+        jsr log_open_puts       ; "; " + the tag
 
         ; Append " N" if this is a user bp-slot hit.
         lda dbg_reason
@@ -2613,7 +2545,6 @@ mem_row:
         adc #'1'
         jsr io_putc
 @no_slot:
-
         ; " at $PC" — but NOT for DBG_RTS.  After clean exit the
         ; handler reset brk_pc := cur_addr (j-target), so the address
         ; would be the j-target, NOT the actual rts location — bogus.
@@ -2626,16 +2557,17 @@ mem_row:
         lda brk_pc
         ldx brk_pc+1
         jsr io_puthex4
-@no_at:
-        jsr io_clear_eol
+@no_at: jsr log_close
 
-        ; Regs.  Update cur_addr := brk_pc regardless of variant.
-        jsr newline
+        ; Regs.  cur_addr := brk_pc regardless of variant (and rp_addr,
+        ; the disas's address).
         jsr emit_reg
         lda brk_pc
         sta cur_addr
+        sta rp_addr
         lda brk_pc+1
         sta cur_addr+1
+        sta rp_addr+1
         SPACE_CPU
 
         ; DBG_RTS: skip the lookahead disas — the program's done
@@ -2644,19 +2576,27 @@ mem_row:
         ; (show_prompt only resets IO_CX, doesn't advance IO_CY).
         lda dbg_reason
         cmp #DBG_RTS
-        bne @disas
-        jmp nl_clear
-
-@disas:
-        ; Lookahead disas at brk_pc.
-        jsr newline
-        lda cur_addr
-        sta rp_addr
-        lda cur_addr+1
-        sta rp_addr+1
+        beq @end
+        jsr newline             ; the lookahead disas at brk_pc
         jsr emit_dot
-        jmp nl_clear
-.endproc
+@end:   jmp nl_clear
+
+; The break panel's tags, by dbg_reason; then the cold preview's.
+.segment "RODATA"
+brk_tags_lo:    .byte <str_brk, <str_rts, <str_brk, <str_nmi, <str_dbg
+brk_tags_hi:    .byte >str_brk, >str_rts, >str_brk, >str_nmi, >str_dbg
+BRK_TAG_DBG = 4
+.segment "CODE"
+        .assert DBG_NONE = 0 && DBG_RTS = 1 && DBG_BRK = 2 && DBG_NMI = 3, error, "brk_tags: dbg_reason's order"
+
+; brk_at_cur — brk_pc := cur_addr: a fresh start's PC (`j` / `g`, a
+; cold preview).  Clobbers A.
+brk_at_cur:
+        lda cur_addr
+        sta brk_pc
+        lda cur_addr+1
+        sta brk_pc+1
+        rts
 
 ; ═══════════════════════════════════════════════════════════
 ; dot_assemble — assemble the instruction at rp_ptr (its mnemonic) to
@@ -3653,10 +3593,7 @@ hygiene_after_userland:
         jmp dot_range
 :
 .endif
-        lda cur_addr
-        sta brk_pc
-        lda cur_addr+1
-        sta brk_pc+1
+        jsr brk_at_cur
         jsr pre_userland_run
         lda #MODE_JUMP
         sta run_user_pending
@@ -3699,8 +3636,7 @@ cur_unstash:
 ; keys the user typed while issuing the command.
 ; Clobbers: A, X, Y.
 pre_userland_run:
-        jsr newline
-        jsr io_clear_eol
+        jsr nl_clear
         lda #0
         IO_KBD_FLUSH
         rts
@@ -3798,11 +3734,7 @@ cmd_step_into:
         jmp dot_range           ;   panel sees the bank (debugger.md)
 :       jsr seed_bank_state
 .endif
-        lda cur_addr
-        sta brk_pc
-        lda cur_addr+1
-        sta brk_pc+1
-        jsr show_cold_preview
+        jsr show_cold_preview   ; at brk_pc := cur_addr
         lda #DBG_BRK
         sta dbg_reason
         lda #1
