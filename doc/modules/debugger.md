@@ -38,7 +38,7 @@ matrix, and the stepping machinery as a whole.
 **In:** none
 **Out:** the step-state block (`brk_pc`, `step_state`,
 `step_remaining`, `step_next_lo`, `step_next_hi`, `step_save`,
-`_rtu_need_sentinel`; on m65 also `step_len` and `run_bank`) zeroed;
+`_rtu_need_sentinel`; on m65 also `run_bank`) zeroed;
 `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
 `dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of
 both ZP save buffers seeded: `userland_zp_buf` / `kernel_zp_buf`
@@ -54,8 +54,11 @@ The seed keeps the first restore of a ZP buffer from writing `$00`
 into the DDR ([mem.md § CPU-port aware ZP save/restore](mem.md#cpu-port-aware-zp-saverestore)).
 
 The block is swept as `STEP_STATE_SIZE` bytes from `brk_pc`, the size
-taken from its labels (`_step_state_end − brk_pc`): 11 on c64, 13 on m65,
-where `step_len` and `run_bank` are inside it.
+taken from its labels (`_step_state_end − brk_pc`): 11 on c64, 12 on m65,
+where `run_bank` is inside it.  The register shadows are one block in
+asm_line.s's BSS (`reg_a x y sp p`, m65 also `z b`; link-time
+`.assert`s), zeroed in one loop before `reg_sp` and the m65 `reg_p`
+get their seeds.
 
 **On m65:** `reg_z` and `reg_b` are zeroed with the others; the
 saved bank state (`um_map`, the port in `userland_zp_buf`, `um_d030`,
@@ -185,13 +188,13 @@ was at — the `j` target, or the last break's address).
 ### step_next_pc
 **In:** `brk_pc` (the instruction about to run), `step_state`
 (STEP_INTO / STEP_OVER); `reg_sp` (RTS/RTI), `userland_zp_buf`
-(vectors in $00–$7F); on m65 also `reg_x` (JMP / JSR (abs,X)) and
-`asm_cpu` (saved, set to the 45GS02 for the disassembler and
-restored — the step follows the 45GS02).
+(vectors in $00–$7F); on m65 also `reg_x` (JMP / JSR (abs,X)); on the
+6510 and m65 builds `asm_cpu` (saved, set to the CPU that runs the
+program — the 6510, the 45GS02 — for the disassembler, and restored).
 **Out:** `step_next_lo` = where the step stops, `step_next_hi` = a
 second stop for a branch under STEP_INTO; 0 = none (both 0 for BRK).
-**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `step_save`; on m65 also
-`step_len` and what `dasm_insn` clobbers (the `_dasm_*` ZP,
+**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `step_save`; on the 6510
+and m65 builds also what `dasm_insn` clobbers (the `_dasm_*` ZP,
 `_dasm_in`, `dasm_buf`)
 
 The table is § Next-PC.  It reads the instruction and its vectors
@@ -209,12 +212,12 @@ flags 1) if nonzero.  Nothing is patched yet (`patch_all` does that
 on the way out).  On m65 each slot holds the next PC's flat address
 under the program's bank state (`step_bp_arm`,
 [breakpoints.md § step_bp_arm (m65)](breakpoints.md#step_bp_arm-m65)).
-**Clobbers:** A, X; on m65 also Y and `rp_ptr` (`step_bp_arm`)
+**Clobbers:** A, X, Y; on m65 also `rp_ptr` (`step_bp_arm`)
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes):** (18 on m65, with `step_len`,
-`um_kmap`, `um_sysflags` and `run_bank`)
+**State** — **BSS (11 bytes):** (17 on m65, with `um_kmap`,
+`um_sysflags` and `run_bank`)
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -224,7 +227,6 @@ Callers: as `step_next_pc`.
 | `step_next_lo` | 2 | yes (repl.s) | `step_next_pc` result, first stop |
 | `step_next_hi` | 2 | yes (repl.s) | `step_next_pc` result, second stop |
 | `step_save` | 1 | no | opcode scratch of `step_next_pc` |
-| `step_len` | 1 (m65 only) | no | `step_next_pc`: the instruction's length, prefixes included (the disassembler's) |
 | `_rtu_need_sentinel` | 1 | no | per call: 1 from `return_to_userland`, 0 from `restore_userland_state`; read by `_rtu_body` |
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
@@ -241,10 +243,11 @@ is breakpoints.s's; `reg_*` are asm_line.s's; `kernel_zp_buf` /
 `restore_userland_zp`, `save_kernel_zp`, `restore_kernel_zp`,
 `kernel_zp_buf`, `userland_zp_buf`; m65: `stub_user`, `brk_stub`),
 breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
-on m65), oplen_tbl (c64) or, on m65, dasm (`dasm_insn`, `_dasm_in`,
-`_dasm_pfx`), zp (`rp_ptr`, `rp_ptr2`, `in_userland`, `dbg_reason`;
-on m65 `asm_cpu`, `userland_zp_buf`, `um_map`, `um_d030`);
-`.include`s `bp.inc`, and `cpu_set.inc` on m65 (`ASM_CPU_45GS02`)
+on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
+`dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`,
+`in_userland`, `dbg_reason`; `asm_cpu` but on the 6502 build; on m65
+`userland_zp_buf`, `um_map`, `um_d030`); `.include`s `bp.inc`, and
+`cpu_set.inc` but on the 6502 build (`ASM_CPU_6510`, `ASM_CPU_45GS02`)
 
 ## Debug session
 
@@ -398,7 +401,7 @@ leaves a disabled slot behind.
 
 | Instruction at `brk_pc` | `step_next_lo` | `step_next_hi` |
 |---|---|---|
-| linear | `PC + length` (`oplen_tbl`, the 6510's lengths) | — |
+| linear | `PC + length`, the 6510's lengths whatever `asm_cpu` holds: on the 6510 build the disassembler's (`dasm_insn` at `asm_cpu` = 1), on the 6502 build `oplen_tbl` (its views list no illegal opcode) | — |
 | conditional branch, `t` | taken target | `PC + 2` |
 | conditional branch, `o` | `PC + 2` | — |
 | `JMP abs` | operand | — |
@@ -412,7 +415,9 @@ leaves a disabled slot behind.
 The two slots are alike: `step_targets_check` and `arm_step_bp`
 treat them the same, so which one holds the taken target is the
 code's convenience (the 3-byte branches put `PC + 3` in the first,
-sharing the linear row's add).
+sharing the linear row's add).  One helper adds into either slot
+(`@add_x`: `brk_pc` + n), one adds a branch's signed offset after it
+(`@rel_x`), and `RTS` / `RTI` share one read of the stacked address.
 
 Vectors are read as the CPU will read them: `$00–$7F` from
 `userland_zp_buf` (the live ZP is the kernel's while CSE runs),
@@ -427,7 +432,7 @@ the matching rows above; the others apply unchanged:
 | Instruction at `brk_pc` | `step_next_lo` | `step_next_hi` |
 |---|---|---|
 | prefixed (`$42 $42` Q, `$EA` far, as [dasm.md § Prefix peel](dasm.md#prefix-peel) defines them) | the base opcode's row, its length plus the prefixes' (3–5 bytes) | as the base row |
-| linear | `PC + length` (the disassembler's 45GS02 length, `dasm_insn` at `asm_cpu` = 4; m65's `oplen_tbl` is empty) | — |
+| linear | `PC + length` (the disassembler's 45GS02 length, `dasm_insn` at `asm_cpu` = 4) | — |
 | 16-bit conditional branch (`$13` `$33` … `$F3`), `t` | `PC + 3` | taken target (`PC + 2` + 16-bit offset) |
 | 16-bit conditional branch, `o` | `PC + 3` | — |
 | `BBR` / `BBS` (`$xF`), `t` | `PC + 3` | taken target (`PC + 3` + offset) |

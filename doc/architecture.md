@@ -133,7 +133,7 @@ sibling permitted by [rule 2](#dependency-rules).
 | editor | disk, gap_buffer, screen (m65), mem, cse_io, zp (+ linker symbols) |
 | help (m65) | help_text, screen, cse_io, zp |
 | disk | screen, log, cse_io, strings, zp |
-| debugger | asm_line, breakpoints, oplen_tbl (C64), dasm (m65), mem, zp |
+| debugger | asm_line, breakpoints, oplen_tbl (the 6502 build), dasm (the 6510 and m65 builds), mem, zp |
 | asm_line | addr_mode, opcode_lookup, expr, mn_classify, mn_asm_tables, mn_modes, asm_err, mem, cse_io, zp |
 | breakpoints | zp |
 | gap_buffer | symtab, strings, zp (+ linker symbols) |

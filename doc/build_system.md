@@ -615,10 +615,10 @@ in every block; its *content and size* are the CPU set's — a C64 block
 never carries 4510 or 45GS02 entries.  The m65 block adds what only
 its set needs: a third mask plane, the zone bounds, the Q map,
 byte-wide dasm modes, and its tables in KDATA.  The exception is
-`oplen_tbl.s`: one 64-byte table (2 bits per opcode) shared by both
-C64 builds, the 6510's lengths (every 6502 row is a 6510 row), and
-none for m65, whose debugger steps by the disassembler's 45GS02
-length.  A set is validated derive-or-die: the tables must reproduce
+`oplen_tbl.s`: one 64-byte table (2 bits per opcode), the 6510's
+lengths, for the 6502 build only (its views list no illegal opcode);
+none for the 6510 and m65 builds, whose debugger steps by the
+disassembler's 6510 / 45GS02 length.  A set is validated derive-or-die: the tables must reproduce
 every row of every view of the set (on m65 the prefixed rows too) and
 mask out everything else.
 

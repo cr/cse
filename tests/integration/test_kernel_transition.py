@@ -1981,6 +1981,25 @@ class TestNmosStep:
     def test_the_65c02s_opcodes_are_linear(self, emu, code, length, cpu):
         assert self._next(emu, code, cpu) == (0x1000 + length, 0)
 
+    @pytest.mark.parametrize("cpu", [0, 1])
+    def test_every_linear_opcode_steps_by_its_6510_length(self, emu_per_cpu, cpu):
+        """Both builds step every linear opcode by the 6510 view's length
+        (dev/instruction_set.py; 1 for an opcode no row names), whatever
+        asm_cpu holds: the 6502 build from oplen_tbl, the 6510 build from
+        the disassembler's 6510 view."""
+        import sys
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "dev"))
+        import instruction_set as I
+        want = [1] * 256
+        for r in I.instructions("6510"):
+            want[r.opcode] = 1 + I.MODE_OPERAND_BYTES[r.mode]
+        flow = {0x00, 0x20, 0x40, 0x60, 0x4C, 0x6C}
+        for op in range(256):
+            if op in flow or op & 0x1F == 0x10:
+                continue
+            got = self._next(emu_per_cpu, [op, 0x34, 0x12], cpu)
+            assert got == (0x1000 + want[op], 0), f"${op:02X}: {got[0] - 0x1000}"
+
     @pytest.mark.parametrize("cpu", [0, 1, 2])
     def test_jmp_ind_wraps_the_page(self, emu, cpu):
         emu.memory[0x20FF] = 0x00

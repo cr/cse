@@ -213,16 +213,21 @@ def test_oplen_length_conflict_is_refused():
 
 
 def test_oplen_tbl_in_each_prg_matches_instruction_set(cse_prg_per_cpu):
-    """The debugger steps with the `oplen_tbl` linked into each C64
-    PRG.  Read it from the PRG and hold every opcode to
+    """The 6502 build's debugger steps with the `oplen_tbl` linked into
+    its PRG.  Read it from the PRG and hold every opcode to
     dev/instruction_set.py, the independent source: each row of the
     6510 view has length 1 + its mode's operand bytes; an opcode no row
-    names has length 1."""
+    names has length 1.  The 6510 build has no table: its step takes
+    the disassembler's 6510 length (test_kernel_transition.py
+    TestNmosStep holds both builds' step to the same lengths)."""
     from conftest import SymbolTable
     prg_path, map_path = cse_prg_per_cpu
     data = prg_path.read_bytes()
     load = data[0] | data[1] << 8
     s = SymbolTable(map_path.with_suffix(".lbl"))
+    if prg_path.name != "cse-6502.prg":
+        assert "oplen_tbl" not in s
+        return
     # oplen_tbl is RODATA: in the PRG at its load position.
     off = s["oplen_tbl"] - s["__RODATA_RUN__"] + s["__RODATA_LOAD__"] - load + 2
     tbl = data[off:off + 64]

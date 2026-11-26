@@ -1261,8 +1261,9 @@ tests are written, when they are written, and what they test.
     generator's own model (profile placement, row minimality, no
     foreign entries per CPU set) is pinned by
     `tests/unit/test_mnemonic_tables.py`, which also holds the
-    `oplen_tbl` in each C64 PRG to `instruction_set.py` opcode by
-    opcode.
+    `oplen_tbl` in the 6502 PRG to `instruction_set.py` opcode by
+    opcode (test_kernel_transition.py holds both C64 builds' step to
+    the same lengths).
 
     **TDD Maintenance rule.**  Axiomatic modules are not flagged
     as untested.  The per-module tier table below uses `—` in the

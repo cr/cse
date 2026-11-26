@@ -1425,10 +1425,11 @@ def test_hw_reinit_after_a_far_start_seeds_the_run_premise(s):
 
 
 def test_dbg_init_zeroes_the_whole_step_state_block(s):
-    for name in ("step_len", "_rtu_need_sentinel"):
+    for name in ("step_save", "_rtu_need_sentinel", "run_bank"):
         s.e.memory[s.cell(name)] = 0xA5
     s.call("dbg_init")
-    assert s.v("step_len") == 0 and s.v("_rtu_need_sentinel") == 0
+    assert s.v("step_save") == 0 and s.v("_rtu_need_sentinel") == 0
+    assert s.v("run_bank") == 0
 
 
 # ── the break-path stack budget (TODO § Test gaps, 2026-11-21) ───────
