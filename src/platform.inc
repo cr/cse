@@ -160,12 +160,6 @@ VIC_MEMCTL      = $D018         ; screen + charset base
 VIC_IRR         = $D019         ; interrupt latch (write to ack)
 VIC_IMR         = $D01A         ; interrupt mask
 
-; ── disk.s's private pointer: zp.s's, in the swapped $00-$7F ─────────
-  .ifndef ZP_S
-        .importzp disk_local_ptr
-  .endif
-.define DISK_LOCAL_PTR  disk_local_ptr
-
 .endif ; PLATFORM_C64
 
 ; ═════════════════════════════════════════════════════════════════════
@@ -291,7 +285,6 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; defines; an operand define is the immediate on c64 and the cell here.
   .ifndef ZP_S                  ; the hot cells: CSE's base page (zp.s)
         .importzp io_cx, io_cy, io_key, scr_width, scr_last_col
-        .importzp disk_local_ptr    ; disk.s's filename pointer
   .endif
   .ifndef CSE_IO_S              ; the rest of the geometry: cse_io.s's BSS
         .import scr_height, scr_last_row, scr_ed_rows, scr_ed_last, scr_bank, scr_size
@@ -305,7 +298,6 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 .define ED_ROWS         scr_ed_rows
 .define ED_STATUS_ROW   scr_ed_rows
 .define ED_LAST         scr_ed_last
-.define DISK_LOCAL_PTR  disk_local_ptr  ; disk.s's filename pointer (a plain one)
 
 .endif ; PLATFORM_M65
 

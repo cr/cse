@@ -31,15 +31,15 @@ physical MEGA65's internal drive, the release D81's `DLOAD` start.
 
 ## Interface
 
-Every entry that takes a filename reads it from `disk_ptr` (ZP, set
-by the caller; NUL-terminated PETSCII) and uses its private ZP
-pointer `ptr` = `disk_local_ptr` for it (§ Memory).  The device is
-`cur_device` (zp.s) except for `list_directory`, which takes it in A.
+Every entry that takes a filename reads it through `disk_ptr` (ZP,
+set by the caller; NUL-terminated PETSCII, in CSE's view) and leaves
+`disk_ptr` as it was.  The device is `cur_device` (zp.s) except for
+`list_directory`, which takes it in A.
 
 ### floppy_read_status
 **In:** none
 **Out:** the drive's command-channel status line in `fl_buf`: at most
-30 characters, a trailing CR stripped, NUL-terminated.  Uses LFN 14 /
+30 characters, its ending CR dropped, NUL-terminated.  Uses LFN 14 /
 SA 15 and closes it.  `fl_buf` empty, nothing opened, when no drive
 answers.
 **Clobbers:** A, X, Y
@@ -66,8 +66,9 @@ is dropped and the listing goes on.  With no device, or on an open
 error (on m65 a `LOAD` error), nothing is printed; on c64 a read
 error ends the listing where it is, without the blocks-free line.  No
 file is left open.
-**Clobbers:** A, X, Y, `disk_ptr` (m65), `_io_tmp`, `fl_buf`, and
-what `newline` clobbers — **none of the user's memory**.
+**Clobbers:** A, X, Y, `disk_ptr` (m65), `_io_tmp`, `_io_scr`,
+`fl_buf`, `rp_tmp` (`puts`), and what `newline` clobbers — **none of
+the user's memory**.
 
 On c64 the listing **streams**: the device is probed (LISTEN /
 UNLSN, as `floppy_read_status` does — CHKIN on a missing device hangs
@@ -90,7 +91,7 @@ filename
 the data), A = X = 0 on error; `_io_tmp` = start address (where the
 file landed).  LFN 1 is closed on both paths.  `fl_buf` = the drive's
 status.
-**Clobbers:** A, X, Y, `ptr`, `fl_buf`
+**Clobbers:** A, X, Y, `fl_buf`
 
 The load itself is KERNAL `LOAD` with SA=0, to a known address:
 - addr ≠ 0 → that address.
@@ -108,10 +109,11 @@ OPEN failed or the drive refused the file (its status code is not
 Writes the 2-byte load-address header (the start address,
 little-endian), then `size` bytes from the start address.
 **Clobbers:** A, X, Y, `_io_tmp` (left past the last byte written),
-`ptr`, `open_buf`, `fl_buf`
+`open_buf`, `fl_buf`, `disk_seq_bytes` / `disk_seq_lines` (cleared
+at the OPEN)
 
 Uses OPEN + CHKOUT + CHROUT + CLOSE on LFN 2 / SA 2 (same flow as
-`disk_save_seq`) with the name built by `build_open_str` for type
+`disk_save_seq`) with the name built by `_disk_open_name` for type
 `p`: `@:` save-with-replace prefix and a `,p,w` suffix.  No KERNAL
 SAVE call.
 
@@ -121,8 +123,8 @@ SAVE call.
 READST reported an error (bits 0, 1 or 7) at the end, or the file
 was empty.  After a successful OPEN, `disk_seq_bytes` = bytes read
 and `disk_seq_lines` = CRs + 1.  `fl_buf` = the drive's status.
-**Clobbers:** A, X, Y, `ptr`, `open_buf`, `eof_flag`, `callback`,
-`fl_buf`, and what the callback clobbers
+**Clobbers:** A, X, Y, `open_buf`, `eof_flag`, `callback`, `fl_buf`,
+and what the callback clobbers
 
 The callback is called once per byte with the byte in A, before the
 counters are updated; it may clobber A, X, Y and the KERNAL status
@@ -136,8 +138,8 @@ the callback before the error is detected.
 OPEN failed or the drive refused the file (status code not `0x`).
 After a successful OPEN, `disk_seq_bytes` / `disk_seq_lines` = bytes
 and CRs + 1 written.  `fl_buf` = the drive's status.
-**Clobbers:** A, X, Y, `ptr`, `open_buf`, `callback`, `fl_buf`, and
-what the callback clobbers
+**Clobbers:** A, X, Y, `open_buf`, `callback`, `fl_buf`, and what
+the callback clobbers
 
 The callback returns a byte in A with X = 0, or X = $FF for the end
 (the editor's returns A = X = $FF).  The file is opened with `@:`
@@ -163,9 +165,10 @@ jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
   `READSS`, bit 7 = device not present; the C64 body clears `ST`
   first, which the m65 body cannot and need not do — `LISTEN` starts
   a new operation, and `READSS` reports it.
-- **The filename pointer** `ptr` is `disk_local_ptr`, a 2-byte cell
-  of CSE's base page (not the user's `$FB`–`$FE`): it only ever reads
-  filenames in CSE's own view, `(ptr),y`, so it needs no bank.
+- **The filename** is read through `disk_ptr` as a plain pointer,
+  `(disk_ptr),y`: a filename is always in CSE's own view, so no bank
+  is set for it (the directory walk sets `DIR_BANK` on the same
+  pointer, and takes no filename).
 - **The directory buffer** `DIR_BUF`, `2.D000–2.FFFF` (12 K of the
   source bank —
   [memory_design.md § Memory Map — m65](../memory_design.md#memory-map--m65-mega65-mode)),
@@ -181,8 +184,9 @@ jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
   (CHARPTR `$001800`).
 - **The pointer banks.**  `disk_save_prg` reads the program through
   `_io_tmp` as a user address (`FAR_USER _io_tmp`);
-  `list_directory`'s reverse-video cell (`@putc_inv`) is a screen
-  pointer (`FAR_BANK_SCREEN _io_tmp`).
+  `list_directory`'s reverse-video cell (`@putc_inv`) is written
+  through cse_io's `_io_scr`, which `io_putc` has just set to the row
+  with the screen's bank.
 - **The load target** of a PRG `l` is the user's bank 0
   (`PLAT_SETBNK`'s default `BANK_USER`); a SEQ `l` goes through
   `CHRIN` and the insert callback into the source region, as on
@@ -191,18 +195,14 @@ jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
 ### Memory
 
 **ZP** (allocation in [zp.md](zp.md)): `disk_ptr` (2, filename
-pointer, set by the caller; `list_directory` also walks the loaded
-directory with it), `_io_tmp` (2, cse_io's scratch: the load / save
-address, `list_directory`'s reverse-video pointer), `cur_device`
-(1, read), and `ptr` = `DISK_LOCAL_PTR` = zp.s's `disk_local_ptr`
-(2) — the filename pointer of `str_setup` / `build_open_str`,
-written by every entry that takes a filename.  On c64 it is `$7A`,
-inside the `$00`–`$7F` the kernel swaps around a run, so the user's
-free `$FB`–`$FE` stay untouched
+pointer, set by the caller and only read; on m65 `list_directory`
+also walks the loaded directory with it), `_io_tmp` (2, cse_io's
+scratch: the load / save address), `_io_scr` (cse_io's row pointer:
+`list_directory`'s reverse-video cell), `cur_device` (1, read).  No
+ZP of its own: the user's free `$FB`–`$FE` stay untouched
 ([userland_contract.md § 3](../userland_contract.md#3-memory-regions)).
-On m65 it is in CSE's own base page ([§ On m65](#on-m65)).
 
-**BSS (83 bytes):** (m65 84)
+**BSS (81 bytes):** (m65 82)
 
 | Variable | Size | Purpose |
 |----------|------|---------|
@@ -212,12 +212,12 @@ On m65 it is in CSE's own base page ([§ On m65](#on-m65)).
 | `fl_buf` | 32 | Drive status line (left by every transfer) / directory line buffer (exported) |
 | `open_buf` | 28 | Filename build buffer for CBM open |
 | `eof_flag` | 1 | READST value after the last CHRIN of a SEQ read |
-| proc-local `@` scratch | 16 (m65 17) | `write_name_at` 1, `build_open_str` 3, `list_directory` 10 (m65 11: the loaded data's end instead of the EOF byte), `disk_save_prg` 2 — in BSS, so disk.s's CODE stays read-only |
+| proc-local `@` scratch | 14 (m65 15) | `_disk_open_name` 2 (the mode and the type), `list_directory` 10 (m65 11: the loaded data's end instead of the EOF byte), `disk_save_prg` 2 (the size) — in BSS, so disk.s's CODE stays read-only |
 
-**Depends on:** log (puts_imm), screen (newline), cse_io
-(io_putc, io_putdec, io_getc, io_kbhit, io_clear_eol, scr_lo,
-scr_hi), strings (str_dname, str_dir_brk, str_blk_free, str_blk_pre,
-str_blk_suf), zp (disk_ptr, _io_tmp, cur_device),
+**Depends on:** log (puts_imm, log_close), screen (newline), cse_io
+(io_putc, io_putdec, io_getc, io_kbhit, _io_scr), strings
+(str_dname, str_dir_brk, str_semi_sp, str_blk_suf, str_free_suf),
+zp (disk_ptr, _io_tmp, cur_device),
 KERNAL (the file I/O calls, § Design).
 
 ## Design
@@ -229,13 +229,22 @@ called (PRG save writes through CHROUT).
 **Device number** comes from `cur_device`, a cross-module byte in
 zp.s (default 8, set by the REPL's `$` command with a unit number).
 
-**CBM DOS open strings** are built by `build_open_str`, which takes
+**CBM DOS open strings** are built by `_disk_open_name`, which takes
 mode (`r`/`w` in A) and file type (`s` for SEQ, `p` for PRG in X).
-It copies the filename into `open_buf`, prepends `@:` for write
-(save-with-replace), and appends `,<type>,<mode>` — or only
-`,<mode>` if the name already ends with `,s` / `,p`, or nothing if it
-ends with `,r` / `,w`.  `write_name_at` is the `@:`-prefix half.
-Shared by the SEQ paths and PRG save.
+It copies the filename from `disk_ptr` into `open_buf` up to its NUL,
+after an `@:` for write (save-with-replace), and appends
+`,<type>,<mode>` — or only `,<mode>` (the shared tail) if the name
+already ends with `,s` / `,p`, or nothing if it ends with `,r` /
+`,w` — then opens it on LFN 2 / SA 2 (`_disk_open_buf`, which also
+clears the transfer counters).  Shared by the SEQ paths and PRG save.
+
+**The KERNAL sequences** go through small helpers, each call order
+unchanged: `_open_lfn` (SETLFS with `cur_device`, the m65's SETBNK,
+OPEN — the status channel, the PRG header, LFN 2), `_setlfs` (the
+same without the OPEN, before the PRG `LOAD`), `_close2` (CLOSE 2),
+`_close2_status` (CLRCHN, CLOSE 2, the status read: every LFN 2
+transfer's end) and `_disk_fail` (a failed OPEN's status read and
+error return).
 
 **SEQ I/O uses callbacks** so disk.s never depends on editor.s.  The
 editor passes its insert function for loading and its read function
@@ -277,12 +286,12 @@ prints `fl_buf` after `l` / `s` without reading again; `$` prints
   happens: the bytes are sent first.
 - An empty SEQ file (0 bytes read) is treated as an error by
   `disk_load_seq` (returns 1).
-- `build_open_str` uses `open_buf` (28 B BSS) as scratch.
+- `_disk_open_name` uses `open_buf` (28 B BSS) as scratch.
 - `callback` is the first BSS byte pair, on an even address
   (`.align 2`, the BSS segment 2-aligned in every production linker
   config): the SEQ paths call it through `jmp (callback)`, and the
   NMOS CPUs take `$xxFF`'s high byte from `$xx00`.
-- The routines' mutable locals (`write_name_at`'s `@nlen`,
-  `build_open_str`'s, `list_directory`'s, `disk_save_prg`'s) are BSS
-  in their procs; CODE stays read-only
+- The routines' mutable locals (`_disk_open_name`'s,
+  `list_directory`'s, `disk_save_prg`'s) are BSS in their procs; CODE
+  stays read-only
   (memory_design.md § Design Principles).

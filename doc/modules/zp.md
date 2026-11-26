@@ -17,7 +17,7 @@ contains a `.segment "ZEROPAGE"` section.
 This document owns the ZP allocation table and the cross-module flag
 table below; other documents point here instead of restating them.
 
-### Exported symbols ($02–$7F: 119 bytes exported, 7 unallocated)
+### Exported symbols ($02–$7F: 117 bytes exported, 9 unallocated)
 
 "Section" is the zp.s block the bytes are listed under; "Used by" is
 every module that `.importzp`s at least one of the block's variables
@@ -33,7 +33,7 @@ every module that `.importzp`s at least one of the block's variables
 | $27 | mn7 / mn6 | `mn7_h_tmp` / `mn6_h_tmp` (1, aliased — only one classifier is linked) | mn7 or mn6 |
 | $28–$2B | addr_mode | `asm_ptr` (2), `asm_opr` (2) | addr_mode, asm_line |
 | $2C | — | unallocated (1) — see [TODO § Planned / Architecture](../TODO.md#architecture), *ZP compaction (c64)* | — |
-| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, help (m65) |
+| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, help (m65) |
 | $31–$32 | disk | `disk_ptr` (2) | disk, editor, repl |
 | $33–$35 | expr | `_ex_tmp` (2), `_ex_digits` (1) (m65: expr.s's BSS) | expr |
 | $36 | — | unallocated (1) | — |
@@ -45,13 +45,13 @@ every module that `.importzp`s at least one of the block's variables
 | $5E–$6E | **project name** | `cur_project_name` (17 = `FILENAME_MAX` + NUL) — filename stem | written by repl (`parse_ls_args` and `get_filename`, through `copy_stem_to_project`), cleared by editor (`ed_new`); read by editor (status bar), asm_src (`;asm "NAME"` log line, save suggestion), repl |
 | $6F–$77 | **shared output scratch** | `rp_addr` (2), `rp_cnt` (2), `rp_save` (1), `rp_save2` (1), `rp_next_lo` (2), `_info_mode` (1) | repl (command-handler scratch), log (range-line calling convention), asm_src (`rp_addr`, `rp_cnt`, `rp_save2`) |
 | $78–$79 | screen | `scr_src` (2) — `scroll_up`'s source row pointer | screen |
-| $7A–$7B | disk | `disk_local_ptr` (2) — disk.s's filename pointer `DISK_LOCAL_PTR` (m65 in the base page, below) | disk |
+| $7A–$7B | — | unallocated (2) — disk.s's filename pointer until disk.s read the name through `disk_ptr` | — |
 | $7C | editor | `ed_prompt` (1) — the open prompt: 0 none, 1 find, 2 go-to (editor.md § Find and go-to); m65 zp.s's BSS, below | editor, main |
 | $7D | main | `fk_chain` (1) — the F1 / F2 key chain's next key, 0 none (main.md § Layer 4); m65 zp.s's BSS | main, log (`log_open` ends it), repl (`query_user` ends it) |
 | $7E | editor | `ed_quote` (1) — F3: quote mode on (editor.md § Keystroke dispatch); m65 zp.s's BSS | editor, main |
 | $7F | editor | `ed_undo` (1) — the last block operation C=+Z can undo, 0 / 1 none (editor.md § Clipboard and line moves, Undo); m65 zp.s's BSS | editor, gap_buffer (`gb_insert`, `gb_backspace`, `gb_init` end it) |
 
-Unallocated holes: $0F, $13, $2C, $36, $3F–$40 and $43 — held so every later
+Unallocated holes: $0F, $13, $2C, $36, $3F–$40, $43 and $7A–$7B — held so every later
 address stays put; a new ZP cell takes one.  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
 compaction (c64)*; it changes nothing for user code.
@@ -138,7 +138,7 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 26 bytes of its own; its last byte is `$9B`, 12 bytes below the
+and 24 bytes of its own; its last byte is `$99`, 14 bytes below the
 stub (`$A8`).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -156,9 +156,6 @@ stub (`$A8`).  In order:
   `IO_CX` / `IO_CY`) and `io_key` (the key lookahead); the geometry's
   hot cells `scr_width` and `scr_last_col` — the rest of the geometry
   is cse_io's BSS ([platform_layer.md § Display](../platform_layer.md#display)).
-- **disk.s's private pointer** (`DISK_LOCAL_PTR`): `disk_local_ptr`,
-  2 bytes, a plain pointer — it reads only filenames in CSE's view
-  ([disk.md § On m65](disk.md#on-m65)); the C64's cell at `$7A`.
 - **The monitor's CPU lens**, `lens_ptr` (4 bytes, a far pointer):
   one CPU address at a time through the program's bank state
   ([mem.md § far_user](mem.md#far_user-far_user_w-m65-only),
@@ -166,8 +163,8 @@ stub (`$A8`).  In order:
 - **Then the C64's cells**, in the table's order, with these
   differences:
   - **No holes.**  The cells the C64 holds unallocated (`$0F`, `$13`,
-    `$2C`, `$36`, `$43` there) do not exist; every later cell follows
-    the one before it.
+    `$2C`, `$36`, `$43`, `$7A`–`$7B` there) do not exist; every later
+    cell follows the one before it.
   - **Pointers first.**  What stays is what needs the page: the far
     pointers and the cells used with base-page addressing modes.
     Plain scratch and flags are BSS: expr's `_ex_tmp` (4 bytes, the
@@ -187,7 +184,7 @@ stub (`$A8`).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **12 bytes are free** below the stub: the segment ends below `$A8`,
+- **14 bytes are free** below the stub: the segment ends below `$A8`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change, and the C64 PRGs

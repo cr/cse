@@ -68,7 +68,7 @@
         .export s_too_long
 
         ; ── disk strings ──
-        .export str_dname, str_dir_brk, str_blk_free, str_blk_pre, str_blk_suf
+        .export str_dname, str_dir_brk, str_semi_sp, str_blk_suf
 
         ; ── expr strings + dispatch tables ──
         .export err_overflow
@@ -202,9 +202,8 @@ str_tag_prg:    .byte "prg", 0
 
 str_dname       = str_dashes            ; "$" is prefix of "$----"
 str_dir_brk:    .byte "break", 0
-str_blk_free:   .byte " blocks free.", 0
-str_blk_pre:    .byte "; ", 0
-str_blk_suf:    .byte " blocks", 0
+str_semi_sp:    .byte "; ", 0           ; a "; " row's start (the directory's)
+str_blk_suf:    .byte " blocks", 0      ; "; N blocks" (+ " free." at the end)
 
 ; ── gap_buffer strings (built-in symbol names) ──────────────
 

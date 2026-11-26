@@ -98,7 +98,7 @@ Total 6 bytes; on m65 113.
 
 | Name | Size | Contents | Consumers |
 |------|------|---------|-----------|
-| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, disk.s, main.s, repl.s and (m65) help.s. |
+| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, main.s, repl.s and (m65) help.s. |
 | `scr_hi[25]` | 25 | High bytes of same | **Exported** — same importers as `scr_lo`. |
 | `dec_pow_lo[5]` | 5 | Powers of 10, high to low: <10000, <1000, <100, <10, <1 (the index is `dec_buf`'s digit position) | **Exported**, no importer; only `io_utoa` uses them. |
 | `dec_pow_hi[5]` | 5 | Powers of 10: >10000, >1000, >100, >10, >1 | **Exported** — as `dec_pow_lo`. |
@@ -154,6 +154,9 @@ SHIFT+SPACE as `$A0`.
 - CUR_COL = min(original_CUR_COL + 1, 39)
 - CUR_ROW unchanged
 - `_io_tmp` preserved (safe to call from io_puts)
+- Y = the new CUR_COL and `_io_scr` = the row (m65: with the
+  screen's bank) — disk.s's `@putc_inv` sets bit 7 of the cell just
+  written through them
 
 **Does NOT:**
 - Write to color RAM

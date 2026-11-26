@@ -91,8 +91,10 @@ are `"cse v" + VERSION_STRING + " by cr"`.  See
 
 #### disk group
 
-`str_dname`, `str_dir_brk`, `str_blk_free`, `str_blk_pre`,
-`str_blk_suf`.
+`str_dname`, `str_dir_brk`, `str_semi_sp` (`"; "`, a row's start:
+the header and `; N blocks`), `str_blk_suf` (`" blocks"`).  The last
+line's `" free"` is the log group's `str_free_suf`, its `.` a
+character.
 
 #### expr group
 

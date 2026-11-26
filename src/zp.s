@@ -48,12 +48,6 @@ io_key:         .res 1          ; io_kbhit's lookahead (0: none)
 scr_width:      .res 1
 scr_last_col:   .res 1          ; width - 1
 
-; ── disk.s (m65; disk.md § On m65) ───────────────────────────────────
-; The filename pointer DISK_LOCAL_PTR (c64: its own cell at $7A,
-; below): it reads only CSE's own view, so a plain pointer, no bank.
-        .exportzp disk_local_ptr
-disk_local_ptr: .res 2
-
 ; ── the monitor's CPU lens (m65; mem.md § far_user, repl.md § Banks) ──
 ; One CPU address at a time through the program's bank state: the REPL's
 ; per-byte staging and pokes, `M`'s pages, the edit guard.
@@ -254,17 +248,17 @@ _info_mode:     .res 1          ; cmd_info / free_line mode flag
         FAR_PTR scr_src         ; scroll_up source row pointer (m65: far)
 
 .ifdef PLATFORM_C64
-; ── disk.s: the filename pointer DISK_LOCAL_PTR ───────────────────────── $7A
-; In the swapped $00-$7F, not the user's free $FB-$FE (userland_contract.md
-; § 3; it was $FD until 2026-11-20).  m65: the base page, above.
-        .exportzp disk_local_ptr
-disk_local_ptr: .res 2
+; ── unallocated ───────────────────────────────────────────────────────── $7A
+; c64: two bytes (disk.s's filename pointer until it read the name
+; through disk_ptr), held so every later address stays put; a new ZP
+; cell takes them.
+                .res 2
 .endif
 
 ; ── editor.s: the open prompt (editor.md § Find and go-to) ─────────── $7C
 ; Read by ed_handle_key and main.s's RUN/STOP on every key, so ZP on
 ; the c64; on m65 zp.s's BSS, as cur_project_name (the base page keeps
-; its 12 free bytes).
+; its free bytes).
 .ifdef PLATFORM_C64
         .exportzp ed_prompt
 ed_prompt:      .res 1          ; 0 none, 1 find, 2 go-to
@@ -279,7 +273,7 @@ ed_prompt:      .res 1          ; 0 none, 1 find, 2 go-to
 ; fk_chain: the chain's next key, its offset into fk_keys + 1, 0 none —
 ; written by main.s, log_open (an error row) and query_user (a "no").
 ; ed_quote: nonzero while F3's quote mode is on.  m65:
-; zp.s's BSS (the base page keeps its 12 free bytes).
+; zp.s's BSS (the base page keeps its free bytes).
 .ifdef PLATFORM_C64
         .exportzp fk_chain, ed_quote
 fk_chain:       .res 1
