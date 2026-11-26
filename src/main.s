@@ -854,11 +854,12 @@ reset_globals:
         sta block_size+1
         sta cur_addr
         sta run_user_pending
+.ifdef PLATFORM_M65
+        sta cur_flat            ; a CPU address (repl.md § Banks)
+.endif
         lda #$08
         sta cur_device
 .ifdef PLATFORM_M65
-        lda #0
-        sta cur_flat            ; a CPU address (repl.md § Banks)
         lda #>WORKSTART
 .endif
         sta cur_addr+1          ; cur_addr = workstart ($0800: the device
