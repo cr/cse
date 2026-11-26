@@ -117,9 +117,12 @@ Every other module expands macros and names no platform fact.
 
 ### Constants
 
-`src/platform.inc`, included by every module that needs one.  Each
-constant is defined once per platform under `.ifdef`; a constant a
-platform lacks is absent there, so a stray use fails to assemble.
+`src/platform.inc`, included by every module that needs one.  A
+constant both platforms share (the jump-table entries both call, the
+CPU port, `ZP_BASE`, `ZP_SAVE_LO`, `$D015`, `$D020`, `$D021`, the
+SID registers) is defined once, above the platform blocks; every other
+is defined once per platform under `.ifdef`; a constant a platform
+lacks is absent there, so a stray use fails to assemble.
 
 | Group | c64 | m65 |
 |---|---|---|
@@ -339,9 +342,10 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   `lda`: A is 0 already); **Clobbers:** A, N/Z (no site needs A kept;
   the same for `FAR_BANK_SCREEN`).  The banks are constants:
   `BANK_USER` (0: user memory, the screen in 40 × 25 and 80 × 25, the
-  KERNAL's pages), `BANK_SCREEN50` (4: the screen in 80 × 50),
-  `BANK_SRC` (2: the source region), `BANK_CSE` (3: CSE's code and
-  data — the CSE map's `$2000–$BFFF` is flat `3.2000–3.BFFF`).  On
+  KERNAL's pages), `BANK_SRC` (2: the source region), `BANK_CSE` (3:
+  CSE's code and data — the CSE map's `$2000–$BFFF` is flat
+  `3.2000–3.BFFF`); the screen in 80 × 50 is in bank 4, which
+  `FAR_BANK_SCREEN` takes from `scr_bank`.  On
   m65 `FAR_BANK` also clears byte 3 (the megabyte), which only
   `FAR_USER` sets.  A pointer that serves user memory and CSE scratch
   alike carries whichever bank it was set to.  The pointers' banks:

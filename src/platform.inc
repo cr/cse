@@ -20,14 +20,12 @@ PLATFORM_INC = 1
 .endif
 
 ; ═════════════════════════════════════════════════════════════════════
-.ifdef PLATFORM_C64
+; Both platforms
 ; ═════════════════════════════════════════════════════════════════════
 
-; ── KERNAL jump-table entries CSE calls ──────────────────────────────
+; ── KERNAL jump-table entries CSE calls (m65: book I-5/6) ─────────────
 GETIN           = $FFE4
 PLOT            = $FFF0
-RESTOR          = $FF8A
-CINT            = $FF81
 SETLFS          = $FFBA
 SETNAM          = $FFBD
 OPEN            = $FFC0
@@ -41,6 +39,33 @@ LOAD            = $FFD5
 READST          = $FFB7
 LISTEN          = $FFB1
 UNLSN           = $FFAE
+
+; ── The CPU port, the zero page ──────────────────────────────────────
+CPU_DDR         = $00
+CPU_PORT        = $01
+ZP_BASE         = $00           ; the zero / base page's first byte (offset)
+ZP_SAVE_LO      = $00           ; the user-ZP image's first byte
+
+; ── VIC ──────────────────────────────────────────────────────────────
+VIC_SP_EN       = $D015         ; sprite enable mask
+VIC_BRD         = $D020
+VIC_BG          = $D021
+
+; ── SID ──────────────────────────────────────────────────────────────
+SID_V1_FREQ_LO  = $D400
+SID_V1_FREQ_HI  = $D401
+SID_V1_CTRL     = $D404
+SID_V2_CTRL     = $D40B
+SID_V3_CTRL     = $D412
+SID_VOL         = $D418
+
+; ═════════════════════════════════════════════════════════════════════
+.ifdef PLATFORM_C64
+; ═════════════════════════════════════════════════════════════════════
+
+; ── KERNAL jump-table entries only the C64 exit calls ────────────────
+RESTOR          = $FF8A
+CINT            = $FF81
 
 ; ── KERNAL internals called directly ─────────────────────────────────
 KERNAL_IRQ_BODY = $EA31         ; the IRQ body (the early entry's target)
@@ -71,15 +96,11 @@ IO_CX           = CUR_COL       ; the cursor cells
 IO_CY           = CUR_ROW
 
 ; ── The CPU port and the user ZP ─────────────────────────────────────
-CPU_DDR         = $00
-CPU_PORT        = $01
 DDR_SEED        = $2F           ; the DDR as the KERNAL sets it
 PORT_SEED       = $36           ; the kernel's configuration: KERNAL in, BASIC out
 BANK_IN         = PORT_SEED
-ZP_BASE         = $00           ; the zero page's first byte
 ZP_FILL_END     = $80           ; cold init fills the free ZP up to here
-ZP_SAVE_LO      = $00           ; the user ZP swapped at every transition
-ZP_SAVE_LEN     = 128           ;   … $00–$7F
+ZP_SAVE_LEN     = 128           ; the user ZP swapped at every transition, $00–$7F
 
 ; ── Vectors ──────────────────────────────────────────────────────────
 IBRK_VEC        = $0316         ; page-3 BRK dispatch
@@ -134,21 +155,10 @@ LINE_MAX        = 39            ; a source line's length (the assembler's read,
 
 ; ── VIC-II ───────────────────────────────────────────────────────────
 VIC_CR1         = $D011         ; DEN/BMM/ECM/RSEL/YSCROLL
-VIC_SP_EN       = $D015         ; sprite enable mask
 VIC_CR2         = $D016         ; RES/MCM/CSEL/XSCROLL
 VIC_MEMCTL      = $D018         ; screen + charset base
 VIC_IRR         = $D019         ; interrupt latch (write to ack)
 VIC_IMR         = $D01A         ; interrupt mask
-VIC_BRD         = $D020
-VIC_BG          = $D021
-
-; ── SID ──────────────────────────────────────────────────────────────
-SID_V1_FREQ_LO  = $D400
-SID_V1_FREQ_HI  = $D401
-SID_V1_CTRL     = $D404
-SID_V2_CTRL     = $D40B
-SID_V3_CTRL     = $D412
-SID_VOL         = $D418
 
 ; ── disk.s's private pointer: zp.s's, in the swapped $00-$7F ─────────
   .ifndef ZP_S
@@ -167,22 +177,7 @@ SID_VOL         = $D418
 
         .include "m45_ops.inc"
 
-; ── KERNAL jump-table entries CSE calls (book I-5/6) ─────────────────
-GETIN           = $FFE4
-PLOT            = $FFF0
-SETLFS          = $FFBA
-SETNAM          = $FFBD
-OPEN            = $FFC0
-CLOSE           = $FFC3
-CHKIN           = $FFC6
-CHKOUT          = $FFC9
-CLRCHN          = $FFCC
-CHRIN           = $FFCF
-CHROUT          = $FFD2
-LOAD            = $FFD5
-READST          = $FFB7
-LISTEN          = $FFB1
-UNLSN           = $FFAE
+; ── KERNAL jump-table entries only the m65 build calls (book I-5/6) ──
 VECTOR          = $FF8D             ; read / write the vector table
 SETBNK          = $FF6B             ; A: the data's bank, X: the filename's
 SCRORG          = $FFED
@@ -190,15 +185,11 @@ SYSFLAGS        = $FF47
 SCANSTOPKEY     = $FFEA             ; A = $7F while STOP is held (A1)
 VIC4_SCREEN_BANK = $D062            ; the screen pointer's bank (4 in 80 x 50)
 VIC_BASE        = $D000             ; the VIC-IV registers (vic_reset's table)
-VIC_SP_EN       = $D015
-VIC_BRD         = $D020
-VIC_BG          = $D021
 COLOUR_RAM_BANK = $08               ; colour RAM: FF8.0000 — bank $08 of
 COLOUR_RAM_MB   = $FF               ;   megabyte $FF (the modes' offset is 0, A1)
 DMA_OPT_DST_MB  = $81               ; DMA option: the destination's megabyte
 SYSFLAGS_CSE    = $A0               ; bit 5 raw function keys, bit 7 Mega+Shift
                                     ;   locked: CSE's, while it reads keys
-ADDKEY          = $FF4A
 
 ; ── Hypervisor services (book Appendix N): lda #service · sta trap · clv
 HYPPO_TRAP      = $D640
@@ -210,14 +201,12 @@ HYPPO_GET_MAPPING = $74             ; via HYPPO_TRAP; Y = the page: MAP's
                                     ;   X A Z Y operands, the two megabytes
 
 ; ── The bank state (§ User transitions): the CPU port, $D030, MAP ────
-CPU_DDR         = $00
-CPU_PORT        = $01
 DDR_SEED        = $FF               ; the run premise's port: the kernel's
 PORT_SEED       = $85               ;   while CSE runs, and a fresh start's
 D030_ROMBANK    = $D030             ; VIC-III ROM banking
 D030_SEED       = $64               ; the run premise's
-ZP_SAVE_LO      = $00               ; the user-ZP view's image: the CPU
-ZP_SAVE_LEN     = 2                 ;   port, $00-$01 (userland_zp_buf)
+ZP_SAVE_LEN     = 2                 ; the user-ZP view's image: the CPU
+                                    ;   port, $00-$01 (userland_zp_buf)
 MAP_MB          = $0F               ; MAP's X / Z for the megabyte form
 
 ; ── The KERNAL's vector table, through VECTOR (book I-79/80) ─────────
@@ -229,7 +218,6 @@ VEC_INMI        = 4
 CSE_BP          = $1F               ; B while kernel code runs: 0.1F00
 BP_PAGE         = CSE_BP
 STUB_BASE       = $1FA8             ; the resident stub, to 0.1FFF
-ZP_BASE         = $00               ; the base page's first byte (offset)
 ZP_FILL_END     = <STUB_BASE        ; cold init fills the free part to here
 
 ; ── The KERNAL's jump table: every entry CSE calls is in this page ───
@@ -247,11 +235,10 @@ DMA_CHAIN       = $04               ; another job follows
 ; ── The banks a far pointer names (§ Far memory) ─────────────────────
 BANK_USER       = 0                 ; user memory, the screen (40/80 x 25)
 BANK_SRC        = 2                 ; the source region
-BANK_CSE        = 3                 ; CSE's code and data
-BANK_SCREEN50   = 4                 ; the screen in 80 x 50
+BANK_CSE        = 3                 ; CSE's code and data (the screen in
+                                    ;   80 x 50 is in bank 4: scr_bank)
 ; The user map's rows above bank 0 (FAR_USER, mem.s far_user):
 BANK_IROM       = 2                 ; $C000-$CFFF: the interface ROM, 2.C000
-BANK_KERNAL     = 3                 ; $E000-$FFFF: the KERNAL, 3.E000
 BANK_IO         = $FD               ; $D000-$DFFF: FFD.3000, the MEGA65
 MB_IO           = $0F               ;   personality's I/O registers
 IO_FLAT_HI      = $30               ;   at offset $3000-$3FFF
@@ -288,14 +275,6 @@ SYM_HEAP_END    = $B000             ;   … up to here (exclusive)
 REPL_SCREEN     = $B000             ; the REPL screen save, 80 x 50
         .assert SYM_HEAP - SYM_TABLE = 256 * 8, error, "SYM_TABLE size"
         .assert REPL_SCREEN + 80 * 50 <= $C000, error, "REPL_SCREEN overflows the data window"
-
-; ── SID ──────────────────────────────────────────────────────────────
-SID_V1_FREQ_LO  = $D400
-SID_V1_FREQ_HI  = $D401
-SID_V1_CTRL     = $D404
-SID_V2_CTRL     = $D40B
-SID_V3_CTRL     = $D412
-SID_VOL         = $D418
 
 ; ── list_directory's buffer: CSE's 12 K reserve 2.D000-2.FFFF, not the
 ; user's memory (a full D81 directory is under 10 K; disk.md § On m65)
