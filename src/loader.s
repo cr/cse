@@ -3,16 +3,15 @@
 ;
 ; Runs once at startup from the LOADER segment ($080D).
 ; Copies CODE+RODATA from their load position to the runtime
-; position in high memory, zeros BSS, copies KDATA to $EF93+ and
-; KCODE (the cold code) right after it under KERNAL, then jumps to _main
+; position in high memory, zeros BSS, copies KDATA + KCODE (the cold
+; code) as one block to $EF93+ under the KERNAL, then jumps to _main
 ; (now at its runtime address).
 ; After the jump, the loader's memory is reclaimed as workspace.
 ;
 ; Copy direction: **top-down** (backward memcpy — highest byte
-; first).  CSE always has dst > src for all three copies (CODE+RODATA,
-; KDATA, KCODE: payload lives low, runtime lives high; KDATA and
-; KCODE load below their run under KERNAL), so
-; backward copy is always safe.  See doc/build_system.md § The ld65
+; first).  CSE always has dst > src for both copies (CODE+RODATA,
+; KDATA+KCODE: payload lives low, runtime lives high), so backward
+; copy is always safe.  See doc/build_system.md § The ld65
 ; load/run split.
 
         .setcpu "6502"
@@ -68,9 +67,11 @@ loader_entry:
         lda #<__BSS_SIZE__
         jsr zero_pages
 
-        ; ── 4. Copy KDATA to $EF93+ ─────────────────────────
+        ; ── 4. Copy KDATA + KCODE to $EF93+, one block ───────
         ; Pure writer: stores under KERNAL pass through to RAM
         ; regardless of $01 bit 1, so no banking is needed.
+        .assert __KDATA_LOAD__ + __KDATA_SIZE__ = __KCODE_LOAD__, error, "KCODE loads right after KDATA"
+        .assert __KDATA_RUN__ + __KDATA_SIZE__ = __KCODE_RUN__, error, "KCODE runs right after KDATA"
         lda #<__KDATA_LOAD__
         sta ptr1
         lda #>__KDATA_LOAD__
@@ -79,21 +80,8 @@ loader_entry:
         sta ptr2
         lda #>__KDATA_RUN__
         sta ptr2+1
-        ldx #>__KDATA_SIZE__
-        lda #<__KDATA_SIZE__
-        jsr copy_pages_back
-
-        ; ── 4b. Copy KCODE after it (cold code under KERNAL) ──
-        lda #<__KCODE_LOAD__
-        sta ptr1
-        lda #>__KCODE_LOAD__
-        sta ptr1+1
-        lda #<__KCODE_RUN__
-        sta ptr2
-        lda #>__KCODE_RUN__
-        sta ptr2+1
-        ldx #>__KCODE_SIZE__
-        lda #<__KCODE_SIZE__
+        ldx #>(__KDATA_SIZE__ + __KCODE_SIZE__)
+        lda #<(__KDATA_SIZE__ + __KCODE_SIZE__)
         jsr copy_pages_back
 
         ; ── 5. Jump to _main (now at runtime address) ────────
@@ -102,8 +90,8 @@ loader_entry:
 ; ── copy_pages_back — backward copy A + X*256 bytes ──────────
 ; Copies from (ptr1 .. ptr1+size-1) to (ptr2 .. ptr2+size-1)
 ; in reverse — highest byte first.  Safe whenever dst >= src,
-; which is always true for CSE's three copies (CODE+RODATA, KDATA,
-; KCODE).
+; which is always true for CSE's two copies (CODE+RODATA,
+; KDATA+KCODE).
 ; In:  ptr1 = src base, ptr2 = dst base,
 ;      X = page count (hi), A = remainder (lo).
 ; Handles size = 0 (A=0 and X=0) as a no-op.
@@ -113,18 +101,17 @@ copy_pages_back:
         clc
         adc ptr1+1
         sta ptr1+1
-        txa
-        clc
+        txa                     ; (C = 0: no copy wraps past $FFFF)
         adc ptr2+1
         sta ptr2+1
-        cpy #0                  ; remainder == 0?
+        tya                     ; remainder == 0?
         beq @pages
 @rlp:   dey
         lda (ptr1),y
         sta (ptr2),y
         tya
         bne @rlp                ; falls through with Y=0
-@pages: cpx #0
+@pages: txa
         beq @done
 @p:     dec ptr1+1              ; step back to the next page below
         dec ptr2+1
@@ -143,9 +130,9 @@ copy_pages_back:
 zero_pages:
         pha                     ; save remainder
         ldy #0
+        txa
+        beq @rem                ; no whole page
         tya                     ; A = 0 — the fill value
-        cpx #0
-        beq @rem
 @page:  sta (ptr1),y
         iny
         bne @page
@@ -153,10 +140,9 @@ zero_pages:
         dex
         bne @page
 @rem:   pla
-        cmp #0
         beq @done
         tax
-        lda #0
+        tya                     ; A = 0 (Y = 0)
 @rlp:   sta (ptr1),y
         iny
         dex

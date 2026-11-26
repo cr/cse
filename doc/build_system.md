@@ -224,12 +224,14 @@ CODE: load = LOADIMG, run = RUNTIME, type = ro, define = yes;
 The loader (`loader.s`, in the LOADER segment) runs at its load
 address ($080D).  It copies CODE+RODATA from their LOADIMG
 position to their RUNTIME position, zeros BSS, copies KDATA and
-KCODE (the cold code) under the KERNAL, then `jmp _main`.  After the
+KCODE (the cold code) under the KERNAL as one block (KCODE follows
+KDATA in LOADIMG and in KHIGH, asserted at link time), then `jmp
+_main`.  After the
 jump, the loader's memory ($0800–LOADER_END) becomes part of the
 workspace.
 
 **Copy direction: top-down.**  The loader uses a reverse-direction
-memcpy (highest byte first) for the CODE+RODATA, KDATA and KCODE
+memcpy (highest byte first) for the CODE+RODATA and KDATA+KCODE
 copies.  Backward copy is safe whenever `dst >= src`, which is exactly
 the direction CSE uses — payload at low addresses, runtime at high.
 This means the build has no payload/runtime overlap ceiling: CODE +

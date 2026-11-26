@@ -92,13 +92,14 @@ Sequence (LOADER segment, load = run = $080D):
 2. Copy CODE + RODATA from their load position (low memory) to their
    runtime position (high memory) — backward memcpy, top-down.
 3. Zero the BSS region.
-4. Copy KDATA from its load position to its runtime position
-   ($EF93, under the KERNAL bank) — backward memcpy, top-down.
-   Pure stores under the KERNAL reach the RAM beneath it whatever
-   `$01` says, so the copy needs no banking.
-4b. Copy KCODE, the cold code, the same way to its runtime position
-   (right after KDATA, under the KERNAL; [memory_design.md § Banked
-   layout](../memory_design.md#banked-layout-e000ffff)).
+4. Copy KDATA and KCODE, the cold code, as one block from their load
+   position to their runtime position ($EF93, under the KERNAL bank;
+   [memory_design.md § Banked
+   layout](../memory_design.md#banked-layout-e000ffff)) — backward
+   memcpy, top-down.  KCODE follows KDATA both in the image and under
+   the KERNAL (two link-time asserts pin it).  Pure stores under the
+   KERNAL reach the RAM beneath it whatever `$01` says, so the copy
+   needs no banking.
 5. `jmp _main` — control transfers to the runtime image.
 
 Only BSS is zeroed.  The rest of the banked RAM under the KERNAL
@@ -106,8 +107,8 @@ Only BSS is zeroed.  The rest of the banked RAM under the KERNAL
 editor's prompt and undo record) is not touched by the loader; see
 [memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff).
 
-**Copy direction.**  The three copies (CODE + RODATA, KDATA, KCODE)
-are all top-down (highest byte first) because CSE always has
+**Copy direction.**  The two copies (CODE + RODATA, KDATA + KCODE)
+are both top-down (highest byte first) because CSE always has
 `dst > src` for each (payload lives low, runtime lives high; KDATA
 and KCODE load below their run, `$EF93`+).  Backward
 copy is always safe under this layout.  See
