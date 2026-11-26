@@ -566,6 +566,62 @@ where listed under *Behaviour* below.
   at most ≈ 100 B each and costs ≈ 12 cycles an access, so it is for a
   Code Review round to weigh against the m65 asm sweep's speed gate.
 
+### Phase H — syntax highlighting (m65; operator, 2026-11-26)
+
+Colour in the m65 editor's source and in the disassembler's rows; the
+C64 builds unchanged (byte-identical: everything under `.ifdef
+PLATFORM_M65`).  Operator: "file and start".  The four choices of the
+plan, taken at their recommended defaults (the operator may overturn
+any before its phase lands):
+
+- **D-H-1 colour per character:** the m65's `io_putc`, `io_puthex2`'s
+  digits and `io_clear_eol` write a colour with every cell (`io_colour`,
+  the theme's foreground unless a caller sets another), so text never
+  shows a stale colour.  (Not: colour only the disassembler's rows
+  afterwards.)
+- **D-H-2 colour saved with the screen:** `screen_save` / `restore` and
+  `screen_stash` / `unstash` move the colour RAM with the screen, to
+  page-aligned buffers in the directory buffer's bank (2.E000 the help
+  popup's, 2.F000 the REPL's under the editor).  (Not: recolour from
+  the text on a restore.)
+- **D-H-3 a palette computed from the theme:** seven classes, each with
+  a dark-background and a light-background colour; a colour the
+  background would hide falls back to the foreground; recomputed when
+  the theme changes (cold start, `C`).  (Not: a table per named theme.)
+- **D-H-4 always on:** no toggle.  DEL and INS on a coloured REPL row
+  shift the text, not its colour, until RETURN rewrites the row (a
+  documented caveat; ~20 B to close).
+
+Phases, each its own CDD cycle (docs, tests first, code, a budget
+commit, the feature commit); estimates are the m65 PRG's:
+
+- **H1 — colour plumbing (~90–130 B).**  `_io_col` (a far pointer into
+  the colour RAM, `$FF80000` + the cell's offset) and `io_colour` in the
+  base page (13 → 8 bytes free); `_io_scr_setup` points `_io_col` at the
+  cursor's row; the three writers store the colour; `scroll_up` moves the
+  colour rows with the screen's and fills the new row; the saves carry
+  the colour; entering the editor and opening help fill the colour RAM
+  with the foreground.  Everything is the foreground still: nothing
+  visible changes, and the tests prove that colour moves with its text.
+- **H2 — the palette (~80 B; BSS 7 B).**  `hl_pal`, recomputed by
+  `theme_init` and the REPL's `C`.
+- **H3 — the lexer and the editor (~250–300 B).**  `hl_row` (a new
+  module, hilite.s) colours a screen row from its screen codes — label,
+  mnemonic or directive, number, string, comment, the rest — and the
+  editor runs it on every row it draws; its scroll copies the colour row
+  with the text.
+- **H4 — the disassembler's rows (~25 B).**  `emit_dot` (`d`, the `.`
+  echo, the break and step panels) prints the address and the bytes in
+  their classes' colours and runs `hl_row` from the mnemonic.
+- **H5 — the manual, a Tier X check** that colours 0–15 render in the
+  three modes (the colour RAM's top nibble is VIC-III attributes in
+  CSE's modes, so a class colour stays below 16), the record.
+
+Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
+has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
+Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of
+lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
+
 ### Status
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G done, and the
