@@ -484,8 +484,7 @@ screen_mode_set:
 
 @partial:
         ; A = n rows to scroll (screen RAM only; color RAM is static).
-        ; Stack usage: [n] [src_row] [dst_row] — all saved/restored via PHA/PLA.
-        pha                     ; save n on stack
+        pha                     ; n, for the cursor below
 .ifdef PLATFORM_M65
         ; one DMA copy of rows n.. to row 0, one fill of the last n rows
         tax
@@ -511,72 +510,37 @@ screen_mode_set:
         lda #$20
         jsr fill_rows_from
 .else
-
+        sta @n
         sei                     ; prevent VIC tearing
-
-        ; ── scroll screen RAM ──
-        pla
-        pha                     ; keep n on stack
-        tax                     ; X = src_row (starts at n)
-        ldy #0                  ; Y = dst_row (starts at 0)
-@scr_copy:
-        cpx #SCR_H
-        bcs @scr_clear
-
-        ; src_ptr = scr[src_row]
-        lda scr_lo,x
-        sta src_ptr
-        lda scr_hi,x
-        sta src_ptr+1
-        ; save src_row, dst_row on stack
-        txa
-        pha                     ; push src_row
-        tya
-        pha                     ; push dst_row
-        ; dst_ptr = scr[dst_row]
-        tax
-        lda scr_lo,x
+        ldx #0                  ; X = the destination row
+@row:   lda scr_lo,x
         sta dst_ptr
         lda scr_hi,x
         sta dst_ptr+1
-
-        ; copy 40 bytes
+        txa
+        clc
+        adc @n                  ; the source row: X + n
+        cmp #SCR_H
+        bcs @clear              ; past the last row: spaces
+        tay
+        lda scr_lo,y
+        sta src_ptr
+        lda scr_hi,y
+        sta src_ptr+1
         ldy #SCR_W-1
-@sc1:   lda (src_ptr),y
+@copy:  lda (src_ptr),y
         sta (dst_ptr),y
         dey
-        bpl @sc1
-
-        pla                     ; restore dst_row → Y
-        tay
-        pla                     ; restore src_row → X
-        tax
-        inx
-        iny
-        bne @scr_copy           ; always
-
-@scr_clear:
-        ; clear rows dst_row..24 with $20
-@sc_clr:
-        cpy #SCR_H
-        bcs @scr_done
-        lda scr_lo,y
-        sta dst_ptr
-        lda scr_hi,y
-        sta dst_ptr+1
-        tya
-        pha                     ; save row index
+        bpl @copy
+        bmi @next               ; always
+@clear: ldy #SCR_W-1
         lda #$20
-        ldy #SCR_W-1
-@sc2:   sta (dst_ptr),y
+@fill:  sta (dst_ptr),y
         dey
-        bpl @sc2
-        pla                     ; restore row index → Y
-        tay
-        iny
-        bne @sc_clr
-@scr_done:
-
+        bpl @fill
+@next:  inx
+        cpx #SCR_H
+        bcc @row
         cli                     ; screen done, VIC safe
 .endif
 
@@ -590,6 +554,11 @@ screen_mode_set:
 @set_row:
         sta IO_CY
         jmp io_sync
+.ifdef PLATFORM_C64
+        .segment "BSS"          ; CODE stays read-only
+@n:     .res 1                  ; the rows to scroll: source row - destination row
+        .segment "CODE"
+.endif
 .endproc
 
 ; ═════════════════════════════════════════════════════════

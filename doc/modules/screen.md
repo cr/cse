@@ -212,11 +212,13 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes):** `theme_border` (1), `theme_bg` (1),
+**BSS (4 bytes):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
-(TODO.md § R5), where RODATA lives in ROM.  m65: 20 bytes — also the
+(TODO.md § R5), where RODATA lives in ROM.  c64: also `scroll_up`'s
+proc-local `@n` (1, the rows to scroll: the source row is the
+destination row + n).  m65: 20 bytes — the theme, the
 display's DMA job `scr_job` (16: `sj_opt` 4, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time) and `sj_tmp` (1, `vic_reset`'s table offset and the loops'
@@ -303,6 +305,7 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
 - On c64 `scroll_up` ends with an unconditional CLI: called with
   I = 1, it returns with interrupts enabled.  The m65 body (two DMA
   jobs) does not touch I.
-- c64: `scroll_up` saves/restores row indices via the 6502 stack
-  (`pha`/`pla`).  Stack depth during scroll: 3 bytes (n, src_row,
-  dst_row) plus the JSR return address; on m65 1 byte (n).
+- c64: `scroll_up` walks the destination rows in X and finds each
+  source row as X + n (n in its BSS `@n`), so no row index goes on
+  the stack.  Stack depth during scroll: 1 byte (n, kept for the
+  cursor) plus the JSR return address, on both platforms.
