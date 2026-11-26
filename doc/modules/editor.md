@@ -171,14 +171,14 @@ layout](gap_buffer.md#buffer-layout)).
 | `cb_eof` | 1 | the selection ends the text (no CR after it) |
 | `cb_t` | 2 | `_sel_row`: the row's line; `_select`: the mark's; the swaps: the lower line's start |
 
-Seventeen proc-local scratch bytes (`ed_render_line`, `div10`,
-`ed_render_status`, `ed_render_range`, `visual_col`, `line_vwidth`,
-`_ins_capped` (2), `advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
-`ed_handle_key`) are BSS too, declared inside their `.proc`; CODE is
+Fourteen proc-local scratch bytes (`div10`, `ed_render_status`,
+`ed_render_range` (2), `visual_col`, `line_vwidth`, `_ins_capped` (2),
+`advance_to_vcol`, `ed_cursor_up` / `ed_cursor_down`,
+`ed_handle_key` (3)) are BSS too, declared inside their `.proc`; CODE is
 never written
 ([memory_design.md § Design Principles](../memory_design.md#design-principles)).
 
-**BSS (51 bytes):** the table's 34 and the seventeen; m65 71, with
+**BSS (48 bytes):** the table's 34 and the fourteen; m65 68, with
 `ED_PROMPT` (16) and `UNDO_REC` (4), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 
@@ -187,10 +187,11 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | Function | Args | Returns | Notes |
 |----------|------|---------|-------|
 | `ed_init` | — | — | full reset (see § Interface) |
-| `ed_render_line` | X = row, `ed_scr` = line start | A = 1 more text / 0 EOF; `ed_scr` past the CR | § Rendering |
-| `ed_render_range` | X = from, Y = to (exclusive) | — | walks from `ed_top_ptr` |
+| `ed_render_line` | X = row, `ed_scr` = line start | `ed_scr` past the CR; X kept | § Rendering; at the text's end the row is all spaces; then `_sel_row` |
+| `ed_render_range` | X = from, Y = to (exclusive, ≤ `ED_ROWS`) | — | walks from `ed_top_ptr`; `ed_render_line` for each row, past the text's end too |
 | `ed_render` / `ed_render_rows` | — / X, Y | — | all `ED_ROWS` rows / a range, then the full status bar |
-| `ed_scroll_up` / `ed_scroll_down` | — | — | § Rendering |
+| `ed_scroll_up` / `ed_scroll_down` | — | — | § Rendering: `_copy_row` per row, then `ed_render_range` for the new one |
+| `_copy_row` | X = source row, `ed_scr` = destination row | — | the whole width; X kept |
 | `skip_one_line` | `ed_scr` | `ed_scr` (advanced) | advance `ed_scr` past one line |
 | `_ed_scr_back` | `ed_scr` | C=1: `ed_scr` one byte back, A = that byte; C=0: at `buf_base` | over the gap: at `gap_hi` it continues from `gap_lo`, so it reads the text's bytes only, never the gap's |
 | `prev_line_start` | `ed_scr` = a line's start | `ed_scr` (retreated) | retreat `ed_scr` to previous line start (`_ed_scr_back`); clobbers A, Y |
@@ -285,9 +286,12 @@ anchor.
   does `$09`: both are tabs
   (`io_is_tab`).  A line wider than 39 columns gets a
   normal (not reversed) `>` ($3E) in col 39 and the rest of it is
-  skipped; the row is padded with spaces.
+  skipped; the row is padded with spaces, and so is a row past the
+  end of the text — all spaces.  The selection's inversion is the
+  renderer's last step, so a selected trailing empty line (the text
+  ending in a CR) shows inverted like any other.
 - `ed_render_range` — renders screen rows `from` to `to` by
-  advancing from `ed_top_ptr`; rows past EOF are blanked.
+  advancing from `ed_top_ptr`; rows past EOF come out blank.
 - `ed_render` — full redraw: all 22 rows (`ED_ROWS`) + status bar.
 
 Scrolling copies the 21 rows that stay on screen RAM and renders

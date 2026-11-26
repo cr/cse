@@ -90,6 +90,8 @@ CASES = [
          2, 0, dirty=0, sel=(1, 2)),
     Clip("the mark key on the marked line clears it", ABC, k(DOWN), k(MARK, MARK), ABC, 1, 0,
          dirty=0),
+    Clip("a selected trailing empty line is inverted", b"AA\rBB\r", k(DOWN), k(MARK, DOWN),
+         b"AA\rBB\r", 2, 0, dirty=0, sel=(1, 2)),
     Clip("cursor keys keep the mark", ABC, k(DOWN), k(MARK, DOWN, UP, RIGHT, HOME), ABC, 1, 0,
          dirty=0, sel=(1, 1)),
     Clip("another key clears the mark", ABC, k(DOWN), k(MARK) + b"Q", b"AA\rQBB\rCC", 1, 1),

@@ -289,7 +289,8 @@ _ed_cur_row:
         rts
 .endproc
 
-; ── skip_gap_scr — if ed_scr == gap_lo, set ed_scr = gap_hi ───
+; ── skip_gap_scr — if ed_scr == gap_lo, set ed_scr = gap_hi; then
+; check_buf_end's carry (gap_buffer.s): C=1 at the text's end.
 ; Uses ed_scr as the pointer (in/out)
 ; Clobbers: A
 .proc skip_gap_scr
@@ -300,25 +301,7 @@ _ed_cur_row:
         cmp gap_lo+1
         bne @done
         jsr _ed_scr_ghi
-@done:  rts
-.endproc
-
-; check_buf_end (ed_scr >= BUF_END → C=1) is gap_buffer.s's.
-
-; ── blank_row — fill screen row X with spaces ─────────────────
-; Clobbers: A, Y, ed_tmp
-.proc blank_row
-        lda scr_lo,x
-        sta ed_tmp
-        lda scr_hi,x
-        sta ed_tmp+1
-        FAR_BANK_SCREEN ed_tmp
-        lda #$20
-        ldy LAST_COL
-@blank: FAR_STA ed_tmp
-        dey
-        bpl @blank
-        rts
+@done:  jmp check_buf_end
 .endproc
 
 ; ── ed_sync_cursor — push editor cursor to KERNAL cursor ─────
@@ -335,9 +318,10 @@ _ed_cur_row:
 .endproc
 
 ; ── ed_render_line — render one line to screen row ────────────
-; Input: X = screen row, ed_scr = buffer position (in/out, advances past CR)
-; Output: A = 1 if more text, 0 if EOF. ed_scr updated.
-; Clobbers: A, X, Y
+; Input: X = screen row, ed_scr = buffer position (in/out, advances past
+; CR).  At the text's end the row is all spaces (inverted when its line,
+; the trailing empty one, is selected).  ed_tmp = the row's screen start.
+; Clobbers: A, Y.  X kept.
 .proc ed_render_line
         stx rl_row              ; the row, for the selection's inversion
         ; Setup screen pointer in ed_tmp
@@ -351,105 +335,57 @@ _ed_cur_row:
 @char_loop:
         cpy WIDTH
         bcc :+
-        ; Line overflows screen — show > indicator in the last column.
-        ; Skip remaining content until CR or EOF.
+        ; Line overflows screen — show > indicator in the last column,
+        ; skip the rest of the line
         lda #$3E                ; '>' (normal, not reversed)
         ldy LAST_COL
         FAR_STA ed_tmp
-        jmp @skip_rest
+        jsr skip_one_line
+        jmp @pad_done
 :
         jsr skip_gap_scr
-        jsr check_buf_end
-        bcs @pad
-        ; Read byte
-        sty @save_col           ; save col (Y)
-        ldy #0
-        FAR_LDA ed_scr
-        ldy @save_col           ; restore col
-
-        ; Check CR
-        cmp #$0D
-        beq @cr
-
-        ; Check tab ($A0 or $09)
-        jsr io_is_tab
-        beq @tab
-
-        jsr pet_to_scr          ; PETSCII → screen code, as io_putc (keeps Y)
-        FAR_STA ed_tmp          ; scr[col] = sc
-        iny                     ; ++col
-        ; ++ed_scr
-        inc ed_scr
-        bne @char_loop
-        inc ed_scr+1
-        jmp @char_loop
-
-@tab:
-        ; Expand tab: fill spaces up to next TAB_WIDTH boundary.
-        ; width = TAB_WIDTH - (col mod TAB_WIDTH)
-        tya                     ; col
-        and #TAB_MASK           ; col mod TAB_WIDTH
-        sta @tw_save
-        lda #TAB_WIDTH
-        sec
-        sbc @tw_save            ; width = TAB_WIDTH - (col mod TAB_WIDTH)
-        tax                     ; X = width counter
-@tab_fill:
-        cpy WIDTH
-        bcs @tab_advance
-        lda #$20
-        FAR_STA ed_tmp
-        iny
-        dex
-        bne @tab_fill
-@tab_advance:
-        ; ++ed_scr
-        inc ed_scr
-        bne :+
-        inc ed_scr+1
-:       jmp @char_loop
-
-@cr:
-        ; Advance past CR
-        inc ed_scr
-        bne @pad
-        inc ed_scr+1
-@pad:
-        ; Pad rest of row with spaces
-        cpy WIDTH
-        bcs @pad_done
-        lda #$20
-        FAR_STA ed_tmp
-        iny
-        bne @pad                ; Y never wraps to 0 within 40 iterations
-
-@skip_rest:
-        ; Advance ed_scr past remaining content until CR or EOF.
-        jsr skip_gap_scr
-        jsr check_buf_end
-        bcs @pad_done
-        ldy #0
-        FAR_LDA ed_scr
-        inc ed_scr
+        bcs @pad                ; the text's end
+        ; Read byte (Y, the column, kept)
+.ifdef PLATFORM_C64
+        ldx #0
+        lda (ed_scr,x)
+.else
+        M45_LDZ_IMM 0
+        M45_FAR_LDA ed_scr
+.endif
+        inc ed_scr              ; ++ed_scr
         bne :+
         inc ed_scr+1
 :       cmp #$0D
-        bne @skip_rest
-@pad_done:
-        jsr _sel_row            ; a selected line: the row inverted
-        jsr skip_gap_scr
-        jsr check_buf_end
-        bcs @ret_eof
-        lda #1
-        rts
-@ret_eof:
-        lda #0
-        rts
+        beq @pad                ; the CR: past it
+        jsr io_is_tab           ; $A0 or $09
+        beq @tab
+        jsr pet_to_scr          ; PETSCII → screen code, as io_putc (keeps Y)
+        FAR_STA ed_tmp          ; scr[col] = sc
+        iny                     ; ++col
+        bne @char_loop          ; (always)
 
-        .segment "BSS"      ; CODE stays read-only
-@save_col: .res 1
-@tw_save:  .res 1
-        .segment "CODE"
+@tab:   ; Expand tab: spaces up to the next TAB_WIDTH boundary (at least 1)
+        cpy WIDTH
+        bcs @char_loop
+        lda #$20
+        FAR_STA ed_tmp
+        iny
+        tya
+        and #TAB_MASK
+        bne @tab
+        beq @char_loop          ; (always)
+
+@pad:   ; Pad rest of row with spaces
+        cpy WIDTH
+        bcs @pad_done
+        lda #$20
+        FAR_STA ed_tmp
+        iny
+        bne @pad                ; Y never wraps to 0 within 80 iterations
+@pad_done:
+        ldx rl_row
+        jmp _sel_row            ; a selected line: the row inverted
 .endproc
 
 ; ── skip_one_line — advance ed_scr past one line ─────────────
@@ -458,7 +394,6 @@ _ed_cur_row:
 .proc skip_one_line
 @loop:
         jsr skip_gap_scr
-        jsr check_buf_end
         bcs @done
 @read:  ldy #0
         FAR_LDA ed_scr
@@ -838,7 +773,8 @@ _line_back:                     ; ed_scr back to its line's start
 .endproc
 
 ; ── ed_render_range — render screen rows from..to ─────────────
-; Input: X = from_row, Y = to_row (exclusive)
+; Input: X = from_row, Y = to_row (exclusive, at most ED_ROWS); rows
+; past the text's end are spaces (ed_render_line)
 ; Clobbers: A, X, Y
 .proc ed_render_range
         stx @from
@@ -853,40 +789,19 @@ _line_back:                     ; ed_scr back to its line's start
         bcs @render
         jsr skip_one_line
         inx
-        jmp @skip
+        bne @skip               ; (always)
 
 @render:
         cpx @to
         bcs @done
-        cpx ED_ROWS
-        bcs @done
-
-        ; Skip gap
-        jsr skip_gap_scr
-        jsr check_buf_end
-        bcc @render_line
-
-        ; Past EOF — blank the row
-        stx @save_x
-        jsr blank_row
-        ldx @save_x
+        jsr ed_render_line      ; X kept
         inx
-        jmp @render
-
-@render_line:
-        stx @save_x
-        ; X = row for ed_render_line
-        jsr ed_render_line
-        ldx @save_x
-        inx
-        jmp @render
-
+        bne @render             ; (always)
 @done:  rts
 
         .segment "BSS"      ; CODE stays read-only
 @from:   .res 1
 @to:     .res 1
-@save_x: .res 1
         .segment "CODE"
 .endproc
 
@@ -894,15 +809,29 @@ _line_back:                     ; ed_scr back to its line's start
 .proc ed_render
         ldx #0
         ldy ED_ROWS
-        jsr ed_render_range
-        jmp ed_render_status
-.endproc
+.endproc                        ; fall through
 
 ; ── ed_render_rows — render range + status ────────────────────
 ; Input: X = from_row, Y = to_row (exclusive)
 .proc ed_render_rows
         jsr ed_render_range
         jmp ed_render_status
+.endproc
+
+; ── _copy_row — screen row X copied to ed_scr's row, the whole width.
+; Clobbers A, Y, save_ptr.  X kept.
+.proc _copy_row
+        lda scr_lo,x
+        sta save_ptr
+        lda scr_hi,x
+        sta save_ptr+1
+        FAR_BANK_SCREEN save_ptr
+        ldy LAST_COL
+@byte:  FAR_LDA save_ptr
+        FAR_STA ed_scr
+        dey
+        bpl @byte
+        rts
 .endproc
 
 ; ── ed_scroll_up — scroll screen up, render new bottom line ───
@@ -922,44 +851,18 @@ _line_back:                     ; ed_scr back to its line's start
         ; Shift screen rows 1..ED_LAST → 0..ED_LAST-1, a row at a time.
         ; Row-by-row ascending copy: at iter k, dst = row k, src = row k+1.
         ; Safe because src row and dst row never overlap.
-        FAR_BANK_SCREEN save_ptr
         ldx #0                  ; X = dst row; src row = X + 1
 @row:   jsr _ed_scr_row
         inx                     ; X = src row
-        lda scr_lo,x
-        sta save_ptr
-        lda scr_hi,x
-        sta save_ptr+1
-        ldy LAST_COL
-@byte:  FAR_LDA save_ptr
-        FAR_STA ed_scr
-        dey
-        bpl @byte
+        jsr _copy_row
         cpx ED_LAST             ; just copied from the last row? → done
         bne @row
 
         ; Render the new bottom line (ED_LAST)
-        ; Find position: advance from ed_top_ptr by ED_LAST lines
-        jsr _ed_scr_top
-        ldx #0
-@skip:  cpx ED_LAST             ; skip ED_LAST lines
-        bcs @got_pos
-        jsr skip_one_line
-        inx
-        jmp @skip
-@got_pos:
-        jsr skip_gap_scr
-        jsr check_buf_end
-        bcc @render_bottom
-
-        ; Past EOF — blank the last row
         ldx ED_LAST
-        jsr blank_row
-        jmp ed_status_pos
-
-@render_bottom:
-        ldx ED_LAST
-        jsr ed_render_line
+        ldy ED_ROWS
+tail:                           ; ed_scroll_down's too
+        jsr ed_render_range
         jmp ed_status_pos
 .endproc
 
@@ -981,37 +884,16 @@ _line_back:                     ; ed_scr back to its line's start
         ; Shift screen rows 0..ED_LAST-1 → 1..ED_LAST, a row at a time.
         ; Row-by-row descending copy so each src row is read before it
         ; gets overwritten by the row being shifted into it.
-        FAR_BANK_SCREEN save_ptr
         ldx ED_LAST             ; X = dst row (ED_LAST); src row = X - 1
 @row:   jsr _ed_scr_row
         dex                     ; X = src row
-        lda scr_lo,x
-        sta save_ptr
-        lda scr_hi,x
-        sta save_ptr+1
-        ldy LAST_COL
-@byte:  FAR_LDA save_ptr
-        FAR_STA ed_scr
-        dey
-        bpl @byte
-        cpx #0                  ; just copied from row 0? → done
+        jsr _copy_row
+        txa                     ; just copied from row 0? → done
         bne @row
 
         ; Render the new top line (row 0)
-        jsr _ed_scr_top
-        jsr skip_gap_scr
-        jsr check_buf_end
-        bcc @render_top
-
-        ; Past EOF — blank row 0
-        ldx #0
-        jsr blank_row
-        jmp ed_status_pos
-
-@render_top:
-        ldx #0
-        jsr ed_render_line
-        jmp ed_status_pos
+        ldy #1                  ; X = 0
+        jmp ed_scroll_up::tail
 .endproc
 
 ; ── Cursor helpers + key handler + mode switch ───────────────
@@ -1076,7 +958,6 @@ _line_back:                     ; ed_scr back to its line's start
         ldx #0                  ; X = accumulating vcol
 @loop:
         jsr skip_gap_scr
-        jsr check_buf_end
         bcs @done
         ; Read byte
         ldy #0
