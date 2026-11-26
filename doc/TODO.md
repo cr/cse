@@ -645,14 +645,6 @@ marked.
   C64Emu (2026-11-26 sweep, edge lens).  Decide: take the cost back
   (keep the operator in the engine's frame, not on the stack) or
   restate the ceiling; either way the test nests operators.
-- [ ] **`Q` leaves every key repeating in BASIC.**  Cold init sets
-  `KEY_REPEAT` (`$028A`) to `$80`; `cse_exit_to_basic` restores `$0291`
-  but not `$028A`, and the KERNAL's `CINT` does not reset it, so after
-  `Q` every key auto-repeats in BASIC.  Predates the code review (it
-  set bit 7 by `ora` before).  Reproduced on C64Emu (2026-11-26 sweep,
-  lifecycle lens: `$028A` = `$80` after `Q`).  Restore the byte the
-  session found (COLD_ZP-style save) or BASIC's `$00`.
-
 ### m65
 
 (None open.)
@@ -5104,6 +5096,17 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **C64: `Q` left every
+  key repeating in BASIC.**  Cold init sets `KEY_REPEAT` (`$028A`) to
+  `$80`; `cse_exit_to_basic` reset `$0291` but not `$028A`, and CINT
+  leaves it.  Fix: both back to the KERNAL's 0, as `$0291` already was
+  (main.md § Exit path), +3 B on both C64 builds.  Test:
+  test_kernel_transition.py `test_Q_gives_basic_its_keyboard_bytes`
+  (runs `Q` to CINT's entry; failed before).  *Escape.*  The `Q` tests
+  stopped at `cse_exit_to_basic`'s entry and checked `state`; the exit
+  obligation (memory_design.md) listed the ZP snapshot, not the page-2
+  bytes cold init changes (C7).
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **m65: `esc_armed`
   survived `cse_refresh`.**  ESC, then RUN/STOP+RESTORE, then `4`

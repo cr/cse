@@ -122,7 +122,8 @@ User code's view of CPU and memory state, by tier:
   - `$90` (`ST`, the I/O status) — zeroed by disk.s before its
     `LISTEN`/`UNLSN` drive probe, so the probe's status reads fresh.
   - `$0291` — set to $80 (the SHIFT+C= charset toggle stays locked);
-    `$028A` bit 7 — set at cold init (all keys repeat).
+    `$028A` — set to $80 at cold init (all keys repeat).  `Q` sets both
+    back to the KERNAL's 0.
   - Whatever the KERNAL routines CSE calls write in their own work
     areas: `PLOT` for the cursor, the disk routines for `l`, `s`, `$`.
 - **SID**: the three voice control registers (`$D404`, `$D40B`,

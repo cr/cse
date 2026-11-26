@@ -640,7 +640,9 @@ out, I/O in) keeps its I/O — and RTIs the original frame.
 
 `cse_exit_to_basic` (reached when `main_loop` finds `state =
 ST_STOP`, set by `Q`):
-`sei`; `$0291 = 0` (charset toggle allowed again); KERNAL RESTOR
+`sei`; `$0291 = 0` (charset toggle allowed again) and `KEY_REPEAT`
+(`$028A`) = 0 (the KERNAL's power-on default: only the cursor keys,
+INST/DEL and space repeat; CINT does not reset it); KERNAL RESTOR
 (`$FF8A`: the $0314–$0333 vectors back to the KERNAL's — the
 $FFFA/$FFFE RAM shadows keep CSE's addresses but are not seen while
 the KERNAL is mapped); KERNAL out to read `COLD_ZP`; `$02–$7F`

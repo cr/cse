@@ -162,7 +162,8 @@ early-entry code; there are no separate trampolines.  Mechanism:
 
 **Exit obligation.**  `cse_exit_to_basic` puts the machine back as
 BASIC expects it: KERNAL vectors reset by RESTOR, $01–$7F restored
-from the cold-init snapshot, screen reinitialised, BASIC warm start.
+from the cold-init snapshot, the keyboard bytes `$028A` and `$0291`
+back to the KERNAL's 0, screen reinitialised, BASIC warm start.
 Sequence: [main.md § Exit path](modules/main.md#exit-path).
 
 ## User Code Contract

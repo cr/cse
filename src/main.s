@@ -433,6 +433,7 @@ cse_exit_to_basic:
         sei
         lda #$00
         sta CHARSET_LOCK
+        sta KEY_REPEAT          ; the KERNAL's 0 (CINT leaves it)
         KCALL RESTOR
         BANK_FORCE_OUT          ; COLD_ZP is under the KERNAL
         ldx #$7E

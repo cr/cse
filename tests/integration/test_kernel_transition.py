@@ -2351,6 +2351,23 @@ class TestQueryUserOutcomes:
         e.run_until(e.sym("cse_exit_to_basic"), max_cycles=2_000_000)
         assert s.v("state") == 0
 
+    def test_Q_gives_basic_its_keyboard_bytes(self, session):
+        """main.md § Exit path: `$028A` (CSE's $80: every key repeats)
+        and `$0291` are the KERNAL's 0 again by the time CINT runs.
+        Before, `$028A` stayed $80 and every key repeated in BASIC."""
+        s, e = session, session.e
+        assert e.memory[0x028A] == 0x80
+        s.start("Q")
+        e.inject_keys(b"Y")
+        e.run_until(e.sym("cse_exit_to_basic"), max_cycles=2_000_000)
+        # CSE is leaving: the KERNAL's own RESTOR runs at addresses some
+        # KCODE labels share, which the KCODE guard would take for a call
+        # without CCALL.  Stop at CINT ($FF81): C64Emu has no raster, and
+        # CINT waits on one; both bytes are set before it.
+        e._high_check = None
+        e.run_until(0xFF81, max_cycles=2_000_000)
+        assert (e.memory[0x028A], e.memory[0x0291]) == (0, 0)
+
     @pytest.mark.parametrize("key,yes", [(b"Y", True), (b"N", False)])
     def test_R_reset(self, session, key, yes):
         s = session
