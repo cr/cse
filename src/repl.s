@@ -671,7 +671,7 @@ parse_flat_ptr1:
         lda fl_acc+1
         cmp #$10
         bcs flat_no             ; above $FFF
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'.'
         bne flat_no
         iny
@@ -890,7 +890,7 @@ put_map_regs:
 ; ───────────────────────────────────────────────────────────
 map_reg_field:
         ldy #1
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         ldx #0
         cmp #'l'
         beq :+
@@ -899,7 +899,7 @@ map_reg_field:
         bne @err
 :       stx rp_save
         iny
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #':'
         bne @err
         iny
@@ -1079,7 +1079,7 @@ map_fields:
         bne @err
         ldx #3                  ; "d030:"
 @d:     iny
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp str_d030_tail,y
         bne @err
         dex
@@ -1098,11 +1098,11 @@ map_fields:
         sta um_d030
         jmp @next
 @mb:    iny
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'b'
         bne @err
         iny
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #':'
         bne @err
         iny
@@ -1397,7 +1397,7 @@ warn_if_debug:
 ; ───────────────────────────────────────────────────────────
 skip_sp_ptr1:
         ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         jsr io_is_blank         ; space, $A0, $09
         bne @done
         jsr inc_ptr1
@@ -1411,7 +1411,7 @@ skip_sp_ptr1:
 skip_peek_ptr1:
         jsr skip_sp_ptr1
         ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         rts
 
 ; ───────────────────────────────────────────────────────────
@@ -1439,7 +1439,7 @@ load_curaddr:
 ;   Clobbers A.
 ; ───────────────────────────────────────────────────────────
 is_eow_at_ptr1_y:
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         beq @r                  ; NUL → Z set
         jsr io_is_blank
         beq @r                  ; white space → Z set
@@ -1504,7 +1504,7 @@ hex_r:  rts
 ; not hex (_hex_val: the same for the byte in A).  Preserves X, Y.
 ; ───────────────────────────────────────────────────────────
 hex_val_at_ptr1:
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
 _hex_val:
         cmp #'0'
         bcc @bad
@@ -1577,7 +1577,7 @@ parse_hex2_ptr1:
 ; would discard the wrong frame.
 ; ═══════════════════════════════════════════════════════════
 _require_eoi_or_err:
-@lp:    FAR_LDA rp_ptr
+@lp:    lda (rp_ptr),y
         beq @ok
         cmp #';'
         beq @ok
@@ -2302,7 +2302,7 @@ zp_stage_prep_addr:                     ; convenience entry: load
 ; ═══════════════════════════════════════════════════════════
 ; emit_mem — print memory dump line
 ;   rp_addr = address, A = cols (0 → a full row; capped at the row:
-;   8, m65 mem_row's 8 or 16)
+;   8, m65 mem_row's 8 or 16).  Out: rp_save = the cols shown.
 ; ═══════════════════════════════════════════════════════════
 .proc emit_mem
 .ifdef PLATFORM_C64
@@ -2945,9 +2945,8 @@ brk_at_cur:
         iny
         cpy rp_cnt
         bne @ed_wr
-        lda rp_cnt
-        sta rp_save             ; nbytes for emit
-        jsr emit_mem
+        lda rp_cnt              ; the bytes written (emit_mem caps them
+        jsr emit_mem            ;   at the row)
         ; cur_addr = addr + nbytes
         lda rp_cnt
         clc
@@ -2977,29 +2976,14 @@ brk_at_cur:
         lda block_size+1
         sta rp_cnt+1
 
-@d_lp:  lda rp_cnt
-        ora rp_cnt+1
-        beq @d_done
-        ; cols = min(remaining, the row)
-.ifdef PLATFORM_C64
-        lda rp_cnt+1
-        bne @full
+@d_lp:  lda rp_cnt+1
+        bne @d_full             ; ≥ 256 left: a full row
         lda rp_cnt
-        cmp #8
-        bcc @partial
-@full:  lda #8
-@partial:
-.else
-        jsr mem_row
-        ldx rp_cnt+1
-        bne @partial            ; ≥ 256 left: a full row
-        cmp rp_cnt
-        bcc @partial            ; more than a row left
-        lda rp_cnt
-@partial:
-.endif
-        sta rp_save             ; cols
-        jsr emit_mem
+        beq @d_done             ; none left
+        .byte $2C               ; BIT abs: skips the lda below
+@d_full:
+        lda #0                  ; a full row
+        jsr emit_mem            ; capped at the row: rp_save = the cols
         ; addr += cols
         lda rp_save
         clc
@@ -3185,7 +3169,7 @@ hft_pattern:
         bne @item               ; always
 @text:  jsr inc_ptr1
 @tl:    ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         beq @bad                ; no closing quote
         jsr inc_ptr1
         ldx hft_len
@@ -3886,7 +3870,7 @@ set_run_mode:
 ; ═══════════════════════════════════════════════════════════
 .proc cmd_brk
         ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         bne :+
         jmp @list_all
 :       cmp #'*'
@@ -4015,7 +3999,7 @@ set_run_mode:
 
 @delete_one:
         iny
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'1'
         bcc @bad_slot
         cmp #'9'
@@ -4023,7 +4007,7 @@ set_run_mode:
         ldy #2                  ; nothing after the digit (pop-trick:
         jsr _require_eoi_or_err ;   ;?syntax, before anything changes)
         ldy #1
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         sec
         sbc #'1'
         pha
@@ -4111,12 +4095,12 @@ set_run_mode:
         dex
         bpl @lbl
         ; No label: the 8-character flags field, then end of field.
-@fl:    FAR_LDA rp_ptr
+@fl:    lda (rp_ptr),y
         eor str_flag_ch,y
         beq @f0                 ; lowercase reference → clear
         cmp #$80
         beq @f1                 ; uppercase reference → set (C=1)
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'-'
         beq @f0
         cmp #'.'
@@ -4148,11 +4132,11 @@ set_run_mode:
         iny
         cpx #4
         bne @colon
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'c'
         bne @err
         iny
-@colon: FAR_LDA rp_ptr
+@colon: lda (rp_ptr),y
         cmp #':'
         bne @err
         iny
@@ -4236,7 +4220,7 @@ inc_ptr1:
 ; ═══════════════════════════════════════════════════════════
 .proc strip_and_classify
         ldy #0
-@len:   FAR_LDA rp_ptr2
+@len:   lda (rp_ptr2),y
         beq @got_len
         iny
         bne @len
@@ -4244,7 +4228,7 @@ inc_ptr1:
         cpy #2
         bcc @none               ; too short for ",m" suffix
         dey
-        FAR_LDA rp_ptr2         ; last char
+        lda (rp_ptr2),y         ; last char
         ; Accept both 'p'/'s' ($50/$53, our default lowercase) and
         ; 'P'/'S' ($D0/$D3, canonical uppercase).  Fold uppercase
         ; → lowercase by clearing bit 7.
@@ -4255,11 +4239,11 @@ inc_ptr1:
         bne @none
 @got:   tax                     ; X = classified char ('s' or 'p')
         dey
-        FAR_LDA rp_ptr2         ; char before letter
+        lda (rp_ptr2),y         ; char before letter
         cmp #','
         bne @none
         lda #0                  ; truncate at comma
-        FAR_STA rp_ptr2
+        sta (rp_ptr2),y
         txa                     ; return classified char in A
         rts
 @none:  lda #0
@@ -4277,7 +4261,7 @@ inc_ptr1:
 ; ═══════════════════════════════════════════════════════════
 .proc copy_stem_to_project
         ldy #0
-@cp:    FAR_LDA rp_ptr2
+@cp:    lda (rp_ptr2),y
         sta cur_project_name,y
         beq @strip              ; copy hit NUL → start trailing-dot strip
         iny
@@ -4298,25 +4282,24 @@ inc_ptr1:
 .endproc
 
 ; ═══════════════════════════════════════════════════════════
-; parse_filename — parse quoted or space-delimited name
+; parse_filename — parse a quoted name
 ;   rp_ptr = input. Returns: rp_ptr2 = name, rp_ptr advanced.
-;   A=0 if no name (error). A=1 if name found.
+;   Z=1 (A=0) if no name; Z=0 if a name was found.
 ; ═══════════════════════════════════════════════════════════
 .proc parse_filename
         ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #$22                ; quote char
         bne @fail               ; no quote → no filename
         jsr inc_ptr1            ; past the opening quote
         lda rp_ptr
-        sta rp_ptr2
-        lda rp_ptr+1
+        sta rp_ptr2             ; the typed name, in line_buf (CSE's
+        lda rp_ptr+1            ;   own: read through (rp_ptr2),y)
         sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE      ; the typed name, in line_buf
         ; scan for closing quote.  NUL before a closing quote is an
         ; unterminated-string syntax error — see @unterm.
         ldy #0
-@scan:  FAR_LDA rp_ptr
+@scan:  lda (rp_ptr),y
         beq @unterm
         cmp #$22
         beq @close
@@ -4324,19 +4307,17 @@ inc_ptr1:
         bne @scan
 @close: ; NUL-terminate at closing quote, advance past it
         lda #0
-        FAR_STA rp_ptr
+        sta (rp_ptr),y
         iny
         tya
         jsr adv_ptr1
         jsr skip_sp_ptr1
         ; check if name is empty (e.g. "")
         ldy #0
-        FAR_LDA rp_ptr2
-        beq @fail
-        lda #1                  ; A=1, Z=0: name found
-        rts
+        lda (rp_ptr2),y         ; Z=0: name found
+        bne @r
 @fail:  lda #0                  ; A=0, Z=1: no name
-        rts
+@r:     rts
         ; ─── unterminated-string abort ──────────────────────────────
         ; `l "foo` / `s "foo` (no closing quote) is a syntax error.
         ; Use the multi-level pop-trick (extension of optimization.md
@@ -4361,34 +4342,28 @@ inc_ptr1:
 ; get_filename — parse quoted name and store into project name.
 ;
 ;   In:  rp_ptr = input line ptr.
-;   Out: rp_ptr2 = pointer to stripped name (in line_buf for quoted
-;           input, or cur_project_name for reuse).
+;   Out: rp_ptr2 = pointer to the name (in line_buf for a verbatim
+;           typed name, else cur_project_name — a CSE datum, read
+;           through (rp_ptr2),y).
 ;        _verbatim_type = 0 / 's' / 'p' from strip_and_classify.
 ;        cur_project_name updated (stripped stem, trailing dots removed)
-;           if a quoted name was supplied.
-;        A = 0 / Z=1 if no name at all (neither typed nor remembered
-;          nor default-able — only happens if default "out" logic
-;          is disabled, which currently it isn't; so always A=1 here).
+;           if a quoted name was supplied; "out" when there is none.
 ;   Uses: parse_filename, strip_and_classify, copy_stem_to_project.
 ; ═══════════════════════════════════════════════════════════
 .proc get_filename
-        jsr parse_filename      ; A=0 if no name (→ @reuse); else A=1
+        jsr parse_filename      ; Z=1 if no name (→ @reuse)
         beq @reuse
 
         ; quoted name present; rp_ptr2 → typed name in line_buf
         jsr strip_and_classify   ; returns A = 0/'s'/'p'; truncates suffix
         sta _verbatim_type
-        beq @from_typed         ; non-verbatim → derive from stem below
+        ; the stem into cur_project_name, so a bare reuse works next time
+        jsr copy_stem_to_project
+        lda _verbatim_type
+        beq @ok                 ; non-verbatim: the name is the stem
         ; verbatim: rp_ptr2 is the typed name (already truncated at
         ; the ",m" by strip_and_classify).  Trailing dot is kept.
-        ; Still update cur_project_name so bare reuse works next time.
-        jsr copy_stem_to_project
-        lda #1
         rts
-@from_typed:
-        ; non-verbatim: store stem, then return rp_ptr2 = cur_project_name
-        jsr copy_stem_to_project
-        jmp @ok
 
 @reuse:
         ; no quoted name — A=0 here; also clear the verbatim flag so a
@@ -4408,8 +4383,6 @@ inc_ptr1:
         sta rp_ptr2
         lda #>cur_project_name
         sta rp_ptr2+1
-        FAR_BANK rp_ptr2, BANK_CSE      ; CSE's datum (m65: zp.s's BSS)
-        lda #1
         rts
 .endproc
 
@@ -4661,7 +4634,7 @@ parse_ls_args:
 .proc compose_disk_name
         pha                     ; keep mode on stack across body
         ldy #0
-@cp:    FAR_LDA rp_ptr2
+@cp:    lda (rp_ptr2),y
         sta disk_name_buf,y
         beq @end
         iny
@@ -5127,8 +5100,8 @@ cmd_info_full:                  ; `i`: C=0, the full map
         sta rp_ptr
         lda #>line_buf
         sta rp_ptr+1
-        FAR_BANK rp_ptr, BANK_CSE       ; the parser's root: its walks and
-                                        ; restores keep this bank (zp.md)
+        ; (the line is CSE's own: every parse read is a plain
+        ; (rp_ptr),y, which the CSE map resolves — no bank, zp.md)
 
         jsr skip_sp_ptr1
 
@@ -5140,7 +5113,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         ; ── An H.AAAA: prefix → a flat current address ──
         jsr parse_flat_ptr1
         bcs @cpu_prefix
-        FAR_LDA rp_ptr          ; Y = the literal's length
+        lda (rp_ptr),y          ; Y = the literal's length
         cmp #':'
         bne @cpu_prefix
         iny
@@ -5162,7 +5135,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         jsr is_hex4_at_ptr1
         bcs @no_prefix
         ldy #4
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #':'
         bne @no_prefix
         ; parse 4 hex digits
@@ -5639,7 +5612,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
         sta rp_tmp2                ; dev
 @dev_lp:
         ldy #0
-        FAR_LDA rp_ptr
+        lda (rp_ptr),y
         cmp #'0'
         bcc @dev_done
         cmp #'9'+1
@@ -5682,16 +5655,9 @@ cmd_info_full:                  ; `i`: C=0, the full map
 @dir_go:
         jsr newline
         lda cur_device
-        jsr list_directory
-        ; Print drive status on the trailing blank line
-        jsr floppy_read_status
-        lda #';'
-        jsr io_putc
-        lda #' '
-        jsr io_putc
-        puts fl_buf
-        jsr io_clear_eol
-        jmp nl_clear
+        jsr list_directory      ; (every row ends at column 0)
+        jsr floppy_read_status  ; the drive status into fl_buf: its row
+        jmp disk_done
 @h_x:   ; x — clear screen
         jsr reset_screen
         jmp io_clear_eol

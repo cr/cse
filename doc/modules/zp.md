@@ -98,25 +98,25 @@ above keep their order there, and the far pointers among them widen:
   screen's bank in `@putc_inv` ([disk.md § On m65](disk.md#on-m65)).
   How each user-memory pointer gets its bank
   ([platform_layer.md § Far memory](../platform_layer.md#far-memory)):
-  - `rp_ptr` — CSE's line parser (`line_buf`, bank 3) at its root in
-    `exec_line`; its walks and the four restores from `expr_ptr` /
-    `rp_addr` rewrite the offset only and keep that bank (no user set
-    comes between: `expr_ptr` is a plain pointer the CSE map
-    resolves); bank 3 also in help.s's `help_draw`; a user address
+  - `rp_ptr` — CSE's line parser (`line_buf`): repl.s reads the
+    line through a plain `(rp_ptr),y`, which the CSE map resolves (as
+    it does `expr_ptr`), so the parser sets no bank; bank 3 in help.s's
+    `help_draw`; a user address
     (`FAR_USER`) in `brk_skip_user`, `step_next_pc` and breakpoints.s's
     `bp_to_flat`; a slot's own flat address, all four bytes, for the
     breakpoint table's targets (`patch_all`, `unpatch_all`:
     [breakpoints.md § unpatch_all](breakpoints.md#unpatch_all)); the
-    screen in `read_line` (`FAR_BANK_SCREEN`).  A user set never precedes a further
-    read of the line within one command.
+    screen in `read_line` (`FAR_BANK_SCREEN`).
   - `rp_ptr2` — a user address (`FAR_USER`) in `step_next_pc`; the
     command's address (`FAR_CUR`, [repl.md § Banks](repl.md#banks-m65))
     in `zp_stage_prep_addr`, `at_rp`, `cmd_dot` and `cmd_mem`; bank 3
-    for CSE's strings and tables (`parse_filename`, `get_filename`'s
-    `cur_project_name` — zp.s's BSS on m65 —, `lens_stage`'s
-    `zp_stage_buf`, the segment log line).
-    log.s reads a range line's tag only through `io_puts`, which sets
-    its own bank, so `prg_line` and `cmd_info_cold`'s rows set none.
+    for `lens_stage`'s `zp_stage_buf` (read by the same far loads as a
+    flat row) and the segment log line.  The `l` / `s` filename
+    (`line_buf`, or `cur_project_name` — zp.s's BSS on m65) is read
+    through a plain `(rp_ptr2),y`, and log.s reads a range line's tag
+    only through `io_puts`, which sets its own bank, so
+    `parse_filename`, `get_filename`, `prg_line` and `cmd_info_cold`'s
+    rows set none.
   - `asm_out` — the command's address for a write (`FAR_CUR_W`) in
     `dot_assemble`; bank 3 for the assembler's `_insn_out` and
     `_asm_sink` (`_asm_emit`, `process_line`).
