@@ -676,22 +676,6 @@ marked.
   expression`, the name and the expression separated by blanks.
   Predates the code review.  Reproduced in the asm_src bundle
   (2026-11-26 sweep, edge lens).
-- [ ] **RUN/STOP+RESTORE during disk I/O leaves the KERNAL's channel
-  and the file open.**  `cse_refresh` (`refresh_body`,
-  `hw_reinit_body`) calls neither `CLRCHN` nor `CLOSE`: after RESTORE
-  during `l` of a SEQ file, `DFLTN` stays the drive (C64 `$08`) and
-  LFN 2 stays open, so `main_loop`'s next `GETIN` reads the rest of
-  the file from the drive and runs it line by line as REPL commands
-  (on m65 without a key pressed, since `io_kbhit` calls `GETIN` on
-  every poll; a fragment `a #$2c` ran `a`).  During `s`, the next `s`
-  fails with a misleading `; 00, ok` and leaves the partial file on
-  the disk.  The same gap holds for `$` (LFN 3, inferred) and, by
-  reading, for `cse_recover` after a BRK in kernel code during I/O.
-  This is the VICE plan's G3 (vice_test_plan.md), still unchecked.
-  Reproduced on C64Emu and M65Emu (2026-11-26 sweep, lifecycle lens);
-  predates the code review.  Fix: the warm starts run `CLRCHN` and
-  `CLALL` (or close CSE's LFNs) before the prompt; a test per platform
-  that RESTOREs mid-`l` and mid-`s`.
 - [ ] **`.cpu` leaks into the REPL when an assembly is abandoned.**
   `asm_assemble` restores `asm_cpu` from `_cpu_save` only at its
   normal end; `refresh_body` and `cse_recover` never do, and
@@ -5140,6 +5124,26 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-26, the sweep's bug round) **RUN/STOP+RESTORE
+  during disk I/O left the KERNAL's channel and the file open.**
+  `cse_refresh` and `cse_recover` called neither `CLRCHN` nor `CLOSE`:
+  after RESTORE during `l` of a SEQ file the input channel stayed the
+  drive and `main_loop`'s next `GETIN` ran the rest of the file as
+  REPL lines (on m65 without a key, `io_kbhit` polling `GETIN`); during
+  `s` LFN 2 stayed open and the next `s` failed.  Fix: disk.s's
+  `disk_abort` (`CLRCHN`, `CLOSE` 14, 3 on the c64, 2), called by
+  main.s's `refresh_body` (disk.md § disk_abort).  +16 B on both C64
+  builds, +11 B m65 (estimate ≈ +18; budget raised in its own commit).
+  Tests: test_kernel_transition.py `TestRestoreDuringDiskIO` (load and
+  save on the C64), test_m65_disk.py
+  `test_restore_during_a_seq_load_closes_the_file` (both ROMs); each
+  failed before (the file count 1).  *Escape.*  The RESTORE tests
+  interrupt computation (`a`, loops, `g`), never a transfer; the warm
+  starts' contracts listed what they reset and were silent on the
+  KERNAL's channels, so no test asked (the lifecycle matrix, 2026-11-26
+  sweep; C7's reset table, pending, closes the class).  The VICE plan's
+  G3 stays for the hardware walk.
 
 - [x] (fixed 2026-11-26, the v1.1 code review) **Cold init left
   BASIC's bytes in CSE's C64 zero page.**  `_main` saved `$01–$7F` to

@@ -221,7 +221,9 @@ cleared); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
 go-to prompt does not outlive the editor's view —
 [editor.md § Find and go-to](editor.md#find-and-go-to)) and
 `fk_chain = 0` (a key chain ends,
-[§ Layer 4](#layer-4-main_loop-event-loop)).
+[§ Layer 4](#layer-4-main_loop-event-loop)), and `disk_abort`
+([disk.md](disk.md#disk_abort)): an interrupted `l`, `s` or `$` leaves
+no channel or file open.
 **Clobbers:** A, X, Y.
 
 Callers: `cse_recover`, `cse_refresh`.
@@ -288,7 +290,7 @@ The `dbg_reason` values come from `src/dbg_reason.inc`
 
 **Depends on:** repl, editor, gap_buffer, debugger, breakpoints,
 asm_line (`reg_p`, `reg_sp`), screen, cse_io, symtab, log, mem,
-strings, zp; on m65 expr (`expr_reset`) and help (`help_popup`)
+disk (`disk_abort`), strings, zp; on m65 expr (`expr_reset`) and help (`help_popup`)
 
 ## Design
 

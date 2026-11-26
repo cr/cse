@@ -70,6 +70,7 @@
         .import _io_scr_setup           ; cse_io.s: the cursor row's pointer
         .importzp _io_scr
         .import reset_screen, restore_colors, newline, theme_init
+        .import disk_abort              ; disk.s (disk.md § disk_abort)
         .import cursor_show, cursor_hide
 .ifdef PLATFORM_M65
         .import io_cse_keys, screen_mode_set
@@ -1288,6 +1289,7 @@ refresh_body:
 .ifdef PLATFORM_M65
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
 .endif
+        jsr disk_abort          ; nor a transfer's channel or file
         jsr reset_screen
 ; prompt_row — the cursor to the last row, column 0, that row cleared
 ; (_main's splash too).  Clobbers A, X, Y.

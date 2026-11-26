@@ -145,6 +145,23 @@ The callback returns a byte in A with X = 0, or X = $FF for the end
 (the editor's returns A = X = $FF).  The file is opened with `@:`
 and `,s,w`.
 
+### disk_abort
+**In:** none (the KERNAL mapped)
+**Out:** the KERNAL's default channels back (`CLRCHN`: the keyboard in,
+the screen out) and CSE's files closed: LFN 2 (`l` / `s` of a SEQ
+file), 14 (the status channel) and on the c64 3 (`$`'s listing; the
+m65's listing is a `LOAD`, no file).  A `CLOSE` of a
+file that is not open does nothing, so with no transfer under way the
+call touches neither the bus nor the file table.
+**Clobbers:** A, X, Y
+
+The end of a transfer a warm start abandons: RUN/STOP+RESTORE during
+`l`, `s` or `$` reaches `cse_refresh`, and a fault in kernel code
+`cse_recover`, both through main.md's `refresh_body`.  Without it the
+input channel stays the drive and `main_loop`'s next `GETIN` reads the
+rest of the file as typed lines; a SEQ file being written is closed on
+the drive with the bytes sent so far.
+
 ### On m65
 
 The same entries with the same contracts, on the MEGA65 KERNAL's

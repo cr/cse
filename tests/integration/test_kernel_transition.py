@@ -1804,6 +1804,52 @@ class TestBpHitAfterTableEdit:
         assert s.v("dbg_reason") == DBG_BRK and s.w("brk_pc") == 0x3003
 
 
+class TestRestoreDuringDiskIO:
+    """RUN/STOP+RESTORE during a SEQ `l` or `s` reaches cse_refresh, whose
+    refresh_body runs disk_abort (disk.md § disk_abort, main.md §
+    refresh_body): the KERNAL's default channels back, no file open.
+    Before, the input channel stayed the drive and main_loop's next GETIN
+    typed the rest of the file into the REPL; a save left LFN 2 open and
+    the next `s` failed."""
+
+    BODY = b"".join(b"\xa0LDA #$%02X\r" % (i & 0xFF) for i in range(1500))
+    DFLTN, DFLTO, LDTND = 0x99, 0x9A, 0x98
+
+    def _restore_mid_transfer(self, s, cmd):
+        e = s.e
+        s.start(cmd)
+        cnt = e.sym("disk_seq_bytes")
+        for _ in range(10_000):
+            e.run_steps(1000)
+            if e.read_word(cnt) > 3000:
+                break
+        assert e.memory[self.LDTND] == 1, "the transfer should be under way"
+        e.press_stop(); e.press_restore(); e.run_steps(400); e.release_stop()
+        s.idle()
+
+    def test_restore_during_load_closes_the_file(self, cse_prg):
+        s = Session(cse_prg)
+        e = s.e
+        e.attach_drive(8).put("BIG", self.BODY, type="SEQ")
+        self._restore_mid_transfer(s, 'l "big"')
+        assert (e.memory[self.DFLTN], e.memory[self.LDTND]) == (0, 0)
+        s.type("? 1+1")
+        assert "+2" in s.screen()
+
+    def test_restore_during_save_closes_the_file(self, cse_prg):
+        s = Session(cse_prg)
+        e = s.e
+        d = e.attach_drive(8)
+        pc, sp = e._cpu.pc, e._cpu.sp
+        e.insert_text(self.BODY)
+        e._cpu.pc, e._cpu.sp = pc, sp
+        self._restore_mid_transfer(s, 's "big"')
+        assert (e.memory[self.DFLTO], e.memory[self.LDTND]) == (3, 0)
+        s.type('s "big2"', max_steps=30_000_000)
+        assert d.get("BIG2") == self.BODY
+        assert ";?fail" not in s.screen()
+
+
 class TestRefreshKeepsSession:
     """main.md § Layer 3: cse_refresh keeps the debug session — SP goes
     to reg_sp, so the user's stack (the brk_stub sentinel) survives

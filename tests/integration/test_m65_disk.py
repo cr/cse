@@ -299,3 +299,25 @@ def test_the_disk_commands_leave_the_programs_base_page_alone(drv):
     for cmd in ['s "bp" $3000 $3010', "$", 'l "bp" 0']:
         s.type(cmd)
     assert user_bp(s) == pat
+
+
+def test_restore_during_a_seq_load_closes_the_file(drv):
+    """RUN/STOP+RESTORE during `l` of a SEQ file reaches cse_refresh, whose
+    refresh_body runs disk_abort (disk.md § disk_abort): no file open and
+    the input channel the keyboard again.  Before, the m65's io_kbhit,
+    which calls GETIN on every poll, read the rest of the file into the
+    REPL without a key pressed."""
+    s, d = drv
+    body = b"".join(b"\xa0LDA #$%02X\r" % (i & 0xFF) for i in range(1500))
+    d.put("BIG", body, "SEQ")
+    s.start('l "big"')
+    for _ in range(20_000):
+        s.e.run_steps(1000)
+        if s.w("disk_seq_bytes") > 3000:
+            break
+    assert open_files(s) == 1, "the transfer should be under way"
+    s.e.press_stop(); s.e.press_restore(); s.e.run_steps(3000); s.e.release_stop()
+    s.idle(max_steps=5_000_000)
+    assert open_files(s) == 0
+    s.e.run_steps(200_000)              # main_loop polls, no key typed
+    assert not any("asm" in r or ";?" in r for r in s.rows())

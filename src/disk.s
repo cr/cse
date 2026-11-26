@@ -10,7 +10,7 @@
         .include "macros.inc"
 
         .export floppy_read_status, fl_buf
-        .export list_directory
+        .export list_directory, disk_abort
         .export disk_load_prg, disk_save_prg
         .export disk_load_seq, disk_save_seq
         .export disk_seq_bytes, disk_seq_lines
@@ -165,6 +165,21 @@ _setlfs:
         KCALL SETLFS
         PLAT_SETBNK             ; m65: the data the user's, the name CSE's
         rts
+; ═════════════════════════════════════════════════════════
+; disk_abort — the end of a transfer a warm start abandons (main.s
+; refresh_body: RUN/STOP+RESTORE or a kernel fault during l, s or $):
+; the default channels back, CSE's files closed — 14 (status), 3
+; (the c64's listing), 2 (SEQ), falling into _close2.  A CLOSE of a file not
+; open does nothing.  Clobbers A, X, Y.
+; ═════════════════════════════════════════════════════════
+disk_abort:
+        KCALL CLRCHN
+        lda #14
+        KCALL CLOSE
+.ifdef PLATFORM_C64
+        lda #DIR_LFN            ; (the m65's listing LOADs: no file)
+        KCALL CLOSE
+.endif
 _close2:
         lda #2
         KJMP  CLOSE
