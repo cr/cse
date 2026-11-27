@@ -200,8 +200,9 @@ The four tiers, for a program run under CSE on the MEGA65
   ran; the KERNAL's base page `$90–$FA`, which its IRQ and the calls
   CSE makes write (`BSOUT` and `PLOT` alone: `$C4 $C5 $DA $E0 $E1 $E8
   $E9 $EA $EB $EC $EF $F0`, recorded; the disk calls more — § Zero
-  page); SID 1's three voice gates (control registers zeroed: the
-  SIDs are write-only, nothing else of them can be kept or put back)
+  page); the voice gates of all four SIDs (control registers zeroed:
+  the SIDs are write-only, nothing else of them can be kept or put
+  back)
   and SID 1's voice 1 and volume when CSE blips; the DMA list
   registers (`$D700–$D702`, `$D704`, `$D705`: CSE's own jobs; `$D703`
   kept); the stack below the user's SP (§ 4).

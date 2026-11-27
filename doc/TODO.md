@@ -1043,8 +1043,12 @@ budget raise goes first.  The C64 builds are unchanged.
   estimated); BSS +3 (`um_vic`).  Test: test_m65_debugger.py
   `test_a_programs_display_selection_survives_a_break` (failed before:
   the program read CSE's colours after `c`).
-- [ ] **S8 — the voices of all four SIDs gated** (H3): SIDs 2–4's
+- [x] **S8 — the voices of all four SIDs gated** (H3): SIDs 2–4's
   notes sound on at the prompt today.
+  **Done 2026-11-27.**  **Measured:** m65 29 657 → 29 666 B (+9, as
+  estimated).  Test: test_m65_display.py
+  `test_hygiene_gates_the_sid_and_sets_cses_sysflags` (all twelve
+  voices; failed before).
 - [ ] **S9 — a break from outside page 1** (A2 T2): `;!stk 0`, the
   session ended, CSE's stack back in page 1 with `E` set (`see` at
   every break); today CSE reads a garbage frame and runs on the

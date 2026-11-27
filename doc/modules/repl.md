@@ -160,7 +160,8 @@ Called by main.s's `handler_finalize` on every return from user code.
 and `$0291` = $80 (SHIFT+C= charset toggle locked), on m65
 `io_cse_keys` (CSE's SYSFLAGS bits; the program's are in its bank
 state), on both the three SID voice control registers
-($D404/$D40B/$D412) = 0; then `vic_reset`, `restore_colors` (m65:
+($D404/$D40B/$D412) = 0, on m65 those of SIDs 2–4 as well (`$D420`,
+`$D440`, `$D460` above); then `vic_reset`, `restore_colors` (m65:
 `theme_apply`, the theme without refilling the colour RAM, so the rows
 on the screen keep their highlighting — screen.md), `stop_cooldown` =
 1 after an NMI break, `kernal_screen_reset`, then `io_sync`.

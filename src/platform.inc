@@ -56,6 +56,7 @@ SID_V1_FREQ_HI  = $D401
 SID_V1_CTRL     = $D404
 SID_V2_CTRL     = $D40B
 SID_V3_CTRL     = $D412
+SID_STEP        = $20           ; m65: SIDs 2-4 at $D420 $D440 $D460
 SID_VOL         = $D418
 
 ; ═════════════════════════════════════════════════════════════════════
@@ -544,7 +545,7 @@ CIA1_PRB        = $DC01
 ; ── Display (§ Display) ──────────────────────────────────────────────
 ; repl.s's hygiene_after_userland: the KERNAL's blink off, the charset
 ; toggle locked, SID voices 1–3 gated off.  m65: io_cse_keys (CSE's
-; SYSFLAGS bits) and the SID voices.
+; SYSFLAGS bits) and the voices of all four SIDs.
 .macro PLAT_HYGIENE
   .ifdef PLATFORM_C64
         lda #1
@@ -561,10 +562,16 @@ CIA1_PRB        = $DC01
     .endif
         jsr io_cse_keys         ; SYSFLAGS: CSE's bits (the program's are
                                 ;   in its bank state)
-        lda #0                  ; SID voices 1–3: waveform + gate off
-        sta SID_V1_CTRL
-        sta SID_V2_CTRL
-        sta SID_V3_CTRL
+        ldx #3 * SID_STEP       ; SIDs 4 to 1, voices 1–3: waveform +
+:       lda #0                  ;   gate off
+        sta SID_V1_CTRL,x
+        sta SID_V2_CTRL,x
+        sta SID_V3_CTRL,x
+        txa
+        sec
+        sbc #SID_STEP
+        tax
+        bcs :-
   .endif
 .endmacro
 

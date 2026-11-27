@@ -265,10 +265,12 @@ def test_hygiene_gates_the_sid_and_sets_cses_sysflags(emu_each):
     set_mode(emu, "80x25")
     m = emu.memory
     kernal(emu, SYSFLAGS, a=0x00, carry=False)           # the run premise's
-    for reg in (0xD404, 0xD40B, 0xD412):
+    voices = [sid + v for sid in (0xD400, 0xD420, 0xD440, 0xD460)   # SIDs 1-4
+              for v in (0x04, 0x0B, 0x12)]
+    for reg in voices:
         m[reg] = 0x11
     call(emu, "hygiene_after_userland")
-    assert all(m[reg] == 0 for reg in (0xD404, 0xD40B, 0xD412))
+    assert all(m[reg] == 0 for reg in voices)
     kernal(emu, SYSFLAGS, carry=True)
     assert emu.a & 0xA0 == 0xA0                          # raw F-keys, Mega+Shift locked
 
