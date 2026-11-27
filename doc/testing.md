@@ -649,21 +649,23 @@ What the m65 build's Tier I and Tier X tests rest on.  The installed
 machine they check is
 [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode).
 
-- **ROMs.**  The m65 Tier I suite runs on each post-boot snapshot:
-  the ROM floor ([platform_layer.md § Platforms and defines](platform_layer.md#platforms-and-defines))
+- **ROMs.**  The snapshots are the ROM floor
+  ([platform_layer.md § Platforms and defines](platform_layer.md#platforms-and-defines))
   and the ROM xmega65 ships.  The fixture `m65_snapshot`
-  (`tests/conftest.py`) is parametrised over the snapshots present,
-  its ids the ROM versions: a test that takes it runs once per ROM,
-  and is skipped, with the reason and the command, when there is
-  none.  Tier X, and the snapshot recorder, boot xmega65 on a wanted
+  (`tests/conftest.py`) is the newest snapshot present: most m65
+  tests run once.  `m65_snapshot_each` is parametrised over every
+  snapshot present, its ids the ROM versions, for what differs
+  between ROM versions (§ What earns a test, C3): a test that takes
+  it runs once per ROM.  Both skip, with the reason and the command,
+  when there is no snapshot.  Tier X, and the snapshot recorder, boot xmega65 on a wanted
   ROM through the session's SD clone ([§ Tier X](#tier-x--xmega65-m65-automated));
   the user's xmega65 data directory is never changed.
 - **Fixtures.**  `cse_m65_prg` (the debug m65 PRG with its map and
   labels) and `cse_m65_release_prg`, built by `make debug
   PLATFORM=m65` / `make release PLATFORM=m65` on the same freshness
   rule as the C64 fixtures.  A test that runs the PRG on M65Emu also
-  takes `m65_snapshot`, so it runs once per ROM and is skipped, with
-  the reason, when no snapshot is present (they hold the ROM and are
+  takes `m65_snapshot` (or `m65_snapshot_each`), so it is skipped,
+  with the reason, when no snapshot is present (they hold the ROM and are
   never committed).
 - **The loader runs for real** (`tests/integration/test_loader.py`,
   as for the C64 builds).  The PRG is placed at `$2001` in the
@@ -882,6 +884,75 @@ The TDD Method is the testing companion to the CDD Method (see
 [README.md § The CDD Method](README.md#the-cdd-method), step 3).  It governs how
 tests are written, when they are written, and what they test.
 
+### What earns a test
+
+The suite is a cost the dev cycle pays on every change, so it stays
+small, fast and stable: it must not rival the code in complexity, and
+a routine, contract-neutral change must not have to touch it.  A test
+earns its place by one of these:
+
+- **K1 Guarantee.**  It checks a guarantee a module doc or the README
+  promises a consumer: an output, a flag, an error, a visible
+  behaviour the user relies on.  One test per guarantee; a
+  parametrisation only where the guarantee itself has distinct cases.
+- **K2 Promised limit.**  It checks a documented limit (a maximum, a
+  range, a capacity, a refusal) at its boundary: below, at, above.
+  Not a sweep of the range.
+- **K3 Corner case.**  A documented edge: empty, one, wrap, overflow,
+  the last row or column, a platform or mode difference where the
+  behaviour differs.
+- **K4 Easy-to-reintroduce regression.**  A test for a fixed bug stays
+  only if the bug is exceptionally easy to make again — one plausible
+  edit away (an off-by-one in a hot path, a register clobbered across
+  a call a refactor will move) — and then in its smallest form.
+- **K5 Silent-failure guard.**  A harness or build check without which
+  a whole class of tests would pass vacuously (the emulator really
+  runs the PRG; the bundle really is the production build).  Smallest
+  form.
+
+A test goes, or thins, on any of these unless a K applies and nothing
+cheaper covers it:
+
+- **C1 Implementation detail.**  Internal state, a private helper, a
+  ZP or BSS cell, a byte layout, an instruction sequence, a cycle
+  count, a table's bytes — anything that is not the contract
+  (Principle 2).
+- **C2 Fixed-bug regression** not covered by K4.  The TODO record and
+  the commit keep the history.
+- **C3 Sweep or matrix** beyond K2's boundary cases: every theme,
+  mode, ROM, key, mnemonic × mode, long random sequences.  Thin to the
+  representatives with distinct behaviour.  An m65 test runs on one
+  ROM unless what it checks differs between ROM versions (the boot,
+  a KERNAL call, the disk, the interrupt entries); a test runs in one
+  screen mode unless the behaviour is layout-dependent; logic that is
+  one source on both platforms has its matrix on the cheaper one (the
+  C64) and representatives of what the other platform changes.
+- **C4 Brittle.**  It breaks on routine, contract-neutral change:
+  golden screens or exact strings beyond what the doc promises, exact
+  sizes or addresses, PRG checksums.  Cut, or relax to the contract's
+  tolerance (the size gate is in 256-byte blocks:
+  [build_system.md § Size gate](build_system.md#size-gate)).
+- **C5 Duplicate.**  The guarantee is checked elsewhere — another
+  file, another tier, a unit test under an integration test.  Keep the
+  cheapest.
+- **C6 Too expensive for its value.**  Over 0.5 s a case, or a large
+  share of the budget, where a smaller input, one mode or a lower tier
+  carries the same guarantee.
+- **C7 The harness for its own sake.**  Emulator or driver self-tests
+  that do not guard against vacuous passes (K5).
+- **C8 Doc or repo audits** that duplicate `dev/audit_doc.py` or check
+  formatting rather than a contract.
+
+### The suite's budget
+
+The suite (`pytest`: tests/unit and tests/integration) runs in under
+60 s on one core, and Tier X (`pytest tests/emulator`) in under 60 s.
+A change that pushes either over thins tests by § What earns a test in
+the same change; the TDD Analysis states a new test's cost when it is
+over 0.5 s.  The harness keeps setup cheap: one booted machine per
+session, copied into each test, not a cold start per test
+([§ Framework](#framework)).
+
 ### Principles
 
 1. **Design for testability.**  Code and interface design must keep
@@ -966,33 +1037,27 @@ tests are written, when they are written, and what they test.
    that schedules an IRQ at each cycle across the critical window.
    For stack-contract changes, tests that exercise the edge case
    the old contract forbade.  The asymmetric C64Emu fixture
-   (`test_kernel_transition.py`) is the right shape for these —
-   expand it systematically when new mechanisms land.
+   (`test_kernel_transition.py`) is the right shape for these.  Once
+   the guard is gone and the mechanism has held, the stress test
+   thins to its boundary cases (§ What earns a test, K2 and K4).
 
-8. **Contractual coverage is exhaustive, not illustrative.**  Module
-   documentation is an API contract.  Every exported symbol is
-   load-bearing — internal callers link to it by name, and every
-   promise the doc makes is something downstream code is entitled
-   to rely on.
+8. **Coverage is contractual, not exhaustive.**  Module
+   documentation is an API contract, and every promise it makes to a
+   consumer gets a test that would fail if the promise broke — not a
+   smoke test.
 
-   - **Every exported function** gets at least one correctness
-     test.  Not a smoke test — a test that would fail if the
-     function stopped meeting its documented contract.
-   - **Every exported data symbol** (RODATA table, BSS byte,
-     constant) gets at least a content/addressability test so a
-     stale value or mis-linked symbol is caught.
-   - **Edge cases** (zero-length, single-element, boundary
-     values, end-of-range clamping) are part of the contract and
-     get tested explicitly.  Parametrised tests covering the
-     full boundary-adjacent range (0, 1, N-1, N, N+1) are the
-     baseline; full sweeps (e.g. all 17 576 mn7 inputs) are the
-     ceiling.
-   - **"User-facing" vs. "implementation-detail" is not a valid
-     excuse.**  A symbol exported across module boundaries is by
-     definition not an implementation detail; other modules link
-     to it.  If a symbol is exported, someone depends on it; that
-     someone is what the test protects — "internal sibling helper"
-     is not a reason to leave an export uncovered.
+   - **A guarantee, not a symbol, is the unit of coverage.**  An
+     exported routine is covered through the guarantees its consumers
+     rely on; a data symbol (a RODATA table, a BSS byte, a constant)
+     through the behaviour that reads it.  A test per export, or a
+     content test of a table, is C1 unless the bytes are the
+     contract.
+   - **Edge cases** (zero-length, single-element, boundary values,
+     end-of-range clamping) are part of the contract and get tested
+     explicitly: the boundary-adjacent cases (0, 1, N−1, N, N+1) are
+     the ceiling, not the baseline.  A full sweep stays only where the
+     input space itself is the contract and the sweep is cheap at
+     Tier U (the instruction set the assembler accepts).
 
 9. **Vocal omissions — skipped tests must state a reason in code.**
    When a contractual test is not automated, the omission must be
@@ -1162,9 +1227,12 @@ tests are written, when they are written, and what they test.
 11. **Contract matrices drive test matrices.**  When a doc describes
     behaviour parametrised by N axes (e.g. asm_cpu × category,
     build-flag × classifier, side × operation), the doc enumerates
-    each cell and the test suite covers each cell.  "Rejects CMOS
-    on NMOS" is one cell of a 12-cell matrix and tells you nothing
-    about the other 11.
+    each cell and decides it.  "Rejects CMOS on NMOS" is one cell of
+    a 12-cell matrix and tells you nothing about the other 11.  The
+    doc's matrix is exhaustive; the test matrix takes one case per
+    distinct behaviour — a cell documented "as for V" shares V's
+    test — and runs it on the cheapest tier and platform that has the
+    behaviour (§ What earns a test, C3).
 
     **How this shows up in docs.**  Prefer tables over prose for any
     conditional behaviour.  A contract written as "accepts X on Y;
@@ -1360,10 +1428,9 @@ tests are written, when they are written, and what they test.
     change" with reasoning.  The matrix is updated in the same
     commit as the enum value.
 
-    **How this shows up in tests.**  `@pytest.mark.parametrize` over
-    the new value paired with each consumer.  Cells claiming "as for
-    V" assert behavioural equivalence; "no change" cells assert the
-    pre-existing behaviour still holds.
+    **How this shows up in tests.**  Each cell where the new value
+    behaves differently gets a case.  "As for V" and "no change"
+    cells are decisions of the doc; they get no test of their own.
 
     Cautionary example (Escape Analysis 2026-04-22): `dbg_reason`
     gained the `DBG_RTS` value (commit fd1c67b) without enumerating
@@ -1551,7 +1618,9 @@ tests are written, when they are written, and what they test.
     contract clauses the retired tests covered and names, for each,
     the surviving test that covers it or a TODO entry that will.
     "Coverage lives elsewhere" names the tests; a clause with no
-    name keeps its retired test until it has one.  Coverage that
+    name keeps its retired test until it has one — unless § What earns
+    a test retires the clause itself (C1–C8), and the commit says
+    which.  Coverage that
     disappears with a retirement disappears silently: the suite
     stays green and nothing marks the gap.
 
@@ -1575,9 +1644,12 @@ tests are written, when they are written, and what they test.
     the text as lines, a cursor, a clipboard — not of the algorithm.
     The state one command leaves (a clipboard filled, a mark set, a
     view scrolled) is then the next command's start, which a matrix
-    that begins every case from a load never reaches.  The seeds are
-    fixed; a failure names its seed, its step and the commands before
-    it, and its shortest form joins the matrix.  The model is a
+    that begins every case from a load never reaches.  The suite runs
+    one fixed seed of about a hundred commands, on the cheapest
+    platform that runs the module's source (§ What earns a test, C3);
+    a wider search — more seeds, longer runs — is run by hand when the
+    module changes.  A failure names its seed, its step and the
+    commands before it, and its shortest form joins the matrix.  The model is a
     statement of the contract, so it is not a mirror test (§
     Anti-patterns): it never re-implements the ASM's routine.
 
