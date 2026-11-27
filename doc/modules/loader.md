@@ -147,7 +147,10 @@ image in bank 0):
    920413 and 920421: POKEs there are gone by the time `RUN "cse"`
    reaches the loader; at `0.1EF0` and `0.1600` they stay).  The
    loader leaves the bytes in place — user memory — so `RUN "CSE"`
-   again in the same session starts in the stub's colours.
+   again in the same session starts in the stub's colours.  It clears
+   the quit marker (`QUIT_HANDOFF`: its first byte, `0.1EFD`,
+   [main.md § Exit path](main.md#exit-path)), so a marker a quit left
+   cannot stop a later boot of the D81.
 3. Copy the `STUB` image to `STUB_BASE`; clear CSE's base page;
    write `_main`'s address into the stub's cold target, which is in
    CSE's base page (`a:BP_ABS(stub_cold_target)`: the loader runs with

@@ -215,6 +215,9 @@ THEME_HANDOFF   = $1EF0             ; the boot stub's theme (loader.md): the
 THEME_MARK      = $C5               ;   marker, then the twelve colours —
                                     ;   below CSE's base page: BASIC 65 clears
                                     ;   0.1F00 when it starts a program
+QUIT_HANDOFF    = $1EFD             ; the quit marker across Q's reset (main.md
+QUIT_MARK0      = $51               ;   § Exit path): the D81's boot stub ends
+QUIT_MARK1      = $AE               ;   at READY on it; the loader clears it
 BP_PAGE         = CSE_BP
 STUB_BASE       = $1FA8             ; the resident stub, to 0.1FFF
 ZP_FILL_END     = <STUB_BASE        ; cold init fills the free part to here

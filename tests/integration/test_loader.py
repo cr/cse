@@ -142,3 +142,14 @@ def test_m65_loader_accepts_hyppo_2(cse_m65_prg, m65_snapshot):
     emu.run_until(emu.sym("_main"), start_at=emu.sym("loader_entry"),
                   max_cycles=2_000_000)
     assert emu.b == CSE_BP
+
+
+def test_m65_loader_clears_the_quit_marker(cse_m65_prg, m65_snapshot):
+    """A quit marker left in bank 0 (main.md § Exit path) is gone once
+    CSE has started, so it cannot stop a later boot of the D81."""
+    emu, _ = _at_sys_entry(m65_snapshot, *cse_m65_prg)
+    emu.memory.write_flat(0x1EFD, 0x51)
+    emu.memory.write_flat(0x1EFE, 0xAE)
+    emu.run_until(emu.sym("_main"), start_at=emu.sym("loader_entry"),
+                  max_cycles=2_000_000)
+    assert _flat(emu, 0x1EFD, 0x1EFF) != bytes([0x51, 0xAE])

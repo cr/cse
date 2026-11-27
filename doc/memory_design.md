@@ -605,7 +605,8 @@ every transition, enters `_main` at cold start, and holds `brk_stub`
 ([mem.md § The resident stub](modules/mem.md#the-resident-stub-m65-only)).  The D81's
 boot stub hands CSE the user's colours just below it, at the top of
 the low free area: the marker `$C5` at `0.1EF0`, the twelve colours at
-`0.1EF1`–`0.1EFC` — not in this page, which BASIC 65 clears when it
+`0.1EF1`–`0.1EFC`; and CSE hands the stub the quit marker, `$51 $AE`
+at `0.1EFD–0.1EFE`, across `Q`'s reset (main.md § Exit path) — not in this page, which BASIC 65 clears when it
 starts a program ([loader.md § The m65 sequence](modules/loader.md#design)).
 
 **Interrupts.**  `MAP` holds off interrupts until the next `EOM`, so

@@ -45,6 +45,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -88,6 +89,28 @@ def c1541(*args):
 def screen(xm, width=80, height=25):
     raw = xm.read(0x0800, width * height)
     return [decode_screen_codes(raw[r * width:(r + 1) * width]) for r in range(height)]
+
+
+def _quit_to_basic(xm, s, wait=20):
+    """`Q` and `y`; the reset boots the D81 again: the screen once
+    BASIC 65's READY shows, or CSE's splash if the stub started it."""
+    before = screen(xm)
+    xm.addkeys([0xD1])                      # `Q` (shifted)
+    xm.run_to(s("main_loop"))
+    xm.addkeys(b"\rY")                      # RETURN, then y for the query
+    xm.cmd("b 0")
+    xm.cmd("t0")
+    deadline = time.time() + wait
+    while True:
+        time.sleep(0.3)
+        xm.cmd("t1")                        # read in trace mode
+        rows = screen(xm)
+        xm.cmd("t0")
+        text = "\n".join(rows)
+        new = rows != before and "quit?" not in text      # CSE's screen gone
+        if new and ("ready." in text or "; cse v" in text) or time.time() > deadline:
+            xm.cmd("t1")
+            return rows
 
 
 @pytest.fixture(scope="module", **PER_ROM)
@@ -138,6 +161,7 @@ def run(request, cse_m65_prg):
             out["far"] = typed(b"J 4.2000\r")
             out["far_out"] = list(xm.read(OUT, 5))
             disk = xm.mounted_d81()
+            out["quit"] = _quit_to_basic(xm, s)
         out["after"] = c1541("-attach", str(disk), "-list")
         c1541("-attach", str(disk), "-read", "t1.", str(work / "t1.prg"))   # the PRG: "name."
         c1541("-attach", str(disk), "-read", "src,s", str(work / "src.seq"))
@@ -205,3 +229,11 @@ def test_a_far_start_runs_through_a_cbdos_call_in_its_far_map(run):
     rows = run["far"]
     k = next(i for i, r in enumerate(rows) if r.rstrip() == "; rts")
     assert rows[k + 1].rstrip().endswith("ml:e400 mh:8300")
+
+
+def test_q_from_the_d81_ends_in_basic_65(run):
+    """The reset boots the D81 again; the stub finds the quit marker and
+    ends at READY instead of starting CSE (main.md § Exit path)."""
+    text = "\n".join(run["quit"])
+    assert "ready." in text
+    assert "; cse v" not in text

@@ -7,7 +7,9 @@ Owner: doc/build_system.md (§ The m65 builds, *Distribution*)
 
 <BGF> is the build's theme code (border, background, foreground, one
 hex digit each, as `make THEME=` resolves it).  The stub is BASIC 65
-text for `petcat -w65`: a marker POKE to $1EF0, one POKE per colour to
+text for `petcat -w65`: line 5 ends at READY when CSE's quit marker
+($51 $AE at $1EFD, main.md § Exit path) is there, clearing it; then a
+marker POKE to $1EF0, one POKE per colour to
 $1EF1-$1EFC with a REM naming it, a note on the VIC palette, then
 `RUN "cse"`.  The twelve colours are the palette rules' results for the
 theme (screen.md § The highlighting palette), so the stub starts CSE
@@ -68,7 +70,9 @@ def stub(code):
     lines += ["rem the vic palette is the rom's: a palette statement here",
               "rem changes it (e.g. palette color 11,3,3,3)",
               'run "cse"']
-    return "".join(f"{10 * (k + 1)} {ln}\n" for k, ln in enumerate(lines))
+    quit = ("5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end:"
+            " rem q in cse ends here\n")
+    return quit + "".join(f"{10 * (k + 1)} {ln}\n" for k, ln in enumerate(lines))
 
 
 if __name__ == "__main__":

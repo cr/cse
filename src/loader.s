@@ -217,6 +217,7 @@ loader_entry:
         dex
         bne @stub
         lda #0
+        sta QUIT_HANDOFF        ; a quit marker cannot stop a later boot
         ldx #ZP_FILL_END
 @bp:    sta CSE_BP * 256 - 1,x
         dex

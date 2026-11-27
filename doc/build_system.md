@@ -582,9 +582,10 @@ uncompressed.
   stub first, so `LOAD "*"` (and xmega65's `-autoload`) take it too.  The stub
   is BASIC 65: `dev/m65_autoboot.py` writes
   `build/release/m65/autoboot.bas` for the build's `THEME` and
-  `petcat -w65` tokenises it.  Its lines, one POKE a colour with a REM
-  naming it:
+  `petcat -w65` tokenises it.  Its lines: the quit check, then one
+  POKE a colour with a REM naming it:
 
+      5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end: rem q in cse ends here
       10 rem cse's colours: edit the pokes, then run (c in cse shows them)
       20 poke $1ef0,$c5: rem marker: the values below are cse's
       30 poke $1ef1,$0f: rem border
@@ -594,6 +595,9 @@ uncompressed.
       160 rem changes it (e.g. palette color 11,3,3,3)
       170 run "cse"
 
+  Line 5 ends at READY after a `Q`: CSE leaves the quit marker at
+  `0.1EFD–0.1EFE` across its reset, which boots the disk again
+  ([main.md § Exit path](modules/main.md#exit-path)).
   The values are the palette rules' results for the theme
   ([screen.md § The highlighting palette](modules/screen.md#the-highlighting-palette-m65)),
   so the stub starts CSE as the built-in defaults would; the user

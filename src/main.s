@@ -426,6 +426,10 @@ cse_end_debug:
 ; ═════════════════════════════════════════════════════════════
 cse_exit_to_basic:
 .ifdef PLATFORM_M65
+        lda #QUIT_MARK0         ; the quit marker: the reset boots the D81
+        sta QUIT_HANDOFF        ; again, whose stub ends at READY on it
+        lda #QUIT_MARK1
+        sta QUIT_HANDOFF + 1
         sei                     ; the Hypervisor reset: banks 2-3 reloaded,
         HYPPO HYPPO_RESET, HYPPO_TRAP   ; the KERNAL boots BASIC 65
 .endif

@@ -691,10 +691,17 @@ restored from it, then `$01`; `cli`; `$0800 = 0` (the byte before
 BASIC's program start, so the program link chain is clean); CINT
 (`$FF81`); `jmp ($A002)` (BASIC warm start).
 
-**On m65:** `cse_exit_to_basic` is `hyppo_reset`
+**On m65:** `cse_exit_to_basic` writes the quit marker, `$51 $AE` at
+`0.1EFD–0.1EFE` (`QUIT_HANDOFF`), then `hyppo_reset`
 ([platform_layer.md § Constants](../platform_layer.md#constants)):
 the Hypervisor reloads the ROM banks CSE took and the KERNAL boots to
-BASIC 65's READY prompt.  Nothing is restored by hand — no vectors,
+BASIC 65's READY prompt.  A reset boots the disk in drive 8 again;
+the D81's boot stub finds the marker (bank 0 survives the reset),
+clears it and ends, so a quit from the D81 stays in BASIC 65 instead
+of starting CSE again ([build_system.md § The m65 builds](../build_system.md#the-m65-builds),
+*Distribution*).  The loader clears the marker at every start
+([loader.md § Design](loader.md#design)), so one left by a CSE started
+some other way does not stop a later boot.  Nothing is restored by hand — no vectors,
 no ZP, no CPU port.  What a user may expect afterwards is
 [userland_contract.md § 3](../userland_contract.md#3-memory-regions)'s.
 

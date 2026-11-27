@@ -332,7 +332,9 @@ the SP and the return-address bytes a `RUN`-started PRG finds.
 
 **Quitting (`Q`)** is a Hypervisor reset.  This contract promises
 nothing across it; the source text is lost (CSE warns when it is
-unsaved).  Observed, not promised: banks 0, 4 and 5 keep what they
+unsaved).  CSE writes two bytes at `0.1EFD–0.1EFE` before it (the quit
+marker, so the D81's boot stub ends at READY instead of starting CSE
+again: [main.md § Exit path](modules/main.md#exit-path)).  Observed, not promised: banks 0, 4 and 5 keep what they
 hold, bank 1 is cleared.
 
 The state tiers on m65 are [§ 2 On m65](#on-m65)'s, the vector and

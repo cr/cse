@@ -278,8 +278,11 @@ picks the highlighting for the new colours itself.
 
 **Your own default on the MEGA65.**  The disk boots `autoboot.c65`, a
 small BASIC 65 program that hands CSE its twelve colours and then
-runs it.  Each colour is one POKE, with a REM naming it:
+runs it — unless you just quit CSE (line 5).  Each colour is one
+POKE, with a REM naming it:
 
+    5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end: rem q in cse ends here
+    ...
     20 poke $1ef0,$c5: rem marker: the values below are cse's
     30 poke $1ef1,$0f: rem border
     40 poke $1ef2,$0b: rem background
@@ -1203,9 +1206,10 @@ colours.
   ([Banks and flat addresses](#banks-and-flat-addresses)).
 - **Your program runs as `RUN` would start it**, in BASIC 65's
   memory map, and a break or a step keeps its own map.
-- **Quitting.**  `Q` resets the MEGA65 into BASIC 65.  Your program
-  in bank 0 survives the reset; the source text does not, so save it
-  first (`Q` warns when it is unsaved).
+- **Quitting.**  `Q` resets the MEGA65 into BASIC 65, and stays there
+  when CSE came from its disk (`autoboot.c65` ends at READY after a
+  quit).  Your program in bank 0 survives the reset; the source text
+  does not, so save it first (`Q` warns when it is unsaved).
 
 ## Development
 

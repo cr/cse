@@ -5487,6 +5487,24 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
 
 ### Fixed bugs
 
+- [x] (fixed 2026-11-27) **m65: `Q` from the D81 started CSE again.**
+  `Q` is a Hypervisor reset, and the reset boots the disk in drive 8:
+  from the release D81 `autoboot.c65` ran `cse` again within a second
+  (seen in xmega65), so the README's "quit, then `DLOAD
+  "AUTOBOOT.C65"`" could not be done.  Now `cse_exit_to_basic` leaves a
+  quit marker, `$51 $AE` at `0.1EFD–0.1EFE` (bank 0 survives the
+  reset), and the stub's new line 5 clears it and ends at READY; the
+  loader clears it at every start (operator: "CSE should clear the
+  marker on bootup"), so one left by a CSE started some other way does
+  not stop a later boot.  Docs: main.md § Exit path, loader.md,
+  userland_contract.md § 3, memory_design.md, build_system.md
+  (*Distribution*), README.  Tests: test_m65_d81's
+  `test_q_from_the_d81_ends_in_basic_65` (failed before: CSE's
+  splash), test_loader's `test_m65_loader_clears_the_quit_marker`
+  (failed before), the stub's line 5 in test_m65_theme.  Cost line:
+  m65 29 506 → 29 519 B (+13: 10 at the quit, 3 in the loader;
+  estimate ~10 + the clear); C64 unchanged.
+
 - [x] (fixed 2026-11-27) **m65: `eom` listed where it is refused.**
   The m65 set listed `$EA` as `eom` in every view (D3), but the 6502
   view's assembler refuses `eom` (`;?cpu`): a `d` row of `$EA` at

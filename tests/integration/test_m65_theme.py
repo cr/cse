@@ -174,7 +174,9 @@ def test_the_palette_rule(s):
 def test_the_stub_pokes_a_colour_a_line_then_runs_cse():
     text = m65_autoboot.stub("fbf")
     lines = text.strip().split("\n")
-    pokes = [ln for ln in lines if " poke " in ln]
+    assert re.fullmatch(r"5 if peek\(\$1efd\)=81 and peek\(\$1efe\)=174 then poke \$1efd,0: end:.*",
+                        lines[0])                       # the quit check (main.md § Exit path)
+    pokes = [ln for ln in lines[1:] if " poke " in ln]
     assert re.fullmatch(r"\d+ poke \$1ef0,\$c5: rem marker.*", pokes[0])
     for k, (ln, name) in enumerate(zip(pokes[1:], NAMES)):
         assert re.fullmatch(rf"\d+ poke \$1ef{k + 1:x},\${CONCRETE[k]:02x}: rem {name}", ln), ln
