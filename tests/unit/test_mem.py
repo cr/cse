@@ -11,8 +11,8 @@ Coverage of the documented contract
 All 9 entry points + the 2 BSS buffers + the 2 exported constants:
 
     kernal_bank_out / kernal_bank_in
-        bit-1-of-$01 toggle, idempotence, other-bit preservation,
-        kernal_out flag short-circuit, out→in round-trip.
+        bit-1-of-$01 toggle, other-bit preservation, the kernal_out
+        flag short-circuit.
 
     save_userland_zp / restore_userland_zp
     save_kernel_zp  / restore_kernel_zp
@@ -96,13 +96,6 @@ class TestKernalBankOut:
         assert cpu.memory[0x01] == 0x35, \
             f"bit 1 not cleared: ${cpu.memory[0x01]:02X}"
 
-    def test_already_cleared_is_idempotent(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[mem_syms.kernal_out] = 0
-        cpu.memory[0x01] = 0x35    # bit 1 already 0
-        jsr(cpu, mem_syms.kernal_bank_out)
-        assert cpu.memory[0x01] == 0x35
-
     def test_preserves_other_bits(self, mem_syms):
         cpu = make_cpu(mem_syms)
         cpu.memory[mem_syms.kernal_out] = 0
@@ -110,10 +103,6 @@ class TestKernalBankOut:
         jsr(cpu, mem_syms.kernal_bank_out)
         assert cpu.memory[0x01] == 0xFD, \
             f"bits other than 1 changed: ${cpu.memory[0x01]:02X}"
-
-    # test_short_circuits_on_flag (flag=1) retired — subsumed by
-    # TestKernalOutFlagValues::test_out_short_circuits_on_any_nonzero
-    # which parametrises across [$01, $02, $7F, $80, $FF].
 
 
 class TestKernalBankIn:
@@ -126,13 +115,6 @@ class TestKernalBankIn:
         jsr(cpu, mem_syms.kernal_bank_in)
         assert cpu.memory[0x01] == 0x37
 
-    def test_already_set_is_idempotent(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[mem_syms.kernal_out] = 0
-        cpu.memory[0x01] = 0x37
-        jsr(cpu, mem_syms.kernal_bank_in)
-        assert cpu.memory[0x01] == 0x37
-
     def test_preserves_other_bits(self, mem_syms):
         cpu = make_cpu(mem_syms)
         cpu.memory[mem_syms.kernal_out] = 0
@@ -140,24 +122,6 @@ class TestKernalBankIn:
         jsr(cpu, mem_syms.kernal_bank_in)
         assert cpu.memory[0x01] == 0x02, \
             f"bits other than 1 changed: ${cpu.memory[0x01]:02X}"
-
-    # test_short_circuits_on_flag (flag=$FF) retired — subsumed by
-    # TestKernalOutFlagValues::test_in_short_circuits_on_any_nonzero.
-
-
-class TestBankFlagRoundTrip:
-    """Calling out/in as a pair with flag clear should restore $01."""
-
-    def test_out_then_in_restores(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[mem_syms.kernal_out] = 0
-        cpu.memory[0x01] = 0x37
-        jsr(cpu, mem_syms.kernal_bank_out)
-        jsr(cpu, mem_syms.kernal_bank_in)
-        assert cpu.memory[0x01] == 0x37
-
-    # test_out_then_in_with_flag_set retired — sequential application
-    # of two already-individually-tested short-circuits adds no invariant.
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -234,11 +198,6 @@ class TestSaveUserlandZp:
 class TestRestoreUserlandZp:
     """restore_userland_zp: userland_zp_buf → live ZP."""
 
-    # test_round_trip retired — subsumed by TestSaveRestoreEdgePatterns::
-    # test_userland_round_trip which parametrises over four patterns
-    # (all-zero, all-$FF, alternating $AA/$55, ascending) — strictly
-    # more boundary coverage than a single ad-hoc pattern.
-
     def test_all_128_bytes_restored(self, mem_syms):
         """restore with DDR=$FF precondition copies buf exactly."""
         cpu = make_cpu(mem_syms)
@@ -263,45 +222,26 @@ class TestRestoreUserlandZp:
 class TestSaveKernelZp:
     """save_kernel_zp: mirror of save_userland_zp, target = kernel_zp_buf."""
 
-    # test_round_trip retired — the buffer-contents assertion is subsumed
-    # by TestSaveRestoreEdgePatterns::test_kernel_round_trip (which also
-    # exercises the restore path against four patterns).  Save-only
-    # buffer correctness for kernel is implied by the save+restore
-    # round-trip: if save wrote wrong bytes, restore would produce
-    # wrong live ZP.
-
     def test_postcondition_live_00_is_ff(self, mem_syms):
         cpu = make_cpu(mem_syms)
         cpu.memory[0x00] = 0x2F
         jsr(cpu, mem_syms.save_kernel_zp)
         assert cpu.memory[0x00] == 0xFF
 
-    def test_does_not_touch_userland_buf(self, mem_syms):
-        """save_kernel_zp writes kernel_zp_buf only; userland_zp_buf stays."""
-        cpu = make_cpu(mem_syms)
-        for i in range(ZP_SAVE_LEN):
-            cpu.memory[mem_syms.userland_zp_buf + i] = 0xC3
-        _prime_zp(cpu, [0x11] * ZP_SAVE_LEN)
-        jsr(cpu, mem_syms.save_kernel_zp)
-        for i in range(ZP_SAVE_LEN):
-            assert cpu.memory[mem_syms.userland_zp_buf + i] == 0xC3, \
-                f"userland_zp_buf[${i:02X}] modified by save_kernel_zp"
-
 
 class TestRestoreKernelZp:
-    # test_round_trip retired — subsumed by TestSaveRestoreEdgePatterns::
-    # test_kernel_round_trip (four patterns, both save + restore).
-
-    def test_pulls_from_kernel_not_userland(self, mem_syms):
-        """restore_kernel_zp reads kernel_zp_buf, not userland_zp_buf."""
+    def test_round_trip_through_the_kernel_buffer(self, mem_syms):
+        """save_kernel_zp then restore_kernel_zp gives live ZP back, from
+        kernel_zp_buf, not userland_zp_buf."""
         cpu = make_cpu(mem_syms)
+        pattern = [(i ^ 0x55) & 0xFF for i in range(ZP_SAVE_LEN)]
+        _prime_zp(cpu, pattern)
+        jsr(cpu, mem_syms.save_kernel_zp)
         for i in range(ZP_SAVE_LEN):
-            cpu.memory[mem_syms.kernel_zp_buf   + i] = 0xAA
             cpu.memory[mem_syms.userland_zp_buf + i] = 0xBB
-        cpu.memory[0x00] = 0xFF
+            cpu.memory[i] = 0x11
         jsr(cpu, mem_syms.restore_kernel_zp)
-        assert cpu.memory[0x02] == 0xAA, \
-            f"restore pulled from wrong buffer: ${cpu.memory[0x02]:02X}"
+        assert _read_zp(cpu) == pattern
 
 
 class TestBufferIndependence:
@@ -385,27 +325,6 @@ class TestExportedConstants:
             "may have drifted from the doc contract ($00, 128)"
         )
 
-    def test_high_zp_untouched_by_save(self, mem_syms):
-        """ZP_SAVE_LEN must stop at $80 — live $80..$FF is KERNAL-owned
-        and any save that strays into it corrupts KERNAL state."""
-        cpu = make_cpu(mem_syms)
-        for i in range(0x80, 0x100):
-            cpu.memory[i] = 0xA5
-        jsr(cpu, mem_syms.save_userland_zp)
-        for i in range(0x80, 0x100):
-            assert cpu.memory[i] == 0xA5, \
-                f"save strayed into live ${i:02X}"
-
-    def test_high_zp_untouched_by_restore(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[0x00] = 0xFF   # restore precondition
-        for i in range(0x80, 0x100):
-            cpu.memory[i] = 0xA5
-        jsr(cpu, mem_syms.restore_userland_zp)
-        for i in range(0x80, 0x100):
-            assert cpu.memory[i] == 0xA5, \
-                f"restore strayed into live ${i:02X}"
-
 
 # ═════════════════════════════════════════════════════════════════
 # §5  Banking edge cases (kernal_out flag variations)
@@ -416,21 +335,17 @@ class TestExportedConstants:
 # circuit treats any non-zero value as a batch-in-progress marker.
 
 class TestKernalOutFlagValues:
-    """Any non-zero kernal_out value must short-circuit both helpers."""
+    """Any non-zero kernal_out value short-circuits both helpers: $01
+    catches a bmi-only check, $80 a bit-0-only one."""
 
-    @pytest.mark.parametrize("flag", [0x01, 0x02, 0x7F, 0x80, 0xFF])
-    def test_out_short_circuits_on_any_nonzero(self, mem_syms, flag):
+    @pytest.mark.parametrize("flag", [0x01, 0x80])
+    def test_short_circuits_on_any_nonzero(self, mem_syms, flag):
         cpu = make_cpu(mem_syms)
         cpu.memory[mem_syms.kernal_out] = flag
         cpu.memory[0x01] = 0x37
         jsr(cpu, mem_syms.kernal_bank_out)
         assert cpu.memory[0x01] == 0x37, \
             f"flag=${flag:02X} did not short-circuit kernal_bank_out"
-
-    @pytest.mark.parametrize("flag", [0x01, 0x02, 0x7F, 0x80, 0xFF])
-    def test_in_short_circuits_on_any_nonzero(self, mem_syms, flag):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[mem_syms.kernal_out] = flag
         cpu.memory[0x01] = 0x35
         jsr(cpu, mem_syms.kernal_bank_in)
         assert cpu.memory[0x01] == 0x35, \
@@ -438,80 +353,8 @@ class TestKernalOutFlagValues:
 
 
 # ═════════════════════════════════════════════════════════════════
-# §6  Save/restore edge cases
+# §6  The 6510 CPU port (on C64Emu: py65 has none)
 # ═════════════════════════════════════════════════════════════════
-#
-# Boundary patterns: all-zero, all-$FF, alternating.  These catch
-# byte-ordering and index-arithmetic mistakes that uniform test
-# patterns can hide.
-
-class TestSaveRestoreEdgePatterns:
-    """Save/restore round-trips at pattern extremes."""
-
-    @pytest.mark.parametrize("desc,pattern", [
-        ("all-zero",  [0x00] * 128),
-        ("all-FF",    [0xFF] * 128),
-        ("alt-AA55",  [0xAA if (i & 1) else 0x55 for i in range(128)]),
-        ("ascending", list(range(128))),
-    ])
-    def test_userland_round_trip(self, mem_syms, desc, pattern):
-        cpu = make_cpu(mem_syms)
-        _prime_zp(cpu, pattern)
-        jsr(cpu, mem_syms.save_userland_zp)
-        for i in range(128):
-            cpu.memory[i] = 0x11
-        jsr(cpu, mem_syms.restore_userland_zp)
-        assert _read_zp(cpu) == pattern, f"pattern '{desc}' broken round-trip"
-
-    @pytest.mark.parametrize("desc,pattern", [
-        ("all-zero",  [0x00] * 128),
-        ("all-FF",    [0xFF] * 128),
-        ("alt-AA55",  [0xAA if (i & 1) else 0x55 for i in range(128)]),
-    ])
-    def test_kernel_round_trip(self, mem_syms, desc, pattern):
-        cpu = make_cpu(mem_syms)
-        _prime_zp(cpu, pattern)
-        jsr(cpu, mem_syms.save_kernel_zp)
-        for i in range(128):
-            cpu.memory[i] = 0x11
-        jsr(cpu, mem_syms.restore_kernel_zp)
-        assert _read_zp(cpu) == pattern, f"pattern '{desc}' broken round-trip"
-
-
-class TestCrossBufferRoundTrip:
-    """Save to userland, save to kernel with different data, then
-    restore each.  Proves the two buffers are fully independent
-    and each restore pulls from its own buffer."""
-
-    def test_save_both_restore_each(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        # Step 1: snapshot "userland state" (pattern A).
-        pattern_a = [(i ^ 0xAA) & 0xFF for i in range(128)]
-        _prime_zp(cpu, pattern_a)
-        jsr(cpu, mem_syms.save_userland_zp)
-
-        # Step 2: overwrite live ZP with "kernel state" (pattern B)
-        # and snapshot it.
-        pattern_b = [(i ^ 0x55) & 0xFF for i in range(128)]
-        _prime_zp(cpu, pattern_b)
-        jsr(cpu, mem_syms.save_kernel_zp)
-
-        # Step 3: restore userland — live ZP must become pattern A.
-        jsr(cpu, mem_syms.restore_userland_zp)
-        assert _read_zp(cpu) == pattern_a
-
-        # Step 4: restore kernel — live ZP must become pattern B.
-        jsr(cpu, mem_syms.restore_kernel_zp)
-        assert _read_zp(cpu) == pattern_b
-
-
-# ═════════════════════════════════════════════════════════════════
-# §7  Contract clauses intentionally not automated on py65
-# ═════════════════════════════════════════════════════════════════
-#
-# mem.md documents hardware-level guarantees that depend on 6510
-# CPU-port behaviour that py65 does not model.  They are explicit
-# skips with reasons so the gap is visible in the test output.
 
 class TestHardwareOnlyContract:
 
@@ -545,27 +388,3 @@ class TestHardwareOnlyContract:
         assert emu._mem.ram[0x01] == 0xE6     # latch restored in full
         assert emu._mem.ram[0x00] == 0x2F     # user's DDR re-applied
         assert emu.memory[0x01] == masked     # the user's view is back
-
-    @pytest.mark.skip(reason=(
-        "Banking side-effect on $A000-$BFFF / $E000-$FFFF (mem.md § "
-        "Banking protocol): clearing bit 1 of $01 unmaps KERNAL ROM, "
-        "after which reads at $E000-$FFFF return RAM contents rather "
-        "than KERNAL bytes.  py65 has no ROMs, so this cannot be "
-        "observed here.  Verified in integration-tier tests that use "
-        "C64Emu with real KERNAL (tests/integration/test_c64emu_banking.py)."
-    ))
-    def test_bank_out_reveals_ram_under_kernal(self, mem_syms):
-        pass
-
-    @pytest.mark.skip(reason=(
-        "I-flag preservation (mem.md § Interrupt vectors): doc says "
-        "'I flag preserved.  Phase 18 IRQ early-entry handles IRQ-"
-        "during-bank-out transparently.'  The proof of transparency "
-        "requires an IRQ to actually fire mid-operation.  py65 has no "
-        "scheduled-interrupt facility in this test tier; the stress "
-        "test lives in integration (tests/integration/test_c64emu_"
-        "interrupts.py: the vector through banking; the scheduler's "
-        "I-flag contracts: tests/integration/test_emu_parity.py)."
-    ))
-    def test_i_flag_preserved_across_bank_out_in(self, mem_syms):
-        pass

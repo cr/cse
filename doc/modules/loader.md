@@ -7,7 +7,7 @@
 | File | Role |
 |------|------|
 | [`src/loader.s`](../../src/loader.s) | implementation |
-| [`tests/integration/test_loader.py`](../../tests/integration/test_loader.py) | test contract — c64: `loader_entry` on the unrelocated PRG equals `EmuBase._relocate_segments()`, BSS zeroed; m65, per ROM: the install field by field, equal to `M65Emu.install_prg()`, the gate's refusals |
+| [`tests/integration/test_loader.py`](../../tests/integration/test_loader.py) | test contract — c64 (the 6510 build): `loader_entry` on the unrelocated PRG equals `EmuBase._relocate_segments()`, BSS zeroed; m65 (the newest ROM): the install equal to `M65Emu.install_prg()`, BSS cleared, banks 2-3 writable, the gate's refusals |
 
 ## Interface
 
@@ -65,19 +65,22 @@ text's copy to the reserve `__HELP_LOAD__`, `__HELP_RUN__`,
 
 ## Test contract
 
-- **c64.**  Tier I, `test_loader.py`: the unrelocated PRG of each C64
-  build is put in memory and the real `loader_entry` runs up to its
+- **c64.**  Tier I, `test_loader.py`: the unrelocated PRG of the 6510
+  build (the loader and the Python relocation are the same code for
+  both builds) is put in memory and the real `loader_entry` runs up to its
   `jmp _main`; every relocated segment must equal what
   `EmuBase._relocate_segments()` (the Python relocation every other
   Tier I test loads through) produces, and the BSS must be zeroed.
   Unit-tier isolation would need synthesised linker symbols and is
   not productive ([testing.md § Principle 9](../testing.md), Pattern A).
-- **m65.**  The same test file on the m65 PRG, on each ROM's
-  snapshot entered with that ROM's run premise: the installed machine
-  field by field, the whole of chip RAM and the registers equal to
-  `M65Emu.install_prg()`'s; the gate's refusals (Hyppo 1.1 and 0.9, a
-  jump-table entry that is not a `JMP`) with the message on the screen
-  and nothing of CSE's written; Tier X boots it in xmega65
+- **m65.**  The same test file on the m65 PRG, on the newest ROM's
+  snapshot entered with its run premise (the loader is CSE code, the
+  same on every ROM): the whole of chip RAM and the registers equal to
+  `M65Emu.install_prg()`'s, the BSS cleared from the ROM's bytes, banks
+  2–3 writable; the gate's refusals (Hyppo 1.1, just below 1.2;
+  SYSFLAGS, the newest jump-table entry CSE needs, not a `JMP`) with
+  the message on the screen and nothing of CSE's written, and 2.0
+  accepted; Tier X boots it in xmega65 on each ROM
   (`tests/emulator/test_m65_boot.py`) —
   [testing.md § The m65 PRG on M65Emu](../testing.md#the-m65-prg-on-m65emu).
 

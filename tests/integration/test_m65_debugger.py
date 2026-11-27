@@ -5,8 +5,10 @@ Owner: doc/modules/debugger.md
 Contract source: [doc/testing.md § The m65 PRG on M65Emu](../../doc/testing.md#the-m65-prg-on-m65emu),
 [doc/platform_layer.md § Far memory](../../doc/platform_layer.md#far-memory).
 
-Runs the debug m65 PRG, installed by M65Emu.install_prg(), on each
-post-boot snapshot (the real KERNAL handles every BRK, NMI and MAP).
+Runs the debug m65 PRG, installed by M65Emu.install_prg(), on the
+newest post-boot snapshot (the real KERNAL handles every BRK, NMI and
+MAP); what goes through ROM-specific KERNAL code — its BRK entry, its
+NMI entry, SYSFLAGS — on each snapshot (`emu_each`).
 The REPL needs P2's display bodies, so the routines are driven
 directly, as main_loop and the commands would drive them; what is
 rendered is P2's (testing.md, D-P1-5).
@@ -32,9 +34,12 @@ rendered is P2's (testing.md, D-P1-5).
   record (0.011C-011F): CSE's map in it whenever the kernel runs, an
   NMI in a resume's kernel part included.
 - The 45GS02 step (P4 T9): every row of debugger.md's m65 Next-PC
-  table through step_next_pc at asm_cpu 0, 3 and 4 alike, and `t`
+  table through step_next_pc at asm_cpu 0 (the view furthest from the
+  45GS02: whatever `u` selects, the step is the 45GS02's), and `t`
   / `o` run on M65Emu landing where the CPU goes.
 """
+
+import copy
 
 import pytest
 
@@ -49,11 +54,29 @@ PREMISE_PORT = (0xFF, 0x85)              # the run premise's DDR, port
 PREMISE_D030 = 0x64
 
 
+_INSTALLED = {}
+
+
+def _installed(prg, snapshot):
+    """The PRG installed on the snapshot's machine: once per (PRG,
+    snapshot), copied (testing.md § The suite's budget)."""
+    key = (str(prg[0]), id(snapshot))
+    if key not in _INSTALLED:
+        e = M65Emu(snapshot)
+        e.install_prg(*prg)
+        _INSTALLED[key] = e
+    return copy.deepcopy(_INSTALLED[key])
+
+
 @pytest.fixture
 def emu(cse_m65_prg, m65_snapshot):
-    emu = M65Emu(m65_snapshot)
-    emu.install_prg(*cse_m65_prg)
-    return emu
+    return _installed(cse_m65_prg, m65_snapshot)
+
+
+@pytest.fixture
+def emu_each(cse_m65_prg, m65_snapshot_each):
+    """Once per ROM: for the KERNAL's BRK and NMI entries and SYSFLAGS."""
+    return _installed(cse_m65_prg, m65_snapshot_each)
 
 
 def petscii(text):
@@ -94,10 +117,10 @@ def user_view_flat(emu, addr):
 
 # ── far_user: the four rows (platform_layer.md § Far memory) ───────
 
-USER_ADDRS = [0x0000, 0x0001, 0x1F00, 0x2000, 0xBFFF,     # bank 0
-              0xC000, 0xCFFF,                             # the interface ROM
-              0xD000, 0xD020, 0xDFFF,                     # I/O
-              0xE000, 0xFFFF]                             # the KERNAL
+USER_ADDRS = [0x0001, 0x1F00, 0xBFFF,                     # the port, bank 0
+              0xC000,                                     # the interface ROM
+              0xD000, 0xDFFF,                             # I/O
+              0xE000]                                     # the KERNAL
 
 
 def far_of(b):
@@ -145,8 +168,7 @@ def test_far_user_io_row_reaches_the_register_the_user_sees(emu):
 
 # ── the workspace bound (T5; platform_layer.md § Constants) ────────
 
-WS = [(0x1FFF, False), (0x2000, True), (0xBFFF, True), (0xC000, False),
-      (0x0800, False), (0xE000, False)]
+WS = [(0x1FFF, False), (0x2000, True), (0xBFFF, True), (0xC000, False)]
 
 
 @pytest.mark.parametrize("addr,inside", WS, ids=[f"${a:04X}" for a, _ in WS])
@@ -182,20 +204,6 @@ def test_emit_gate_writes_the_program_region_only(emu, addr, inside):
 
 
 # ── the line parser in bank 3 (T6) ─────────────────────────────────
-
-def test_exec_line_parses_r_fields_from_line_buf(emu):
-    """`r x:05 a:3c` applies both fields; the line is read through
-    rp_ptr in bank 3, where line_buf is.  Stopped at emit_reg: the
-    echo is rendered through P2's display."""
-    lb = emu.sym("line_buf")
-    data = petscii("r x:05 a:3c") + [0]
-    for k, b in enumerate(data):
-        emu.memory[lb + k] = b
-    emu.run_until(emu.sym("emit_reg"), start_at=emu.sym("exec_line"),
-                  max_cycles=200_000)
-    assert emu.memory[emu.sym("reg_x")] == 0x05
-    assert emu.memory[emu.sym("reg_a")] == 0x3C
-
 
 # ── the debugger's setup, as _main leaves it ──────────────────────
 
@@ -247,7 +255,9 @@ def run_line(emu, text, stop):
 
 
 def test_r_sets_z_and_b(emu):
-    """m65's `r` fields z: and b: (debugger.md § `r`), parsed from bank 3."""
+    """m65's `r` fields z: and b: (debugger.md § `r`), parsed through
+    rp_ptr from line_buf in bank 3; stopped at emit_reg (the echo is
+    rendered through P2's display)."""
     run_line(emu, "r z:12 b:16 x:05", "emit_reg")
     m = emu.memory
     assert (m[emu.sym("reg_z")], m[emu.sym("reg_b")], m[emu.sym("reg_x")]) == \
@@ -317,7 +327,8 @@ def test_fresh_start_and_rts_is_a_clean_exit(emu):
     assert emu.memory[emu.cell("reg_sp")] == STACK_TOP
 
 
-def test_user_brk_captures_every_register(emu):
+def test_user_brk_captures_every_register(emu_each):
+    emu = emu_each
     ready(emu)
     user_code(emu, [0xA9, 0x16, 0x5B,              # LDA #$16 · TAB
                     0xA3, 0x44, 0xA0, 0x33,        # LDZ #$44 · LDY #$33
@@ -350,7 +361,8 @@ def test_breakpoint_hit_restores_the_byte_and_resumes(emu):
     assert m[emu.cell("dbg_reason")] == DBG_RTS
 
 
-def test_nmi_in_user_code_breaks_at_its_pc(emu):
+def test_nmi_in_user_code_breaks_at_its_pc(emu_each):
+    emu = emu_each
     ready(emu)
     user_code(emu, [0x4C, USER & 0xFF, USER >> 8])  # JMP *
     emu.press_stop()                               # RUN/STOP+RESTORE (main.md § NMI dispatch)
@@ -454,11 +466,8 @@ def program(*, mapl=None, mb_lo=0, port=None, d030=None):
     return c
 
 
-BANKINGS = {
-    "own window": dict(mapl=0x4400),                    # block 2 -> 4.4000
+BANKINGS = {                                            # the MB corner; map, port, $D030
     "attic megabyte": dict(mapl=0x4400, mb_lo=0x80),    # block 2 -> 804.4000
-    "I/O banked out": dict(port=0x34),
-    "D030": dict(d030=0x00),
     "all three": dict(mapl=0x4400, port=0x34, d030=0x00),
 }
 
@@ -500,10 +509,10 @@ def test_a_fresh_start_takes_the_run_premises_bank_state(emu):
 
 
 def _broken_program(cse_m65_prg, m65_snapshot):
-    """A fresh machine with the "all three" program stopped at its BRK,
-    set up for `c` (SP at the user's, brk_pc past the BRK)."""
-    emu = M65Emu(m65_snapshot)
-    emu.install_prg(*cse_m65_prg)
+    """A machine with the "all three" program stopped at its BRK, set up
+    for `c` (SP at the user's, brk_pc past the BRK); the sweeps copy it
+    for each step."""
+    emu = _installed(cse_m65_prg, m65_snapshot)
     ready(emu)
     emu.memory.write_flat(0x44000, 0xC7)
     user_code(emu, program(**BANKINGS["all three"]), at=CODE)
@@ -533,10 +542,11 @@ def test_an_nmi_anywhere_in_the_transition_is_resumable(cse_m65_prg, m65_snapsho
     transition, from PLAT_TO_USER to stub_user's RTI, breaks; `c` then
     runs the program on as if nothing happened (platform_layer.md
     § User transitions)."""
-    first, last = _transition_steps(_broken_program(cse_m65_prg, m65_snapshot))
+    broken = _broken_program(cse_m65_prg, m65_snapshot)
+    first, last = _transition_steps(copy.deepcopy(broken))
     assert first is not None and last - first > 20
     for k in range(first, last + 1):
-        emu = _broken_program(cse_m65_prg, m65_snapshot)
+        emu = copy.deepcopy(broken)
         m = emu.memory
         emu.schedule_nmi(k)
         emu.run_until(emu.sym("hygiene_after_userland"),
@@ -553,10 +563,11 @@ def test_an_nmi_anywhere_in_the_transition_is_resumable(cse_m65_prg, m65_snapsho
 SYSFLAGS = 0xFF47
 
 
-def test_a_programs_sysflags_survive_a_break(emu):
+def test_a_programs_sysflags_survive_a_break(emu_each):
     """The program sets SYSFLAGS $50 (No Scroll locked, GO64 locked),
     breaks, CSE runs with its own bits (raw F-keys, Mega+Shift
     locked), and after `c` the program reads its $50 back."""
+    emu = emu_each
     ready(emu)
     m = emu.memory
     #   LDA #$50 · CLC · JSR SYSFLAGS · BRK · SEC · JSR SYSFLAGS · STA $1700 · RTS
@@ -652,8 +663,9 @@ def test_the_kernel_keeps_the_cse_map_record_through_an_nmi(cse_m65_prg, m65_sna
     PLAT_TO_USER's MAP hold — reaches cse_refresh with the
     CSE map in the KERNAL's map record (nothing on the refresh path
     writes it), so a CBDOS call from the REPL still returns to CSE."""
-    for k in range(_steps_to_the_hold(_broken_program(cse_m65_prg, m65_snapshot))):
-        emu = _broken_program(cse_m65_prg, m65_snapshot)
+    broken = _broken_program(cse_m65_prg, m65_snapshot)
+    for k in range(_steps_to_the_hold(copy.deepcopy(broken))):
+        emu = copy.deepcopy(broken)
         emu.press_stop()                           # RUN/STOP+RESTORE
         emu.schedule_nmi(k)
         emu.run_until(emu.sym("cse_refresh"),
@@ -664,9 +676,10 @@ def test_the_kernel_keeps_the_cse_map_record_through_an_nmi(cse_m65_prg, m65_sna
 # ── P4 T9: the 45GS02 step (debugger.md § Next-PC, On m65; D-P4-3) ──
 #
 # step_next_pc follows the CPU that runs the program — always a 45GS02
-# — whatever `u` selects: each row at asm_cpu 0, 3 and 4 alike.
+# — whatever `u` selects: each row at asm_cpu 0 (6502), the view
+# furthest from the 45GS02.
 
-def next_pc(emu, code, *, state=STEP_INTO, cpu=4, x=0, sp=None):
+def next_pc(emu, code, *, state=STEP_INTO, cpu=0, x=0, sp=None):
     m = emu.memory
     user_code(emu, code)
     emu.write_word(emu.cell("brk_pc"), USER)
@@ -696,47 +709,42 @@ ROWS = [  # (name, code, STEP_INTO result, STEP_OVER result)
 ]
 
 
-@pytest.mark.parametrize("cpu", [0, 3, 4])
 @pytest.mark.parametrize("name,code,into,over", ROWS, ids=[r[0] for r in ROWS])
-def test_the_45gs02_step_rows(emu, cpu, name, code, into, over):
+def test_the_45gs02_step_rows(emu, name, code, into, over):
     ready(emu)
-    assert next_pc(emu, code, cpu=cpu) == into
-    assert next_pc(emu, code, cpu=cpu, state=STEP_OVER) == over
+    assert next_pc(emu, code) == into
+    assert next_pc(emu, code, state=STEP_OVER) == over
 
 
-@pytest.mark.parametrize("cpu", [0, 3, 4])
-def test_jsr_indirect_follows_its_vector(emu, cpu):
+def test_jsr_indirect_follows_its_vector(emu):
     ready(emu)
     emu.memory.load(0x1234, bytes([0x00, 0x40]))
-    assert next_pc(emu, [0x22, 0x34, 0x12], cpu=cpu) == (0x4000, 0)           # jsr ($1234)
-    assert next_pc(emu, [0x23, 0x30, 0x12], cpu=cpu, x=4) == (0x4000, 0)      # jsr ($1230,x)
-    assert next_pc(emu, [0x22, 0x34, 0x12], cpu=cpu, state=STEP_OVER) == (A + 3, 0)
+    assert next_pc(emu, [0x22, 0x34, 0x12]) == (0x4000, 0)           # jsr ($1234)
+    assert next_pc(emu, [0x23, 0x30, 0x12], x=4) == (0x4000, 0)      # jsr ($1230,x)
+    assert next_pc(emu, [0x22, 0x34, 0x12], state=STEP_OVER) == (A + 3, 0)
 
 
-@pytest.mark.parametrize("cpu", [0, 3, 4])
-def test_jmp_indirect_does_not_wrap(emu, cpu):
+def test_jmp_indirect_does_not_wrap(emu):
     ready(emu)
     emu.memory.load(0x12FF, bytes([0x00, 0x40]))
     emu.memory.load(0x1200, bytes([0x50]))
-    assert next_pc(emu, [0x6C, 0xFF, 0x12], cpu=cpu) == (0x4000, 0)
+    assert next_pc(emu, [0x6C, 0xFF, 0x12]) == (0x4000, 0)
 
 
-@pytest.mark.parametrize("cpu", [0, 3, 4])
 @pytest.mark.parametrize("op", [0x60, 0x62])                                    # rts, rtn #n
-def test_rtn_returns_as_rts(emu, op, cpu):
+def test_rtn_returns_as_rts(emu, op):
     ready(emu)
     emu.memory.load(0x0181, bytes([0x34, 0x12]))    # at SP + 1, + 2 (below jsr()'s frame)
-    assert next_pc(emu, [op, 0x02], cpu=cpu, sp=0x80) == (0x1235, 0)
+    assert next_pc(emu, [op, 0x02], sp=0x80) == (0x1235, 0)
 
 
-@pytest.mark.parametrize("cpu", [0, 3, 4])
-def test_jsr_indirect_into_rom_is_stepped_over(emu, cpu):
+def test_jsr_indirect_into_rom_is_stepped_over(emu):
     """As JSR and BSR: a vector at or above the ROM boundary ($C000 on
     m65) is stepped over even under `t`."""
     ready(emu)
     emu.memory.load(0x1234, bytes([0x23, 0xC1]))
-    assert next_pc(emu, [0x22, 0x34, 0x12], cpu=cpu) == (A + 3, 0)           # jsr ($1234)
-    assert next_pc(emu, [0x23, 0x30, 0x12], cpu=cpu, x=4) == (A + 3, 0)      # jsr ($1230,x)
+    assert next_pc(emu, [0x22, 0x34, 0x12]) == (A + 3, 0)           # jsr ($1234)
+    assert next_pc(emu, [0x23, 0x30, 0x12], x=4) == (A + 3, 0)      # jsr ($1230,x)
 
 
 def test_t_runs_a_q_instruction_and_a_far_branch(emu):

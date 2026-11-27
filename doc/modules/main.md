@@ -13,24 +13,24 @@
 [testing.md § Principles](../testing.md#principles), item 9.  No dedicated test file
 for `main.s`; it is exercised at Tier I on the production PRG in
 [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py):
-vectors (`TestSetupInterrupts`), cold init (`TestColdInitHandoff`,
-`TestColdInitTerminalState`, `TestBootsCleanly`, `TestColdInitZeroPage`:
-BASIC's bytes planted in the ZP), the BRK/NMI
-dispatch and its classification (`TestBreakpointHit`,
-`TestNmiUserland`, `TestNmiKernelMode`, `TestRestoreAloneInUserland`,
-`TestBrkKernelFault`, `TestStepChain`, `TestTagClassification`,
-`TestDecimalFlag`; on m65 `test_m65_repl.py`'s
+cold init (`test_cold_init` on both C64 builds: no
+`cse_brk_handler` / `cse_recover` on the way, BASIC's bytes planted in
+the ZP, `$80` kept; `test_cold_init_terminal_state`), the BRK/NMI
+dispatch and its classification (`test_brk_in_kernel_routes_to_recover`,
+`TestRestoreInUserlandIrqOff`, `TestDecimalFlag`,
+`test_step_landing_on_rts_shows_brk`; on m65 `test_m65_repl.py`'s
 `test_restore_alone_*`), the
-warmstart bodies (`TestWarmstartBodySubs`, `TestWarmCont`,
-`TestRecoverKeepsBreakpoints`, `TestRefreshKeepsSession`,
-`TestRefreshInEditor`, `TestRestoreDuringAssembly`,
-`TestRestoreKeepsTheReplsCpu`, `TestRestoreDuringDiskIO`,
-`TestWarmStartResetTable`; on m65 `test_restore_disarms_esc`,
+warmstart bodies (`TestWarmStartResetTable`, entered with SP low,
+`TestRecoverKeepsBreakpoints`, `test_clr_keeps_the_session`,
+`TestRefreshInEditor`, `test_restore_mid_assembly`,
+`TestRestoreDuringDiskIO`; on m65 `test_restore_mid_assembly_keeps_the_repls_cpu`,
 `test_warm_start_reset_table_m65_rows`), the IRQ
 early entry (`TestIrqKeepsBanking`), the REPL keys
 (`TestReplInsKey`, `TestReplDelKey`; on m65 `test_esc_*`), the function keys and the key chain
 (`TestFunctionKeys`; on m65 `test_m65_repl.py`'s `test_f1_*` /
-`test_f3_*`), `TestMainCodeReadOnly` and `TestExitToBasic`.  Its
+`test_f3_*`), `TestExitToBasic` and the no-self-modifying-code guard
+(below).  The cold init runs once per build: each `Session` is a copy
+of the booted machine.  Its
 `Session` runs through the emulator's run loop (`run_until`), so the
 virtual drive's traps serve a `main_loop` that saves (F2).
 [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py)
@@ -40,6 +40,16 @@ also boots the production PRG through the loader → `_main` →
 synthesised state needed to drive the dispatcher in isolation
 (vector table, banking config, BRK frame, ZP flags) is essentially
 the integration-tier setup minus the work that makes it observable.
+
+**The no-self-modifying-code guard** (a K5 silent-failure guard over a
+K1 design guarantee, [memory_design.md § Design
+Principles](../memory_design.md)): `test_no_self_modifying_code` runs
+one session on the C64 debug build — REPL commands typed, a source
+assembled, opened and edited in the editor, a PRG saved to the virtual
+drive — and checks that no byte of the CODE, RODATA and KCODE segments
+(their run ranges from the map) changed.  It stands for every module
+(main.s, editor.s, disk.s alike): CSE's scratch lives in BSS and ZP,
+never in its code.
 
 ## Interface
 
@@ -186,7 +196,7 @@ enters each warm start with every cell of its column dirty and checks
 the table (`R` from a real break, since it is typed at the prompt);
 test_m65_repl.py `test_warm_start_reset_table_m65_rows` the m65 cells;
 the channels' row is `TestRestoreDuringDiskIO`'s (a real transfer
-interrupted), `Q`'s `test_Q_gives_basic_its_keyboard_bytes`.
+interrupted), `Q`'s `TestExitToBasic`.
 
 | State | `cse_recover` | `cse_refresh` | `cse_end_debug` | `R` | `Q` (c64) |
 |---|---|---|---|---|---|

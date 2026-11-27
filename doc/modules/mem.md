@@ -9,7 +9,7 @@
 | [`src/mem.s`](../../src/mem.s) | implementation |
 | [`tests/unit/test_mem.py`](../../tests/unit/test_mem.py) | test contract |
 | [`tests/integration/test_m65_lens.py`](../../tests/integration/test_m65_lens.py) | test contract — `far_user` / `far_user_w` against the recorded CPU view of the banking states in `m65_mem.json` (all but the VIC-II personality's, 26 of 29) |
-| [`tests/emulator/test_m65_lens.py`](../../tests/emulator/test_m65_lens.py) | test contract (Tier X) — the monitor through a remapped program's map in xmega65, each ROM: `r ml:`, `m`, an edit, a row across a page edge, `M` |
+| [`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py) | test contract (Tier X) — the monitor through a remapped program's map in xmega65, the newest ROM: `r ml:`, `m`, an edit, a row across a page edge, `M` (one session with the flat addresses and the flat breakpoints) |
 
 ## Interface
 

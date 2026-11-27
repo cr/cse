@@ -228,7 +228,7 @@ minimal stub (c64), and on m65 with `mem` and no stub.
 ## Test contract
 
 `tests/unit/test_breakpoints.py`.  Tier U via
-`breakpoints + zp + breakpoints_test_stub` bundle.  35 tests covering:
+`breakpoints + zp + breakpoints_test_stub` bundle.  25 tests covering:
 
 - `TestBpInit` — table zeroing + `dbg_bp_hit = $FF` seed.
 - `TestBpSet` / `TestBpDel` / `TestBpClear` / `TestBpFind` — full
@@ -237,8 +237,8 @@ minimal stub (c64), and on m65 with `mem` and no stub.
   returns the existing slot.
 - `TestBpHitInvalidation` — deleting the hit slot, or clearing the
   table, sets `dbg_bp_hit = $FF`.
-- `TestBpCount` — the set slots after set / del / clear, table
-  full (the tests count the slots in `bp_table` themselves).
+- `TestBpCount` — empty and full (the tests count the slots in
+  `bp_table` themselves).
 - `TestBpPatch` / `TestBpUnpatch` / `TestBpPatchedFlag` — round-trip
   invariant (patch → unpatch → original bytes restored), the
   patched bit.
@@ -251,11 +251,11 @@ minimal stub (c64), and on m65 with `mem` and no stub.
 `tests/unit/test_breakpoints_m65.py` is the m65 table's (6-byte flat
 slots): Tier U via the `zp + mem + breakpoints` bundle on M65Emu
 ([testing.md § Tier U](../testing.md#tier-u--unit-module--linking-down), *m65 bundles*), its routines called with
-their registers set.  21 tests: `bp_init` over 10 × 6 bytes; `dbg_bp_set`
+their registers set.  15 tests: `bp_init` over 10 × 6 bytes; `dbg_bp_set`
 storing the flat address, translated through the program's map
 (`um_map`, a far start's bank); `dbg_bp_set_flat`; a slot whose offset
 is 0 but whose bank is not counts as set; table full; `dbg_bp_del`
-zeroing exactly its slot × 6 for each slot; the hit invalidated;
+zeroing exactly its slot × 6 (the first and the last); the hit invalidated;
 `dbg_bp_clear` keeping the step slots; `patch_all` / `unpatch_all` on
 the physical byte in another bank, across a remap; `step_bp_arm` into
 either step slot; `dbg_step_find` matching only the step slots, by the

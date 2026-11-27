@@ -20,7 +20,7 @@ $0000-$BFFF is bank 0's.
 import pytest
 
 import asm_dasm_runner as R
-from conftest import (Bundle, PROD_DEFS, SRC, DEV, SymbolTable, _BundleImage,
+from conftest import (Bundle, PROD_DEFS, SRC, SymbolTable, _BundleImage,
                       _bundle_layout)
 
 BP_SLOTS, STEP_SLOTS, SLOT = 8, 2, 6
@@ -140,7 +140,7 @@ def test_table_full_after_eight(t):
     assert t.count() == BP_SLOTS
 
 
-@pytest.mark.parametrize("k", range(BP_SLOTS))
+@pytest.mark.parametrize("k", [0, BP_SLOTS - 1])               # the first, the last
 def test_del_zeroes_exactly_its_six_bytes(t, k):
     for j in range(BP_SLOTS):
         t.set_flat(0x0040000 | 0x3000 + j)

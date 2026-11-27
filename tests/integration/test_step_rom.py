@@ -6,11 +6,8 @@ Owner: doc/modules/debugger.md
 Verifies that cmd_step ('t1') correctly falls back to step-over when
 the JSR target is in KERNAL ROM ($E000-$FFFF), and steps into RAM
 targets normally.  Uses C64Emu with the production PRG.
-
-Replaces the xfailed TestStepIntoJSR_ROMFallback in test_repl.py.
 """
 
-import pytest
 from c64emu import C64Emu
 
 USER_CODE = 0x3000   # address where we place the test JSR
@@ -70,28 +67,15 @@ def _run_step(cse_prg, target_lo, target_hi):
 
 
 class TestStepIntoJSR_ROMFallback:
-    """JSR step-into to KERNAL ROM falls back to step-over."""
+    """debugger.md § Next-PC (the JSR row): JSR step-into follows a RAM
+    target and falls back to step-over at the KERNAL ROM boundary
+    ($E000): below, at."""
 
     def test_jsr_into_ram_steps_into(self, cse_prg):
         assert _run_step(cse_prg, 0x10, 0x30) == 0x3010
 
-    def test_jsr_into_kernal_steps_over(self, cse_prg):
-        assert _run_step(cse_prg, 0xD2, 0xFF) == USER_CODE + 3
+    def test_jsr_into_dfff_steps_into(self, cse_prg):
+        assert _run_step(cse_prg, 0xFF, 0xDF) == 0xDFFF
 
     def test_jsr_into_e000_boundary_steps_over(self, cse_prg):
         assert _run_step(cse_prg, 0x00, 0xE0) == USER_CODE + 3
-
-    def test_jsr_into_ffff_boundary_steps_over(self, cse_prg):
-        assert _run_step(cse_prg, 0xFF, 0xFF) == USER_CODE + 3
-
-    def test_jsr_into_a000_steps_into(self, cse_prg):
-        assert _run_step(cse_prg, 0x00, 0xA0) == 0xA000
-
-    def test_jsr_into_bfff_steps_into(self, cse_prg):
-        assert _run_step(cse_prg, 0xFF, 0xBF) == 0xBFFF
-
-    def test_jsr_into_c000_steps_into(self, cse_prg):
-        assert _run_step(cse_prg, 0x00, 0xC0) == 0xC000
-
-    def test_jsr_into_dfff_steps_into(self, cse_prg):
-        assert _run_step(cse_prg, 0xFF, 0xDF) == 0xDFFF

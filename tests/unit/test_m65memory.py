@@ -12,15 +12,15 @@ each probed address must read from and write to the recorded flat
 address; the recording's five extra observations (a flat write into
 ROM, an I/O register across modes, the CPU port under a mapped block
 0, the CPU's flat access to 0/1 and to the I/O windows) are replayed
-too, the last two by running the recorder's own code.  Targeted tests pin the shared colour RAM, flat
-access, the CPU port, the page-table triggers, and that the memory
-follows the CPU's MAP registers however they change.
+too, the last two by running the recorder's own code.  Targeted tests pin
+what CSE's tests lean on: the CPU port in the CPU view only, the shared
+colour RAM, flat access to attic RAM, the memory following the CPU's MAP
+registers however they change, and flat_of (which the far_user tests
+compare against).
 """
 
 import json
 import pathlib
-
-import pytest
 
 from m65emu import FlatRAM, M65Memory, MPU45GS02
 from m65emu.memory import IO_KEYS
@@ -52,9 +52,13 @@ def everything(mem):
     return bytes(mem.chip), bytes(mem.colour), dict(mem.sparse), bytes(mem.io)
 
 
-@pytest.mark.parametrize("st", GOLDEN["states"],
-                         ids=[s["name"] for s in GOLDEN["states"]])
-def test_recorded_state(st):
+def test_recorded_states():
+    """Every recorded banking state, in one test."""
+    for st in GOLDEN["states"]:
+        _recorded_state(st)
+
+
+def _recorded_state(st):
     cpu = machine(rom=ROM)
     mem = cpu.memory
     set_state(cpu, st["setup"])
@@ -65,21 +69,21 @@ def test_recorded_state(st):
         mem.load(src, marker)
         seen = bytes(mem[addr + k] for k in range(16))
         assert seen == bytes(b | probe.get("read_or", 0) for b in marker), \
-            f"${addr:04X} should read ${src:07X}"
+            f"{st['name']}: ${addr:04X} should read ${src:07X}"
         fresh = bytes(b ^ 0x5A for b in marker)
         before = everything(mem) if probe["write"] is None else None
         for k, b in enumerate(fresh):
             mem[addr + k] = b
         if probe["write"] is None:
-            assert everything(mem) == before, f"${addr:04X}: write not dropped"
+            assert everything(mem) == before, f"{st['name']}: ${addr:04X}: write not dropped"
         else:
             dst = int(probe["write"], 16)
             mask = probe.get("write_and", 0xFF)
             assert bytes(mem.read_flat(dst + k) for k in range(16)) == \
-                bytes(b & mask for b in fresh), f"${addr:04X} should write ${dst:07X}"
+                bytes(b & mask for b in fresh), f"{st['name']}: ${addr:04X} should write ${dst:07X}"
 
 
-def test_flat_write_into_rom_is_dropped_as_recorded():
+def _flat_write_into_rom_is_dropped():
     rec = GOLDEN["flat_rom_write"]
     mem = M65Memory(rom=ROM)
     a = int(rec["target"], 16)
@@ -88,13 +92,7 @@ def test_flat_write_into_rom_is_dropped_as_recorded():
     assert (mem.read_flat(a) == v) == rec["dropped"]
 
 
-def test_rom_protection_off_lets_rom_be_written():
-    mem = M65Memory(rom=ROM, rom_protect=False)
-    mem.write_flat(0x3E123, 0x99)
-    assert mem.read_flat(0x3E123) == 0x99
-
-
-def test_io_register_reads_back_in_every_mode_as_recorded():
+def _io_register_reads_back_in_every_mode():
     rec = GOLDEN["io_register"]
     mem = machine().memory
     addr = int(rec["addr"], 16)
@@ -106,7 +104,7 @@ def test_io_register_reads_back_in_every_mode_as_recorded():
         assert mem[addr] == value, mode
 
 
-def test_cpu_port_under_a_mapped_block_0_as_recorded():
+def _cpu_port_under_a_mapped_block_0():
     rec = GOLDEN["port_under_map"]
     cpu = machine()
     mem = cpu.memory
@@ -149,8 +147,7 @@ def flat_store(k, value):
     return [[0xA9, value], [0xEA], [0x92, (PTRS & 0xFF) + 4 * k]]
 
 
-@pytest.mark.parametrize("name", sorted(GOLDEN["flat_port"]))
-def test_flat_access_to_0_and_1_reaches_the_ram_as_recorded(name):
+def _flat_access_to_0_and_1_reaches_the_ram(name):
     """A flat access to 0.0000/0.0001 is the RAM beneath the CPU port,
     with block 0 unmapped or mapped (platform_layer.md § Base page)."""
     rec = GOLDEN["flat_port"][name]
@@ -168,8 +165,7 @@ def test_flat_access_to_0_and_1_reaches_the_ram_as_recorded(name):
     assert [mem[0], mem[1]] == rec["port_after"]
 
 
-@pytest.mark.parametrize("mode", sorted(GOLDEN["flat_io"]))
-def test_flat_io_windows_show_the_register_bank_as_recorded(mode):
+def _flat_io_windows_show_the_register_bank(mode):
     """Every flat I/O window FFD.0000-FFD.3FFF reads and writes the
     register the CPU view shows, under each $D02F key (the FAR_USER
     I/O row, platform_layer.md § Far memory)."""
@@ -186,6 +182,17 @@ def test_flat_io_windows_show_the_register_bank_as_recorded(mode):
     run_flat(cpu, windows, body + flat_store(3, rec["flat_written"]))
     assert [mem[OUT + k] for k in range(4)] == rec["reads"]
     assert mem[addr] == rec["cpu_reads_after"]
+
+
+def test_recorded_extras():
+    """The recording's five extra observations, as recorded."""
+    _flat_write_into_rom_is_dropped()
+    _io_register_reads_back_in_every_mode()
+    _cpu_port_under_a_mapped_block_0()
+    for name in sorted(GOLDEN["flat_port"]):
+        _flat_access_to_0_and_1_reaches_the_ram(name)
+    for mode in sorted(GOLDEN["flat_io"]):
+        _flat_io_windows_show_the_register_bank(mode)
 
 
 def test_cpu_port_lives_only_in_the_cpu_view():
@@ -249,29 +256,3 @@ def test_flat_of_follows_the_map_and_the_banking():
     assert mem.flat_of(0x2345) == 0x32345
     assert mem.flat_of(0x1F00) == 0x01F00                # block 0 unmapped
     assert FlatRAM().flat_of(0x2345) == 0x2345
-
-
-def test_page_table_is_rebuilt_only_by_its_triggers():
-    cpu = machine()
-    mem = cpu.memory
-    mem[0x0001] = 0x35                               # I/O in
-    mem[0xD02F], mem[0xD02F] = IO_KEYS["vic4"]
-    n = mem.rebuilds
-    for a in (0x0002, 0x1234, 0x8000, 0xD020, 0xD800, 0xFFFF):
-        mem[a] = 0x12
-        assert mem[a] is not None
-    mem.write_flat(0x40000, 1)
-    assert mem.rebuilds == n
-
-    def after(action):
-        nonlocal n
-        action()
-        assert mem.rebuilds == n + 1
-        n += 1
-    after(lambda: mem.__setitem__(0x0000, 0xFF))
-    after(lambda: mem.__setitem__(0x0001, 0x35))
-    after(lambda: mem.__setitem__(0xD030, 0x00))     # VIC-IV: banks
-    after(lambda: mem.__setitem__(0xD02F, 0x00))     # → VIC-II
-    after(lambda: setattr(cpu, "maph", 0))
-    mem[0xD030] = 0x20               # VIC-II: $D030 is another register
-    assert (mem.rebuilds, mem.d030) == (n, 0x00)

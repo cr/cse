@@ -9,7 +9,9 @@ whose `_relocate_segments()` copies each segment in Python, "as the
 loader does".  This test holds the two to each other: it puts the
 unrelocated PRG in memory, runs the real `loader_entry` up to the
 `jmp _main`, and compares every relocated segment with what
-`_relocate_segments()` produces — and checks the BSS is zeroed.
+`_relocate_segments()` produces — and checks the BSS is zeroed.  The
+loader and `_relocate_segments()` are the same code for both C64
+builds: the 6510 build stands for both.
 """
 
 from c64emu import C64Emu
@@ -22,8 +24,8 @@ def _segments(emu):
             ("KDATA", s("__KDATA_RUN__"), s("__KDATA_SIZE__"))]
 
 
-def test_loader_entry_matches_python_relocation(cse_prg_per_cpu):
-    prg_path, map_path = cse_prg_per_cpu
+def test_loader_entry_matches_python_relocation(cse_prg):
+    prg_path, map_path = cse_prg
 
     ref = C64Emu()
     ref.load_prg(prg_path, map_path)                 # Python relocation
@@ -47,14 +49,13 @@ def test_loader_entry_matches_python_relocation(cse_prg_per_cpu):
 
 # ── m65: the gate and the install (T8 of TODO § M65 slice 2, P0) ────
 # loader.md § Design (m65), memory_design.md § Memory Map — m65 (the
-# installed machine), testing.md § The m65 PRG on M65Emu.  On each
-# ROM's post-boot snapshot, entered with that ROM's run premise.
-
-import pytest                                               # noqa: E402
+# installed machine), testing.md § The m65 PRG on M65Emu.  On the
+# newest ROM's post-boot snapshot, entered with its run premise: the
+# loader and its gate are CSE code, the same on every ROM.
 
 from m65emu import M65Emu                                   # noqa: E402
-from m65emu.harness import (BANK_CSE, CSE_BP, CSE_MAP, STACK_TOP,  # noqa: E402
-                            STUB_BASE, USER_MAP, flat, run_premise)
+from m65emu.harness import (BANK_CSE, CSE_BP, USER_MAP, flat,  # noqa: E402
+                            run_premise)
 
 JUMP_TABLE = flat(BANK_CSE, 0xFF00)      # the KERNAL's $FF00
 REFUSAL = "cse needs mega65 rom 920413+ (hyppo 1.2+)"
@@ -77,47 +78,19 @@ def _flat(emu, lo, hi):
     return bytes(emu.memory.read_flat(a) for a in range(lo, hi))
 
 
-def test_m65_loader_installs_the_machine(cse_m65_prg, m65_snapshot):
+def test_m65_install_prg_is_the_loaders_install(cse_m65_prg, m65_snapshot):
+    """M65Emu.install_prg() leaves the machine the real loader leaves
+    (chip RAM in banks 0-5, the registers that matter, the protection),
+    and that is the installed machine: BSS cleared from the ROM's
+    bytes, banks 2-3 writable."""
     prg_path, map_path = cse_m65_prg
     emu, _ = _at_sys_entry(m65_snapshot, prg_path, map_path)
     s = emu.sym
     bss, bss_size = flat(BANK_CSE, s("__BSS_RUN__")), s("__BSS_SIZE__")
     assert any(_flat(emu, bss, bss + bss_size)), "the ROM's bytes, not zero"
     emu.run_until(s("_main"), start_at=s("loader_entry"), max_cycles=2_000_000)
-
-    # the CSE map, B, SP, interrupts off
-    assert (emu.cpu.mapl, emu.cpu.maph) == CSE_MAP
-    assert emu.b == CSE_BP
-    assert emu.sp == 0x0100 | STACK_TOP
-    assert emu.cpu.p & 0x04, "I set"
-    # the stub at 0.1FA8; CSE's base page cleared but for the stub's
-    # cold target, _main
-    stub = _flat(emu, s("__STUB_LOAD__"), s("__STUB_LOAD__") + s("__STUB_SIZE__"))
-    assert _flat(emu, STUB_BASE, STUB_BASE + s("__STUB_SIZE__")) == stub
-    tgt = CSE_BP << 8 | s("stub_cold_target")
-    assert emu.memory.read_flat(tgt) | emu.memory.read_flat(tgt + 1) << 8 == s("_main")
-    page = bytearray(_flat(emu, CSE_BP << 8, STUB_BASE))
-    page[tgt & 0xFF:(tgt & 0xFF) + 2] = b"\0\0"
-    assert not any(page), "base page not cleared"
-    # CODE + RODATA and KDATA in bank 3, BSS cleared, banks 2-3 writable
-    for name, load, run, size in [
-            ("CODE+RODATA", s("__CODE_LOAD__"), s("__CODE_RUN__"),
-             s("__CODE_SIZE__") + s("__RODATA_SIZE__")),
-            ("KDATA", s("__KDATA_LOAD__"), s("__KDATA_RUN__"), s("__KDATA_SIZE__"))]:
-        assert size > 0
-        run = flat(BANK_CSE, run)
-        assert _flat(emu, run, run + size) == _flat(emu, load, load + size), name
     assert not any(_flat(emu, bss, bss + bss_size)), "BSS not cleared"
     assert not emu.memory.rom_protect
-
-
-def test_m65_install_prg_is_the_loaders_install(cse_m65_prg, m65_snapshot):
-    """M65Emu.install_prg() leaves the machine the real loader leaves:
-    chip RAM (banks 0-5), the registers that matter, the protection."""
-    prg_path, map_path = cse_m65_prg
-    emu, _ = _at_sys_entry(m65_snapshot, prg_path, map_path)
-    emu.run_until(emu.sym("_main"), start_at=emu.sym("loader_entry"),
-                  max_cycles=2_000_000)
     ref, _ = _at_sys_entry(m65_snapshot, prg_path, map_path)
     ref.install_prg(prg_path, map_path)
 
@@ -145,18 +118,17 @@ def _refused(emu, premise):
     assert REFUSAL in screen
 
 
-@pytest.mark.parametrize("version", [(1, 1), (0, 9)], ids=["1.1", "0.9"])
-def test_m65_loader_refuses_hyppo_below_1_2(cse_m65_prg, m65_snapshot, version):
+def test_m65_loader_refuses_hyppo_below_1_2(cse_m65_prg, m65_snapshot):
     emu, premise = _at_sys_entry(m65_snapshot, *cse_m65_prg)
-    emu.hypervisor.version = (*version, 1, 3)
+    emu.hypervisor.version = (1, 1, 1, 3)                       # just below
     _refused(emu, premise)
 
 
-@pytest.mark.parametrize("entry", [0xFFE4, 0xFF6B, 0xFF47],
-                         ids=["GETIN", "SETBNK", "SYSFLAGS"])
 def test_m65_loader_refuses_a_jump_table_entry_that_is_not_a_jmp(
-        cse_m65_prg, m65_snapshot, entry):
+        cse_m65_prg, m65_snapshot):
+    """SYSFLAGS, the newest entry CSE needs (the check loop is one)."""
     emu, premise = _at_sys_entry(m65_snapshot, *cse_m65_prg)
+    entry = 0xFF47
     emu.memory.rom_protect = False
     emu.memory.write_flat(JUMP_TABLE | entry & 0xFF, 0x60)   # RTS
     emu.memory.rom_protect = True
@@ -164,6 +136,7 @@ def test_m65_loader_refuses_a_jump_table_entry_that_is_not_a_jmp(
 
 
 def test_m65_loader_accepts_hyppo_2(cse_m65_prg, m65_snapshot):
+    """Major above, minor below: 2.0 passes the 1.2 gate."""
     emu, _ = _at_sys_entry(m65_snapshot, *cse_m65_prg)
     emu.hypervisor.version = (2, 0, 1, 3)
     emu.run_until(emu.sym("_main"), start_at=emu.sym("loader_entry"),

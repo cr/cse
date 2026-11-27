@@ -10,8 +10,6 @@ table, tests/fixtures/mega65_instruction_set.csv — not
 dev/instruction_set.py), and the set of macros is the contract's.
 """
 
-import pytest
-
 from m65emu import isa
 from m65emu import m45_ops
 
@@ -36,14 +34,15 @@ def test_the_macros_are_the_contracts():
     assert set(m45_ops.macros()) == set(CONTRACT)
 
 
-@pytest.mark.parametrize("name", sorted(CONTRACT))
-def test_each_macro_is_the_compendium_encoding(name):
-    code = m45_ops.assemble(name)
-    key, row = m45_ops.decode(code)
-    assert (row.mnemonic, row.mode) == CONTRACT[name]
-    assert len(code) == row.length
-    width = row.length - len(key)                  # the operand: a byte or a word
-    assert code[len(key):] == (m45_ops.OPERAND.to_bytes(width, "little") if width else b"")
+def test_each_macro_is_the_compendium_encoding():
+    for name in sorted(CONTRACT):
+        code = m45_ops.assemble(name)
+        key, row = m45_ops.decode(code)
+        assert (row.mnemonic, row.mode) == CONTRACT[name], name
+        assert len(code) == row.length, name
+        width = row.length - len(key)              # the operand: a byte or a word
+        assert code[len(key):] == (m45_ops.OPERAND.to_bytes(width, "little")
+                                   if width else b""), name
 
 
 def test_allowed_keys_are_the_macros_decode_keys():
