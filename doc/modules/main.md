@@ -120,7 +120,14 @@ registers; the user's bank state captured — the port and the map by
 the stub, `$D030` (into `um_d030`, then the premise's `$64`), the
 program's `SYSFLAGS` and the KERNAL's map record (`um_sysflags`,
 `um_kmap`, the CSE map into the record) by `save_userland_state`'s
-m65 tail; base page 0 untouched (no swap).  The same sequence
+m65 tail; base page 0 untouched (no swap).  The userland path enters
+through `take_break` (both handlers), which sets `E` (`see`: CSE runs
+on the 8-bit stack whatever the program left) and checks the stack's
+page first: a break with `SPH` ≠ `$01` cannot be read (the frame is
+not in page 1), so it ends the session — SP back to `STACK_TOP` in
+page 1, `bank_state_swap`, `end_debug_body`,
+`hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`
+([userland_contract.md § 4](../userland_contract.md#4-stack-contract)).  The same sequence
 ([§ BRK dispatch](#brk-dispatch)); `brk_stub` is the stub's
 ([mem.md § The resident stub](mem.md#the-resident-stub-m65-only)).
 **Clobbers:** everything.
@@ -578,6 +585,8 @@ it too.
 
 **On m65** the sequence is the same; the differences are below it:
 the stub has already restored the CSE map and `B = CSE_BP`;
+step 2's `save_userland_state` is reached through `take_break`
+(`see`, the stack page checked, § cse_brk_handler);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
 nothing; `brk_stub` is the stub's address in `0.1FA8–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's

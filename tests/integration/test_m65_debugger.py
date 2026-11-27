@@ -876,3 +876,39 @@ def test_a_programs_display_selection_survives_a_break(emu):
     emu.cpu.sp = 0x100 | STACK_TOP
     run_user(emu, CODE, stop="main_loop_top")
     assert tuple(m.read_flat(0x1700 + k) for k in range(3)) == cses
+
+
+# ── the stack page and E (userland_contract.md § 4, On m65) ─────────
+
+E_FLAG = 0x20                            # P bit 5 on the 45GS02
+CLE, SEE, TYS = 0x02, 0x03, 0x2B
+
+
+@pytest.fixture
+def session(cse_m65_prg, m65_snapshot):
+    from test_m65_repl import M65Session
+    return M65Session(cse_m65_prg, m65_snapshot)
+
+
+def test_cse_runs_with_e_set_after_a_break_with_e_clear(session):
+    """main.md § cse_brk_handler: take_break sets E (`see`) whatever
+    the program left; the program's E is in reg_p."""
+    s = session
+    s.poke(USER, [CLE, 0x00, 0x42, SEE, 0x60])          # CLE · BRK · SEE · RTS
+    s.type(f"j ${USER:04x}")
+    assert s.v("dbg_reason") == DBG_BRK
+    assert s.v("reg_p") & E_FLAG == 0
+    assert s.e.cpu.p & E_FLAG
+
+
+def test_a_break_outside_page_1_ends_the_session(session):
+    """userland_contract.md § 4: a break with SPH != $01 is reported
+    (`;!stk 0`) and ends the session, CSE's stack back in page 1."""
+    s = session
+    #   LDY #$17 · TYS · LDX #$01 · TXS (SP = $1701) · CLE · BRK
+    s.poke(USER, [0xA0, 0x17, TYS, 0xA2, 0x01, 0x9A, CLE, 0x00, 0x42])
+    s.type(f"j ${USER:04x}")
+    assert s.find(r";!stk 0\b")
+    assert s.v("dbg_reason") == 0
+    assert s.v("reg_sp") == STACK_TOP
+    assert s.e.cpu.sph == 0x01 and s.e.cpu.p & E_FLAG

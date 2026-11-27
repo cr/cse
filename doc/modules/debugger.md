@@ -12,7 +12,7 @@
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
 | [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one in the VIC-II personality) |
 | [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection, the stack's page and `E`), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
 
 Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the banks session, the newest ROM: a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's.
 
@@ -665,7 +665,9 @@ resumed.
 
 - **Shared stack:** user code shares the CSE stack page and must
   leave 64 bytes of headroom below its SP for the kernel's re-entry;
-  a break with `reg_sp` below 64 warns `;!stk N`.  See
+  a break with `reg_sp` below 64 warns `;!stk N`.  On m65 a break
+  with the stack outside page 1 ends the session with `;!stk 0`
+  ([main.md § cse_brk_handler](main.md#cse_brk_handler)).  See
   [userland_contract.md § 4](../userland_contract.md#4-stack-contract).
 - **`return_to_userland` / `restore_userland_state` do not return.**
   The kernel runs again only through `cse_brk_handler` /

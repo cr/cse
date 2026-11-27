@@ -154,6 +154,11 @@ The kernel-reentry headroom of
 `post_run_cleanup`'s `;!stk` check is its only reader.  Exported for
 the test harness's label lookup; no module imports it.
 
+### stk_warn
+**In:** A = N.  **Out:** the row `;!stk N` (LOG_WARN, N in decimal).
+**Clobbers:** A, X, Y.  `post_run_cleanup`'s warning, and on m65
+main.s's `take_break` for a break outside page 1 (`;!stk 0`).
+
 ### hygiene_after_userland
 Called by main.s's `handler_finalize` on every return from user code.
 **Out:** `PLAT_HYGIENE` first — on c64 `$CC` = 1 (KERNAL cursor off)
@@ -429,7 +434,7 @@ Errors are `;?<tag>` (LOG_ERR), warnings `;!<tag>` (LOG_WARN), info
 | `;!a shadow` | `.` with an explicit accumulator operand (`. asl a`) while a label `a` exists — `mode_parse`'s warning ([asm_line.md § Label-shadow warning](asm_line.md#label-shadow-warning)) |
 | `;!unsaved`, `;!debug` | gate warnings ([§ Gating pattern](#gating-pattern)) |
 | `;!long LNN` | a loaded / saved source line wider than `LINE_MAX` columns (39; 79 on m65) |
-| `;!stk N` | user SP below the kernel stack budget at a break |
+| `;!stk N` | user SP below the kernel stack budget at a break; `;!stk 0` on m65: a break with the stack outside page 1, which ends the session (main.md § cse_brk_handler) |
 
 The source assembler's own rows (`;?N: <msg>`, `;!N: truncated`,
 `; N err`) are owned by [asm_src.md](asm_src.md); the user-facing

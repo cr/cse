@@ -56,6 +56,19 @@ M45_OPS_INC = 1
         .byte $FB               ; PLZ
 .endmacro
 
+; ── the stack mode: E and SPH (a break's entry, main.s's take_break) ──
+.macro M45_SEE
+        .byte $03               ; SEE: E = 1, the 8-bit stack
+.endmacro
+
+.macro M45_TSY
+        .byte $0B               ; TSY: Y = SPH (the stack's page)
+.endmacro
+
+.macro M45_TYS
+        .byte $2B               ; TYS: SPH = Y
+.endmacro
+
 ; ── the 65C02's indexed indirect jump (the stub's dispatch) ──────────
 .macro M45_JMP_IND_X addr
         .byte $7C               ; JMP (addr,X)

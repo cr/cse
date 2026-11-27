@@ -581,8 +581,9 @@ PCL, PCH) when control reaches `cse_brk_handler` or
 | m65 | B Z Y X A · P PCL PCH | the KERNAL's interrupt entry (BRK, IRQ and NMI alike) pushes A X Y Z B, sets `B = 0`, keeps the current map and jumps through `$0314` / `$0316` / `$0318` |
 
 On m65 `RTI` and `PLP` do not load the `E` flag (P bit 5); the stack
-mode is the CPU's, not the frame's.  The c64 handlers' clearing of
-bit 5 in `reg_p` is therefore harmless on m65.
+mode is the CPU's, not the frame's.  The handlers keep bit 5 in
+`reg_p` (the c64's clear it), and their userland path sets `E`
+(`see`, main.s's `take_break`) before it reads the frame.
 
 On m65 `save_userland_state` also reads `reg_z` (P − 4) and `reg_b`
 (P − 5); the BRK and the NMI frame are the same shape, so
@@ -778,6 +779,7 @@ The macros are the instructions the m65 platform bodies use:
 | `M45_TAB`, `M45_TZA` | `TAB`, `TZA` |
 | `M45_PHY`, `M45_PLY`, `M45_PLX`, `M45_PLZ` | `PHY`, `PLY`, `PLX`, `PLZ` |
 | `M45_JMP_IND_X addr` | `JMP (addr,X)` — the resident stub's dispatch to its three CSE targets |
+| `M45_SEE`, `M45_TSY`, `M45_TYS` | `SEE`, `TSY`, `TYS` — a break's entry (main.s's `take_break`): the 8-bit stack, the stack's page read and set |
 | `M45_FAR_LDA zp`, `M45_FAR_STA zp` | `LDA [zp],Z`, `STA [zp],Z`: the `EOM` prefix before `(zp),Z` |
 
 The DMAgic's job lists are data and its trigger a store to an I/O

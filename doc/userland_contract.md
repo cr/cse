@@ -454,6 +454,18 @@ User code may reset SP to $FF and claim the entire page; it then
 overwrites the sentinel, and its top-level RTS must land somewhere
 meaningful itself (or the program ends by a BRK or a jump).
 
+**On m65** the stack is page 1 (`SPH` = `$01`) whenever a break can
+occur — a breakpoint, a step, RUN/STOP+RESTORE: CSE reads the
+KERNAL's frame there.  A program may move its stack elsewhere
+(`TYS`, or `CLE` and past the page) between breaks, with interrupts
+on — the KERNAL's interrupt entry works on any stack in memory the
+map shows (recorded, a 16-bit stack at `0.1701`, both ROMs) — but
+not across a KERNAL call to `PRIMM` (it fixes its return address
+through page 1), and it must be back in page 1 before a break can
+occur.  A break from another page is reported (`;!stk 0`) and ends
+the session, CSE's stack back in page 1; from a stack the CSE map
+does not show (`$2000–$BFFF`) it cannot be taken at all.
+
 ### What the kernel touches on the stack
 
 When user code stops, the kernel runs on the stack below the user's
@@ -626,9 +638,8 @@ stated in its terms.
   KERNAL, the I/O or block 0 — even behind `sei` — cannot be broken
   into while it is current.  The capture runs the Hypervisor's
   `hyppo_get_mapping`, so a break costs one Hypervisor trap.
-- **`E`** (the 8-bit stack).  User code runs with `E` = 1 and must
-  have it set again when a break can occur; a break with `E` = 0 puts
-  the KERNAL's frame where an 8-bit stack does not find it.  A
+- **`E` and the stack page.**  A break needs the stack in page 1
+  (§ 4); CSE sets `E` at every break and runs on the 8-bit stack.  A
   private stack outside page 1 for programs was weighed in A2
   (2026-11-27) and not built: ~85 bytes for a stack in
   `0.0000–0.1EFF`, more than CSE's page holds for one anywhere

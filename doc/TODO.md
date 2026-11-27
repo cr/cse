@@ -1049,10 +1049,17 @@ budget raise goes first.  The C64 builds are unchanged.
   estimated).  Test: test_m65_display.py
   `test_hygiene_gates_the_sid_and_sets_cses_sysflags` (all twelve
   voices; failed before).
-- [ ] **S9 — a break from outside page 1** (A2 T2): `;!stk 0`, the
+- [x] **S9 — a break from outside page 1** (A2 T2): `;!stk 0`, the
   session ended, CSE's stack back in page 1 with `E` set (`see` at
   every break); today CSE reads a garbage frame and runs on the
   program's stack, a page lower with each `c`.
+  **Done 2026-11-27.**  **Measured:** m65 29 666 → 29 699 B (+33, as
+  estimated); the C64 builds +2 B each (`stk_warn` factored out of
+  `post_run_cleanup`, shared): 6510 20 378 B, 6502 20 110 B, inside
+  their blocks.  New raw-byte macros `M45_SEE`, `M45_TSY`, `M45_TYS`.
+  Tests: test_m65_debugger.py
+  `test_cse_runs_with_e_set_after_a_break_with_e_clear`,
+  `test_a_break_outside_page_1_ends_the_session` (both failed before).
 - [ ] **S10 — `E` across a break** (A2 T1): `cle` on the way back when
   `reg_p`'s bit 5 is clear (S9 sets it at the break); today a break
   with `E` clear leaves CSE and the next fresh start with `E` clear,

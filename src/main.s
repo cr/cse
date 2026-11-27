@@ -92,6 +92,7 @@
         .import step_bp
 .ifdef PLATFORM_M65
         .import dbg_step_find           ; breakpoints.s: the step slots' bytes
+        .import bank_state_swap         ; debugger.s: take_break's off-page end
         .import expr_reset              ; expr.s: no bank, no 32-bit opt-in
 .endif
         .importzp dbg_reason, kernal_out, cur_device    ; zp.s
@@ -100,7 +101,7 @@
         .import last_cmd, cold_preview_done, step_cleanup
         .import ed_ensure_init
         .import exec_line, read_line, show_prompt, cmd_info
-        .import post_run_cleanup, hygiene_after_userland
+        .import post_run_cleanup, hygiene_after_userland, stk_warn
         .import step_targets_check
         .import log_info                      ; log.s
         .import cur_addr, block_size
@@ -1047,8 +1048,9 @@ cse_brk_handler:
         sta in_userland
 
         ; Capture user state (raw Y/X/A/P/PC into reg_*/brk_pc,
-        ; snap user ZP, restore kernel ZP).
-        jsr save_userland_state
+        ; snap user ZP, restore kernel ZP; m65: E set and the stack's
+        ; page checked first, take_break).
+        jsr take_break
 
         ; BRK-specific fixup:
         ;   reg_p: clear bit 5 (transport); keep bit 4 (B=1 marker).
@@ -1162,6 +1164,36 @@ cse_brk_handler:
         ror step_state
         jmp handler_finalize
 
+; ── take_break — the handlers' userland path into save_userland_state
+; (jsr'd: the frame lies above one return address, as save_userland_state
+; expects; it is tail-called).  m65: E set first (CSE runs on the 8-bit
+; stack whatever the program left; the program's E is in the frame's P),
+; then the stack's page: a frame outside page 1 cannot be read, so the
+; break ends the session — SP back to STACK_TOP in page 1, CSE's bank
+; state, the hygiene, ";!stk 0" (userland_contract.md § 4).  c64: the
+; same label as save_userland_state.
+.ifdef PLATFORM_M65
+take_break:
+        M45_SEE
+        M45_TSY
+        dey
+        bne @off_page
+        jmp save_userland_state
+@off_page:
+        ldy #1                  ; the stack back in page 1, at the top
+        M45_TYS
+        ldx #STACK_TOP
+        txs
+        jsr bank_state_swap     ; CSE's map record, $D030, vectors
+        jsr end_debug_body      ; the session is over
+        jsr hygiene_after_userland
+        lda #0
+        jsr stk_warn            ; ";!stk 0"
+        jmp main_loop_top
+.else
+take_break = save_userland_state
+.endif
+
 ; ── handler_finalize ─────────────────────────────────────────
 ; All non-chain userland-exit paths converge here.  Unpatch BRKs,
 ; run KERNAL/VIC hygiene (color/border/$D018/sprites/IRQs/kbd/$CC),
@@ -1248,7 +1280,7 @@ cse_nmi_handler:
         lda #0
         sta in_userland
 
-        jsr save_userland_state
+        jsr take_break
 
         ; NMI-specific fixup:
         ;   reg_p: clear bits 4 and 5 (both transport; no BRK semantics;

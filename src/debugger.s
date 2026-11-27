@@ -44,7 +44,7 @@
         .export save_userland_state, restore_userland_state
         .export return_to_userland
 .ifdef PLATFORM_M65
-        .export run_bank, seed_bank_state
+        .export run_bank, seed_bank_state, bank_state_swap
 .endif
 .ifdef PLATFORM_C64
         .export brk_stub

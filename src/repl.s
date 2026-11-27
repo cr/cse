@@ -5939,6 +5939,21 @@ step_cleanup:
         .export kernel_stack_budget
 kernel_stack_budget = 64
 
+; ── stk_warn — the row ";!stk N" (LOG_WARN), A = N.  post_run_cleanup's
+; warning, and on m65 main.s's take_break (a break outside page 1:
+; ";!stk 0").  Clobbers: A, X, Y.
+        .export stk_warn
+stk_warn:
+        pha
+        ldy #LOG_WARN
+        lda #<str_stk_warn
+        ldx #>str_stk_warn
+        jsr log_open_puts
+        pla
+        ldx #0
+        jsr io_putdec
+        jmp log_close
+
 .proc post_run_cleanup
         ; Stack headroom warning.  If user's SP at break is below
         ; the documented kernel-reentry budget, log ";!stk N" where N
@@ -5946,14 +5961,7 @@ kernel_stack_budget = 64
         lda reg_sp
         cmp #kernel_stack_budget
         bcs @stk_ok
-        ldy #LOG_WARN
-        lda #<str_stk_warn
-        ldx #>str_stk_warn
-        jsr log_open_puts
-        lda reg_sp
-        ldx #0
-        jsr io_putdec
-        jsr log_close
+        jsr stk_warn
 @stk_ok:
         lda step_state
         beq @not_step
