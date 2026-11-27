@@ -14,7 +14,10 @@ Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m6
 ## Purpose
 
 The m65 build colours the source in the editor and the disassembler's
-rows by their syntax.  hilite.s holds the one lexer both use: it reads
+rows by their syntax, and the monitor's bytes by what they are: the
+hex bytes of a disassembly row and of an `m` row in the comment
+colour, an `m` row's characters in the string colour.  hilite.s holds
+the one lexer the syntax uses: it reads
 a row **from the screen** — the screen codes the editor or the terminal
 has just written — and writes each cell's colour from the theme's
 highlighting palette ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65)).
@@ -43,6 +46,20 @@ and step panels' — from the mnemonic's column, inside `emit_dot`
 editor's scroll copies keeps its colours by a copy, not a second lex
 (screen.s's `row_copy`): re-lexing every row on each scroll cost twice
 the scroll in 80 × 50.
+
+### hl_comment / hl_string
+**In:** X = a screen row; A = the first column; Y = the column after
+the last.
+**Out:** the colour RAM cells of row X from column A to Y−1 the
+comment colour (`hl_comment`, `hl_pal[5]`) or the string colour
+(`hl_string`, `hl_pal[4]`); no lexing.
+**Clobbers:** A, `_io_scr`, `_io_col`, the module's BSS.  X and Y kept.
+
+`emit_dot` paints a disassembly row's hex bytes with `hl_comment`
+before `hl_row` takes the instruction; `emit_mem` paints an `m` row's
+bytes and its `;` with `hl_comment` and the characters after the `;`
+with `hl_string` ([repl.md](repl.md)).  The address and the command
+letter (`AAAA:.`, `AAAA:m`) stay in the foreground.
 
 **State** — **BSS (5 bytes):** transient within a call: `hl_kw` (the
 statement's first word seen), `hl_beg` (a token's first column),
@@ -82,7 +99,10 @@ test_m65_hilite.py drives the real editor and the REPL on the m65
 PRG: for each row it computes the expected classes from the row's
 screen codes with a model of § The grammar, and checks every colour
 cell against `hl_pal` — after loading a source, after typing, after the
-view scrolls both ways, for `d`'s rows and the `.` echo, the step
+view scrolls both ways, for `d`'s rows (their bytes the comment
+colour) and the `.` echo, `m`'s rows (the bytes and the `;` the
+comment colour, the characters the string colour, the address the
+foreground) in 80 and 40 columns, the step
 panel across a trace, a flat row, the editor's context strip and the
 log lines — in 80 × 25 (the grammar does not depend on the width).  A
 test pins the model itself to this document's examples.  It writes nine distinct

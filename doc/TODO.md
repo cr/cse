@@ -913,6 +913,27 @@ commit, the feature commit); estimates are the m65 PRG's:
   (failed before); the flat row's column from its prefix, `dot_col`
   gone.
 
+- [x] **H16 — the monitor's bytes coloured (operator, 2026-11-27):**
+  "Color the hex bytes in the disassembler's emitted dot lines and m's
+  output in comment color.  Color m's string representation in string
+  color."  A disassembly row's hex bytes, and an `m` row's bytes and
+  its `;`, take `hl_pal`'s comment colour; an `m` row's characters the
+  string colour; the address and the command letter stay in the
+  foreground.  Two span painters in hilite.s, `hl_comment` and
+  `hl_string` (no lexing), called by `emit_dot` and `emit_mem`.  Docs:
+  hilite.md (§ Purpose, § hl_comment / hl_string, § Test contract),
+  repl.md (§ Dump phase, `emit_dot`, `emit_mem`), README.
+  **Cost line (estimate):** m65 ~+70 B (the painters ~27, `emit_dot`
+  ~7, `emit_mem` ~37 with its 40-column flat path), inside its block
+  (29 519 → ~29 590 of 29 696); C64 0.  Cycles: one colour RAM write
+  per painted cell, about 60 for a 16-byte `m` row.
+  **H16 done 2026-11-27.**  **Measured:** m65 29 519 → 29 582 B (+63:
+  within the estimate's 70); C64 unchanged.  Tests: test_m65_hilite.py
+  `check_dot_row` (the bytes the comment colour: the `d`, trace and
+  flat-row tests), `test_the_m_rows_are_coloured` (80 and 40 columns)
+  and `test_a_flat_m_row_in_40_columns_colours_its_bytes` — all six
+  failed before.  Seen in xmega65 (the CONCRETE trace view).
+
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
 Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of

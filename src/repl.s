@@ -56,7 +56,7 @@
         .import kernal_screen_reset
         .import theme_border, theme_bg, theme_fg
 .ifdef PLATFORM_M65
-        .import hl_row                  ; hilite.s
+        .import hl_row, hl_comment, hl_string   ; hilite.s
         .import hl_pal                  ; screen.s (§ The highlighting palette)
         .import theme_apply             ; screen.s
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
@@ -2433,6 +2433,10 @@ zp_stage_prep_addr:                     ; convenience entry: load
         pla
         tay
         ldx IO_CY
+        tya                     ; the byte columns before it: the comment
+        sec                     ;   colour
+        sbc #3 * INSN_MAX + 1
+        jsr hl_comment          ; X, Y kept
         lda WIDTH
         jsr hl_row
 .endif
@@ -2468,6 +2472,10 @@ zp_stage_prep_addr:                     ; convenience entry: load
 
         lda #'m'
         jsr io_addr_cmd
+.ifdef PLATFORM_M65
+        lda IO_CX               ; the bytes' first column (hilite.md)
+        pha
+.endif
 
         jsr zp_stage_prep_addr  ; user-ZP redirect (see repl.md)
 
@@ -2486,6 +2494,10 @@ zp_stage_prep_addr:                     ; convenience entry: load
         lda scr_width           ; (repl.md § Banks)
         cmp #80
         bcs :+
+        pla                     ; the bytes the comment colour
+        ldy IO_CX
+        ldx IO_CY
+        jsr hl_comment
         jmp io_clear_eol
 :
 .endif
@@ -2507,6 +2519,14 @@ zp_stage_prep_addr:                     ; convenience entry: load
 .endif
         lda #';'
         jsr io_putc
+.ifdef PLATFORM_M65
+        pla                     ; the bytes and the `;` the comment colour
+        ldy IO_CX
+        ldx IO_CY
+        jsr hl_comment
+        tya
+        pha                     ; the characters' first column
+.endif
 
         ldy #0
 @asc:   cpy rp_opc
@@ -2517,7 +2537,14 @@ zp_stage_prep_addr:                     ; convenience entry: load
         ldy rp_tmp
         iny
         bne @asc
-@adone: jmp io_clear_eol
+@adone:
+.ifdef PLATFORM_M65
+        pla                     ; the characters the string colour
+        ldy IO_CX
+        ldx IO_CY
+        jsr hl_string
+.endif
+        jmp io_clear_eol
 .endproc
 
 .ifdef PLATFORM_M65

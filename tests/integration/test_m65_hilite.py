@@ -184,12 +184,18 @@ def fg(s):
     return s.v("theme_fg")
 
 
+BYTE_COLS = 3 * 5 + 1                          # INSN_MAX columns and their blanks
+
+
 def check_dot_row(s, r, col=MNEMONIC_COL):
-    """repl.md § `d`: the address and the byte columns in the
-    foreground, the instruction by the grammar from its column."""
+    """repl.md § `d`: the address in the foreground, the byte columns
+    in the comment colour, the instruction by the grammar from its
+    column."""
     pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
     got = colours(s, r)
-    assert got[:col] == [fg(s)] * col, f"row {r}: the address and the bytes"
+    hex_ = col - BYTE_COLS
+    assert got[:hex_] == [fg(s)] * hex_, f"row {r}: the address"
+    assert got[hex_:col] == [pal[CL_COMMENT]] * BYTE_COLS, f"row {r}: the bytes"
     want = [pal[c] for c in classes(row(s, r), col)]
     assert got[col:] == want, f"row {r}: the instruction"
 
@@ -296,3 +302,45 @@ def test_the_log_lines_take_their_levels_colour(s):
             assert colours(s, r) == [pal[cls]] * s.width, f"row {r}"
     r = s.v("io_cy")
     assert colours(s, r)[:5] == [fg(s)] * 5, "the prompt"
+
+
+CL_STRING, CL_COMMENT = 4, 5
+
+
+def check_m_row(s, r, prompt, chars):
+    """repl.md § `m`: the address and `m` in the foreground, the bytes
+    and the `;` in the comment colour, `chars` characters after it in
+    the string colour (none: a flat row in 40 columns)."""
+    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
+    text = [c & 0x7F for c in row(s, r)]
+    got = colours(s, r)
+    n = len(prompt)
+    end = text.index(0x3B) + 1 if chars else len(bytes(text).rstrip(b"\x20"))
+    assert got[:n] == [fg(s)] * n, f"row {r}: the address"
+    assert got[n:end] == [pal[CL_COMMENT]] * (end - n), f"row {r}: the bytes"
+    assert got[end:end + chars] == [pal[CL_STRING]] * chars, f"row {r}: the characters"
+
+
+@pytest.mark.parametrize("key, cols", [(None, 16), ("4", 8)])
+def test_the_m_rows_are_coloured(s, key, cols):
+    """An `m` row in 80 and in 40 columns (hilite.md § hl_comment /
+    hl_string)."""
+    if key:
+        s.mode(key)
+        spread(s)
+    s.poke(0x3000, b"ABCDEFGHIJKLMNOP")
+    s.type("m $3000")
+    rows = [r for r in range(s.height) if s.row(r).startswith("3000:m")]
+    assert rows
+    check_m_row(s, rows[-1], "3000:m", cols)
+
+
+def test_a_flat_m_row_in_40_columns_colours_its_bytes(s):
+    """repl.md § Banks: no character column; the bytes in the comment
+    colour."""
+    s.mode("4")
+    spread(s)
+    s.type("m 4.2000")
+    rows = [r for r in range(s.height) if s.row(r).startswith("4.2000:m")]
+    assert rows
+    check_m_row(s, rows[-1], "4.2000:m", 0)

@@ -1182,8 +1182,10 @@ colours.
   operands light blue, numbers amber (`#<$2233` whole), strings lime,
   comments a grey that suits the theme, everything else the text
   colour.  So does every disassembled row — `d`, the line `.`
-  rewrites, the trace and the break panels — from the mnemonic on;
-  the prompt, the addresses and the bytes stay plain.  The log lines take their level's colour:
+  rewrites, the trace and the break panels — from the mnemonic on, its
+  bytes in the comments' grey; `m` shows its bytes in that grey and
+  its characters in the strings' colour; the prompt and the addresses
+  stay plain.  The log lines take their level's colour:
   `;?` errors light red, `;!` warnings amber, `;` info in the comments'
   grey.  The
   colours follow

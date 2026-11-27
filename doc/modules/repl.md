@@ -446,10 +446,13 @@ data in bulk.  It has two phases: **dump** and **edit**.
   five byte columns, `AAAA:.  HH HH HH HH HH  mne opr`
   ([§ Line format and address handling](#line-format-and-address-handling)),
   and each row's instruction highlighted (`emit_dot`, [hilite.md](hilite.md))
-  — the mnemonic, its operand's numbers and symbols; the address and
-  the bytes stay in the foreground.
+  — the mnemonic, its operand's numbers and symbols; the bytes in the
+  comment colour, the address in the foreground.
 - `m` prints `AAAA:m HH HH HH HH HH HH HH HH;cccccccc` rows
-  (`emit_mem`).  The `;` before the character column makes the row
+  (`emit_mem`); on m65 the bytes and the `;` in the comment colour,
+  the characters in the string colour, the address in the foreground
+  ([hilite.md § hl_comment / hl_string](hilite.md#hl_comment--hl_string)).
+  The `;` before the character column makes the row
   re-executable: `_require_eoi_or_err` accepts `;` as the end of
   input, so RETURN on the row treats the characters as a comment and
   the 8 hex bytes as an edit.
@@ -1421,14 +1424,16 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   column 24, a row 38 columns at most (`lda ($12,sp),y`), so it fits
   40 columns.  On m65 the row's instruction is highlighted
   (`hl_row` from the column it starts at, held on the stack;
-  [hilite.md](hilite.md)), the address and the bytes in the
-  foreground.  Every disassembly row prints through it: `d`, the `.`
+  [hilite.md](hilite.md)), the bytes in the comment colour
+  (`hl_comment`), the address in the foreground.  Every disassembly row prints through it: `d`, the `.`
   echo, the break and step panels.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full
   row; A is capped at the row: 8 on c64, on m65 the width's 8 or 16
   (`mem_row`).  On m65 a flat row in 40 columns has no character
-  column ([§ Banks](#banks-m65)).
+  column ([§ Banks](#banks-m65)); the bytes and the `;` take the
+  comment colour (`hl_comment`), the characters the string colour
+  (`hl_string`).
 - `emit_reg()` — `r pc:xxxx a:xx x:xx y:xx s:xx nv-bdizc` (set flags
   uppercase); on m65 in 80 columns `r pc:xxxx a:xx x:xx y:xx z:xx
   b:xx s:xx nvebdizc ml:xxxx mh:xxxx`, in 40 columns the c64 line's

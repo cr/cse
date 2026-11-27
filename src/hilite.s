@@ -12,7 +12,7 @@
         .setcpu "6502"
         .include "platform.inc"
 
-        .export hl_row
+        .export hl_row, hl_comment, hl_string
 
         .import _io_row_x                       ; cse_io.s
         .import hl_pal                          ; screen.s
@@ -161,6 +161,26 @@ hl_row:
         lda #CL_SYMBOL
 @paint: jsr _hl_paint
         jmp @tok
+
+; ── hl_comment / hl_string — row X's cells from column A to Y-1 the
+; comment / the string colour, no lexing (hilite.md: the monitor's
+; bytes and an `m` row's characters).  Clobbers A, _io_scr, _io_col.
+; X, Y kept.
+hl_string:
+        sta hl_beg
+        lda #CL_STRING
+        bne _hl_span            ; always
+hl_comment:
+        sta hl_beg
+        lda #CL_COMMENT
+_hl_span:
+        stx hl_x
+        pha
+        jsr _io_row_x           ; _io_scr, _io_col at row X (Y kept)
+        pla
+        jsr _hl_paint
+        ldx hl_x
+        rts
 
 ; ── _hl_paint — cells hl_beg .. Y-1 := hl_pal[A].  Y kept.  Clobbers A, X.
 _hl_paint:
