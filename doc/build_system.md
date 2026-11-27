@@ -596,7 +596,7 @@ uncompressed.
       …
       140 poke $1efc,$0c: rem info
       150 rem the vic palette is the rom's: a palette statement here
-      160 rem changes it (e.g. palette color 11,0,5,5,5)
+      160 rem changes it (e.g. palette color 11,3,3,3)
       170 run "cse"
 
   The values are the palette rules' results for the theme

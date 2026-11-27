@@ -194,11 +194,11 @@ directives on one page.
 <tr><th>Commodore 64</th><th>MEGA65</th></tr>
 <tr>
   <td align="center"><img src="img/running.png" width="380" alt="C64: assemble and run"><br><sub>Assemble, run</sub></td>
-  <td align="center"><img src="img/m65-running.png" width="380" alt="MEGA65: assemble and run"><br><sub>Assemble, run — and the memory that is yours</sub></td>
+  <td align="center"><img src="img/m65-running.png" width="380" alt="MEGA65: load, assemble, save, disassemble"><br><sub>Load, assemble, save, then <code>d</code> at <code>main</code>: the rows highlighted</sub></td>
 </tr>
 <tr>
   <td align="center"><img src="img/tracing.png" width="380" alt="C64: stepping with t"><br><sub>Stepping with <code>t</code>: the trace, the break, the registers</sub></td>
-  <td align="center"><img src="img/m65-tracing.png" width="380" alt="MEGA65: stepping with t"><br><sub>Stepping with <code>t</code>, with Z, B and the memory map in <code>r</code></sub></td>
+  <td align="center"><img src="img/m65-tracing.png" width="380" alt="MEGA65: stepping with t"><br><sub>Stepping with <code>t</code> — Z, B and the memory map in <code>r</code> — then <code>m</code> on the string</sub></td>
 </tr>
 <tr>
   <td align="center"><img src="img/disassembly.png" width="380" alt="C64: disassembly"><br><sub><code>d</code>: every row is a command you can edit</sub></td>
@@ -208,15 +208,92 @@ directives on one page.
   <td align="center"><img src="img/memoryediting.png" width="380" alt="C64: memory dump"><br><sub><code>m</code>: dump and edit memory</sub></td>
   <td align="center"><img src="img/m65-help.png" width="380" alt="MEGA65: the HELP popup"><br><sub>The HELP key's cheat sheet</sub></td>
 </tr>
+<tr>
+  <td align="center"><img src="img/m65-splash.png" width="380" alt="MEGA65: the start screen"><br><sub>MEGA65: the start, and the memory that is yours</sub></td>
+  <td align="center"><img src="img/m65-info.png" width="380" alt="MEGA65: i and $"><br><sub>MEGA65: <code>i</code>, the memory map; <code>$</code>, the disk</sub></td>
+</tr>
 </table>
+
+The MEGA65's pictures show CONCRETE, its default theme, and the
+example below; the editor at the top of this page shows it too.
+
+```
+; hello, mega65: a greeting, then
+; 256 colour steps, one a frame
+        .bas "hello"    ; sys, rem
+        .const chrout $ffd2
+        .const border $d020
+main:   ldx #0
+.print: lda msg,x       ; up to its 0
+        beq .start
+        jsr chrout
+        inx
+        bne .print
+.start: ldy #0          ; 256 rounds
+.round: inc border
+        inc border+1    ; background
+.wait:  bit $d011       ; out of 256+
+        bmi .wait
+.vbl:   bit $d011       ; into it: vbl
+        bpl .vbl
+        dey
+        bne .round
+        rts
+msg:    .str "hello, mega65", 13, 0
+```
 
 ### Themes
 
 CSE ships with eighteen colour themes, chosen at build time — pick
-one with `make THEME=NAME` — and the `C` command changes the colours
-while it runs.  CLOUDY is the default on the C64, CONCRETE on the
-MEGA65 (the syntax highlighting reads best on its dark grey); the
-pictures are the C64's, the colours the same everywhere.
+one with `make THEME=NAME`, or any border, background and foreground
+as three hex digits, `make THEME=cb5` — and the `C` command changes
+the colours while it runs.  CLOUDY is the default on the C64, CONCRETE
+on the MEGA65 (the syntax highlighting reads best on its dark grey).
+The pictures below show the C64's start screen in each theme.
+
+**On the C64**, `C` takes one to three adjacent hex digits: the
+foreground (`C 1`), background and foreground (`C c1`), or border,
+background and foreground (`C fc1`).
+
+**On the MEGA65** there are twelve colours: border, background and
+text, then the highlighting's label, mnemonic, number, string,
+comment, symbol, error, warning and info.  A theme sets the first
+three; CSE picks the other nine to suit them, and drops a colour back
+to the text colour where it would be hard to read on the background.
+`C` alone lists all twelve, one per line, then the command that sets
+them:
+
+    ; 0f border
+    ; 0b background
+    ...
+    ; 0c info
+    C 0f 0b 0f 0e 18 12 14 0c 0e 0a 12 0c
+
+Edit that last line in place and press RETURN to try other colours —
+border and background `00`–`ff`, the rest `00`–`1f` (`10`–`1f` are
+the MEGA65's second sixteen).  Give fewer bytes, `C 00 06 0e`, and CSE
+picks the highlighting for the new colours itself.
+
+**Your own default on the MEGA65.**  The disk boots `autoboot.c65`, a
+small BASIC 65 program that hands CSE its twelve colours and then
+runs it.  Each colour is one POKE, with a REM naming it:
+
+    20 poke $1ef0,$c5: rem marker: the values below are cse's
+    30 poke $1ef1,$0f: rem border
+    40 poke $1ef2,$0b: rem background
+    50 poke $1ef3,$0f: rem foreground
+    ...
+    140 poke $1efc,$0c: rem info
+    170 run "cse"
+
+To make your colours the default, find them with `C` in CSE, quit
+(`Q`), then `DLOAD "AUTOBOOT.C65"`, `LIST`, change the POKEs' values
+to the bytes `C` showed, and `DSAVE "@AUTOBOOT.C65"`.  Keep line 20,
+the marker: without it CSE starts in its built-in colours, as it does
+when you `RUN "CSE"` by hand.  The program leaves the MEGA65's palette
+as it is; a `PALETTE` statement before line 170 changes what a colour
+number looks like (`PALETTE COLOR 11,3,3,3` — colour, then red,
+green and blue, 0–15 each — makes 11 a darker grey).
 
 <table>
 <tr>
@@ -246,7 +323,7 @@ pictures are the C64's, the colours the same everywhere.
 <tr>
   <td align="center"><img src="img/theme-C128.png" width="160" alt="C128"><br><sub>C128</sub></td>
   <td align="center"><img src="img/theme-MEGA.png" width="160" alt="MEGA"><br><sub>MEGA <i>(the MEGA65's own)</i></sub></td>
-  <td colspan="2" align="left" valign="top"><sub>Or specify any 3-digit hex code directly: <code>make THEME=cb5</code> (border, background, foreground — the C64 palette <code>0</code>–<code>f</code>, which the MEGA65 shares).  At runtime, <code>C bgf</code> (three adjacent hex digits, e.g. <code>C fc1</code>) sets all three.</sub></td>
+  <td colspan="2" align="left" valign="top"><sub>Or specify any 3-digit hex code directly: <code>make THEME=cb5</code> (border, background, foreground — the C64 palette <code>0</code>–<code>f</code>, which the MEGA65 shares).</sub></td>
 </tr>
 </table>
 
@@ -1086,16 +1163,8 @@ CSE's colours and runs `cse`.  `RUN "CSE"` starts CSE in its built-in
 colours.
 
 - **Your colours, by default.**  `C` shows and sets all twelve of
-  CSE's colours, as hex bytes in this order: border, background,
-  text, label, mnemonic, number, string, comment, symbol, error,
-  warning, info.  It prints them one per line and then the command
-  that sets them, which you can edit and RETURN on in place.  To make
-  them the colours CSE starts with, copy the values into
-  `autoboot.c65`'s POKEs — one per line, each with a REM naming its
-  colour — and save it back: `DLOAD "AUTOBOOT.C65"`, `LIST`, edit,
-  `DSAVE "@AUTOBOOT.C65"`.  The stub leaves the VIC palette alone; a
-  `PALETTE` statement before its `RUN "CSE"` changes what the colour
-  numbers look like.
+  CSE's colours, and `autoboot.c65` makes them the ones CSE starts
+  with ([§ Themes](#themes)).
 
 - **Screen modes.**  80 × 25 by default; ESC 4 switches to 40 × 25,
   ESC 5 to 80 × 50, ESC 8 back to 80 × 25 — at the REPL prompt, not

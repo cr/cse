@@ -5429,6 +5429,14 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
 
 ### Fixed bugs
 
+- [x] (fixed 2026-11-27) **m65: the boot stub's PALETTE example was a
+  syntax error.**  Its REM (and build_system.md) suggested `palette
+  color 11,0,5,5,5`; BASIC 65 takes `PALETTE COLOR colour, red, green,
+  blue`, four numbers, each channel 0–15 — checked in xmega65:
+  `palette color 11,1,2,3` sets `$D10B $D20B $D30B` to 1, 2, 3, the
+  five-number form is `?syntax error`.  Now `palette color 11,3,3,3`;
+  the README's theme section explains it.
+
 - [x] (2026-11-27, operator) **`//` dropped as a comment, everywhere.**
   "Drop // support everywhere … `;` is the standard in all of assembly
   world."  `//` had worked only where the operand's parser ended at it

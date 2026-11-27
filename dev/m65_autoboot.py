@@ -66,7 +66,7 @@ def stub(code):
     lines += [f"poke ${HANDOFF + k + 1:04x},${v:02x}: rem {n}"
               for k, (v, n) in enumerate(zip(colours(border, bg, fg), NAMES))]
     lines += ["rem the vic palette is the rom's: a palette statement here",
-              "rem changes it (e.g. palette color 11,0,5,5,5)",
+              "rem changes it (e.g. palette color 11,3,3,3)",
               'run "cse"']
     return "".join(f"{10 * (k + 1)} {ln}\n" for k, ln in enumerate(lines))
 
