@@ -28,6 +28,7 @@ framing.  The user-facing command reference is the root
 |------|------|
 | [`src/repl.s`](../../src/repl.s) | implementation (assembly) |
 | [`tests/integration/test_repl.py`](../../tests/integration/test_repl.py) | test contract — Tier I (full PRG via `C64Emu`) |
+| [`tests/integration/test_m65_theme.py`](../../tests/integration/test_m65_theme.py) | test contract — the m65's `C` with twelve bytes, the user's highlight colours, the defaults table, the boot stub's generator (§ `C`) |
 | [`tests/emulator/test_m65_far_start.py`](../../tests/emulator/test_m65_far_start.py) | test contract (Tier X) — `j 4.2000` in xmega65 on each ROM: the KERNAL's map record holds the far map from the first instruction, a CBDOS call returns into bank 4, `r` shows `ml:e400` |
 | [`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py) | test contract (Tier X) — flat addresses typed in xmega65 on each ROM: `@ 4.2000`, `m` and `.` into bank 4, `d`, a refused write into bank 3; the bytes and every screen M65Emu's |
 | [`tests/integration/test_m65_repl.py`](../../tests/integration/test_m65_repl.py) | test contract — Tier I on the m65 PRG: the cold start, the REPL and the debugger typed |
@@ -198,8 +199,8 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 
 ### Memory
 
-**BSS (93 bytes; 176 on m65):** on m65 the rows below marked m65
-(27 bytes) and the wider `line_buf`,
+**BSS (93 bytes; 179 on m65):** on m65 the rows below marked m65
+(30 bytes) and the wider `line_buf`,
 `rp_hexbuf`, `zp_stage_buf` and `hft_rec`.
 
 | Variable | Size | Purpose |
@@ -215,6 +216,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 | `last_cmd` | 1 | Repeatable command byte |
 | `cur_save` | 2 | `j` / `g`: `cur_addr` before the start, restored on a cancel or refusal (`cur_stash`) |
 | `cur_save_spc` (m65) | 3 | … and its space (`cur_flat`, `cur_bank`) |
+| `c_pass`, `c_val`, `c_k` (m65) | 1 + 1 + 1 | `cmd_color` (§ `C`): the pass (0 check, 1 set), the byte read, the position shown |
 | `dot_col` (m65) | 1 | `emit_dot`: the column its instruction starts at — `emit_dot_hl` highlights the row from there ([hilite.md](hilite.md)) |
 | `block_size` | 2 | Block size |
 | `disk_name_buf` | 18 | Composed disk filename (FILENAME_MAX + 2) |
@@ -1329,7 +1331,7 @@ an `m` row with a three-digit prefix, is 75 columns.
 
 ### `C` — Color (uppercase)
 
-Takes 1, 2 or 3 adjacent hex digits — the last one, two or three of
+**c64.**  Takes 1, 2 or 3 adjacent hex digits — the last one, two or three of
 border, background, foreground, one loop over screen.s's three theme
 bytes (in that order, asserted) — and applies them at once
 (`restore_colors`: border, background, colour RAM; on m65 also the
@@ -1338,12 +1340,48 @@ palette](screen.md#the-highlighting-palette-m65) — the rows already
 coloured keep their colours until they are drawn again); anything after
 the digits other than spaces / `;` is `;?syntax` and changes nothing.
 Every form ends with `; color: BGF` (border, background, foreground).
-Tests: `TestColorApply`, `TestColorCommand`.
+Tests: `TestColorApply`, `TestColorCommand` (c64); test_m65_theme.py (m65).
 
     C 6          text = blue
     C 06         background = black, text = blue
     C 0e6        border = black, background = light blue, text = blue
     C            show the current colours
+
+**m65** (Phase H14).  Takes up to twelve hex bytes of one or two
+digits, separated by blanks, by position: border, background,
+foreground, label, mnemonic, number, string, comment, symbol, error,
+warning, info — screen.s's theme bytes, then `hl_user` (in that order
+in BSS, asserted; [screen.md § The highlighting
+palette](screen.md#the-highlighting-palette-m65)).  Border and
+background take `00`–`FF` (the VIC-IV's colour registers), the others
+`00`–`1F` (16–31 through the bold attribute).  The command is checked
+whole before anything changes: anything but a byte and blanks up to
+NUL or `;`, a byte of three digits or a thirteenth byte is
+`;?syntax`, a value out of its range `;?range`.  The bytes given are
+set; every highlight colour after the last one given goes back to the
+rules (`$FF` in `hl_user`); then `restore_colors`.  Every form — `C`
+alone too — prints the colours in effect, one info line each, then
+the command that sets them all, a plain row the user can edit and
+RETURN on in place:
+
+    ; 0f border
+    ; 0b background
+    ; 0f foreground
+    ; 0e label
+    ; 18 mnemonic
+    ; 12 number
+    ; 14 string
+    ; 0c comment
+    ; 0e symbol
+    ; 0a error
+    ; 12 warning
+    ; 0c info
+    C 0f 0b 0f 0e 18 12 14 0c 0e 0a 12 0c
+
+`C 00 06 0e` sets border, background and foreground and lets the rules
+choose the nine highlight colours for them; `C 0f 0b 0f 0e 18 12 14 03`
+sets the comments' colour (and the rules choose symbol to info).  The
+row is 37 columns: it fits 40.
 
 ### `u` — CPU mode
 

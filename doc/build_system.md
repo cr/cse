@@ -75,6 +75,7 @@
 | [`dev/instruction_set.py`](../dev/instruction_set.py) | implementation — authoritative opcode database; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/hashes.py`](../dev/hashes.py) | implementation — hash function definitions; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/size_report.py`](../dev/size_report.py) | implementation — binary size analysis |
+| [`dev/m65_autoboot.py`](../dev/m65_autoboot.py) | implementation — the m65 D81's boot stub: `autoboot.bas` (BASIC 65 text) for a theme code, the twelve colours by the palette's rules ([§ The m65 builds](#the-m65-builds), *Distribution*) |
 | [`dev/size_trend.py`](../dev/size_trend.py) | implementation — every release build, module by module, against the last CDD Code Review's baseline; its triggers ([§ Size gate](#size-gate), *Size trend*) |
 | [`dev/size_baseline.json`](../dev/size_baseline.json) | generated — the baseline, by `make size-baseline` at a Code Review round's close; back-link-exempt (JSON) |
 | [`tests/unit/test_size_trend.py`](../tests/unit/test_size_trend.py) | test contract — the size trend's thresholds and the baseline's builds |
@@ -124,6 +125,7 @@
 | `python3` | Table generation (`dev/mnemonic_tables.py`, `dev/dasm_tables.py`, `dev/help_text.py`) |
 | `exomizer` | SFX compressor — produces self-extracting PRG for disk |
 | `c1541` | VICE's disk tool — writes the D64 and the D81 |
+| `petcat` | VICE's BASIC tool — tokenises the m65 D81's boot stub (`-w65`, BASIC 65) |
 | `x64sc` / `xmega65` | VICE's C64 / Xemu's MEGA65 emulator — `make run`; xmega65 also runs Tier X and the M65Emu recordings |
 | `pytest` | Test runner (via pipenv virtualenv) |
 | `py65` | Python 6502 CPU emulator, used by `C64Emu` and the bundles; `MPU45GS02` subclasses its MPU |
@@ -569,8 +571,8 @@ m65-45gs02 CPU set whatever `CPU` says.
 (`SYS 8205`) starts the loader at `$200D`, which installs the stub,
 the code and the data and enters `_main` through the stub
 ([memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode)).
-A MEGA65 boots it from the mounted D81 at reset; `DLOAD "AUTOBOOT.C65"`
-and `RUN` start it too ([§ The release bundle](#the-release-bundle)).
+A MEGA65 boots the D81's stub at reset, which runs it; `RUN "CSE"`
+starts it too, with the built-in theme ([§ The release bundle](#the-release-bundle)).
 
 **Distribution — raw, no exomizer.**  The 1581 and the disk images
 load fast enough that packing buys nothing; every m65 output is
@@ -580,9 +582,29 @@ uncompressed.
 - `make release PLATFORM=m65` and `make disk PLATFORM=m65` write
   `build/cse-m65.d81` too, formatted and written by `c1541` (VICE's
   disk tool writes D81 as well as D64; disk name `cse <version>`, id
-  `01`), holding the PRG as `autoboot.c65`, the file the MEGA65 boots
-  from the default disk at reset; `DLOAD "AUTOBOOT.C65"` and `RUN`
-  start it as well.
+  `01`), holding the boot stub as `autoboot.c65`, the file the MEGA65
+  boots from the default disk at reset, and the PRG as `cse` — the
+  stub first, so `LOAD "*"` (and xmega65's `-autoload`) take it too.  The stub
+  is BASIC 65: `dev/m65_autoboot.py` writes
+  `build/release/m65/autoboot.bas` for the build's `THEME` and
+  `petcat -w65` tokenises it.  Its lines, one POKE a colour with a REM
+  naming it:
+
+      10 rem cse's colours: edit the pokes, then run (c in cse shows them)
+      20 poke $1ef0,$c5: rem marker: the values below are cse's
+      30 poke $1ef1,$0f: rem border
+      …
+      140 poke $1efc,$0c: rem info
+      150 rem the vic palette is the rom's: a palette statement here
+      160 rem changes it (e.g. palette color 11,0,5,5,5)
+      170 run "cse"
+
+  The values are the palette rules' results for the theme
+  ([screen.md § The highlighting palette](modules/screen.md#the-highlighting-palette-m65)),
+  so the stub starts CSE as the built-in defaults would; the user
+  edits the POKEs (`DLOAD "AUTOBOOT.C65"`, `LIST`, change, `DSAVE`) to
+  make another theme the default ([screen.md § Theme
+  System](modules/screen.md#theme-system)).
 - No cartridge: that is a later release's
   ([TODO § The m65 cartridge](TODO.md#the-m65-cartridge-later-release)).
 
@@ -757,12 +779,13 @@ platform, `cse-<platform>.d64` / `.d81`.
 | `cse-c64-6502-exo.prg` | `release/6502/cse-6502-exo.prg` |
 | `cse-m65.prg` | `release/m65/cse-m65.prg` (the m65 ships raw: [§ The m65 builds](#the-m65-builds)) |
 | `cse-c64.d64` | `cse` (the 6510's exomizer build), `cse-6502` (the 6502's) |
-| `cse-m65.d81` | `autoboot.c65` (the m65 PRG) |
+| `cse-m65.d81` | `cse` (the m65 PRG), `autoboot.c65` (its boot stub) |
 
 The names on a disk carry no platform part.  The c64's image holds
 its exomizer builds, without `-exo` in the name: the default one as
 `cse`, so `LOAD "CSE",8,1` starts it.  The m65's holds its raw PRG as
-`autoboot.c65`, so a MEGA65 boots it from the mounted image at reset.
+`cse` and the boot stub as `autoboot.c65`, so a MEGA65 boots it from
+the mounted image at reset.
 Each disk is named `cse <VERSION>`, id
 `01` ([§ Version propagation](#version-propagation)).
 

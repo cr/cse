@@ -574,7 +574,7 @@ palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
 throughout; the records per phase below.  Rebased 2026-11-27 onto
 dev's flat-prompt DEL fix (+34 B, § Fixed bugs): the records' sizes
 and the budget commits' messages are as measured before the rebase;
-the branch's head measured 29 077 B then; 29 216 B after H13.
+the branch's head measured 29 077 B then; 29 548 B after H14.
 
 Colour in the m65 editor's source and in the disassembler's rows; the
 C64 builds unchanged (byte-identical: everything under `.ifdef
@@ -836,6 +836,56 @@ commit, the feature commit); estimates are the m65 PRG's:
   test_m65_display.py `test_restore_colors_computes_the_palette` (all
   256 pairs against the model; failed before),
   `test_the_luma_table_is_rec601_of_the_rgb`.
+- **H14 — a user-selectable default theme (operator, 2026-11-27;
+  ~220–300 B).**  "Add one feature to the mega65 version:
+  user-selectable default theme."  The four choices, the operator's:
+  - **D-H14-1 `C` takes bytes (m65):** up to twelve two-digit hex bytes,
+    by position: border, background, foreground, label, mnemonic,
+    number, string, comment, symbol, error, warning, info (border and
+    background 00–FF, the rest 00–1F).  The old digit form (`C fbf`) is
+    the C64's only.  The output: twelve info lines `; 05 border`, then
+    the plain row `C 05 1f …`, editable and re-run in place.
+  - **D-H14-2 the rules fill the rest:** a highlight colour `C` names is
+    kept as given (`hl_user`); one it leaves out goes back to the rules
+    (accents, greys) — `C 00 0b 0f` re-derives all nine.
+  - **D-H14-3 a boot stub:** the D81 holds `cse` (the PRG) and
+    `autoboot.c65`, a BASIC 65 program generated from the build's theme
+    (`dev/m65_autoboot.py`, `autoboot.bas`, tokenised by `petcat -w65`):
+    a marker POKE, then one POKE per colour to `$1EF1`–`$1EFC` with a
+    REM naming it, then `RUN "cse"`.  The values are the rules' results
+    for the theme, so the stub changes nothing until the user edits it.
+    It leaves the VIC palette as the ROM sets it (a REM says where a
+    `PALETTE` statement would go).
+  - **D-H14-4 a marker:** `$1EF0` = `$C5` before the values; the loader
+    takes them only then (a start without the stub, or after a power-on,
+    uses the built-in defaults).
+  The operator asked for `$1F00`, CSE's base page; measured in xmega65,
+  BASIC 65 clears that page (its graphics base page) when `RUN "cse"`
+  starts the program, so the hand-off moved to the 13 bytes below it,
+  the top of the low free area.  The loader, past its gate, copies
+  the twelve values into `theme_defaults` in the load image, so the
+  install moves the patched table into bank 3; `theme_init` (the cold
+  and the warm starts) loads the theme from it.  Docs: repl.md § `C`;
+  screen.md § Theme System, `theme_init`, § The highlighting palette,
+  BSS, RODATA; loader.md § The m65 sequence; memory_design.md (the
+  stub's hand-off at `0.1EF0`); build_system.md (the D81, the stub's
+  generator, `petcat`); README (`C`, the MEGA65 boot and theme).
+  **H14 done 2026-11-27.**  **Measured:** m65 29 221 → 29 548 B (+327:
+  `cmd_color` with its names ~230 B, the overrides in
+  `restore_colors` ~20, `theme_init`'s copy and `theme_defaults` ~20,
+  the loader's hand-off ~20, the HELP line +3, the old `C` body and
+  `show_theme_colors` out of the m65 build); estimate 220–300 B,
+  within the bound (27 B past its top).  C64 PRGs byte-identical.
+  Tests: test_m65_theme.py (new: `C` alone, twelve bytes, bold
+  colours, one-digit and upper-case bytes, full-byte border and
+  background, the rules after a short `C`, a partial highlight list,
+  six bad forms that change nothing, the row re-run in place,
+  `theme_init` from `theme_defaults`, the built-in defaults, the
+  generator against `restore_colors` on all 18 themes, the stub's
+  lines); test_makefile_guards.py (the stub generated, tokenised and
+  written first); Tier X test_m65_d81.py
+  `test_the_stub_hands_its_colours_to_cse` (a MATRIX stub through the
+  loader; failed before) and the listing's two files.
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
@@ -848,7 +898,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 409 B, 6502 20 141 B,
-m65 29 221 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 548 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`

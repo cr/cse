@@ -107,7 +107,7 @@ platform:
 | C64 | `cse-c64.d64` | Disk image for VICE or a real 1541: `cse` (the 6510 build) and `cse-6502`, both compressed |
 | C64 | `cse-c64.prg`, `cse-c64-exo.prg` | The 6510 build — the default; it knows the illegal opcodes too — raw and exomizer-compressed |
 | C64 | `cse-c64-6502.prg`, `cse-c64-6502-exo.prg` | The 6502 build — legal opcodes only, a little smaller — raw and compressed |
-| MEGA65 | `cse-m65.d81` | Disk image for the MEGA65's drive, its SD card or xemu: `autoboot.c65`, which the MEGA65 boots |
+| MEGA65 | `cse-m65.d81` | Disk image for the MEGA65's drive, its SD card or xemu: `cse`, and `autoboot.c65`, which the MEGA65 boots and which starts `cse` in your colours |
 | MEGA65 | `cse-m65.prg` | The MEGA65 build |
 
 Or [build from source](#development).
@@ -117,7 +117,7 @@ Or [build from source](#development).
 | | Commodore 64 | MEGA65 |
 |---|---|---|
 | Put in the drive | `cse-c64.d64` | `cse-m65.d81` (from the SD card: `MOUNT "CSE-M65.D81"`) |
-| Type | `LOAD "CSE",8,1` then `RUN` | Nothing — reset, and the MEGA65 boots CSE from the disk; or `DLOAD "AUTOBOOT.C65"` then `RUN` |
+| Type | `LOAD "CSE",8,1` then `RUN` | Nothing — reset, and the MEGA65 boots CSE from the disk; or `RUN "AUTOBOOT.C65"` |
 
 CSE boots into the **REPL** and shows the memory that is yours.  Type
 commands at the `AAAA:` prompt, in lowercase.
@@ -450,7 +450,7 @@ The names and the address arguments: [Files and disks](#files-and-disks).
 
 | Command | Syntax | Description |
 |---------|--------|-------------|
-| `C` | `C [F \| GF \| BGF]` | Show or set colours: 1–3 adjacent hex digits (SHIFT+C) |
+| `C` | `C [F \| GF \| BGF]` | Show or set colours: 1–3 adjacent hex digits (SHIFT+C); on the MEGA65 up to twelve hex bytes ([§ On the MEGA65](#on-the-mega65)) |
 | `k` | `k` | Delete the source (asks `;!del src? y/n`) |
 | `x` | `x` | Clear screen |
 | `R` | `R` | Warmstart — redraws the screen and ends any debug session (asks `;!init? y/n`; SHIFT+R) |
@@ -1080,8 +1080,22 @@ reads: 39 characters on the C64, 79 on the MEGA65.
 ## On the MEGA65
 
 CSE runs natively in MEGA65 mode, not GO64.  The disk image holds
-the release's PRG, `cse-m65.prg`, as `autoboot.c65`, which a MEGA65
-boots at reset; `DLOAD` then `RUN` start either file from any disk.
+the release's PRG, `cse-m65.prg`, as `cse`, and a small BASIC
+program, `autoboot.c65`, which a MEGA65 boots at reset: it POKEs
+CSE's colours and runs `cse`.  `RUN "CSE"` starts CSE in its built-in
+colours.
+
+- **Your colours, by default.**  `C` shows and sets all twelve of
+  CSE's colours, as hex bytes in this order: border, background,
+  text, label, mnemonic, number, string, comment, symbol, error,
+  warning, info.  It prints them one per line and then the command
+  that sets them, which you can edit and RETURN on in place.  To make
+  them the colours CSE starts with, copy the values into
+  `autoboot.c65`'s POKEs — one per line, each with a REM naming its
+  colour — and save it back: `DLOAD "AUTOBOOT.C65"`, `LIST`, edit,
+  `DSAVE "@AUTOBOOT.C65"`.  The stub leaves the VIC palette alone; a
+  `PALETTE` statement before its `RUN "CSE"` changes what the colour
+  numbers look like.
 
 - **Screen modes.**  80 × 25 by default; ESC 4 switches to 40 × 25,
   ESC 5 to 80 × 50, ESC 8 back to 80 × 25 — at the REPL prompt, not

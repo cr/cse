@@ -366,8 +366,11 @@ def test_the_default_theme_is_the_operators_palette(emu):
 
 @pytest.mark.parametrize("bg", range(16))
 def test_restore_colors_computes_the_palette(emu, bg):
-    """Every foreground on this background (the greys depend on both)."""
+    """Every foreground on this background (the greys depend on both);
+    no colour of the user's (hl_user all $FF, as theme_init leaves it)."""
     m = emu.memory
+    for k in range(9):
+        m[emu.cell("hl_user") + k] = 0xFF
     for fg in range(16):
         m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
         call(emu, "restore_colors")

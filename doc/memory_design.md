@@ -601,7 +601,11 @@ CSE's zero page ([zp.md](modules/zp.md)), `0.1FA8–0.1FFF` the
 resident stub — CSE's only code in bank 0, visible in both maps
 because `$0000–$1FFF` is unmapped in both.  It switches the maps at
 every transition, enters `_main` at cold start, and holds `brk_stub`
-([mem.md § The resident stub](modules/mem.md#the-resident-stub-m65-only)).
+([mem.md § The resident stub](modules/mem.md#the-resident-stub-m65-only)).  The D81's
+boot stub hands CSE the user's colours just below it, at the top of
+the low free area: the marker `$C5` at `0.1EF0`, the twelve colours at
+`0.1EF1`–`0.1EFC` — not in this page, which BASIC 65 clears when it
+starts a program ([loader.md § The m65 sequence](modules/loader.md#design)).
 
 **Interrupts.**  `MAP` holds off interrupts until the next `EOM`, so
 a map switch is atomic; `EOM` releases that hold and leaves the I

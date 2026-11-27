@@ -45,7 +45,9 @@ through the resident stub's cold entry.
 **Depends on:** main (`_main`) — the loader's final `jmp` target after
 relocation is complete (on m65: the address it writes into the
 stub's cold target); on m65 also mem (the `STUB` segment's image,
-which it copies to `STUB_BASE`, and `stub_cold`), the Hypervisor's
+which it copies to `STUB_BASE`, and `stub_cold`), screen
+(`theme_defaults`, which it patches from the boot stub's hand-off), the
+Hypervisor's
 `hyppo_getversion` and `hyppo_rom_writeenable`
 ([platform_layer.md § Constants](../platform_layer.md#constants)),
 zp (`stub_cold_target`, the cold target's cell), the KERNAL's
@@ -129,6 +131,20 @@ image in bank 0):
    `rts` to BASIC.  The gate checks capabilities, not a ROM version
    number (ROM 920413, the floor, has no `VERSIONQ`).
 2. `sei`; reset the stack pointer to `STACK_TOP`.
+   The boot stub's theme: when `0.1EF0` (`THEME_HANDOFF`) holds the
+   marker `$C5`, the twelve bytes at `0.1EF1`–`0.1EFC` (border,
+   background, foreground,
+   then the nine highlight colours, [repl.md § `C`](repl.md#c--color-uppercase))
+   are copied over `theme_defaults` in the load image — RODATA, so step
+   5 moves the patched table to bank 3 with the rest
+   ([screen.md § Theme System](screen.md#theme-system)).  Without the
+   marker the built-in defaults stay.  The hand-off is the top of the
+   low free area, not CSE's base page: BASIC 65 clears `0.1F00`, its
+   graphics base page, when it starts a program (recorded in xmega65,
+   920413 and 920421: POKEs there are gone by the time `RUN "cse"`
+   reaches the loader; at `0.1EF0` and `0.1600` they stay).  The
+   loader leaves the bytes in place — user memory — so `RUN "CSE"`
+   again in the same session starts in the stub's colours.
 3. Copy the `STUB` image to `STUB_BASE`; clear CSE's base page;
    write `_main`'s address into the stub's cold target, which is in
    CSE's base page (`a:BP_ABS(stub_cold_target)`: the loader runs with

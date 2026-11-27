@@ -161,6 +161,7 @@ zero_pages:
 
         .import _main
         .import stub_cold
+        .import theme_defaults                  ; screen.s (RODATA)
         .importzp stub_cold_target              ; CSE's base page (zp.s)
         .import __STUB_LOAD__, __STUB_RUN__, __STUB_SIZE__
         .import __CODE_LOAD__, __CODE_RUN__, __CODE_SIZE__
@@ -195,6 +196,18 @@ loader_entry:
         sei
         ldx #STACK_TOP
         txs
+        ; the boot stub's theme: with the marker at THEME_HANDOFF, its
+        ; twelve colours over theme_defaults in the load image (RODATA,
+        ; which step 5 moves with CODE as one block)
+        lda THEME_HANDOFF
+        cmp #THEME_MARK
+        bne @no_theme
+        ldx #12 - 1
+@theme: lda THEME_HANDOFF + 1,x
+        sta theme_defaults - __CODE_RUN__ + __CODE_LOAD__,x
+        dex
+        bpl @theme
+@no_theme:
 
         ; ── 3. The stub to STUB_BASE, CSE's base page cleared, the
         ;       stub's cold target = _main

@@ -85,15 +85,26 @@ def test_target_and_platform_must_agree():
 
 @pytest.mark.parametrize("target", ["release", "disk"])
 def test_m65_release_and_disk_write_the_d81(target):
-    r = _make_n(target, "PLATFORM=m65", "C1541=c1541x", "VERSION=9.9")
+    """build_system.md § The m65 builds: the PRG as `cse`, the boot stub
+    (dev/m65_autoboot.py for the build's THEME, tokenised by petcat
+    -w65) as `autoboot.c65`, the file the MEGA65 boots."""
+    r = _make_n(target, "PLATFORM=m65", "C1541=c1541x", "PETCAT=petcatx",
+                "VERSION=9.9", "THEME=MATRIX")
     assert r.returncode == 0, r.stderr
     lines = r.stdout.replace("\\\n", " ").splitlines()      # join `\` continuations
+    stub = ROOT / "build/release/m65/autoboot.bas"
+    gen = [ln for ln in lines if "dev/m65_autoboot.py" in ln]
+    assert len(gen) == 1 and " 005 " in gen[0] + " " and str(stub) in gen[0], r.stdout
+    tok = [ln for ln in lines if ln.startswith("petcatx ")]
+    assert len(tok) == 1 and "-w65" in tok[0] and str(stub) in tok[0], r.stdout
     write = [ln for ln in lines if ln.startswith("c1541x ")]
     assert len(write) == 1, r.stdout
     cmd = write[0]
     assert '-format "cse 9.9,01" d81' in cmd and "build/cse-m65.d81" in cmd
-    assert cmd.rstrip().endswith("-write " + str(ROOT / "build/release/m65/cse-m65.prg")
-                                 + " autoboot.c65")          # the file the MEGA65 boots
+    stub_w = "-write " + str(ROOT / "build/release/m65/autoboot.prg") + " autoboot.c65"
+    prg_w = "-write " + str(ROOT / "build/release/m65/cse-m65.prg") + " cse"
+    assert stub_w in cmd and prg_w in cmd                     # the file the MEGA65 boots,
+    assert cmd.index(stub_w) < cmd.index(prg_w)               #   first: LOAD "*" takes it
     assert "d64" not in cmd and "exo" not in cmd
 
 

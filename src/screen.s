@@ -9,6 +9,9 @@
         .export cursor_show, cursor_hide
         .export theme_border, theme_bg, theme_fg
         .export theme_init
+.ifdef PLATFORM_M65
+        .export hl_user, theme_defaults
+.endif
         .export vic_reset
         .export kernal_screen_reset
 .ifdef PLATFORM_M65
@@ -60,6 +63,12 @@ SCR_H     = SCREEN_HEIGHT
 theme_border: .res 1
 theme_bg:     .res 1
 theme_fg:     .res 1
+.ifdef PLATFORM_M65
+hl_user:      .res 9            ; m65: classes 1-9 as C set them, a palette
+                                ;   index 0-31, $FF = by the rules (screen.md
+                                ;   § The highlighting palette); after the
+                                ;   theme, C's and theme_init's twelve bytes
+.endif
 
 .ifdef PLATFORM_M65
 ; The display's DMA job (F018B with both megabytes): one at a time — a
@@ -86,6 +95,12 @@ hl_pal:   .res 10               ; a colour per highlighting class (§ The
 ; ahead of time (test_m65_display.py derives both).  0: the foreground.
 HL_CLASSES = 10
 HL_BOLD    = $40
+; the theme the m65 starts with (§ Theme System): border, background,
+; foreground, then hl_user's nine ($FF: by the rules) — the loader
+; overwrites it from the boot stub's POKEs (loader.md)
+theme_defaults:
+        .byte THEME_BOR, THEME_BG, THEME_FG
+        .res 9, $FF
 hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 0, 14
            .byte 10, HL_BOLD | 2, 0
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
@@ -137,14 +152,25 @@ KSR_LEN = * - ksr_seq
 ; before restore_colors.
 ; ═════════════════════════════════════════════════════════
 .proc theme_init
+.ifdef PLATFORM_C64
         lda #THEME_BOR
         sta theme_border
         lda #THEME_BG
         sta theme_bg
         lda #THEME_FG
         sta theme_fg
+.else
+        ldx #12 - 1             ; the theme, then hl_user (in a row)
+@c:     lda theme_defaults,x
+        sta theme_border,x
+        dex
+        bpl @c
+.endif
         rts
 .endproc
+.ifdef PLATFORM_M65
+        .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2 && hl_user = theme_border + 3, error, "the twelve theme bytes in a row"
+.endif
 
 ; ═════════════════════════════════════════════════════════
 ; restore_colors — apply theme + fill color RAM
@@ -230,6 +256,17 @@ KSR_LEN = * - ksr_seq
         lda theme_fg            ; none fits: the foreground
 @gset:  sta hl_pal+5
         sta hl_pal+9
+        ldx #9 - 1              ; the user's colours over the rules'
+@usr:   lda hl_user,x
+        cmp #$FF
+        beq @unset
+        cmp #16
+        bcc :+
+        and #$0F                ; 16-31: bold + (the colour - 16)
+        ora #HL_BOLD
+:       sta hl_pal+1,x
+@unset: dex
+        bpl @usr
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the

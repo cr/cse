@@ -212,6 +212,10 @@ VEC_INMI        = 4
 
 ; ── CSE's base page, the resident stub ───────────────────────────────
 CSE_BP          = $1F               ; B while kernel code runs: 0.1F00
+THEME_HANDOFF   = $1EF0             ; the boot stub's theme (loader.md): the
+THEME_MARK      = $C5               ;   marker, then the twelve colours —
+                                    ;   below CSE's base page: BASIC 65 clears
+                                    ;   0.1F00 when it starts a program
 BP_PAGE         = CSE_BP
 STUB_BASE       = $1FA8             ; the resident stub, to 0.1FFF
 ZP_FILL_END     = <STUB_BASE        ; cold init fills the free part to here

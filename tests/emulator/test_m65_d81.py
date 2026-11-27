@@ -8,12 +8,16 @@ Contract source: [disk.md § On m65](../../doc/modules/disk.md#on-m65),
 (*The disk on m65*).
 
 On each ROM that has an M65Emu snapshot, a D81 written by c1541 as
-`make disk PLATFORM=m65` writes it (the debug PRG as "autoboot.c65") is
-mounted on unit 8 — CBDOS's, which M65Emu does not model — and
-xmega65 autoloads it.  Typed as test_m65_boot.py types (`addkeys()`,
-one key, then on to main_loop):
+`make disk PLATFORM=m65` writes it — the debug PRG as "cse", the boot
+stub as "autoboot.c65" (dev/m65_autoboot.py, tokenised by `petcat
+-w65`), here for MATRIX (005), not the build's theme — is mounted on
+unit 8 — CBDOS's, which M65Emu does not model — and xmega65 boots it.
+Typed as test_m65_boot.py types (`addkeys()`, one key, then on to
+main_loop):
 
-- the D81 starts CSE to the prompt;
+- the D81 starts CSE to the prompt, through the stub: CSE's twelve
+  colours are the stub's POKEs (loader.md § The m65 sequence, the
+  boot stub's theme);
 - `$` lists the disk as c1541 does — name, id, the file and its
   blocks, blocks free — and the drive's status; the screen keeps the
   VIC-IV's internal character set (CHARPTR $001800), so the directory
@@ -41,7 +45,11 @@ from xmega65 import CHIP_ROM, PER_ROM, XMega65, missing, snapshot_dir
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "integration"))
+sys.path.insert(0, str(ROOT / "dev"))
 from test_m65_repl import M65Session                            # noqa: E402
+import m65_autoboot                                             # noqa: E402
+
+STUB_THEME = "005"               # MATRIX: black, black, green
 
 WORK = ROOT / "build" / "m65_disk"
 STOP = 0x03
@@ -50,7 +58,7 @@ DATA = bytes((k * 11 + 3) & 0xFF for k in range(32))
 
 
 
-_MISSING = missing("c1541")
+_MISSING = missing("c1541", "petcat")
 pytestmark = pytest.mark.skipif(_MISSING is not None, reason=str(_MISSING))
 
 
@@ -77,7 +85,11 @@ def run(request, cse_m65_prg):
     rom = work / "rom.bin"
     rom.write_bytes(snap["chip"][CHIP_ROM])
     d81 = work / "cse.d81"
-    c1541("-format", "cse test,01", "d81", str(d81), "-write", str(prg), "autoboot.c65")
+    (work / "autoboot.bas").write_text(m65_autoboot.stub(STUB_THEME))
+    subprocess.run(["petcat", "-w65", "-o", str(work / "autoboot.prg"), "--",
+                    str(work / "autoboot.bas")], check=True, capture_output=True)
+    c1541("-format", "cse test,01", "d81", str(d81),
+          "-write", str(work / "autoboot.prg"), "autoboot.c65", "-write", str(prg), "cse")
     listing = c1541("-attach", str(d81), "-list")
     out = {"c1541": listing}
     try:
@@ -85,6 +97,7 @@ def run(request, cse_m65_prg):
             xm.run_to_page(s("_main"), CSE_BP)
             xm.run_to(s("main_loop"), timeout=60)
             out["prompt"] = screen(xm)
+            out["theme"] = list(xm.read(flat(BANK_CSE, s("theme_border")), 12))
 
             def typed(keys):
                 for k in keys:
@@ -122,19 +135,28 @@ def test_the_d81_starts_cse_to_the_prompt(run):
     assert rows[24] == "2000:"
 
 
+def test_the_stub_hands_its_colours_to_cse(run):
+    """The stub's twelve POKEs, through the loader, are CSE's theme: the
+    theme bytes and hl_user (screen.md § Theme System)."""
+    border, bg, fg = (int(c, 16) for c in STUB_THEME)
+    assert run["theme"] == m65_autoboot.colours(border, bg, fg)
+
+
 def test_dollar_lists_the_disk_as_c1541_does(run):
-    """c1541: `0 "cse test        " 01 3d`, `90   "autoboot.c65" prg`,
-    `3070 blocks free.`"""
+    """c1541: `0 "cse test        " 01 3d`, `3    "autoboot.c65" prg`,
+    `120  "cse" prg`, `3040 blocks free.`"""
     text = run["c1541"]
     head = re.search(r'^0 (".*") (\S\S \S\S)', text, re.M)
-    entry = re.search(r'^(\d+)\s+"(.*?)"\s+(\w)\w\w', text, re.M)
+    entries = re.findall(r'^(\d+)\s+"(.*?)"\s+(\w)\w\w', text, re.M)
     free = re.search(r"^(\d+) blocks free", text, re.M)
     rows = run["dir"]
     k = next(i for i, r in enumerate(rows) if r.startswith('; "'))
     assert rows[k] == f"; {head.group(1)} {head.group(2)}"
-    assert rows[k + 1] == f'l "{entry.group(2)},{entry.group(3)}"; {entry.group(1)} blocks'
-    assert rows[k + 2] == f"; {free.group(1)} blocks free."
-    assert rows[k + 3] == OK
+    assert [n for _, n, _ in entries] == ["autoboot.c65", "cse"]
+    for j, (blocks, name, kind) in enumerate(entries, 1):
+        assert rows[k + j] == f'l "{name},{kind}"; {blocks} blocks'
+    assert rows[k + 3] == f"; {free.group(1)} blocks free."
+    assert rows[k + 4] == OK
 
 
 def test_the_listings_log_lines_take_the_info_colour(run):
@@ -147,7 +169,7 @@ def test_the_listings_log_lines_take_the_info_colour(run):
     assert run["info"] != run["fg"]
     assert row(k) == [run["info"]] * 80, "the header"
     assert row(k + 1)[:2] == [run["fg"]] * 2, "a file line"
-    assert row(k + 2) == [run["info"]] * 80, "blocks free"
+    assert row(k + 3) == [run["info"]] * 80, "blocks free"
 
 
 def test_the_display_keeps_the_vic_ivs_own_font(run):

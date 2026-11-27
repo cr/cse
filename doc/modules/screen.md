@@ -23,13 +23,15 @@ pointers or by DMA.
 ### theme_init
 **In:** none
 **Out:** `theme_border` / `theme_bg` / `theme_fg` = the build-time
-`THEME_BOR` / `THEME_BG` / `THEME_FG`.
-**Clobbers:** A
+`THEME_BOR` / `THEME_BG` / `THEME_FG`.  m65: the twelve bytes from
+`theme_border` on — the theme, then `hl_user` — = `theme_defaults`
+(§ Theme System).
+**Clobbers:** A (m65: A, X)
 
 Called by `main.s` cold init and by `hw_reinit_body` (the
 `cse_recover` warmstart), each time before `restore_colors` — so a
 fault recovery also drops colours set with the REPL's `C` command
-back to the build default.
+back to the build default (m65: the boot stub's, when it ran).
 
 ### restore_colors
 **In:** none (reads `theme_border`, `theme_bg`, `theme_fg`)
@@ -210,6 +212,12 @@ bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
 without an accent), `hl_colour` the accent itself; the tests derive
 both from the RGB.
 
+**The user's colours.**  `hl_user` (BSS, 9 bytes) holds a colour per
+class 1–9 set by `C` (or the boot stub): a palette index, 0–31, or
+`$FF` for "by the rules".  `restore_colors` applies the rules first,
+then each `hl_user` colour that is set, over its class (16–31 through
+the bold attribute, as below).
+
 **The comments' and info lines' grey** (classes 5 and 9; the
 operator's rule, 2026-11-27) depends on the foreground too, so it is
 chosen at run time: a foreground at least as bright as the background
@@ -297,12 +305,14 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 32 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 41 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
 colour display.  BSS, not RODATA, so it stays writable on a CRT build
-(TODO.md § R5), where RODATA lives in ROM.  m65: the theme, the
+(TODO.md § R5), where RODATA lives in ROM.  m65: the theme, then
+`hl_user` (9, right after it: `C` and `theme_init` index the twelve as
+one), the
 display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
 both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
@@ -310,7 +320,8 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 151 bytes):** `hl_colour` (10), `hl_reads` (20:
+**RODATA (m65 only, 163 bytes):** `theme_defaults` (12, § Theme
+System; exported, the loader patches it), `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
@@ -341,7 +352,21 @@ Makefile maps names through `_THEME_MAP` and passes
 
 **Runtime:** the REPL's `C` command updates the same three bytes
 (1, 2 or 3 hex digits for fg / bg+fg / border+bg+fg) and calls
-`restore_colors` ([repl.md § `C`](repl.md#c--color-uppercase)).
+`restore_colors` ([repl.md § `C`](repl.md#c--color-uppercase)).  On
+m65 `C` takes up to twelve bytes: the three, then the nine highlight
+colours into `hl_user` (§ The highlighting palette).
+
+**The m65's default theme is the user's** (Phase H14).  The defaults
+are a RODATA table, `theme_defaults` (12 bytes: border, background,
+foreground, then the nine highlight colours, `$FF` for "by the
+rules"); built from `THEME` with every highlight colour `$FF`.  The
+loader overwrites it from the boot stub's POKEs when they are there
+([loader.md § The m65 sequence](loader.md#design)): the D81's
+`autoboot.c65` writes the marker `$C5` to `0.1EF0` and the twelve
+values to `0.1EF1`–`0.1EFC`, then runs `cse`
+([build_system.md § The m65 builds](../build_system.md#the-m65-builds)).
+`theme_init` copies the table; the theme bytes and `hl_user` follow
+each other in BSS (asserted), one copy.
 
 | Name          | Code | Border | Bg     | Fg     |
 |---------------|------|--------|--------|--------|

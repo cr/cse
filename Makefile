@@ -44,6 +44,7 @@ PYTHON    ?= pipenv run python
 PYTEST    ?= pipenv run pytest
 VICE      ?= x64sc
 C1541     ?= c1541
+PETCAT    ?= petcat
 EXOMIZER  ?= exomizer
 XMEGA65   ?= /Applications/xmega65.app/Contents/MacOS/xmega65
 
@@ -359,8 +360,10 @@ $(PRG_EXO): $(PRG)
 
 # -----------------------------------------------------------------------
 # _dist — the c64 distribution D64: the compressed builds, the default
-# one (6510) as "cse"; _d81 — the m65's D81: the raw PRG as
-# "autoboot.c65", the file the MEGA65 boots from the default disk.  The
+# one (6510) as "cse"; _d81 — the m65's D81: the raw PRG as "cse" and
+# its boot stub as "autoboot.c65", the file the MEGA65 boots from the
+# default disk: dev/m65_autoboot.py writes it for the build's theme,
+# petcat -w65 tokenises it (build_system.md § The m65 builds).  The
 # names on a disk carry no platform part (build_system.md § The
 # release bundle).
 # -----------------------------------------------------------------------
@@ -371,8 +374,11 @@ DIST_D81 = $(ROOT)build/cse-m65.d81
 .PHONY: _d81
 _d81:
 	@rm -f $(DIST_D81)
+	python3 $(ROOT)dev/m65_autoboot.py $(_THEME_CODE) $(_REL)/m65/autoboot.bas
+	$(PETCAT) -w65 -o $(_REL)/m65/autoboot.prg -- $(_REL)/m65/autoboot.bas
 	$(C1541) -format "cse $(VERSION),01" d81 $(DIST_D81) \
-	  -write $(_REL)/m65/cse-m65.prg autoboot.c65
+	  -write $(_REL)/m65/autoboot.prg autoboot.c65 \
+	  -write $(_REL)/m65/cse-m65.prg cse
 	@echo "  disk  cse-m65.d81"
 
 .PHONY: _dist

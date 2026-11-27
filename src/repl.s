@@ -57,6 +57,7 @@
         .import theme_border, theme_bg, theme_fg
 .ifdef PLATFORM_M65
         .import hl_row                  ; hilite.s
+        .import hl_pal                  ; screen.s (§ The highlighting palette)
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
 .endif
 
@@ -1941,6 +1942,7 @@ try_addr_or_err:
 ; ───────────────────────────────────────────────────────────
 ; show_theme_colors — emit current border/bg/fg color triplet
 ; ───────────────────────────────────────────────────────────
+.ifdef PLATFORM_C64
 .proc show_theme_colors
         ldy #LOG_INFO
         lda #<str_color
@@ -1957,6 +1959,146 @@ try_addr_or_err:
         jsr io_putc
         jmp log_close
 .endproc
+.else
+; ───────────────────────────────────────────────────────────
+; cmd_color — `C` on m65 (repl.md § `C`): up to twelve hex bytes by
+; position — the theme, then hl_user (screen.s, in a row) — checked
+; whole (pass 0) before any is set (pass 1); the highlight colours
+; after the last one given back to the rules ($FF); restore_colors;
+; then the colours in effect, an info line each, and the `C` row that
+; sets them all.  Entered by exec_line's dispatch (a jmp: the error
+; tails' rts returns from the command).
+; ───────────────────────────────────────────────────────────
+.proc cmd_color
+        lda #0
+        sta c_pass
+@pass:  ldy #0
+        ldx #0                  ; X = the position
+@byte:  lda (rp_ptr),y          ; blanks
+        jsr io_is_blank
+        bne @nb
+        iny
+        bne @byte
+@nb:    cmp #0
+        beq @end
+        cmp #';'
+        beq @end
+        cpx #12
+        bcs @syn                ; a thirteenth byte
+        jsr is_hex_at_ptr1      ; one or two digits
+        bcs @syn
+        sta c_val
+        iny
+        jsr is_hex_at_ptr1
+        bcs @sep
+        asl c_val
+        asl c_val
+        asl c_val
+        asl c_val
+        ora c_val
+        sta c_val
+        iny
+@sep:   lda (rp_ptr),y          ; then a blank, NUL or ';'
+        beq @val
+        cmp #';'
+        beq @val
+        jsr io_is_blank
+        bne @syn
+@val:   cpx #2                  ; border, background: 00-ff; the rest
+        bcc @in                 ;   00-1f
+        lda c_val
+        cmp #$20
+        bcs @rng
+@in:    lda c_pass
+        beq @nx
+        lda c_val
+        sta theme_border,x
+@nx:    inx
+        bne @byte               ; always
+@syn:   jmp _syntax_err
+@rng:   jmp _range_err
+@end:   txa
+        beq @show               ; `C` alone: nothing set
+        lda c_pass
+        bne @rest
+        inc c_pass
+        bne @pass               ; always
+@rest:  lda #$FF                ; the highlight colours not given: the rules
+@r:     cpx #3
+        bcc @r_nx               ; (a theme byte not given stays)
+        sta theme_border,x
+@r_nx:  inx
+        cpx #12
+        bcc @r
+        jsr restore_colors
+@show:  ldx #0                  ; an info line a colour
+@line:  stx c_k
+        ldy #LOG_INFO
+        jsr log_open
+        ldx c_k
+        jsr @colour
+        jsr io_puthex2
+        lda #' '
+        jsr io_putc
+        ldx c_k
+        lda c_noff,x
+        clc
+        adc #<c_names
+        pha
+        lda #>c_names
+        adc #0
+        tax
+        pla
+        jsr io_puts
+        jsr log_close
+        ldx c_k
+        inx
+        cpx #12
+        bcc @line
+        lda #$C3                ; then `C` and the twelve bytes
+        jsr io_putc
+        ldx #0
+@cmd:   stx c_k
+        lda #' '
+        jsr io_putc
+        ldx c_k
+        jsr @colour
+        jsr io_puthex2
+        ldx c_k
+        inx
+        cpx #12
+        bcc @cmd
+        jsr io_clear_eol
+        jmp newline
+
+; A = the colour in effect at position X: a theme byte, or hl_pal's
+; class X - 2 as a palette index (bold + n is 16 + n)
+@colour:
+        cpx #3
+        bcs :+
+        lda theme_border,x
+        rts
+:       lda hl_pal - 2,x
+        cmp #HL_BOLD_BIT
+        bcc :+
+        and #$0F
+        ora #$10
+:       rts
+.endproc
+HL_BOLD_BIT = $40                       ; screen.s's HL_BOLD
+
+.segment "RODATA"
+c_names:
+        .byte "border", 0, "background", 0, "foreground", 0, "label", 0
+        .byte "mnemonic", 0, "number", 0, "string", 0, "comment", 0
+        .byte "symbol", 0, "error", 0, "warning", 0, "info", 0
+c_noff: .byte 0, 7, 18, 29, 35, 44, 51, 58, 66, 73, 79, 87
+.segment "BSS"
+c_pass: .res 1                          ; cmd_color: 0 check, 1 set
+c_val:  .res 1                          ;   the byte read
+c_k:    .res 1                          ;   the position shown
+.segment "CODE"
+.endif
 
 ; ═══════════════════════════════════════════════════════════
 ; read_line — read current screen row into line_buf
@@ -5352,6 +5494,9 @@ cmd_info_full:                  ; `i`: C=0, the full map
         jmp io_clear_eol
 
 @h_col: ; C (PETSCII $C3) — color
+.ifdef PLATFORM_M65
+        jmp cmd_color           ; twelve bytes (repl.md § `C`, m65)
+.else
         ldy #0
 @C_count:                       ; Y = the hex digits, at most 3
         jsr is_hex_at_ptr1
@@ -5378,6 +5523,7 @@ cmd_info_full:                  ; `i`: C=0, the full map
 @C_show:
         jsr show_theme_colors
         jmp io_clear_eol
+.endif
 
 @h_u:   ; u — cpu mode: a member of the build's CPU set, or just the list
         lda rp_ptr              ; rp_ptr at the word (CSE's own line_buf)
