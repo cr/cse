@@ -12,7 +12,7 @@
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
 | [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one in the VIC-II personality) |
 | [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
 
 Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the banks session, the newest ROM: a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's.
 
@@ -45,7 +45,7 @@ matrix, and the stepping machinery as a whole.
 both ZP save buffers seeded: `userland_zp_buf` / `kernel_zp_buf`
 `[$00] = $2F`, `[$01] = $36` (c64; m65 § below).  The breakpoint table
 is not touched.
-**Clobbers:** A, X
+**Clobbers:** A, X (m65: and Y, `seed_bank_state`'s)
 
 Called by `_main` at cold init and by `hw_reinit_body`
 (`cse_recover`).  The breakpoint table is zeroed only at cold init
@@ -99,7 +99,9 @@ lives above `$D02F`), captures the KERNAL's map record
 `0.011C–011F` (`um_kmap`) and writes the CSE map into it, then
 `$D030` (`um_d030`, the premise's `$64` in its place), the
 vectors `IIRQ` and `IBRK` (`um_vec`, the cold start's from `vec_buf`
-in their place: the KERNAL's IRQ handler, CSE's BRK entry) and the
+in their place: the KERNAL's IRQ handler, CSE's BRK entry), the
+display's selection — `$D020`, `$D021`, `$D070` (`um_vic`) — before
+the hygiene's `vic_reset` and `theme_apply` write CSE's, and the
 program's `SYSFLAGS` (`um_sysflags`)
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 Every offset derives from `FRAME_DEPTH`.
@@ -134,9 +136,11 @@ start it begins: the bank of a flat start address, 0 for a CPU one
 `um_map` the user map, the port image `$FF` / `$85`, `um_d030` = `$64`,
 `um_kmap` the user map, `um_sysflags` 0 — and, when `run_bank` ≠ 0,
 the far start's `MAP` X in `um_map` and `um_kmap` (§ return_to_userland).
-`um_vec` keeps what `bank_state_swap` captured: the KERNAL's `IIRQ`
-(CSE has the machine) — what `RUN` would leave.
-**Clobbers:** A, X (and what the KERNAL's `SYSFLAGS` call clobbers)
+`um_vec` and `um_vic` keep what `bank_state_swap` captured: the
+KERNAL's `IIRQ` (CSE has the machine), the screen's border and
+background (CSE's theme) and `$D070` = `$FF` (every return's
+`vic_reset`) — what `RUN` would leave.
+**Clobbers:** A, X, Y (and what the KERNAL's `SYSFLAGS` call clobbers)
 
 Callers: `dbg_init` (falls into it), `return_to_userland`, and
 `repl.s::cmd_step` for a cold preview (exported).
@@ -156,7 +160,8 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
 7. `PLAT_TO_USER`: on c64 X, Y, A from `reg_*` and `rti`; on m65
    `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` pushed and `jmp
    stub_user`, which installs the user's map and restores them;
-   before it, inside its `MAP` hold, `$D030`, the CPU port, the
+   before it, inside its `MAP` hold, `$D030`, the border, the
+   background and `$D070` (`um_vic`), the CPU port, the
    KERNAL's map record (`um_kmap`) and `IIRQ` and `IBRK` (`um_vec`)
    are the user's again — the vectors inside the hold, so no IRQ finds
    the program's handler under CSE's map
@@ -225,8 +230,8 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes; 21 on m65):** the m65 adds `um_kmap`,
-`um_sysflags`, `um_vec` and `run_bank`.
+**State** — **BSS (11 bytes; 24 on m65):** the m65 adds `um_kmap`,
+`um_sysflags`, `um_vic`, `um_vec` and `run_bank`.
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -239,6 +244,7 @@ Callers: as `step_next_pc`.
 | `_rtu_need_sentinel` | 1 | no | per call: 1 from `return_to_userland`, 0 from `restore_userland_state`; read by `_rtu_body` |
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
+| `um_vic` | 3 (m65 only) | no (debug labels: tests) | the program's `$D020`, `$D021`, `$D070`, captured with the bank state |
 | `um_vec` | 4 (m65 only) | no (debug labels: tests) | the program's `IIRQ` and `IBRK` (`0.0314–0317`), captured with the bank state |
 | `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
 

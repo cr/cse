@@ -843,3 +843,36 @@ def test_a_programs_irq_vector_is_swapped_out_while_cse_runs(emu):
     emu.cpu.sp = 0x100 | STACK_TOP
     run_user(emu, CODE)
     assert m.read_flat(0x1700) | m.read_flat(0x1701) << 8 == kernals
+
+
+SELECTION = (0xD020, 0xD021, 0xD070)    # border, background, palette banks
+
+
+def test_a_programs_display_selection_survives_a_break(emu):
+    """userland_contract.md § 2 On m65: border, background and $D070 are
+    captured with the bank state; CSE shows its theme and bank 3
+    meanwhile; `c` gives the program its own back; a fresh start gets
+    what the screen shows (the theme, $FF)."""
+    ready(emu)
+    m = emu.memory
+    mine = (0x02, 0x05, 0x1B)
+    code = []
+    for reg, v in zip(SELECTION, mine):                 # LDA #v · STA reg
+        code += [0xA9, v, 0x8D, reg & 0xFF, reg >> 8]
+    code += [0x00, 0x42]                                # BRK
+    readback = []
+    for k, reg in enumerate(SELECTION):                 # LDA reg · STA $1700+k
+        readback += [0xAD, reg & 0xFF, reg >> 8, 0x8D, k, 0x17]
+    user_code(emu, code + readback + [0x60], at=CODE)
+    run_user(emu, CODE, stop="main_loop_top")
+    assert m[emu.cell("dbg_reason")] == DBG_BRK
+    cses = (m[emu.cell("theme_border")], m[emu.cell("theme_bg")], 0xFF)
+    assert tuple(m[r] for r in SELECTION) == cses
+    emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
+    resume(emu, stop="main_loop_top")
+    assert m[emu.cell("dbg_reason")] == DBG_RTS
+    assert tuple(m.read_flat(0x1700 + k) for k in range(3)) == mine
+    user_code(emu, readback + [0x60], at=CODE)          # a fresh start
+    emu.cpu.sp = 0x100 | STACK_TOP
+    run_user(emu, CODE, stop="main_loop_top")
+    assert tuple(m.read_flat(0x1700 + k) for k in range(3)) == cses

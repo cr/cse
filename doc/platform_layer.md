@@ -462,14 +462,15 @@ user's registers, P and SP, in the user machine of
 | Platform | `PLAT_TO_USER` | User → kernel |
 |---|---|---|
 | c64 | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `rti` | the vectors reach the handlers directly |
-| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the CPU port, the KERNAL's map record and `IIRQ` back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
+| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ` back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
 
 **The user's bank state (m65).**  The debugger is transparent to the
 program's banking as it is to its registers: a break captures the
 **bank state** — the `MAP` setting (both halves' offsets, selection
 masks and megabytes), the CPU port (`$00`, `$01`) and `$D030` — and
-the resume installs exactly that state again; with it travels the IRQ
-vector `IIRQ`, which CSE replaces by the KERNAL's while it has the
+the resume installs exactly that state again; with it travel the
+display's selection (`$D020`, `$D021`, `$D070`) and the IRQ vector
+`IIRQ`, which CSE replaces by the KERNAL's while it has the
 machine.  A program cannot be
 expected to tell the kernel how it mapped (the KERNAL's own
 convention, that whoever sets `MAP` keeps its record — book I-31,
@@ -489,8 +490,8 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   path, then knocks the I/O back to the VIC-IV personality (a program
   may have left the VIC-II's or the VIC-III's, which hide every
   register CSE uses above `$D02F`), saves `$D030` and sets the
-  premise's (`$64`), and saves `IIRQ` and `IBRK` and sets the cold
-  start's (`vec_buf`: the KERNAL's IRQ handler, CSE's BRK entry).  The
+  premise's (`$64`), saves the display's selection, and saves `IIRQ`
+  and `IBRK` and sets the cold start's (`vec_buf`: the KERNAL's IRQ handler, CSE's BRK entry).  The
   stub's switch to the CSE map is the two-`MAP` form — megabytes 0,
   then the CSE map — because a megabyte outlasts a one-`MAP` switch
   (book 14-40): a program's megabyte would otherwise move CSE's code
@@ -498,7 +499,8 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
 - **Install** (`PLAT_TO_USER` and `stub_user`): first a `MAP` of the
   CSE map onto itself, which holds IRQ and NMI off until `stub_user`'s
   `EOM` (recorded); then `in_userland` (on m65 set here, inside
-  the hold); `$D030`, then the CPU port, then the KERNAL's map record
+  the hold); `$D030` and the display's selection, then the CPU port,
+  then the KERNAL's map record
   and the vectors back to the captured values while the kernel's code is still mapped
   (none moves the CSE map's code and data windows, which `MAP`
   places); the map in `stub_user`, megabytes first, then offsets and

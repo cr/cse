@@ -164,7 +164,12 @@ The four tiers, for a program run under CSE on the MEGA65
   the program's own mapping resumes inside it; its `SYSFLAGS`
   (function-key macros and the keyboard locks) and the KERNAL's map
   record (`0.011C–011F`, the map the KERNAL's far calls return to),
-  likewise; the **IRQ vector** `IIRQ` (`$0314`), likewise: while CSE
+  likewise; the **display's selection** — the border and background
+  colours (`$D020`, `$D021`) and the palette bank select (`$D070`: the
+  palette the text, the bitmaps and the sprites take, and the one the
+  CPU sees at `$D100–$D3FF`) — likewise, so `c`, `t` and `o` continue
+  in the program's colours (CSE shows its theme in palette bank 3
+  meanwhile); the **IRQ vector** `IIRQ` (`$0314`), likewise: while CSE
   has the machine the KERNAL's own IRQ handler is in place, so a
   program's IRQ code does not run behind the debugger's back, and the
   resume puts the program's back; base page 0 entirely, wherever `B` points — CSE never
@@ -183,15 +188,14 @@ The four tiers, for a program run under CSE on the MEGA65
   the VIC-IV text-mode registers CSE writes back on every return
   (`vic_reset`: the register set the KERNAL leaves for the current
   mode, HOTREG on first, the character pointer written, the palette
-  bank select `$D070` = `$FF`, sprites off — a program's text or bitmap
-  mode, its screen,
+  bank select `$D070` = `$FF` while CSE runs (the program's comes back,
+  above), sprites off — a program's text or bitmap mode, its screen,
   character-set and colour-RAM pointers, its row and column counts,
   its attributes (`$D031`), `$D054`, and the border and text
   positions the hot registers re-derive do not survive a break: `c`
   resumes the program in CSE's text mode) and with them the CPU speed
   (`$D031` FAST, `$D054` VFAST: a program resumes at 40 MHz); the
-  border and background colours (the theme); the KERNAL screen
-  editor's modes and window (`ESC O`, `HOME HOME`: quote and insert
+  KERNAL screen editor's modes and window (`ESC O`, `HOME HOME`: quote and insert
   mode off, the full screen) and the keys typed while the program
   ran; the KERNAL's base page `$90–$FA`, which its IRQ and the calls
   CSE makes write (`BSOUT` and `PLOT` alone: `$C4 $C5 $DA $E0 $E1 $E8
@@ -227,7 +231,8 @@ The four tiers, for a program run under CSE on the MEGA65
 A fresh start (`j`, `g`) does not take the last run's bank state: it
 installs the run premise's — the user map, the port `$FF` / `$85`,
 `$D030` = `$64`, `SYSFLAGS` = `$00`, the KERNAL's map record the user
-map, the KERNAL's `IIRQ` — as `RUN` would.
+map, `$D070` = `$FF`, the border and background the screen shows
+(CSE's theme), the KERNAL's `IIRQ` — as `RUN` would.
 
 ## 3. Memory regions
 

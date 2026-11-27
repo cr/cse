@@ -58,6 +58,10 @@ with `theme_fg`.  The return from a program applies only this
 the rows on the screen keep their colours — a trace's rows, `d`'s —
 and what CSE prints afterwards carries its own (every cell CSE writes
 gets a colour, [cse_io.md § Colour on m65](cse_io.md#colour-on-m65)).
+On the return from a program the border and background `theme_apply`
+overwrites are the program's no longer: `bank_state_swap` took them
+first, and the resume puts them back
+([debugger.md § save_userland_state](debugger.md#save_userland_state)).
 The colours are palette indices: what they look like is palette bank
 3's entries, which CSE never writes
 ([userland_contract.md § 2 On m65](../userland_contract.md#on-m65)).
@@ -182,7 +186,9 @@ legacy VIC bank from `$DD00`) and the palette bank select
 `$D070` = `$FF` (text, bitmaps, sprites and the CPU's view in bank 3,
 as BASIC 65 leaves them; banks 0–2 are black after a boot); sprites
 off, then `$0E` (the lower/upper-case set) through `BSOUT`; the
-screen's content is kept and `$D01A` is left to the KERNAL.
+screen's content is kept and `$D01A` is left to the KERNAL.  The
+program's `$D070` is not lost: `bank_state_swap` took it before
+([debugger.md § save_userland_state](debugger.md#save_userland_state)).
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —
 it tail-calls `CHROUT`)
 

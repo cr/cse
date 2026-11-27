@@ -338,8 +338,9 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; stack.  c64: the registers from the snapshot, RTI (in_userland set
 ; before).  m65: a MAP of the CSE map onto itself first — MAP holds
 ; IRQ and NMI off until stub_user's EOM, so nothing breaks in before
-; the user's map is in place; then in_userland; $D030 and the CPU
-; port back to the user's while the kernel's code is still mapped;
+; the user's map is in place; then in_userland; $D030, the display's
+; selection and the CPU port back to the user's while the kernel's code
+; is still mapped;
 ; the registers and the second MAP's operands (offsets, masks) pushed
 ; for stub_user, the megabyte operands in A X Y Z; into the stub.
 .macro PLAT_TO_USER
@@ -358,6 +359,12 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         sta in_userland
         lda um_d030
         sta D030_ROMBANK
+        ldx #2                      ; the display's selection
+:       ldy vic_sel,x
+        lda um_vic,x
+        sta VIC_BASE,y
+        dex
+        bpl :-
         lda userland_zp_buf + CPU_DDR
         sta a:CPU_DDR
         lda userland_zp_buf + CPU_PORT

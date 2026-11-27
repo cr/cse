@@ -137,6 +137,7 @@ STEP_STATE_SIZE = _step_state_end - brk_pc
 um_kmap:        .res 4          ; the program's KERNAL map record and
 um_sysflags:    .res 1          ;   its SYSFLAGS: its bank state
 um_vec:         .res 4          ; its IIRQ and IBRK (0.0314-0317)
+um_vic:         .res 3          ; its $D020 $D021 $D070 (vic_sel)
 .endif
 
 ; ── CODE ───────────────────────────────────────────────────────────────
@@ -148,7 +149,7 @@ um_vec:         .res 4          ; its IIRQ and IBRK (0.0314-0317)
 ; reg_sp = $FF, seed CPU-port bytes in both ZP backup buffers.  The
 ; breakpoint table is NOT touched: _main zeroes it once (bp_init) and
 ; it survives cse_recover (memory_design.md § Breakpoint invariant).
-; Clobbers: A, X.
+; Clobbers: A, X (m65: and Y, seed_bank_state's).
 ;
 .ifdef PLATFORM_M65
 REG_SHADOWS = 7
@@ -220,7 +221,7 @@ dbg_init:
 ; map in the KERNAL's map record, SYSFLAGS 0 — after bank_state_swap
 ; has put CSE's in place (what it captures, the seed overwrites).
 ; um_map, userland_zp_buf and um_d030 are contiguous in CSE's base page
-; (zp.s); um_kmap and um_sysflags in debugger.s's BSS.  Clobbers: A, X.
+; (zp.s); um_kmap and um_sysflags in debugger.s's BSS.  Clobbers: A, X, Y.
 BANK_STATE_SIZE = 6 + ZP_SAVE_LEN + 1
 seed_bank_state:
         jsr bank_state_swap     ; CSE's record and $D030 (the cold start's)
@@ -252,6 +253,9 @@ kmap_user:                      ; um_kmap, um_sysflags
         .byte MAP_USER_A, MAP_USER_X, MAP_USER_Y, MAP_USER_Z, 0
 kmap_cse_rec:
         .byte MAP_CSE_A, MAP_CSE_X, MAP_CSE_Y, MAP_CSE_Z
+vic_sel:                        ; the display's selection, um_vic's order
+        .byte $20, $21, $70     ;   (VIC_BASE offsets: border, background,
+                                ;   palette banks)
 .segment "CODE"
 
 .endif
@@ -362,10 +366,10 @@ save_userland_state:
 ; calls) MAPs back to CSE, with the vectors IIRQ and IBRK the cold
 ; start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ code
 ; does not run under the CSE map; CSE's BRK entry), then the premise's
-; $D030 before the kernel
-; uses the interface ROM.  CSE's SYSFLAGS bits come with the hygiene.
-; At every break, and first in seed_bank_state (the cold start's).
-; Clobbers: A, X.
+; $D030 before the kernel uses the interface ROM; the display's
+; selection ($D020 $D021 $D070) into um_vic before the hygiene writes
+; CSE's.  CSE's SYSFLAGS bits come with the hygiene.  At every break, and
+; first in seed_bank_state (the cold start's).  Clobbers: A, X, Y.
 bank_state_swap:
         lda #VIC4_KEY0
         sta VIC_KEY
@@ -386,6 +390,12 @@ bank_state_swap:
         sta um_d030
         lda #D030_SEED
         sta D030_ROMBANK
+        ldx #2                  ; the display's selection
+@v:     ldy vic_sel,x
+        lda VIC_BASE,y
+        sta um_vic,x
+        dex
+        bpl @v
         sec
         KCALL SYSFLAGS
         sta um_sysflags

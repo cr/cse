@@ -1036,9 +1036,13 @@ budget raise goes first.  The C64 builds are unchanged.
   test_m65_break.py `test_a_programs_irq_handler_stands_still_at_the_prompt`
   (failed before: the session lost) — `machine` now lets CSE start
   first, so the REPL can draw after a break.
-- [ ] **S7 — the display's selection travels with the bank state**
+- [x] **S7 — the display's selection travels with the bank state**
   (R3): `$D020`, `$D021`, `$D070` captured at a break, put back at the
   resume; today `c` resumes the program in CSE's colours.
+  **Done 2026-11-27.**  **Measured:** m65 29 626 → 29 657 B (+31, as
+  estimated); BSS +3 (`um_vic`).  Test: test_m65_debugger.py
+  `test_a_programs_display_selection_survives_a_break` (failed before:
+  the program read CSE's colours after `c`).
 - [ ] **S8 — the voices of all four SIDs gated** (H3): SIDs 2–4's
   notes sound on at the prompt today.
 - [ ] **S9 — a break from outside page 1** (A2 T2): `;!stk 0`, the
