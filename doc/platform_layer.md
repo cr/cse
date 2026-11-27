@@ -484,7 +484,10 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   program banked out; `hyppo_get_mapping` into the first six bytes of
   CSE's base page (the trap writes at a page start: `0.1F00`).
   `save_userland_state`, which both handlers call on their userland
-  path, then saves `$D030` and sets the premise's (`$64`).  The
+  path, then knocks the I/O back to the VIC-IV personality (a program
+  may have left the VIC-II's or the VIC-III's, which hide every
+  register CSE uses above `$D02F`), saves `$D030` and sets the
+  premise's (`$64`).  The
   stub's switch to the CSE map is the two-`MAP` form — megabytes 0,
   then the CSE map — because a megabyte outlasts a one-`MAP` switch
   (book 14-40): a program's megabyte would otherwise move CSE's code

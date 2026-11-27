@@ -353,12 +353,19 @@ save_userland_state:
 ; ── bank_state_swap (m65) ───────────────────────────────────────────
 ; The bank state the kernel holds (platform_layer.md § User
 ; transitions): the program's into um_kmap, um_d030 and um_sysflags,
-; CSE's in place — the CSE map into the KERNAL's map record first, so
-; a KERNAL far call (CBDOS's disk calls) MAPs back to CSE, then the
-; premise's $D030 before the kernel uses the interface ROM.  CSE's
-; SYSFLAGS bits come with the hygiene.  At every break, and first in
-; seed_bank_state (the cold start's).  Clobbers: A, X.
+; CSE's in place — the I/O knocked back to the VIC-IV personality first
+; (a program may have left the VIC-II's or VIC-III's, which hide every
+; register above $D02F: $D030, the VIC-IV set, the DMA), then the CSE
+; map into the KERNAL's map record, so a KERNAL far call (CBDOS's disk
+; calls) MAPs back to CSE, then the premise's $D030 before the kernel
+; uses the interface ROM.  CSE's SYSFLAGS bits come with the hygiene.
+; At every break, and first in seed_bank_state (the cold start's).
+; Clobbers: A, X.
 bank_state_swap:
+        lda #VIC4_KEY0
+        sta VIC_KEY
+        lda #VIC4_KEY1
+        sta VIC_KEY
         ldx #3
 @k:     lda KMAP_REC,x
         sta um_kmap,x

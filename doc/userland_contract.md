@@ -169,7 +169,10 @@ The four tiers, for a program run under CSE on the MEGA65
   stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the
   program region, bank 1 above the DOS buffers, banks 4 and 5, the
   Attic RAM.
-- **Clobbered:** the screen and the colour RAM of the current mode
+- **Clobbered:** the I/O personality — CSE needs the VIC-IV's and
+  knocks it back on at every break (a program left in the VIC-II or
+  VIC-III personality resumes in the VIC-IV's); the screen and the
+  colour RAM of the current mode
   (`0.0800` and its colour RAM, `4.0800` in 80 × 50) — CSE writes the
   REPL there, a colour with every cell, and a program's `BSOUT`
   output stays visible as on c64; the colour RAM is not refilled on
@@ -200,7 +203,7 @@ The four tiers, for a program run under CSE on the MEGA65
   (their latches and interrupt masks are write-only, so CSE neither
   reads nor writes them), and a raster compare a program set stays
   set while the KERNAL's IRQ serves it.
-- **Untouched:** the I/O personality; the palette RAM (`$D100–$D3FF`,
+- **Untouched:** the palette RAM (`$D100–$D3FF`,
   all four banks): CSE never writes it, so a program's colours survive
   a break; but CSE's screen is drawn in bank 3, the bank a program
   writes when it leaves `$D070` alone (and BASIC 65's `PALETTE

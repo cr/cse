@@ -199,6 +199,9 @@ HYPPO_GET_MAPPING = $74             ; via HYPPO_TRAP; Y = the page: MAP's
 DDR_SEED        = $FF               ; the run premise's port: the kernel's
 PORT_SEED       = $85               ;   while CSE runs, and a fresh start's
 D030_ROMBANK    = $D030             ; VIC-III ROM banking
+VIC_KEY         = $D02F             ; the I/O personality: two writes, the
+VIC4_KEY0       = $47               ;   VIC-IV's $47 $53 (VIC-III $A5 $96,
+VIC4_KEY1       = $53               ;   any other pair the VIC-II's)
 D030_SEED       = $64               ; the run premise's
 ZP_SAVE_LEN     = 2                 ; the user-ZP view's image: the CPU
                                     ;   port, $00-$01 (userland_zp_buf)

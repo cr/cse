@@ -21,7 +21,8 @@ the first P2 body on the way back.
 - The machine state M65Emu does not model (userland_contract.md § 2
   On m65; a second boot, `machine`): each program breaks and CSE runs
   on to `main_loop_top` — a program in VIC bank 1 (`$DD00`) leaves
-  CSE's character pointer CSE's.
+  CSE's character pointer CSE's; one in the VIC-II personality
+  (`$D02F`) reaches the prompt (it hung in the KERNAL).
 
 Not collected by a plain `pytest` (testpaths); run it by path:
 
@@ -176,6 +177,8 @@ IO = 0xFFD3000                   # the I/O as xmega65's monitor reads it
 # VIC bank 1 ($DD00 bits 1-0 = %10), then BRK
 VIC_BANK_1 = [0xAD, 0x00, 0xDD, 0x29, 0xFC, 0x09, 0x02, 0x8D, 0x00, 0xDD,
               0x00, 0x42, 0x60]
+# the VIC-II personality ($D02F = 0), then BRK
+VIC_II = [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60]
 
 
 @pytest.fixture(scope="module", **NEWEST)
@@ -213,6 +216,13 @@ def machine(request, cse_m65_prg):
             out["vic bank 1"] = list(xm.read(IO + 0x68, 3))
             dd00 = xm.read(IO + 0xD00, 1)[0]
             xm.write(IO + 0xD00, [dd00 | 0x03])
+
+            # S5, last (a hang ends the session): the VIC-II personality
+            try:
+                run(VIC_II, timeout=8)
+                out["vic-ii prompt"] = True
+            except TimeoutError:
+                out["vic-ii prompt"] = False
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return out
@@ -222,3 +232,9 @@ def test_a_program_in_vic_bank_1_leaves_cses_charset(machine):
     """screen.md § vic_reset: the character pointer is written, not
     re-derived from $DD00 (bank 1 would put it at $5800)."""
     assert machine["vic bank 1"] == [0x00, 0x18, 0x00]
+
+
+def test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt(machine):
+    """debugger.md § save_userland_state: the VIC-IV knock comes first;
+    without it the break hung in the KERNAL (both ROMs)."""
+    assert machine["vic-ii prompt"]

@@ -1014,10 +1014,16 @@ budget raise goes first.  The C64 builds are unchanged.
   test_m65_break.py `test_a_program_in_vic_bank_1_leaves_cses_charset`
   (failed before: `$D069` = `$58`), on a second boot, `machine`,
   which S5 and S6 share.
-- [ ] **S5 — the VIC-IV personality knocked back at a break** (H1):
+- [x] **S5 — the VIC-IV personality knocked back at a break** (H1):
   `$47 $53` to `$D02F` first in `bank_state_swap`; a program in the
   VIC-II personality breaks into a hang in the KERNAL today (xmega65,
   both ROMs).
+  **Done 2026-11-27.**  **Measured:** m65 29 598 → 29 608 B (+10, as
+  estimated).  Tests: test_m65_debugger.py
+  `test_a_program_in_the_vic_ii_personality_breaks_into_cse` (the I/O
+  stayed VIC-II), Tier X test_m65_break.py
+  `test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt` (the
+  hang) — both failed before.
 - [ ] **S6 — `IIRQ` swapped at a break** (H2): the KERNAL's handler
   (`vec_buf`, the table the cold start read) while CSE has the machine, the
   program's back inside `PLAT_TO_USER`'s hold; today a program's IRQ

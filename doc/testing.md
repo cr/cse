@@ -770,7 +770,7 @@ machine they check is
   the port back as it set them.  A second boot runs programs that
   leave machine state M65Emu does not model and breaks them on to
   `main_loop_top`: one in VIC bank 1 (`$DD00`) leaves CSE's character
-  pointer CSE's.
+  pointer CSE's; one in the VIC-II personality reaches the prompt.
 - **The REPL on m65** (`test_m65_repl.py`, `test_m65_source_editor.py`,
   the newest ROM; the cold start, the mode switches and the KERNAL's
   screen calls on each ROM).  The m65 PRG runs its whole cold start on M65Emu (`_main`
