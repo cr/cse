@@ -28,9 +28,10 @@ states the seam's contract and points there.
 | [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0 and 4 (2 and 3 take the same path), `FAR_BANK`, `PLAT_SETBNK` |
 | [`dev/m65_macros_test.s`](../dev/m65_macros_test.s), [`dev/m65_test.cfg`](../dev/m65_test.cfg) | test helper — the m65 macro bundle, and the linker config of every m65 test bundle (base page at `0.1F00`, code and data at `$4000`; the m65-45gs02 `asm_core` and `dasm` bundles too) |
 | [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM, bank 4; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
-| [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through the boot session's typed REPL script in xmega65, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
 | [`tests/unit/test_m45_ops.py`](../tests/unit/test_m45_ops.py) | test contract — each raw-byte macro is the compendium's encoding of its instruction |
 | [`tests/m65emu/m45_ops.py`](../tests/m65emu/m45_ops.py) | test helper — the macros assembled and decoded: clean mode's allowed keys |
+
+Also in Tier X ([`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py), owned by build_system.md): the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through the boot session's typed REPL script in xmega65, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)).
 
 
 ## The rule

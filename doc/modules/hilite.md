@@ -8,7 +8,8 @@
 |------|------|
 | [`src/hilite.s`](../../src/hilite.s) | implementation |
 | [`tests/integration/test_m65_hilite.py`](../../tests/integration/test_m65_hilite.py) | test contract |
-| [`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py) | test contract (Tier X, the banks session, the newest ROM) — the same keys in xmega65 and M65Emu leave the same colour RAM (`d`, a source line in the editor); no attribute bit but bold (colours 16–31) |
+
+Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the same keys in xmega65 and M65Emu leave the same colour RAM (`d`, a source line in the editor); no attribute bit but bold (colours 16–31).
 
 ## Purpose
 
