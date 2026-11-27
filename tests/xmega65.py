@@ -102,6 +102,7 @@ _PROMPT = b"\r\n.\r\n"
 
 
 ADDKEY = 0xFF4A                 # the KERNAL's: a key into its buffer
+NDX = 0x00D0                    # the KERNAL's keyboard buffer count (base page 0)
 DRIVER = 0x1E00                 # 0.1E00, a test's driver code: free for
                                 # programs, the same in BASIC 65's map and CSE's
 CHIP_ROM = slice(0x20000, 0x40000)  # the ROM in chip RAM: banks 2-3
@@ -343,6 +344,19 @@ class XMega65:
         back = self.regs()["pc"]
         self.write(at, addkey_driver(keys, back))
         self.cmd(f"g {at:x}")
+
+    def type_key(self, key, loop, idle=(), timeout=60, tries=200):
+        """Type one key and run on to `loop` until it is taken: the
+        KERNAL's buffer empty (`NDX`) and every linear address in `idle`
+        0 (a program's own lookahead).  A stop at `loop` alone can come
+        before the KERNAL hands the key over (seen on ROM 920421 after a
+        mode switch)."""
+        self.addkeys([key])
+        for _ in range(tries):
+            self.run_to(loop, timeout=timeout)
+            if self.read_cpu(NDX, 1)[0] == 0 and all(self.read(a, 1)[0] == 0 for a in idle):
+                return
+        raise TimeoutError(f"key ${key:02X} not taken at ${loop:04X}")
 
     def mounted_d81(self):
         """The D81 copy xmega65 has on unit 8 (its writes land there)."""

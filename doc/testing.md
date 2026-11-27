@@ -139,7 +139,12 @@ fixture per ROM that has an M65Emu snapshot):
   breakpoint — a hit is reported unprompted, after one more
   instruction).  The monitor cannot type a key: `addkeys()` plants a
   driver in bank 0 that `ADDKEY`s the keys into the KERNAL keyboard
-  buffer and returns to where the CPU stopped.  `s` and `m` address
+  buffer and returns to where the CPU stopped; `type_key()` types one
+  key and runs on to the program's loop until the key is taken — the
+  KERNAL's buffer count (`$D0`) 0 and the program's own lookahead
+  empty — since a stop at the loop alone can come before the KERNAL
+  hands the key over (ROM 920421 after a mode switch, 2026-11-27).
+  `s` and `m` address
   linear (28-bit) memory; the CPU's mapped view is the `777xxxx`
   range.  The socket path is relative to the run directory, because a
   Unix-domain socket path is limited to 104 characters and xmega65

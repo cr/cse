@@ -190,8 +190,7 @@ def typed_run(snap_dir, cse_m65_prg, script, work, peek=(), finish=None, poke=()
             got = [screen_text(xm.read, *geometry_of(xm.read, s))]
             for keys in script:
                 for k in keys:
-                    xm.addkeys([k])
-                    xm.run_to(s("main_loop"))
+                    xm.type_key(k, s("main_loop"), idle=[CSE_BP << 8 | s("io_key")])
                 got.append(screen_text(xm.read, *geometry_of(xm.read, s)))
             got_peek = [list(xm.read(a, n)) for a, n in peek]
             end = finish(xm, s, snap) if finish else {}

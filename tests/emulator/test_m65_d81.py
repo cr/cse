@@ -12,8 +12,8 @@ On each ROM that has an M65Emu snapshot, a D81 written by c1541 as
 stub as "autoboot.c65" (dev/m65_autoboot.py, tokenised by `petcat
 -w65`), here for MATRIX (005), not the build's theme — is mounted on
 unit 8 — CBDOS's, which M65Emu does not model — and xmega65 boots it.
-Typed as test_m65_boot.py types (`addkeys()`, one key, then on to
-main_loop):
+Typed as test_m65_boot.py types (`type_key()`: one key, then on to
+main_loop until it is taken):
 
 - the D81 starts CSE to the prompt, through the stub: CSE's twelve
   colours are the stub's POKEs (loader.md § The m65 sequence, the
@@ -101,8 +101,8 @@ def run(request, cse_m65_prg):
 
             def typed(keys):
                 for k in keys:
-                    xm.addkeys([k])
-                    xm.run_to(s("main_loop"), timeout=120)
+                    xm.type_key(k, s("main_loop"), idle=[CSE_BP << 8 | s("io_key")],
+                                timeout=120)
                 return screen(xm)
 
             out["dir"] = typed(b"$\r")
