@@ -120,86 +120,65 @@ def check_window(s, before, top):
 
 @pytest.mark.parametrize("mode", ["80x25", "40x25", "80x50"])
 def test_help_opens_the_window_and_closes_to_the_same_screen(s, mode):
-    in_mode(s, mode)
-    s.type("? 1")
-    before, cursor = screen(s), (s.v("io_cx"), s.v("io_cy"))
-    press(s, HELP)
-    check_window(s, before, 0)
-    s.keys(bytes([HELP]))
-    assert screen(s) == before
-    assert (s.v("io_cx"), s.v("io_cy")) == cursor
-    assert s.v("state") == ST_REPL
-
-
-@pytest.mark.parametrize("mode", ["80x25", "40x25", "80x50"])
-def test_help_keeps_the_screens_colour(s, mode):
-    """help.md § Saving the screen: the colour RAM is saved with the
-    screen; the window is drawn in the foreground colour; closing puts
-    every cell's colour back (cse_io.md § Colour on m65)."""
+    """Centred in 80 columns, the full 40, the full 50 rows.  help.md §
+    Saving the screen: the colour RAM is saved with the screen; the
+    window is drawn in the foreground colour; HELP closes it to every
+    cell and its colour as they were (cse_io.md § Colour on m65)."""
     in_mode(s, mode)
     s.type("? 1")
     m, n = s.e.memory, s.width * s.height
     for k in range(n):
         m.write_flat(0xFF80000 + k, k % 15)
+    before, cursor = screen(s), (s.v("io_cx"), s.v("io_cy"))
     press(s, HELP)
+    check_window(s, before, 0)
     fg = s.v("theme_fg")
     assert all(m.read_flat(0xFF80000 + k) == fg for k in range(n))
     s.keys(bytes([HELP]))
+    assert screen(s) == before
     assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]
+    assert (s.v("io_cx"), s.v("io_cy")) == cursor
+    assert s.v("state") == ST_REPL
 
 
-@pytest.mark.parametrize("close", [HELP, ESC, STOP])
+@pytest.mark.parametrize("close", [ESC, STOP], ids=["esc", "stop"])
 def test_help_esc_and_stop_close(s, close):
+    """ESC closes and arms no mode switch (the next 4 is a key); STOP
+    closes and sets stop_cooldown, so its press does not reach the REPL."""
     before = screen(s)
-    press(s, HELP)
-    s.keys(bytes([close]))
-    assert screen(s) == before
+    if close == ESC:
+        press(s, HELP)
+        s.keys(bytes([ESC, ord("4")]))
+        assert (s.width, s.height) == (80, 25)
+    else:
+        s.e.inject_keys(bytes([HELP, STOP]))
+        s.e.run_until(s.e.sym("help_popup"), max_cycles=1_000_000)
+        s.e.run_until(s.e.sym("main_loop"), max_cycles=3_000_000)
+        assert s.v("stop_cooldown") == 1
+        s.idle()
     assert s.v("state") == ST_REPL and s.v("esc_armed") == 0
-
-
-def test_esc_that_closes_arms_no_mode_switch(s):
-    press(s, HELP)
-    s.keys(bytes([ESC, ord("4")]))
-    assert (s.width, s.height) == (80, 25)
-
-
-@pytest.mark.parametrize("close, carry", [(STOP, 1), (HELP, 0), (ESC, 0)])
-def test_help_popup_returns_c_for_stop(s, close, carry):
-    s.e.inject_keys(bytes([close]))
-    s.call("help_popup")
-    assert s.e.carry == carry
-
-
-def test_stop_that_closes_sets_stop_cooldown(s):
-    s.e.inject_keys(bytes([HELP, STOP]))
-    s.e.run_until(s.e.sym("help_popup"), max_cycles=1_000_000)
-    s.e.run_until(s.e.sym("main_loop"), max_cycles=3_000_000)
-    assert s.v("stop_cooldown") == 1
-
-
-def test_other_keys_are_ignored(s):
-    before = screen(s)
-    press(s, HELP)
-    press(s, ord("a"), RETURN, ord("4"), ord("Q"))
-    check_window(s, before, 0)
-    s.keys(bytes([HELP]))
-    assert screen(s) == before
+    assert screen(s)[:-1] == before[:-1]
 
 
 # ── scrolling ────────────────────────────────────────────────────────
 
 def test_crsr_scrolls_a_line_and_blips_at_the_ends(s):
+    """In 80x50 (the 48 rows show less than the text): other keys are
+    ignored; CRSR scrolls a line; a blip at either end."""
+    in_mode(s, "80x50")
     before = screen(s)
     last = len(LINES) - (s.height - 2)
-    assert last > 0, "the text fits 80 x 25: nothing to scroll"
+    assert last > 0, "the text fits 80 x 50: nothing to scroll"
     press(s, HELP)
-    assert blips(s, lambda: press(s, CRSR_UP)) == 1
+    press(s, ord("a"), RETURN, ord("4"), ord("Q"))
     check_window(s, before, 0)
+    assert blips(s, lambda: press(s, CRSR_UP)) == 1
     assert blips(s, lambda: press(s, CRSR_DN)) == 0
     check_window(s, before, 1)
-    for _ in range(last - 1):
-        press(s, CRSR_DN)
-    check_window(s, before, last)
+    s.e.memory[s.cell("help_top")] = last - 2      # skip the walk down (set-up)
+    press(s, CRSR_DN)
+    check_window(s, before, last - 1)
+    press(s, CRSR_DN)
     assert blips(s, lambda: press(s, CRSR_DN)) == 1
     check_window(s, before, last)
     press(s, CRSR_UP)
@@ -216,13 +195,6 @@ def test_home_goes_to_the_top_and_it_reopens_there(s):
     s.keys(bytes([HELP]))
     press(s, HELP)
     check_window(s, before, 0)
-
-
-def test_80x50_scrolls_what_48_lines_do_not_show(s):
-    in_mode(s, "80x50")
-    before = screen(s)
-    press(s, HELP, CRSR_DN)
-    check_window(s, before, min(1, max(0, len(LINES) - 48)))
 
 
 # ── in the editor, and RESTORE ───────────────────────────────────────

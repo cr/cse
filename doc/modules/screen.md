@@ -8,7 +8,7 @@
 |------|------|
 | [`src/screen.s`](../../src/screen.s) | implementation |
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene, the default theme |
+| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
 
 ## Interface
 
@@ -151,14 +151,12 @@ mid-update.  It is not on the `reset_screen` path (cold init, `x`,
 content and must survive, and a kernel-mode NMI cannot interrupt a
 CHROUT.
 
-Mechanism witness:
-[tests/integration/test_screen.py::TestPlotAgainstCorruptLdtb1](../../tests/integration/test_screen.py),
-in py65 against the real C64 KERNAL ROM.  After a clean-LDTB1
-reference, two tests reproduce the drift: a logical-line corruption
-(PLOT(10,5) lands on row 9 col 45 instead of row 10 col 5) and a
-page corruption (a flat `$80` fill: every row's page reads `$04`);
-the last two confirm that `kernal_screen_reset` restores clean PLOT
-behaviour and writes the per-row pages.
+Test:
+[tests/integration/test_screen.py](../../tests/integration/test_screen.py)
+`TestKernalScreenReset`, against the real C64 KERNAL ROM: the reset
+state, and `test_then_plot_lands_on_the_row` — PLOT recovered from both
+corruptions (a logical-line one, which put PLOT(10,5) on row 9 col 45,
+and a page one, a flat `$80` fill).
 
 ### vic_reset
 **In:** none
@@ -219,8 +217,13 @@ ORANGE among the named themes), light red (error lines).  The rule is
 applied ahead of time, per background colour:
 `hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
 bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
-without an accent), `hl_colour` the accent itself; the tests derive
-both from the RGB.
+without an accent), `hl_colour` the accent itself.  The oracle is the
+boot stub's generator (`dev/m65_autoboot.py`, which derives the rule
+from the RGB): `test_m65_theme.py`'s `test_the_palette_rule` holds
+`restore_colors` to it on one background and foreground per branch of
+the rule (an accent taken and given way on, from each half of
+`hl_reads`; both grey orders; the grey that is the foreground, and one
+too close to the background, skipped).
 
 **The user's colours.**  `hl_user` (BSS, 9 bytes) holds a colour per
 class 1–9 set by `C` (or the boot stub): a palette index, 0–31, or
@@ -234,7 +237,8 @@ chosen at run time: a foreground at least as bright as the background
 tries 15 (light grey), 12 (grey), 11 (dark grey) in that order, a
 darker one 11, 12, 15; the first that is not the foreground itself and
 stands apart from the background (the distance rule above) is taken;
-if none, the foreground.  Brightness is `hl_luma` (0–32, Rec. 601 of
+if none, the foreground (no background and foreground in 0–15 reach
+this: the three greys never all clash).  Brightness is `hl_luma` (0–32, Rec. 601 of
 the palette's RGB); `hl_greys` holds the two orders.  On the named
 themes: 12 on CONCRETE (its foreground is 15), 11 on the four with a
 black foreground (ASPHALT, BRUCELEE, ORANGE, MUDDY), 15 on the other

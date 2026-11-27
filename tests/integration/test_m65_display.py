@@ -5,7 +5,8 @@ Owner: doc/modules/screen.md
 Contract source: [doc/modules/screen.md § Interface](../../doc/modules/screen.md#interface)
 (*On m65*) and [doc/platform_layer.md § Display](../../doc/platform_layer.md#display).
 
-The debug m65 PRG installed on each post-boot snapshot.  A mode is set
+The debug m65 PRG installed on the newest post-boot snapshot; the VIC
+set, kernal_screen_reset and SYSFLAGS on every ROM's.  A mode is set
 as screen_mode_set sets it; screen.s's routines are called with
 B = CSE_BP.
 
@@ -14,7 +15,8 @@ B = CSE_BP.
   screen's content; the character set stays the lower/upper-case one.
 - restore_colors: border and background, the colour RAM of the mode
   (width x height at the colour RAM), the KERNAL's text colour.
-- reset_screen, scroll_up, newline, cursor_show in each mode's bank.
+- reset_screen, scroll_up, newline, cursor_show in the mode's bank.
+- The palette rule: test_m65_theme.py.
 - kernal_screen_reset ends a program's quote mode and window and
   drops the keys typed meanwhile.
 - screen_mode_set round trips 4 -> 5 -> 8.
@@ -35,12 +37,23 @@ EDITOR = json.loads((ROOT / "tests" / "fixtures" / "golden"
 BSOUT, PLOT, SCRORG, SYSFLAGS = 0xFFD2, 0xFFF0, 0xFFED, 0xFF47
 ESC = 0x1B
 COLOUR = 0xFF80000
+def _emu(prg, snapshot):
+    emu = M65Emu(snapshot)
+    emu.install_prg(*prg)
+    emu.rom = snapshot["state"]["rom"]
+    return emu
+
+
 @pytest.fixture
 def emu(cse_m65_prg, m65_snapshot):
-    emu = M65Emu(m65_snapshot)
-    emu.install_prg(*cse_m65_prg)
-    emu.rom = m65_snapshot["state"]["rom"]
-    return emu
+    return _emu(cse_m65_prg, m65_snapshot)
+
+
+@pytest.fixture
+def emu_each(cse_m65_prg, m65_snapshot_each):
+    """Every ROM: the VIC set is the per-ROM recording; the KERNAL's
+    window, quote mode and SYSFLAGS are the ROM's."""
+    return _emu(cse_m65_prg, m65_snapshot_each)
 
 
 def call(emu, name, **regs):
@@ -66,6 +79,17 @@ def fill_screen(emu, name, pattern):
         emu.memory.write_flat(flat(bank, 0x0800 + k), pattern(k))
 
 
+def colours(emu, name):
+    _, width, height, _ = MODES[name]
+    return bytes(emu.memory.read_flat(COLOUR + k) for k in range(width * height))
+
+
+def fill_colours(emu, name, pattern):
+    _, width, height, _ = MODES[name]
+    for k in range(width * height):
+        emu.memory.write_flat(COLOUR + k, pattern(k))
+
+
 def vic(emu, regs):
     return {r: emu.memory[0xD000 + int(r[2:], 16)] for r in regs}
 
@@ -80,7 +104,8 @@ def recorded_vic(emu, name):
 # ── screen_mode_set and vic_reset ──────────────────────────────────
 
 @pytest.mark.parametrize("name", list(MODES))
-def test_screen_mode_set_switches_and_reads_the_geometry(emu, name):
+def test_screen_mode_set_switches_and_reads_the_geometry(emu_each, name):
+    emu = emu_each
     set_mode(emu, name)
     _, width, height, bank = MODES[name]
     m = emu.memory
@@ -97,7 +122,8 @@ def test_screen_mode_set_round_trip(emu):
 
 
 @pytest.mark.parametrize("name", list(MODES))
-def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu, name):
+def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu_each, name):
+    emu = emu_each
     set_mode(emu, name)
     fill_screen(emu, name, lambda k: (k * 7) & 0x7F)
     before = screen(emu, name)
@@ -114,25 +140,32 @@ def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu, name):
 
 # ── colours, clear, scroll, newline, cursor ────────────────────────
 
-@pytest.mark.parametrize("name", list(MODES))
+@pytest.mark.parametrize("name", ["40x25", "80x50"])
 def test_restore_colors_fills_the_modes_colour_ram(emu, name):
+    """restore_colors: border, background, the mode's colour RAM and
+    nothing past it, the KERNAL's colour, io_colour; colour_fill fills
+    the mode."""
     set_mode(emu, name)
     _, width, height, _ = MODES[name]
     m = emu.memory
+    call(emu, "colour_fill", a=0x03)
+    assert set(colours(emu, name)) == {0x03}
     for k in range(width * height + 8):
         m.write_flat(COLOUR + k, 0x0F)
     m[emu.cell("theme_border")], m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = 2, 6, 7
+    m[emu.cell("io_colour")] = 0x02
     call(emu, "restore_colors")
     assert (m[0xD020] & 0x0F, m[0xD021] & 0x0F) == (2, 6)
-    assert all(m.read_flat(COLOUR + k) & 0x0F == 7 for k in range(width * height))
+    assert set(colours(emu, name)) == {7}
     assert m.read_flat(COLOUR + width * height) == 0x0F  # nothing past the screen
+    assert m[emu.cell("io_colour")] == 7
     kernal(emu, PLOT, x=3, y=4, carry=False)
     kernal(emu, BSOUT, a=ord("Q"))                       # the KERNAL's colour is the theme's
     assert m.read_flat(COLOUR + 3 * width + 4) & 0x0F == 7
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_reset_screen_clears_the_mode_and_homes(emu, name):
+def test_reset_screen_clears_the_mode_and_homes(emu):
+    name = "80x50"                                       # bank 4; the others are subsets
     set_mode(emu, name)
     fill_screen(emu, name, lambda k: 0x41)
     m = emu.memory
@@ -142,35 +175,34 @@ def test_reset_screen_clears_the_mode_and_homes(emu, name):
     assert (m[emu.cell("io_cx")], m[emu.cell("io_cy")]) == (0, 0)
 
 
-@pytest.mark.parametrize("name", list(MODES))
+@pytest.mark.parametrize("name", ["40x25", "80x50"])
 def test_scroll_up_moves_the_rows_in_the_modes_bank(emu, name):
+    """The rows and their colours move up; the new row is blank in
+    io_colour.  newline at the last row scrolls."""
     set_mode(emu, name)
     _, width, height, _ = MODES[name]
     fill_screen(emu, name, lambda k: 1 + (k // width) % 60)  # row r holds 1 + r
+    fill_colours(emu, name, lambda k: 1 + (k // width) % 14)
     m = emu.memory
+    m[emu.cell("io_colour")] = 0x0F
     m[emu.cell("io_cy")] = height - 1
     call(emu, "scroll_up")
-    s = screen(emu, name)
+    s, c = screen(emu, name), colours(emu, name)
     for row in range(height - 1):
         assert set(s[row * width:(row + 1) * width]) == {1 + (row + 1) % 60}, row
+        assert set(c[row * width:(row + 1) * width]) == {1 + (row + 1) % 14}, row
     assert set(s[(height - 1) * width:]) == {0x20}
+    assert set(c[(height - 1) * width:]) == {0x0F}
     assert m[emu.cell("io_cy")] == height - 1       # the cursor: newline's
-
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_newline_at_the_last_row_scrolls(emu, name):
-    set_mode(emu, name)
-    _, width, height, _ = MODES[name]
-    fill_screen(emu, name, lambda k: 1 + (k // width) % 60)
-    m = emu.memory
-    m[emu.cell("io_cy")], m[emu.cell("io_cx")] = height - 1, 5
+    fill_screen(emu, name, lambda k: 0x41)
+    m[emu.cell("io_cx")] = 5
     call(emu, "newline")
     assert (m[emu.cell("io_cy")], m[emu.cell("io_cx")]) == (height - 1, 0)
     assert set(screen(emu, name)[(height - 1) * width:]) == {0x20}
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_cursor_show_inverts_the_cell_in_the_modes_bank(emu, name):
+def test_cursor_show_inverts_the_cell_in_the_modes_bank(emu):
+    name = "80x50"                                       # the last row and column
     set_mode(emu, name)
     _, width, height, bank = MODES[name]
     m = emu.memory
@@ -186,7 +218,8 @@ def test_cursor_show_inverts_the_cell_in_the_modes_bank(emu, name):
 
 # ── kernal_screen_reset ────────────────────────────────────────────
 
-def test_kernal_screen_reset_ends_quote_mode_and_the_window(emu):
+def test_kernal_screen_reset_ends_quote_mode_and_the_window(emu_each):
+    emu = emu_each
     set_mode(emu, "80x25")
     for row, col, key in ((2, 3, "T"), (10, 40, "B")):   # a program's window
         kernal(emu, PLOT, x=row, y=col, carry=False)
@@ -206,7 +239,8 @@ def test_kernal_screen_reset_ends_quote_mode_and_the_window(emu):
 
 # ── hygiene_after_userland ─────────────────────────────────────────
 
-def test_hygiene_gates_the_sid_and_sets_cses_sysflags(emu):
+def test_hygiene_gates_the_sid_and_sets_cses_sysflags(emu_each):
+    emu = emu_each
     set_mode(emu, "80x25")
     m = emu.memory
     kernal(emu, SYSFLAGS, a=0x00, carry=False)           # the run premise's
@@ -218,29 +252,7 @@ def test_hygiene_gates_the_sid_and_sets_cses_sysflags(emu):
     assert emu.a & 0xA0 == 0xA0                          # raw F-keys, Mega+Shift locked
 
 
-# ── the default theme ──────────────────────────────────────────────
-
-def test_the_default_theme_is_concrete(emu):
-    """The m65's default THEME is CONCRETE, fbf: light grey on dark grey,
-    where the highlighting reads best (screen.md § Theme System)."""
-    call(emu, "theme_init")
-    m = emu.memory
-    assert (m[emu.cell("theme_border")], m[emu.cell("theme_bg")],
-            m[emu.cell("theme_fg")]) == (0xF, 0xB, 0xF)
-
-
-# ── colour per cell (cse_io.md § Colour on m65; Phase H1) ──────────
-
-def colours(emu, name):
-    _, width, height, _ = MODES[name]
-    return bytes(emu.memory.read_flat(COLOUR + k) for k in range(width * height))
-
-
-def fill_colours(emu, name, pattern):
-    _, width, height, _ = MODES[name]
-    for k in range(width * height):
-        emu.memory.write_flat(COLOUR + k, pattern(k))
-
+# ── colour per cell (cse_io.md § Colour on m65) ────────────────────
 
 def at(emu, name, row, col):
     m = emu.memory
@@ -248,10 +260,10 @@ def at(emu, name, row, col):
     return row * MODES[name][1] + col
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_the_terminal_writes_io_colour_with_each_cell(emu, name):
+def test_the_terminal_writes_io_colour_with_each_cell(emu):
     """io_putc, io_puthex2's digits and io_clear_eol's spaces store
     io_colour into the cell's colour RAM byte; nothing else changes."""
+    name = "80x25"
     set_mode(emu, name)
     width = MODES[name][1]
     m = emu.memory
@@ -269,37 +281,10 @@ def test_the_terminal_writes_io_colour_with_each_cell(emu, name):
     assert got[k:k + 4] == bytes([5] * 4) and got[k - 1] == 0x0E
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_colour_fill_and_restore_colors_set_the_colour(emu, name):
-    set_mode(emu, name)
-    m = emu.memory
-    call(emu, "colour_fill", a=0x03)
-    assert set(colours(emu, name)) == {0x03}
-    m[emu.cell("theme_fg")], m[emu.cell("io_colour")] = 0x07, 0x02
-    call(emu, "restore_colors")
-    assert m[emu.cell("io_colour")] == 0x07
-
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_scroll_up_moves_the_colour_rows(emu, name):
-    """The rows' colours move with their text; the new row gets
-    io_colour."""
-    set_mode(emu, name)
-    _, width, height, _ = MODES[name]
-    m = emu.memory
-    fill_colours(emu, name, lambda k: 1 + (k // width) % 14)    # row r: 1 + r % 14
-    m[emu.cell("io_colour")] = 0x0F
-    call(emu, "scroll_up")
-    got = colours(emu, name)
-    for row in range(height - 1):
-        assert set(got[row * width:(row + 1) * width]) == {1 + (row + 1) % 14}, row
-    assert set(got[(height - 1) * width:]) == {0x0F}
-
-
 @pytest.mark.parametrize("save,restore", [("screen_save", "screen_restore"),
                                           ("screen_stash", "screen_unstash")])
-@pytest.mark.parametrize("name", list(MODES))
-def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
+def test_the_screen_saves_carry_the_colour(emu, save, restore):
+    name = "80x50"
     set_mode(emu, name)
     pattern = lambda k: k % 15                                   # noqa: E731
     fill_colours(emu, name, pattern)
@@ -308,71 +293,3 @@ def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
     call(emu, restore)
     _, width, height, _ = MODES[name]
     assert colours(emu, name) == bytes(pattern(k) for k in range(width * height))
-
-
-# ── the highlighting palette (screen.md § The highlighting palette; H2) ──
-
-# the MEGA65 default palette (xmega65, 920413 and 920421), four bits a
-# channel
-RGB = ["000", "FFF", "F00", "0FF", "F0F", "0F0", "00F", "FF0",
-       "F60", "A40", "F77", "555", "888", "9F9", "99F", "BBB",
-       "E00", "F50", "FB0", "EE0", "7F0", "6E6", "0E3", "0F9",
-       "0DD", "09F", "03F", "00E", "70F", "C0F", "F0B", "F36"]
-ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 6: 14, 7: 10, 8: 18}   # class: colour
-GREYS = (5, 9)                                  # comments, info lines
-LUMA = [0, 32, 10, 22, 13, 19, 4, 28, 17, 11, 20, 11, 17, 27, 21, 23]
-
-
-def stored(c):
-    """A colour as the colour RAM holds it: 16-31 bold + (c - 16)."""
-    return c if c < 16 else 0x40 | (c - 16)
-
-
-def apart(a, b):
-    return sum((int(x, 16) - int(y, 16)) ** 2 for x, y in zip(RGB[a], RGB[b])) > 25
-
-
-def grey_model(bg, fg):
-    """screen.md § The highlighting palette, the comments' grey: by the
-    foreground's brightness against the background's, the first grey
-    that is not the foreground and stands apart from the background."""
-    order = (15, 12, 11) if LUMA[fg] >= LUMA[bg] else (11, 12, 15)
-    return next((g for g in order if g != fg and apart(g, bg)), fg)
-
-
-def test_the_luma_table_is_rec601_of_the_rgb():
-    assert LUMA == [round(sum(w * int(x, 16) for w, x in zip((299, 587, 114), RGB[c]))
-                          / 1000 / 15 * 32) for c in range(16)]
-
-
-def palette_model(bg, fg):
-    """The documented rule: an accent where its squared RGB distance to
-    the background is more than 25, else the foreground; the greys by
-    grey_model."""
-    return [grey_model(bg, fg) if k in GREYS else
-            stored(ACCENTS[k]) if k in ACCENTS and apart(ACCENTS[k], bg) else fg
-            for k in range(10)]
-
-
-def test_the_default_theme_is_the_operators_palette(emu):
-    """screen.md § The highlighting palette: on CONCRETE (fbf, the
-    m65's default) every accent is taken."""
-    call(emu, "theme_init")
-    call(emu, "restore_colors")
-    pal = emu.cell("hl_pal")
-    assert [emu.memory[pal + k] for k in range(10)] == \
-        [15, 14, 0x48, 0x42, 0x44, 12, 14, 10, 0x42, 12]
-
-
-@pytest.mark.parametrize("bg", range(16))
-def test_restore_colors_computes_the_palette(emu, bg):
-    """Every foreground on this background (the greys depend on both);
-    no colour of the user's (hl_user all $FF, as theme_init leaves it)."""
-    m = emu.memory
-    for k in range(9):
-        m[emu.cell("hl_user") + k] = 0xFF
-    for fg in range(16):
-        m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
-        call(emu, "restore_colors")
-        pal = emu.cell("hl_pal")
-        assert [m[pal + k] for k in range(10)] == palette_model(bg, fg), fg

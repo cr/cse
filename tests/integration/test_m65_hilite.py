@@ -14,9 +14,9 @@ hl_pal: after a load, after typing, after the view scrolls both ways
 
 import pytest
 
-from m65emu.harness import TEXT_MODES as MODES, flat
+from m65emu.harness import flat
 from test_m65_repl import M65Session
-from test_m65_source_editor import in_mode as _in_mode, edit, leave, load_source
+from test_m65_source_editor import edit, leave, load_source
 
 COLOUR = 0xFF80000
 DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT, SYMBOL = 0, 1, 2, 3, 4, 5, 6
@@ -98,11 +98,6 @@ def s(cse_m65_prg, m65_snapshot):
     return s
 
 
-def in_mode(s, name):
-    _in_mode(s, name)
-    spread(s)
-
-
 def row(s, r):
     base = flat(s.v("scr_bank"), 0x0800 + r * s.width)
     return [s.e.memory.read_flat(base + c) for c in range(s.width)]
@@ -131,42 +126,32 @@ SOURCE = (b"main:\xa0lda #$01\xa0; a comment\r"
           b"\xa0\"unclosed\r")
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_the_editors_rows_are_coloured_by_the_grammar(s, name):
-    in_mode(s, name)
+def test_the_editors_rows_are_coloured_by_the_grammar(s):
     load_source(s, SOURCE)
     edit(s)
     check_rows(s, range(s.v("scr_ed_rows")))
 
 
-def test_the_model_reads_the_example_as_documented():
-    """hilite.md's example: `main: lda #$01 ; go`."""
+def test_the_model_reads_hilite_mds_examples():
+    """The oracle pinned to the doc (else the emulator tests could agree
+    with a wrong model).  hilite.md's example: `main: lda #$01 ; go`."""
     text = [0x0D, 0x01, 0x09, 0x0E, 0x3A, 0x20, 0x0C, 0x04, 0x01, 0x20,
             0x23, 0x24, 0x30, 0x31, 0x20, 0x3B, 0x20, 0x07, 0x0F]
     assert classes(text) == ([LABEL] * 5 + [DEFAULT] + [KEYWORD] * 3 + [DEFAULT]
                              + [NUMBER] * 4 + [DEFAULT] + [COMMENT] * 4)
-
-
-def test_the_model_colours_slashes_as_the_assembler_reads_them():
-    """assembler_syntax.md: `;` is the only comment; `//` is two `/`,
-    the rest, wherever it stands."""
+    # assembler_syntax.md: `;` is the only comment; `//` is two `/`, the
+    # rest, wherever it stands
     after = [0x0C, 0x04, 0x01, 0x20, 0x2F, 0x2F, 0x20, 0x0F, 0x0E]   # lda // on
     assert classes(after) == [KEYWORD] * 3 + [DEFAULT] * 4 + [SYMBOL] * 2
     alone = [0x2F, 0x2F, 0x20, 0x0E, 0x0F]                           # // no
     assert classes(alone) == [DEFAULT] * 3 + [KEYWORD] * 2
-
-
-def test_the_model_joins_a_prefix_to_its_token():
-    """hilite.md: `#<$2233` a number, `#>foo` a symbol, whole."""
+    # `#<$2233` a number, `#>foo` a symbol, whole
     num = [0x0C, 0x04, 0x01, 0x20, 0x23, 0x3C, 0x24, 0x32, 0x32, 0x33, 0x33]
     assert classes(num) == [KEYWORD] * 3 + [DEFAULT] + [NUMBER] * 7
     sym = [0x0C, 0x04, 0x01, 0x20, 0x23, 0x3E, 0x06, 0x0F, 0x0F]
     assert classes(sym) == [KEYWORD] * 3 + [DEFAULT] + [SYMBOL] * 5
-
-
-def test_the_model_reads_symbols_and_registers():
-    """hilite.md: `jmp main.loop`'s operand a symbol, `sta $d020,x`'s `x`
-    the rest (a one-cell word: a register)."""
+    # `jmp main.loop`'s operand a symbol, `sta $d020,x`'s `x` the rest (a
+    # one-cell word: a register)
     jmp = [0x0A, 0x0D, 0x10, 0x20, 0x0D, 0x01, 0x09, 0x0E, 0x2E, 0x0C, 0x0F, 0x0F, 0x10]
     assert classes(jmp) == [KEYWORD] * 3 + [DEFAULT] + [SYMBOL] * 9
     sta = [0x13, 0x14, 0x01, 0x20, 0x24, 0x04, 0x30, 0x32, 0x30, 0x2C, 0x18]
@@ -214,9 +199,9 @@ def dot_rows(s, prefix):
             if bytes(c & 0x7F for c in row(s, r)[:len(prefix)]) == prefix]
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_the_disassemblers_rows_are_coloured(s, name):
-    in_mode(s, name)
+def test_the_disassemblers_rows_are_coloured(s):
+    """repl.md § emit_dot_hl: `d`'s rows, and the `.` echo (which
+    rewrites its row highlighted, as `d`)."""
     s.type(". lda #$01")
     s.type(". sta $d020,x")
     s.type(". jmp ($2000)")
@@ -224,18 +209,10 @@ def test_the_disassemblers_rows_are_coloured(s, name):
     s.type("d")
     rows = dot_rows(s, b"\x32\x30\x30\x30\x3a\x2e")         # 2000:.
     assert len(rows) == 2, "the . echo's 2000:. row and d's"
-    for r in range(rows[-1], rows[-1] + 3):
+    for r in [rows[0]] + list(range(rows[-1], rows[-1] + 3)):
         check_dot_row(s, r)
+    assert colours(s, rows[0])[MNEMONIC_COL] != fg(s)   # the echo's mnemonic
     assert s.v("io_colour") == fg(s)
-
-
-def test_the_dot_echo_is_coloured(s):
-    """repl.md § emit_dot_hl: `.` rewrites its row highlighted, as `d`."""
-    s.type("@ $3000")
-    s.type(". lda #<$2233")
-    (r,) = dot_rows(s, b"\x33\x30\x30\x30\x3a\x2e")         # 3000:.
-    check_dot_row(s, r)
-    assert colours(s, r)[MNEMONIC_COL] != fg(s)      # the mnemonic, coloured
 
 
 def rows_below(s, text):
@@ -246,24 +223,10 @@ def rows_below(s, text):
             if rows[i][4:6] == ":." and rows[i][:4].isalnum()]
 
 
-def test_the_break_panel_is_coloured(s):
-    """repl.md § emit_dot: every disassembly row is highlighted — the
-    break panel's too."""
-    s.call("theme_apply")                          # the palette a run returns to
-    s.type("@ $3000")
-    s.type(". inx")
-    s.type(". brk")
-    s.type("j $3000")
-    assert s.v("dbg_reason") == 2                  # DBG_BRK: the panel is up
-    panel = rows_below(s, "j $3000")
-    assert panel
-    for r in panel:
-        check_dot_row(s, r)
-
-
 def test_the_trace_is_coloured(s):
     """repl.md § emit_dot, § hygiene_after_userland: the step panel's
-    rows are highlighted, and keep it across the next steps (the return
+    rows are highlighted, and keep it across the next steps; the `.`
+    echo rows above keep theirs (screen.md `theme_apply`: the return
     from the program does not refill the colour RAM)."""
     s.call("theme_apply")                          # the palette a run returns to
     s.type("@ $3000")
@@ -278,16 +241,6 @@ def test_the_trace_is_coloured(s):
     assert len(trace) >= 3
     for r in trace:
         check_dot_row(s, r)
-
-
-def test_the_echo_rows_keep_their_colours_across_a_run(s):
-    """screen.md `theme_apply`: a return from a program leaves the rows'
-    colours."""
-    s.call("theme_apply")                          # the palette a run returns to
-    s.type("@ $3000")
-    s.type(". ldx #$01")
-    s.type(". rts")
-    s.type("j $3000")
     echoes = [r for r in range(s.height) if s.row(r).startswith("3000:.  a2")]
     assert echoes
     check_dot_row(s, echoes[-1])

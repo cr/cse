@@ -171,14 +171,13 @@ individual function:
 | `info_line` / `seg_line` / `prg_line` / `free_line` | yes | yes | info_line_head + content + info_line_tail |
 | `puts_imm` | n/a (inline text) | n/a (inline text) | outside the contract |
 
-The eleven line-starting entry points are pinned by
-`tests/unit/test_log.py::TestEnterAnywhereContract` — a parametrised
-sweep over ten of them — and `TestInfoLine` for `info_line`, per
-[testing.md § Principles](../testing.md#principles) 8 (contractual
-coverage is exhaustive, not illustrative).  The
-line-enders' exit-at-col-0 guarantees are pinned by
-`test_log_close_advances_cursor` and
-`test_info_line_tail_pads_to_40_and_newlines`.
+The line-starting entry points reach the guarantee through two
+compositions (`log_open`, `info_line_head`); the tests pin `log_open`
+both ways and one starter per composition,
+`tests/unit/test_log.py::test_a_line_starter_entered_mid_line_advances`
+(`log_line`, `seg_line`), plus `TestInfoLine::test_enter_mid_line`
+for `info_line`.  The line-enders' exit-at-col-0 guarantees are pinned
+by `test_log_close_advances_cursor` and `TestInfoLine::test_layout`.
 
 What follows the level char is the caller's: the assembler's
 `;?N: msg` puts the source line number first

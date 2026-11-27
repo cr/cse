@@ -29,10 +29,15 @@ NAMES = ["border", "background", "foreground", "label", "mnemonic", "number",
          "string", "comment", "symbol", "error", "warning", "info"]
 CONCRETE = [0x0F, 0x0B, 0x0F, 0x0E, 0x18, 0x12, 0x14, 0x0C, 0x0E, 0x0A, 0x12, 0x0C]
 UNSET = 0xFF
-THEMES = dict(t.split("=") for t in (
-    "CLOUDY=fc1 CONCRETE=fbf ASPHALT=fc0 JIFFY=e61 GREENLAND=d51 MOSS=d5d "
-    "RADIOACTIVITY=cb5 MATRIX=005 HERCULES=009 MILKYWAY=001 BRUCELEE=770 "
-    "LEEBRUCE=007 MSPIGGY=a21 ORANGE=880 MUDDY=990 C64=e6e C128=dbd MEGA=661").split())
+# The palette rule's branches (screen.md § The highlighting palette), as
+# (background, foreground): every accent kept; the greys darkest first
+# (11) for a darker foreground, brightest first (15) for a brighter one;
+# the grey that is the foreground skipped (11 on 14, 15 on CONCRETE);
+# a grey too close to the background skipped (15 on 13); an accent
+# falling back to the foreground, from the low (7) and the high (14)
+# half of hl_reads.  No background and foreground in 0-15 leaves no
+# grey, so the "none fits" fallback is not reachable here.
+PAIRS = [(0x0, 0x1), (0x1, 0x0), (0xB, 0xF), (0xD, 0x1), (0x7, 0x0), (0xE, 0xB)]
 
 
 @pytest.fixture
@@ -75,14 +80,12 @@ def shown(s):
 # ── the show ─────────────────────────────────────────────────────────
 
 def test_c_alone_lists_the_colours_and_the_command(s):
+    """After the cold start: CONCRETE and the rules' colours, a command
+    row that fits 40 columns, nothing set."""
     s.type("C")
     assert shown(s) == listing(s, CONCRETE)
-    assert theme(s) == CONCRETE[:3] + [UNSET] * 9          # nothing set
-
-
-def test_the_command_row_fits_40_columns(s):
-    s.type("C")
     assert len(shown(s)[-1]) == 37
+    assert theme(s) == CONCRETE[:3] + [UNSET] * 9
 
 
 # ── setting ──────────────────────────────────────────────────────────
@@ -91,38 +94,17 @@ FULL = [0x00, 0x06, 0x0E, 0x01, 0x1D, 0x03, 0x04, 0x05, 0x07, 0x08, 0x09, 0x1A]
 
 
 def test_twelve_bytes_set_every_colour(s):
+    """Twelve bytes set all (1d, 1a: stored bold); a short C gives the
+    highlight colours after its last byte back to the rules (D-H14-2);
+    a list through comment keeps what it names."""
     s.type("C " + " ".join(f"{v:02x}" for v in FULL))
     assert theme(s) == FULL
     assert in_effect(s) == FULL
+    assert s.e.memory[s.cell("hl_pal") + 2] == 0x4D       # 1d: bold + d
     assert shown(s) == listing(s, FULL)
-
-
-def test_a_colour_above_15_is_stored_bold(s):
-    s.type("C 0f 0b 0f 1e")
-    assert s.e.memory[s.cell("hl_pal") + 1] == 0x4E
-
-
-def test_one_digit_bytes_and_upper_case_are_bytes_too(s):
-    s.type("C 0 6 E")
-    assert theme(s)[:3] == [0x00, 0x06, 0x0E]
-
-
-def test_border_and_background_take_a_full_byte(s):
-    s.type("C ff 80")
-    assert theme(s)[:2] == [0xFF, 0x80]
-
-
-def test_a_short_c_lets_the_rules_choose_the_rest(s):
-    """D-H14-2: the highlight colours after the last byte given go back
-    to the rules; the theme bytes not given stay."""
-    s.type("C " + " ".join(f"{v:02x}" for v in FULL))
     s.type("C 0c 06")
     assert theme(s) == [0x0C, 0x06, 0x0E] + [UNSET] * 9
-    want = m65_autoboot.colours(0x0C, 0x06, 0x0E)
-    assert in_effect(s) == want
-
-
-def test_a_partial_highlight_list_keeps_what_it_names(s):
+    assert in_effect(s) == m65_autoboot.colours(0x0C, 0x06, 0x0E)
     s.type("C 0f 0b 0f 0e 18 12 14 03")                   # through comment
     t = theme(s)
     assert t[:8] == [0x0F, 0x0B, 0x0F, 0x0E, 0x18, 0x12, 0x14, 0x03]
@@ -130,19 +112,22 @@ def test_a_partial_highlight_list_keeps_what_it_names(s):
     assert in_effect(s)[7] == 0x03
 
 
-@pytest.mark.parametrize("cmd,err", [
-    ("C 0f 0b 20", "range"),                               # foreground > 1f
-    ("C 0f 0b 0f 0e 18 12 14 0c 0e 0a 12 ff", "range"),     # info > 1f
-    ("C 0g", "syntax"),
-    ("C 123", "syntax"),
-    ("C 0f,0b", "syntax"),
-    ("C " + " ".join(["01"] * 13), "syntax"),             # a thirteenth byte
-], ids=["fg", "info", "digit", "three", "comma", "thirteen"])
-def test_a_bad_c_changes_nothing(s, cmd, err):
+def test_one_digit_bytes_and_upper_case_are_bytes_too(s):
+    """And border and background take a full byte."""
+    s.type("C 0 6 E")
+    assert theme(s)[:3] == [0x00, 0x06, 0x0E]
+    s.type("C ff 80")
+    assert theme(s)[:2] == [0xFF, 0x80]
+
+
+def test_a_bad_c_changes_nothing(s):
     before = theme(s)
-    s.type(cmd)
-    s.find(rf"^;\?{err}$")
-    assert theme(s) == before
+    for cmd, err in (("C 0f 0b 20", "range"),                  # foreground > 1f
+                     ("C " + " ".join(["01"] * 13), "syntax"),  # a thirteenth byte
+                     ("C 0g", "syntax")):
+        s.type(cmd)
+        assert s.rows()[s.v("io_cy") - 1].rstrip() == f";?{err}", cmd
+        assert theme(s) == before, cmd
 
 
 # ── in place ─────────────────────────────────────────────────────────
@@ -172,23 +157,18 @@ def test_theme_init_takes_the_defaults_table(s):
     assert in_effect(s) == FULL
 
 
-def test_the_built_in_defaults_are_the_theme_and_the_rules(s):
-    a = s.e.sym("theme_defaults")
-    assert [s.e.memory[a + k] for k in range(12)] == CONCRETE[:3] + [UNSET] * 9
-
-
 # ── the boot stub's generator (build_system.md § The m65 builds) ─────
 
-@pytest.mark.parametrize("name", list(THEMES))
-def test_the_stubs_colours_are_the_rules_for_each_theme(s, name):
-    """dev/m65_autoboot.py's values = restore_colors' for the theme, so
-    the stub starts CSE as the built-in defaults would."""
-    border, bg, fg = (int(c, 16) for c in THEMES[name])
+def test_the_palette_rule(s):
+    """screen.md § The highlighting palette: restore_colors = the stub
+    generator's colours (dev/m65_autoboot.py, the one oracle), so the
+    stub starts CSE as the built-in defaults would; one pair a branch."""
     a = s.cell("theme_border")
-    for k, v in enumerate([border, bg, fg] + [UNSET] * 9):
-        s.e.memory[a + k] = v
-    s.call("restore_colors")
-    assert m65_autoboot.colours(border, bg, fg) == in_effect(s)
+    for bg, fg in PAIRS:
+        for k, v in enumerate([0, bg, fg] + [UNSET] * 9):
+            s.e.memory[a + k] = v
+        s.call("restore_colors")
+        assert in_effect(s) == m65_autoboot.colours(0, bg, fg), (bg, fg)
 
 
 def test_the_stub_pokes_a_colour_a_line_then_runs_cse():

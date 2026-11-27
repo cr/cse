@@ -28,14 +28,14 @@ framing.  The user-facing command reference is the root
 |------|------|
 | [`src/repl.s`](../../src/repl.s) | implementation (assembly) |
 | [`tests/integration/test_repl.py`](../../tests/integration/test_repl.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_theme.py`](../../tests/integration/test_m65_theme.py) | test contract — the m65's `C` with twelve bytes, the user's highlight colours, the defaults table, the boot stub's generator (§ `C`) |
-| [`tests/emulator/test_m65_far_start.py`](../../tests/emulator/test_m65_far_start.py) | test contract (Tier X) — `j 4.2000` in xmega65 on each ROM: the KERNAL's map record holds the far map from the first instruction, a CBDOS call returns into bank 4, `r` shows `ml:e400` |
-| [`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py) | test contract (Tier X) — flat addresses typed in xmega65 on each ROM: `@ 4.2000`, `m` and `.` into bank 4, `d`, a refused write into bank 3; the bytes and every screen M65Emu's |
+| [`tests/integration/test_m65_theme.py`](../../tests/integration/test_m65_theme.py) | test contract — the m65's `C` with twelve bytes, the user's highlight colours, the defaults table, the boot stub's generator (§ `C`), the palette rule against it ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65)) |
+| [`tests/emulator/test_m65_d81.py`](../../tests/emulator/test_m65_d81.py) | test contract (Tier X) — the D81 session, each ROM: `j 4.2000` of a program poked into bank 4: the KERNAL's map record holds the far map from the first instruction, a CBDOS call returns into bank 4, `r` shows `ml:e400` |
+| [`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py) | test contract (Tier X) — the banks session, the newest ROM: flat addresses typed in xmega65: `@ 4.2000`, `m` and `.` into bank 4, `d`, a refused write into bank 3; the bytes and every screen M65Emu's |
 | [`tests/integration/test_m65_repl.py`](../../tests/integration/test_m65_repl.py) | test contract — Tier I on the m65 PRG: the cold start, the REPL and the debugger typed |
 | [`tests/integration/test_repl_disk.py`](../../tests/integration/test_repl_disk.py) | test contract — Tier I disk-command paths (`l`, `s`, `$`) routed through `exec_line`, on C64Emu with a virtual 1541 |
 
 Further REPL contracts live with the subsystem they exercise:
-`TestOutputHygiene` and `TestQueryUserOutcomes` in
+`TestQueryUserOutcomes` in
 `tests/integration/test_kernel_transition.py` (run through
 `main_loop`).
 
@@ -402,10 +402,9 @@ command character, no arguments.
 
 10. **No spurious blank lines.**  Every row a command emits carries
     content.  A fully blank row between a command's first output row
-    and the next prompt is a bug.  Pinned by one smoke test,
-    `TestOutputHygiene`, over a representative slice of commands;
-    individual layouts (row counts, cursor arithmetic) are checked
-    on real hardware / VICE, not pinned by unit contracts.
+    and the next prompt is a bug.  The commands' screen tests see it
+    where they read the rows; layouts (row counts, cursor arithmetic)
+    are checked on real hardware / VICE, not pinned by unit contracts.
 
 ### Error reporting
 
@@ -545,7 +544,9 @@ which reaches the user's own zero page.
 
 #### `.` command input-shape matrix
 
-Testing matrix: `tests/integration/test_repl.py::TestDotHexEdit`.
+Testing matrix: `tests/integration/test_repl.py` — `test_dot_multi_hex`,
+`test_dot_shows`, and the `. 123` / fourth-pair cases of
+`test_trailing_garbage_is_an_error_and_changes_nothing`.
 
 | After the `.` (+ whitespace) | Behaviour | Example |
 |---|---|---|
@@ -923,13 +924,11 @@ nothing — no run, no move (`TestBadExpressionAborts`).  `@`, `B`,
 `t`/`o`, `l` and `s` likewise change nothing on an error (`B` still
 shows the block size).
 
-Test contract (`tests/integration/test_repl.py`): parametrised
-trailing-garbage rejection per command —
-`TestCalculator::test_calc_rejects_trailing_garbage`,
-`TestAddressCommands::test_seek_rejects_trailing_garbage`,
-`TestBlockSize::test_block_rejects_trailing_garbage`,
-`TestColorCommand::test_color_rejects_trailing_garbage` — plus
-whitespace / comment acceptance cases.
+Test contract (`tests/integration/test_repl.py`):
+`test_trailing_garbage_is_an_error_and_changes_nothing`, one case per
+command shape (`@`, `?`, `B`, `C`, `.`, `m`, `b`, `b -N`, a fourth `.`
+pair), each a `;?` row with the REPL's state unchanged — plus
+`test_white_space_and_a_comment_are_fine`.
 
 ### Gating pattern
 
@@ -1132,7 +1131,7 @@ table, the name heap, the other KBSS blocks, KDATA, KCODE and the
 vector shadows
 ([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff)).
 
-Contract pinned by `TestInfoFullMode`: the rows run in address
+Contract pinned by `test_i_full_map`: the rows run in address
 order and cover `$0000`–`$FFFF` without gap or overlap; the `src`
 row appears only when source is loaded.
 
@@ -1339,7 +1338,9 @@ palette](screen.md#the-highlighting-palette-m65) — the rows already
 coloured keep their colours until they are drawn again); anything after
 the digits other than spaces / `;` is `;?syntax` and changes nothing.
 Every form ends with `; color: BGF` (border, background, foreground).
-Tests: `TestColorApply`, `TestColorCommand` (c64); test_m65_theme.py (m65).
+Tests: `TestColorApply`, the `C0x` case of
+`test_trailing_garbage_is_an_error_and_changes_nothing` (c64);
+test_m65_theme.py (m65).
 
     C 6          text = blue
     C 06         background = black, text = blue

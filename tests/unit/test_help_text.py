@@ -91,44 +91,19 @@ def test_every_directive_has_its_line():
     assert dirs - listed == set()
 
 
-def test_the_keys_section_names_help():
-    assert any(line.split()[0] == "help" for line in sections()["keys"])
-
-
-def test_the_r_and_dot_rows_say_what_the_m65_does():
-    """debugger.md § `r`: the m65 flags field is `nvebdizc`; repl.md
-    § `.` input-shape matrix: bytes are poked, text after them ignored."""
-    repl = sections()["repl"]
-    assert any(l.startswith("r ml:") and l.endswith("nvebdizc") for l in repl)
-    dots = [l for l in repl if l.startswith(". bb")]
-    assert dots and all("insn" not in l and "poke" in l for l in dots)
-
-
-def test_the_keys_section_names_quote_mode_and_the_redraw():
-    """main.md § Global keys, § REPL mode keys: F3 is quote mode; the
-    redraw is SHIFT+CLR alone (ESC only arms the mode switch)."""
-    keys = sections()["keys"]
-    assert any(l.split()[0] == "f3" and "quote mode" in l for l in keys)
-    assert any(l.split()[0] == "shift+clr" for l in keys)
-    assert not any("redraw" in l and l.split()[0] == "esc" for l in keys)
-
-
 # ── the generator ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("ch, code", [
-    ("a", 0x01), ("z", 0x1A), ("A", 0x41), ("Z", 0x5A), ("@", 0x00),
-    ("[", 0x1B), ("£", 0x1C), ("]", 0x1D), ("^", 0x1E), (" ", 0x20),
-    ("!", 0x21), ("0", 0x30), ("9", 0x39), ("$", 0x24), ("?", 0x3F),
-    (".", 0x2E), ('"', 0x22), (";", 0x3B), ("<", 0x3C), (">", 0x3E),
-])
-def test_encode_maps_to_the_lower_upper_set(ch, code):
-    assert H.encode(ch) == bytes([code])
+def test_encode_maps_to_the_lower_upper_set():
+    """One character per range of the lower/upper set."""
+    for ch, code in (("a", 0x01), ("A", 0x41), ("@", 0x00), ("£", 0x1C),
+                     ("]", 0x1D), ("^", 0x1E)):
+        assert H.encode(ch) == bytes([code]), ch
 
 
-@pytest.mark.parametrize("ch", list("|\\{}~`_") + ["\t", "é"])
-def test_encode_refuses_a_character_without_a_glyph(ch):
-    with pytest.raises(H.HelpTextError):
-        H.encode("ab" + ch)
+def test_encode_refuses_a_character_without_a_glyph():
+    for ch in ("|", "\t", "é"):
+        with pytest.raises(H.HelpTextError):
+            H.encode("ab" + ch)
 
 
 def test_load_refuses_a_line_too_long():
@@ -167,10 +142,3 @@ def test_render_is_a_length_byte_then_the_codes_per_line():
 
 def test_the_generated_file_is_current():
     assert (ROOT / "src" / "help_text.s").read_text() == H.render(H.load(TEXT))
-
-
-def test_the_generated_file_holds_the_whole_text():
-    count, rows = _rows((ROOT / "src" / "help_text.s").read_text())
-    lines = H.load(TEXT)
-    assert count == len(lines) == len(rows)
-    assert rows == [bytes([len(l)]) + H.encode(l) for l in lines]

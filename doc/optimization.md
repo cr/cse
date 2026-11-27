@@ -57,7 +57,7 @@ blank skips in `exec_line` (8e6d9a3, −112 B); the shared message
 tails (b13b235, −86 B).
 
 *Cost:* a shared body may take a parameter or an index on a hot
-path — weigh the cycles (the asm and dasm sweeps' speed gate); a
+path — weigh the cycles (measure them: no test gates speed); a
 shared tail must stay within branch reach ([Layout](#layout)).
 § 2, § 11, § 22, § 24 and § 30 are this class at the scale of a few
 instructions.
@@ -174,9 +174,8 @@ module.
    verification*): a claim that a routine keeps C needs its body read.
 5. **Land one candidate per commit** with its three sizes; prove a
    rewrite by a differential run against the round's base (the same
-   inputs through both builds, every output compared) beside the
-   goldens; keep the hot paths within their speed
-   gate (a moved branch can cross a page).
+   inputs through both builds, every output compared); measure the hot
+   paths' cycles before and after (a moved branch can cross a page).
 6. **Close the round:** the record in `TODO.md`, the baseline
    re-recorded (`make size-baseline`), a CDD Log entry, and a size
    escape analysis if the round removed more than 5 % of a module
@@ -580,7 +579,7 @@ low byte.  Reverted to an explicit 16-bit decrement.
 **Regression history:** tried again in a later puts_imm rewrite,
 not caught by the existing test suite because no test actually
 inspected screen output after a `puts` macro call (log_info / log_err
-pass A/X directly to io_puts; TestBlockSize only checked the
+pass A/X directly to io_puts; TestBlockSize (now test_set_block) only checked the
 block_size variable).  Empirical test via `B` command showed
 garbage output → reverted.  `test_puts_imm_reads_inline_word_correctly`
 in `test_log.py` now guards this permanently by emitting a known

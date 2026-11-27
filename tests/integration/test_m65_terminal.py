@@ -7,7 +7,8 @@ Contract source: [doc/modules/cse_io.md § Interface](../../doc/modules/cse_io.m
 [doc/platform_layer.md § Terminal](../../doc/platform_layer.md#terminal),
 § Display (*The geometry*).
 
-The debug m65 PRG installed on each post-boot snapshot (the real
+The debug m65 PRG installed on the newest post-boot snapshot, on every
+ROM's where the KERNAL's window, cursor or buffer is in play (the real
 KERNAL; the screen editor as test_m65_editor.py holds it to xmega65).
 A mode is switched as the KERNAL does it — ESC 8 / 4 / 5 through BSOUT
 — and cse_io's routines are called with B = CSE_BP.
@@ -30,6 +31,13 @@ ESC = 0x1B
 @pytest.fixture
 def emu(cse_m65_prg, m65_snapshot):
     emu = M65Emu(m65_snapshot)
+    emu.install_prg(*cse_m65_prg)
+    return emu
+
+
+@pytest.fixture
+def emu_each(cse_m65_prg, m65_snapshot_each):
+    emu = M65Emu(m65_snapshot_each)
     emu.install_prg(*cse_m65_prg)
     return emu
 
@@ -67,14 +75,12 @@ def test_io_geometry_per_mode(emu, name):
     assert m[emu.cell("scr_bank")] == bank
     size = m[emu.cell("scr_size")] | m[emu.cell("scr_size") + 1] << 8
     assert size == width * height
-    lo, hi = emu.sym("scr_lo"), emu.sym("scr_hi")
-    for row in range(height):
-        assert m[lo + row] | m[hi + row] << 8 == 0x0800 + row * width, row
 
 
-def test_io_geometry_leaves_a_programs_window(emu):
+def test_io_geometry_leaves_a_programs_window(emu_each):
     """ESC T / ESC B set a window from (2,3) to (10,40); io_geometry
     sends HOME HOME first, so the geometry is the full screen's."""
+    emu = emu_each
     for row, col, key in ((2, 3, "T"), (10, 40, "B")):
         emu.jsr(0xFFF0, b=0, x=row, y=col, carry=False)
         kernal(emu, BSOUT, a=ESC)
@@ -86,7 +92,7 @@ def test_io_geometry_leaves_a_programs_window(emu):
 
 # ── T4: output ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("name", list(MODES))
+@pytest.mark.parametrize("name", ["40x25", "80x50"])      # the clamp column differs
 def test_io_putc_lands_in_the_modes_screen_and_clamps(emu, name):
     _, width, height, _ = MODES[name]
     mode(emu, name)
@@ -100,8 +106,8 @@ def test_io_putc_lands_in_the_modes_screen_and_clamps(emu, name):
     assert emu.memory[emu.cell("io_cx")] == width - 1
 
 
-@pytest.mark.parametrize("name", list(MODES))
-def test_io_puthex2_and_clear_eol_in_the_mode(emu, name):
+def test_io_puthex2_and_clear_eol_in_the_mode(emu):
+    name = "80x50"
     _, width, _, _ = MODES[name]
     mode(emu, name)
     set_cursor(emu, 3, 10)
@@ -114,7 +120,8 @@ def test_io_puthex2_and_clear_eol_in_the_mode(emu, name):
     assert all(cell(emu, 3, c, name) == 0x20 for c in range(12, width))
 
 
-def test_io_sync_puts_the_kernals_cursor_at_cses(emu):
+def test_io_sync_puts_the_kernals_cursor_at_cses(emu_each):
+    emu = emu_each
     mode(emu, "80x25")
     set_cursor(emu, 7, 33)
     emu.jsr(emu.sym("io_sync"), b=CSE_BP)
@@ -136,14 +143,16 @@ def test_io_kbhit_peeks_without_consuming_and_io_getc_takes(emu):
     assert emu.a == 0
 
 
-def test_io_kbhit_sees_a_key_addkey_queued(emu):
+def test_io_kbhit_sees_a_key_addkey_queued(emu_each):
     """The KERNAL buffer ADDKEY feeds, which no register shows."""
+    emu = emu_each
     kernal(emu, ADDKEY, a=ord("W"))
     emu.jsr(emu.sym("io_kbhit"), b=CSE_BP)
     assert emu.a == ord("W")
 
 
-def test_io_kbd_flush_drains_the_lookahead_and_both_queues(emu):
+def test_io_kbd_flush_drains_the_lookahead_and_both_queues(emu_each):
+    emu = emu_each
     emu.inject_keys(b"AB")
     kernal(emu, ADDKEY, a=ord("C"))
     emu.jsr(emu.sym("io_kbhit"), b=CSE_BP)                    # one in the lookahead

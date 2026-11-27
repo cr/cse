@@ -12,7 +12,7 @@
 | [`dev/help_text.py`](../../dev/help_text.py) | implementation — the generator: `src/help.txt` → `src/help_text.s`, refusing a line too long or a character the charset lacks |
 | [`tests/unit/test_help_text.py`](../../tests/unit/test_help_text.py) | test contract — Tier U: the text's lines, its characters, its coverage of the commands and directives; the encoding; the generated file current |
 | [`tests/integration/test_m65_help.py`](../../tests/integration/test_m65_help.py) | test contract — Tier I on the m65 PRG (`M65Session`): the window's rows in the three modes, the keys, the screen given back in the REPL and in the editor, RESTORE |
-| [`tests/emulator/test_m65_help.py`](../../tests/emulator/test_m65_help.py) | test contract — Tier X in xmega65: the window as M65Emu draws it, the screen given back, the border codes' glyphs in the character ROM |
+| [`tests/emulator/test_m65_help.py`](../../tests/emulator/test_m65_help.py) | test contract — Tier X in xmega65, the newest ROM: the window as M65Emu draws it, the screen given back, the border codes' glyphs in the character ROM |
 
 ## Purpose
 

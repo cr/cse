@@ -67,23 +67,25 @@ def same_cell(ours, recorded):
 STATES = [st for st in GOLDEN["states"] if st["setup"]["key"] != "vic2"]
 
 
-@pytest.mark.parametrize("st", STATES, ids=[st["name"] for st in STATES])
-def test_far_user_reads_where_the_cpu_reads(s, st):
-    set_bank_state(s, st["setup"])
-    for probe in st["probes"]:
-        addr, want = int(probe["addr"], 16), int(probe["read"], 16)
-        got = translate(s, "far_user", addr)
-        assert same_cell(got, want), f"${addr:04X}: ${got:07X}, recorded ${want:07X}"
+def test_far_user_reads_where_the_cpu_reads(s):
+    for st in STATES:
+        set_bank_state(s, st["setup"])
+        for probe in st["probes"]:
+            addr, want = int(probe["addr"], 16), int(probe["read"], 16)
+            got = translate(s, "far_user", addr)
+            assert same_cell(got, want), \
+                f"{st['name']} ${addr:04X}: ${got:07X}, recorded ${want:07X}"
 
 
-@pytest.mark.parametrize("st", STATES, ids=[st["name"] for st in STATES])
-def test_far_user_w_writes_where_the_cpu_writes(s, st):
-    set_bank_state(s, st["setup"])
-    for probe in st["probes"]:
-        addr = int(probe["addr"], 16)
-        got = translate(s, "far_user_w", addr)
-        if probe["write"] is None:               # dropped: a ROM bank
-            assert 0x20000 <= got < 0x40000, f"${addr:04X}: ${got:07X}"
-        else:
-            want = int(probe["write"], 16)
-            assert same_cell(got, want), f"${addr:04X}: ${got:07X}, recorded ${want:07X}"
+def test_far_user_w_writes_where_the_cpu_writes(s):
+    for st in STATES:
+        set_bank_state(s, st["setup"])
+        for probe in st["probes"]:
+            addr = int(probe["addr"], 16)
+            got = translate(s, "far_user_w", addr)
+            if probe["write"] is None:               # dropped: a ROM bank
+                assert 0x20000 <= got < 0x40000, f"{st['name']} ${addr:04X}: ${got:07X}"
+            else:
+                want = int(probe["write"], 16)
+                assert same_cell(got, want), \
+                    f"{st['name']} ${addr:04X}: ${got:07X}, recorded ${want:07X}"
