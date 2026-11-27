@@ -7,7 +7,8 @@
 
         .include "platform.inc"
         .macpack longbranch
-        .include "macros.inc"
+        .include "log.inc"
+.include "macros.inc"
 
         .export floppy_read_status, fl_buf
         .export list_directory, disk_abort
@@ -15,7 +16,7 @@
         .export disk_load_seq, disk_save_seq
         .export disk_seq_bytes, disk_seq_lines
 
-        .import puts_imm, log_close             ; log.s
+        .import puts_imm, log_open, log_close   ; log.s
         .import io_putc, io_putdec
         .import io_getc, io_kbhit
         .import newline
@@ -370,9 +371,11 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
         bne @not_header
         inc @is_first
 
-        ; Print "; " normally, then everything from first " onward inverted.
-        ; Filter $12/$92 control chars, convert $A0→$20 (shifted space).
-        puts str_semi_sp
+        ; A log info line: "; " (log_open), then everything from the first
+        ; " on inverted.  Filter $12/$92 control chars, convert $A0→$20
+        ; (shifted space).
+        ldy #LOG_INFO
+        jsr log_open
 
         ; Scan to first " in fl_buf
         ldx #0
@@ -417,8 +420,10 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
         bne @find_q
 
 @no_quote:
-        ; "; N blocks free." — always the last entry
-        jsr @blocks_out
+        ; "; N blocks free." — always the last entry, a log info line
+        ldy #LOG_INFO
+        jsr log_open
+        jsr @blocks_num
         puts str_free_suf       ; " free"
         lda #'.'
         jsr io_putc
@@ -585,6 +590,7 @@ DIR_LFN = 3                     ; the listing's file (SEQ uses 2, status 14)
 ; Helper: "; N blocks", N = @blocks.
 @blocks_out:
         puts str_semi_sp
+@blocks_num:
         lda @blocks
         ldx @blocks+1
         jsr io_putdec

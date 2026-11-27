@@ -847,8 +847,8 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G, H done, and
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
-and the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B,
-m65 29 216 B; workspace 33 792 B on both C64 builds); open: the Code
+and the seven bugs its sweep found (PRGs 6510 20 409 B, 6502 20 141 B,
+m65 29 221 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`
@@ -5378,6 +5378,20 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-27, operator) **The `$` listing wrote its `;`
+  lines by hand.**  `list_directory` printed the header's and the
+  blocks-free line's `; ` with `puts str_semi_sp`, bypassing
+  `log_open` — so on m65 (syntaxhl) those lines missed the info
+  lines' colour.  Both now open with `log_open` at `LOG_INFO`; no
+  other module writes a `;` line itself (swept: `str_semi_sp` remains
+  only for a file line's trailing `; N blocks`).  Test: Tier X
+  test_m65_d81.py `test_the_listings_log_lines_take_the_info_colour`
+  (failed before).  *Escape:* the logger's contract ("no module
+  above Layer 2 reaches sideways for log-type output") had no check
+  for hand-written `;` rows.  Cost line: +5 B on every build (the
+  blocks-free line's extra call; the header's `log_open` is a `puts`'s
+  size); estimate +5, on the mark.
 
 - [x] (fixed 2026-11-27, operator) **m65: DEL deletes into a flat
   address prompt.**  `main_loop`'s DEL found the prompt by a `:` in

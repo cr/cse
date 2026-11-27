@@ -60,6 +60,12 @@ cleared to the end of the row, then `newline`):
   load the file;
 - last: `; N blocks free.`
 
+The header and the last line are log info lines: each is opened with
+`log_open` (`LOG_INFO`) and closed with `log_close`, so on m65 they
+take the info lines' colour ([log.md § log_open](log.md#log_open)); a
+file line is a command the user can run, not a log line, and keeps the
+foreground, its `; N blocks` a trailing comment.
+
 A key in the keyboard buffer between entries is taken: RUN/STOP ends
 the listing early with `break` (no blocks-free line); any other key
 is dropped and the listing goes on.  With no device, or on an open
@@ -231,7 +237,7 @@ ZP of its own: the user's free `$FB`–`$FE` stay untouched
 | `eof_flag` | 1 | READST value after the last CHRIN of a SEQ read |
 | proc-local `@` scratch | 14 (m65 15) | `_disk_open_name` 2 (the mode and the type), `list_directory` 10 (m65 11: the loaded data's end instead of the EOF byte), `disk_save_prg` 2 (the size) — in BSS, so disk.s's CODE stays read-only |
 
-**Depends on:** log (puts_imm, log_close), screen (newline), cse_io
+**Depends on:** log (puts_imm, log_open, log_close), screen (newline), cse_io
 (io_putc, io_putdec, io_getc, io_kbhit, _io_scr), strings
 (str_dname, str_dir_brk, str_dir_l, str_semi_sp, str_blk_suf,
 str_free_suf),

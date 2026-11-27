@@ -36,7 +36,7 @@ import sys
 import pytest
 
 from emu_base import decode_screen_codes
-from m65emu.harness import CSE_BP, load_snapshot
+from m65emu.harness import BANK_CSE, CSE_BP, flat, load_snapshot
 from xmega65 import CHIP_ROM, PER_ROM, XMega65, missing, snapshot_dir
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -93,6 +93,9 @@ def run(request, cse_m65_prg):
                 return screen(xm)
 
             out["dir"] = typed(b"$\r")
+            out["dir_colour"] = xm.read(0xFF80000, 80 * 25)       # the colour RAM
+            pal = xm.read(flat(BANK_CSE, s("hl_pal")), 10)
+            out["info"], out["fg"] = pal[9], pal[0]
             out["charptr"] = list(xm.read_cpu(0xD068, 3))
             xm.write(0x3000, DATA)
             typed(b"@ $3000\r")
@@ -132,6 +135,19 @@ def test_dollar_lists_the_disk_as_c1541_does(run):
     assert rows[k + 1] == f'l "{entry.group(2)},{entry.group(3)}"; {entry.group(1)} blocks'
     assert rows[k + 2] == f"; {free.group(1)} blocks free."
     assert rows[k + 3] == OK
+
+
+def test_the_listings_log_lines_take_the_info_colour(run):
+    """disk.md § list_directory: the header and the blocks-free line are
+    log info lines (the info class's colour); a file line keeps the
+    foreground."""
+    rows, colour = run["dir"], run["dir_colour"]
+    k = next(i for i, r in enumerate(rows) if r.startswith('; "'))
+    row = lambda r: list(colour[r * 80:(r + 1) * 80])          # noqa: E731
+    assert run["info"] != run["fg"]
+    assert row(k) == [run["info"]] * 80, "the header"
+    assert row(k + 1)[:2] == [run["fg"]] * 2, "a file line"
+    assert row(k + 2) == [run["info"]] * 80, "blocks free"
 
 
 def test_the_display_keeps_the_vic_ivs_own_font(run):
