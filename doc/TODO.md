@@ -991,10 +991,14 @@ budget raise goes first.  The C64 builds are unchanged.
   registers, the write-only SIDs, the units CSE never touches); § 5.4's
   private stack (not built); platform_layer.md § Stack,
   memory_design.md's bank-0 listing.  **Done 2026-11-27** (docs only).
-- [ ] **S2 — `vic_reset` turns HOTREG on first** (R1): `$D05D` moves
+- [x] **S2 — `vic_reset` turns HOTREG on first** (R1): `$D05D` moves
   to the front of the written order, so a program that turned HOTREG
   off does not leave CSE's character pointer and text positions its
   own (M65Emu, which gates the re-derivation as the book describes).
+  **Done 2026-11-27.**  **Measured:** m65 29 582 B (0, as estimated).
+  Test: test_m65_display.py
+  `test_vic_reset_turns_hotreg_on_before_the_hot_registers` (failed
+  before).
 - [ ] **S3 — `vic_reset` sets `$D070` = `$FF`** (R2): a program that
   points the text at palette bank 0–2 (black after a boot) leaves the
   REPL black on black today.

@@ -176,7 +176,8 @@ The four tiers, for a program run under CSE on the MEGA65
   the way back, so cells CSE does not rewrite keep what they held;
   the VIC-IV text-mode registers CSE writes back on every return
   (`vic_reset`: the register set the KERNAL leaves for the current
-  mode, sprites off — a program's text or bitmap mode, its screen,
+  mode, HOTREG on first, sprites off — a program's text or bitmap
+  mode, its screen,
   character-set and colour-RAM pointers, its row and column counts,
   its attributes (`$D031`), `$D054`, and the border and text
   positions the hot registers re-derive do not survive a break: `c`

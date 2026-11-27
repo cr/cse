@@ -122,23 +122,24 @@ pet_colour:
 ; vic_reset: the VIC-IV register set the KERNAL leaves for each text
 ; mode (recorded on 920413 and 920421: m65_editor.json, vic_modes —
 ; test_m65_display.py holds this table to it).  Written last to first:
-; the hot registers ($D011 $D016 $D018 $D031, which re-derive the rest)
-; first, then the derived ones.
+; $D05D (HOTREG on, so a program's HOTREG off cannot stop the
+; re-derivation), then the hot registers ($D011 $D016 $D018 $D031, which
+; re-derive the rest), then the derived ones.
 vic_regs:
-        .byte $1A, $54, $58, $59, $5A, $5B, $5C, $5D, $5E
+        .byte $1A, $54, $58, $59, $5A, $5B, $5C, $5E
         .byte $60, $61, $62, $63, $64, $65, $7B
-        .byte $11, $16, $18, $31
+        .byte $11, $16, $18, $31, $5D
 VIC_SET = * - vic_regs
 vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
-        .byte $E1, $40, $50, $00, $78, $01, $50, $C0, $50
+        .byte $E1, $40, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $00, $00, $00, $00, $18
-        .byte $1B, $C9, $24, $E0
-        .byte $E1, $40, $50, $00, $78, $01, $50, $C0, $50
+        .byte $1B, $C9, $24, $E0, $C0
+        .byte $E1, $40, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $04, $00, $00, $00, $31
-        .byte $1B, $C9, $24, $E8
-        .byte $E1, $40, $28, $00, $78, $01, $50, $C0, $28
+        .byte $1B, $C9, $24, $E8, $C0
+        .byte $E1, $40, $28, $00, $78, $01, $50, $28
         .byte $00, $08, $00, $00, $00, $00, $18
-        .byte $1B, $C8, $24, $60
+        .byte $1B, $C8, $24, $60, $C0
 ; kernal_screen_reset: ESC O (quote and insert mode off), HOME HOME
 ksr_seq:  .byte $1B, $4F, $13, $13     ; numeric: 'O' under -t c64 is $CF
 KSR_LEN = * - ksr_seq
@@ -588,7 +589,7 @@ _col_buf:
         bne :+
         lda #2 * VIC_SET
 :       sta sj_tmp
-        ldy #VIC_SET - 1        ; last to first: the hot registers first
+        ldy #VIC_SET - 1        ; last to first: HOTREG, then the hot registers
 @reg:   tya
         clc
         adc sj_tmp

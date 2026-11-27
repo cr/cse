@@ -138,6 +138,25 @@ def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu_each, name):
     assert screen(emu, name) == before
 
 
+DERIVED = (0xD068, 0xD069, 0xD06A, 0xD06C, 0xD06D, 0xD06E)   # charset, sprite pointers
+
+
+def test_vic_reset_turns_hotreg_on_before_the_hot_registers(emu):
+    """screen.md § vic_reset: $D05D first, so a program that turned
+    HOTREG off still gets the layout the hot writes re-derive (M65Emu
+    gates the re-derivation on HOTREG, as the book describes it)."""
+    set_mode(emu, "80x25")
+    m = emu.memory
+    call(emu, "vic_reset")
+    want = {r: m[r] for r in DERIVED}
+    m[0xD05D] = 0x40                                     # the program: HOTREG off
+    for r in DERIVED:
+        m[r] = 0x5A
+    call(emu, "vic_reset")
+    assert {r: m[r] for r in DERIVED} == want
+    assert m[0xD05D] & 0x80
+
+
 # ── colours, clear, scroll, newline, cursor ────────────────────────
 
 @pytest.mark.parametrize("name", ["40x25", "80x50"])

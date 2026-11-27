@@ -8,7 +8,7 @@
 |------|------|
 | [`src/screen.s`](../../src/screen.s) | implementation |
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
+| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
 
 ## Interface
 
@@ -167,10 +167,13 @@ $D018=$16 (screen=$0400, charset=$1800 = char ROM $D800 =
 lowercase/uppercase font),
 $D015=0 (sprites off), $D01A=0 (no VIC IRQs),
 $D019=$0F (ack pending IRQ latches).  m65: the current mode's
-recorded VIC-IV register set (a RODATA table per mode, the hot
-registers first), sprites off, then `$0E` (the lower/upper-case set)
-through `BSOUT`; the screen's content is kept and `$D01A` is left to
-the KERNAL.
+VIC-IV register set (a RODATA table per mode, recorded on both ROMs):
+`$D05D` first — HOTREG on, so the hot registers written next (`$D031
+$D018 $D016 $D011`) re-derive the text layout, the border and text
+positions `$D048–$D04F` among it, even when a program turned HOTREG
+off — then the derived ones; sprites off, then `$0E` (the
+lower/upper-case set) through `BSOUT`; the screen's content is kept
+and `$D01A` is left to the KERNAL.
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —
 it tail-calls `CHROUT`)
 
