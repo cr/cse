@@ -8,7 +8,7 @@
 |------|------|
 | [`src/screen.s`](../../src/screen.s) | implementation |
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
+| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state and palette bank, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
 
 ## Interface
 
@@ -56,6 +56,9 @@ with `theme_fg`.  The return from a program applies only this
 the rows on the screen keep their colours — a trace's rows, `d`'s —
 and what CSE prints afterwards carries its own (every cell CSE writes
 gets a colour, [cse_io.md § Colour on m65](cse_io.md#colour-on-m65)).
+The colours are palette indices: what they look like is palette bank
+3's entries, which CSE never writes
+([userland_contract.md § 2 On m65](../userland_contract.md#on-m65)).
 **Clobbers:** as `restore_colors`, but for the DMA job.
 
 **`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
@@ -171,9 +174,11 @@ VIC-IV register set (a RODATA table per mode, recorded on both ROMs):
 `$D05D` first — HOTREG on, so the hot registers written next (`$D031
 $D018 $D016 $D011`) re-derive the text layout, the border and text
 positions `$D048–$D04F` among it, even when a program turned HOTREG
-off — then the derived ones; sprites off, then `$0E` (the
-lower/upper-case set) through `BSOUT`; the screen's content is kept
-and `$D01A` is left to the KERNAL.
+off — then the derived ones, among them the palette bank select
+`$D070` = `$FF` (text, bitmaps, sprites and the CPU's view in bank 3,
+as BASIC 65 leaves them; banks 0–2 are black after a boot); sprites
+off, then `$0E` (the lower/upper-case set) through `BSOUT`; the
+screen's content is kept and `$D01A` is left to the KERNAL.
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —
 it tail-calls `CHROUT`)
 
@@ -251,7 +256,10 @@ Colours 16–31 are the palette's upper half: in CSE's modes the colour
 RAM's top four bits are the VIC-III attributes (`$D031` bit 5), and
 the bold attribute (bit 6) adds 16 to the foreground's index, so
 `hl_colour` stores 18 as `$42`, 20 as `$44` and 24 as `$48`.  No
-other attribute bit is ever set.
+other attribute bit is ever set.  The accents are indices into palette
+bank 3 (`vic_reset`'s `$D070`): they look as the table says while bank
+3 holds the ROM's values (or the boot stub's `PALETTE COLOR`); a
+program that rewrites bank 3 recolours them until it puts them back.
 
 ### scroll_up
 **In:** none
@@ -337,12 +345,12 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 163 bytes):** `theme_defaults` (12, § Theme
+**RODATA (m65 only, 167 bytes):** `theme_defaults` (12, § Theme
 System; exported, the loader patches it), `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
-`BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
-× 20: `vic_reset`'s recorded register sets, held to
+`BSOUT` colour code), `vic_regs` (21) and `vic_sets` (63, three modes
+× 21: `vic_reset`'s recorded register sets, held to
 `tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`),
 `ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
 

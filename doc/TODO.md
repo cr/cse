@@ -999,9 +999,13 @@ budget raise goes first.  The C64 builds are unchanged.
   Test: test_m65_display.py
   `test_vic_reset_turns_hotreg_on_before_the_hot_registers` (failed
   before).
-- [ ] **S3 — `vic_reset` sets `$D070` = `$FF`** (R2): a program that
+- [x] **S3 — `vic_reset` sets `$D070` = `$FF`** (R2): a program that
   points the text at palette bank 0–2 (black after a boot) leaves the
   REPL black on black today.
+  **Done 2026-11-27.**  **Measured:** m65 29 582 → 29 586 B (+4, as
+  estimated).  Test: test_m65_display.py
+  `test_vic_reset_writes_the_modes_set_and_keeps_the_screen` (`$D070`;
+  failed before).
 - [ ] **S4 — `vic_reset` writes the character pointer** (R5):
   `$D068–$D06A` = `00 18 00`; a program in VIC bank 1 or 2 (`$DD00`)
   leaves CSE's charset at `$5800` / `$9800` today (xmega65).

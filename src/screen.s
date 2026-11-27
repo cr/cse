@@ -124,20 +124,21 @@ pet_colour:
 ; test_m65_display.py holds this table to it).  Written last to first:
 ; $D05D (HOTREG on, so a program's HOTREG off cannot stop the
 ; re-derivation), then the hot registers ($D011 $D016 $D018 $D031, which
-; re-derive the rest), then the derived ones.
+; re-derive the rest), then the derived ones, among them $D070 (CSE's
+; text in palette bank 3; banks 0-2 are black after a boot).
 vic_regs:
-        .byte $1A, $54, $58, $59, $5A, $5B, $5C, $5E
+        .byte $70, $1A, $54, $58, $59, $5A, $5B, $5C, $5E
         .byte $60, $61, $62, $63, $64, $65, $7B
         .byte $11, $16, $18, $31, $5D
 VIC_SET = * - vic_regs
 vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
-        .byte $E1, $40, $50, $00, $78, $01, $50, $50
+        .byte $FF, $E1, $40, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C9, $24, $E0, $C0
-        .byte $E1, $40, $50, $00, $78, $01, $50, $50
+        .byte $FF, $E1, $40, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $04, $00, $00, $00, $31
         .byte $1B, $C9, $24, $E8, $C0
-        .byte $E1, $40, $28, $00, $78, $01, $50, $28
+        .byte $FF, $E1, $40, $28, $00, $78, $01, $50, $28
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C8, $24, $60, $C0
 ; kernal_screen_reset: ESC O (quote and insert mode off), HOME HOME

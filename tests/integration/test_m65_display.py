@@ -130,9 +130,11 @@ def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu_each, name):
     m = emu.memory
     m[0xD031], m[0xD016], m[0xD011] = 0x00, 0x18, 0x3B   # 40 cols, multicolour, bitmap
     m[0xD01A], m[0xD015] = 0x00, 0xFF                    # raster IRQ off, sprites on
+    m[0xD070] = 0x1B                                     # text in palette bank 0: black
     call(emu, "vic_reset")
     want = recorded_vic(emu, name)
     assert vic(emu, want) == want
+    assert m[0xD070] == 0xFF                             # every palette select bank 3
     assert m[0xD015] == 0
     assert m[0xD069] == 0x18                             # lower/upper-case set
     assert screen(emu, name) == before
