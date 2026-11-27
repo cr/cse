@@ -8,7 +8,7 @@
 |------|------|
 | [`src/hilite.s`](../../src/hilite.s) | implementation |
 | [`tests/integration/test_m65_hilite.py`](../../tests/integration/test_m65_hilite.py) | test contract |
-| [`tests/emulator/test_m65_hilite.py`](../../tests/emulator/test_m65_hilite.py) | test contract (Tier X) — the same keys in xmega65 and M65Emu leave the same colour RAM (`d`, a source line in the editor); every colour below 16 |
+| [`tests/emulator/test_m65_hilite.py`](../../tests/emulator/test_m65_hilite.py) | test contract (Tier X) — the same keys in xmega65 and M65Emu leave the same colour RAM (`d`, a source line in the editor); no attribute bit but bold (colours 16–31) |
 
 ## Purpose
 
@@ -61,14 +61,16 @@ ignored.  The classes are the palette's indices:
 | number | `$`, `%` or a digit | the last letter or digit | 3 number |
 | word followed by `:` | a letter or `.` | the colon, inclusive | 1 label |
 | the statement's first other word | a letter or `.` | the last letter, digit or `.` | 2 mnemonic, directive |
-| any later word | a letter or `.` | as above | 0 the rest |
+| any later word of two or more cells | a letter or `.` | as above | 8 symbol |
+| any later word of one cell (a register: `,x`, `asl a`) | a letter or `.` | itself | 0 the rest |
 | anything else (blanks, `#`, `,`, `(`, operators) | — | one cell | 0 the rest |
 
 Letters are the screen codes `$01–$1A` and `$41–$5A`, digits
 `$30–$39`.  So `main: lda #$01 ; go` is a label (`main:`), a mnemonic
 (`lda`), the rest (` #`), a number (`$01`) and a comment; `.org`
 first on a line is a directive, `.loop:` a label, `jmp main.loop`'s
-operand the rest.
+operand a symbol, `sta $d020,x`'s `x` the rest.  A one-letter symbol
+(`ldx i`) reads as a register: the rest.
 
 ## Test contract
 
@@ -76,7 +78,9 @@ test_m65_hilite.py drives the real editor and the REPL on the m65
 PRG: for each row it computes the expected classes from the row's
 screen codes with a model of § The grammar, and checks every colour
 cell against `hl_pal` — after loading a source, after typing, after the
-view scrolls both ways, and for `d`'s rows.
+view scrolls both ways, and for `d`'s rows.  It writes nine distinct
+colours into `hl_pal` first, so a wrong class shows as a wrong colour
+(the real palette has six classes in the foreground).
 
 ## Caveats
 

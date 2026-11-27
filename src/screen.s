@@ -76,19 +76,19 @@ sj_mod:   .res 2
 sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
                                 ;   the saves' colour-buffer page, the
                                 ;   palette's background luma
-hl_pal:   .res 8                ; a colour per highlighting class (§ The
+hl_pal:   .res 9                ; a colour per highlighting class (§ The
                                 ;   highlighting palette); 0 the default
 
         .segment "RODATA"
-; the highlighting palette's tables (screen.md § The highlighting
-; palette): each colour's luma (the VIC-II's levels), and per class
-; three candidates, most preferred in the first row (column 0, the
-; default class, unused: it is the foreground)
-hl_luma:  .byte 0, 32, 10, 20, 12, 16, 8, 24, 12, 8, 16, 10, 15, 24, 15, 20
-hl_cands: .byte 0,  7, 14, 13, 10, 11, 15, 12
-          .byte 0, 12,  3,  0, 15,  1,  7, 13
-          .byte 0, 14,  6,  1,  9,  0,  5,  1
-HL_CONTRAST = 7                 ; the least luma difference to the background
+; the highlighting palette (screen.md § The highlighting palette): each
+; colour's luma, 0-32 (Rec. 601 of the MEGA65 default palette's RGB)
+hl_luma:  .byte 0, 30, 9, 21, 12, 18, 3, 27, 16, 11, 19, 10, 16, 25, 19, 22
+HL_CONTRAST = 4                 ; the least luma difference to the background
+HL_CLASSES  = 9
+CL_MNEMONIC = 2                 ; the accents' classes (hilite.s's CL_*)
+CL_COMMENT  = 5
+CL_SYMBOL   = 8
+HL_BOLD     = $40               ; colours 16-31: bold + (the colour - 16)
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -172,39 +172,28 @@ KSR_LEN = * - ksr_seq
         ldx theme_fg
         lda pet_colour,x        ; the KERNAL's text colour: a colour code
         KCALL CHROUT            ;   through BSOUT (A1)
-        ; the highlighting palette: every class the foreground, then each
-        ; readable candidate, the least preferred first (the most
-        ; preferred readable one is written last)
+        ; the highlighting palette: every class the foreground, then the
+        ; three accents where they read on the background
         ldx theme_bg
         lda hl_luma,x
         sta sj_tmp              ; the background's luma
         lda theme_fg
-        ldx #7
+        ldx #HL_CLASSES - 1
 @pfg:   sta hl_pal,x
         dex
         bpl @pfg
-        ldy #3 * 8 - 1
-@cand:  tya
-        and #7
-        beq @next               ; column 0: the default class
-        ldx hl_cands,y
-        cpx theme_fg            ; never the foreground itself
-        beq @next
-        lda hl_luma,x
-        sec
-        sbc sj_tmp
-        bcs :+
-        eor #$FF                ; |the difference| (C = 0: +1 below)
-        adc #1
-:       cmp #HL_CONTRAST
-        bcc @next
-        tya
-        and #7
-        tax
-        lda hl_cands,y
-        sta hl_pal,x
-@next:  dey
-        bpl @cand
+        ldy theme_border        ; comments: the border
+        lda hl_luma,y
+        ldx #CL_COMMENT
+        jsr accent
+        ldy #HL_BOLD | (23 - 16) ; mnemonics: spring green (luma 20)
+        lda #20
+        ldx #CL_MNEMONIC
+        jsr accent
+        ldy #HL_BOLD | (18 - 16) ; symbols: amber (luma 22)
+        lda #22
+        ldx #CL_SYMBOL
+        jsr accent
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the
@@ -222,6 +211,18 @@ fill:   sta sj_src
         ldx #DMA_FILL
         ldy #COLOUR_RAM_MB
         jmp scr_dma
+; hl_pal[X] := Y when A (a luma) is HL_CONTRAST or more from sj_tmp's.
+accent:
+        sec
+        sbc sj_tmp
+        bcs :+
+        eor #$FF                ; |the difference| (C = 0: +1 below)
+        adc #1
+:       cmp #HL_CONTRAST
+        bcc :+
+        tya
+        sta hl_pal,x
+:       rts
 .endif
 .endproc
 .ifdef PLATFORM_M65

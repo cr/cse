@@ -16,10 +16,11 @@ import pytest
 
 from m65emu.harness import TEXT_MODES as MODES, flat
 from test_m65_repl import M65Session
-from test_m65_source_editor import in_mode, edit, load_source
+from test_m65_source_editor import in_mode as _in_mode, edit, load_source
 
 COLOUR = 0xFF80000
-DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT = 0, 1, 2, 3, 4, 5
+DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT, SYMBOL = 0, 1, 2, 3, 4, 5, 8
+CLASSES = 9
 
 
 def is_letter(c):
@@ -67,7 +68,7 @@ def classes(row, start=0):
             elif not kw:
                 cls, kw = KEYWORD, True
             else:
-                cls = DEFAULT
+                cls = SYMBOL if e - y > 1 else DEFAULT     # one cell: a register
             out += [cls] * (e - y)
         else:
             e = y + 1
@@ -76,15 +77,24 @@ def classes(row, start=0):
     return out + [DEFAULT] * (width - max(n, start))
 
 
+def spread(s):
+    """Nine distinct colours in hl_pal, so a wrong class shows as a wrong
+    colour (the real palette has six classes in the foreground).  Every
+    restore_colors (a mode switch) recomputes it: spread again after."""
+    for k in range(CLASSES):
+        s.e.memory[s.cell("hl_pal") + k] = 2 + k
+
+
 @pytest.fixture
 def s(cse_m65_prg, m65_snapshot):
-    """A session on a black background, where every class of the palette
-    has a colour of its own (so a wrong class shows as a wrong colour)."""
     s = M65Session(cse_m65_prg, m65_snapshot)
-    s.type("C 001")
-    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(6)]
-    assert len(set(pal)) == 6, pal
+    spread(s)
     return s
+
+
+def in_mode(s, name):
+    _in_mode(s, name)
+    spread(s)
 
 
 def row(s, r):
@@ -97,7 +107,7 @@ def colours(s, r):
 
 
 def check_rows(s, rows, start=0):
-    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(8)]
+    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
     for r in rows:
         want = [pal[c] for c in classes(row(s, r), start)]
         assert colours(s, r)[start:] == want, f"row {r}"
@@ -108,6 +118,7 @@ SOURCE = (b"main:\xa0lda #$01\xa0; a comment\r"
           b"\xa0.org $c000\r"
           b"msg:\xa0.str \"hi; there\"\xa0// two\r"
           b"\xa0jmp main.loop\r"
+          b"\xa0lda msg,y\xa0; sym, reg\r"
           b"\xa0lda #%1010+3*(4)\r"
           b"\xa0\"unclosed\r")
 
@@ -128,10 +139,19 @@ def test_the_model_reads_the_example_as_documented():
                              + [NUMBER] * 3 + [DEFAULT] + [COMMENT] * 4)
 
 
+def test_the_model_reads_symbols_and_registers():
+    """hilite.md: `jmp main.loop`'s operand a symbol, `sta $d020,x`'s `x`
+    the rest (a one-cell word: a register)."""
+    jmp = [0x0A, 0x0D, 0x10, 0x20, 0x0D, 0x01, 0x09, 0x0E, 0x2E, 0x0C, 0x0F, 0x0F, 0x10]
+    assert classes(jmp) == [KEYWORD] * 3 + [DEFAULT] + [SYMBOL] * 9
+    sta = [0x13, 0x14, 0x01, 0x20, 0x24, 0x04, 0x30, 0x32, 0x30, 0x2C, 0x18]
+    assert classes(sta) == [KEYWORD] * 3 + [DEFAULT] + [NUMBER] * 5 + [DEFAULT] * 2
+
+
 def test_typing_recolours_the_row(s):
     load_source(s, SOURCE)
     edit(s)
-    s.keys(b"\x11\x11\x11\x11\x11\x11\x11")          # to the last line
+    s.keys(b"\x11" * 8)                            # to the last line
     s.keys(b"\xa0rts ;x")
     check_rows(s, range(s.v("scr_ed_rows")))
 
@@ -155,7 +175,7 @@ def check_dot_row(s, r):
     """repl.md § emit_dot: `AAAA:.` in the address class, the byte
     columns in the bytes class, the instruction by the grammar from the
     mnemonic's column."""
-    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(8)]
+    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
     got = colours(s, r)
     assert got[:6] == [pal[ADDR]] * 6, f"row {r}: the address"
     assert got[6:MNEMONIC_COL] == [pal[BYTES]] * (MNEMONIC_COL - 6), f"row {r}: the bytes"

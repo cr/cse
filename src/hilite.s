@@ -25,6 +25,7 @@ CL_KEYWORD = 2
 CL_NUMBER  = 3
 CL_STRING  = 4
 CL_COMMENT = 5
+CL_SYMBOL  = 8
 
 ; screen codes
 SC_SPACE  = $20
@@ -145,12 +146,16 @@ hl_row:
         bne @paint              ; always
 @w_kind:
         lda hl_kw               ; the statement's first word: a mnemonic
-        bne @w_rest             ;   or a directive; a later one the rest
+        bne @w_rest             ;   or a directive; a later one a symbol
         inc hl_kw
         lda #CL_KEYWORD
         bne @paint              ; always
 @w_rest:
-        lda #CL_DEFAULT
+        tya                     ; one cell: a register (`,x`), the rest
+        clc
+        sbc hl_beg
+        beq @one_at
+        lda #CL_SYMBOL
 @paint: jsr _hl_paint
         jmp @tok
 

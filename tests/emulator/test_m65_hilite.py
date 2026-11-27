@@ -8,8 +8,9 @@ typed into xmega65 and into M65Emu — `d` in the REPL, then a source
 line in the editor — leave the same colour RAM, cell for cell: the
 colour stores through `_io_col` (a 32-bit pointer to $FF80000) and the
 colour-RAM DMA jobs land in xmega65's colour RAM as M65Emu models them.
-Every class colour is below 16 (screen.md § The highlighting palette),
-so the colour RAM's attribute nibble stays 0.
+The accents 18 and 23 are colours 16–31: the bold attribute (bit 6) on
+colours 2 and 7 (screen.md § The highlighting palette); no other
+attribute bit is ever set.
 """
 
 import pathlib
@@ -28,7 +29,7 @@ from m65emu.harness import load_snapshot                        # noqa: E402
 WORK = ROOT / "build" / "m65_hilite"
 COLOUR = 0xFF80000
 STOP = 0x03
-SCRIPT = [b"d\r", bytes([STOP]), b"main: lda #$01 ;x\r"]
+SCRIPT = [b"d\r", bytes([STOP]), b"main: lda main,x ;y\r"]
 
 _MISSING = missing()
 pytestmark = pytest.mark.skipif(_MISSING is not None, reason=str(_MISSING))
@@ -56,7 +57,7 @@ def test_the_colour_ram_is_m65emus(coloured):
     assert got == want
 
 
-def test_the_colours_are_coloured_and_below_16(coloured):
+def test_the_accents_are_bold_and_no_other_attribute_is_set(coloured):
     want, got = coloured
-    assert len(set(got)) >= 4                  # address, bytes, classes, default
-    assert max(got) < 16
+    assert {0x47, 0x42, 15} <= set(got)        # mnemonic, symbol, comment (CLOUDY)
+    assert all(c & 0xB0 == 0 for c in got)

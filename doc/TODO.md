@@ -568,8 +568,9 @@ where listed under *Behaviour* below.
 
 ### Phase H — syntax highlighting (m65; operator, 2026-11-26)
 
-**Done 2026-11-26:** m65 28 390 → 29 038 B (+648 over five phases and
-the palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
+**Done 2026-11-26** (H6, the operator's palette, 2026-11-27): m65
+28 390 → 29 024 B (+634 over six phases and the palette's tuning;
+estimate 450–600 B), C64 PRGs byte-identical
 throughout; the records per phase below.
 
 Colour in the m65 editor's source and in the disassembler's rows; the
@@ -588,10 +589,12 @@ any before its phase lands):
   page-aligned buffers in the directory buffer's bank (2.E000 the help
   popup's, 2.F000 the REPL's under the editor).  (Not: recolour from
   the text on a restore.)
-- **D-H-3 a palette computed from the theme:** seven classes, each with
-  a dark-background and a light-background colour; a colour the
-  background would hide falls back to the foreground; recomputed when
-  the theme changes (cold start, `C`).  (Not: a table per named theme.)
+- **D-H-3 a palette computed from the theme:** nine classes, most in
+  the foreground; three accents (mnemonics 23, symbols 18, comments the
+  border), each falling back to the foreground where the background
+  would wash it out; recomputed when the theme changes (cold start,
+  `C`).  (Not: a table per named theme.)  Revised by H6: H2's palette,
+  a distinct colour per class, was "too in your face".
 - **D-H-4 always on:** no toggle.  DEL and INS on a coloured REPL row
   shift the text, not its colour, until RETURN rewrites the row (a
   documented caveat; ~20 B to close).
@@ -681,6 +684,31 @@ commit, the feature commit); estimates are the m65 PRG's:
   540 → 853 B, +58 %): a Code Review round of the m65 colour code joins
   the v1.1 milestone gate (§ Next).
 
+- **H6 — the operator's palette (operator, 2026-11-27; ~−20 B).**  "The
+  colors are too in your face … less color is more": on CLOUDY
+  mnemonics 23, comments the border, everything else the foreground
+  (the address of `d`'s rows too, yellow before); a new class, 8 the
+  symbols (an operand's words of two or more cells), 18.  The rule
+  for every theme: the three accents, each where its luma (now the
+  MEGA65 palette's, Rec. 601) differs from the background's by 4 or
+  more; the other classes the foreground.  Colours 16–31 through the
+  bold attribute (`$40` + the colour − 16; xemu's VIC-IV adds 16 to a
+  bold cell's foreground).  The candidate table goes (−24 B RODATA).
+  Docs: screen.md § The highlighting palette, hilite.md § The grammar,
+  README § On the MEGA65, repl.md § emit_dot.
+  **H6 done 2026-11-27.**  **Measured:** m65 29 038 → 29 024 B (−14:
+  RODATA −24, the accents' code +3 over the candidate loop, the
+  lexer's symbol and register rule +7); estimate ~−20 B, within the
+  bound.  C64 PRGs byte-identical.  Tests: test_m65_display.py
+  `test_the_default_theme_is_the_operators_palette` and
+  `test_restore_colors_computes_the_palette` (16 backgrounds × two
+  borders against the new rule); test_m65_hilite.py's model (symbols,
+  one-cell registers; nine distinct colours poked into `hl_pal`, as
+  the real palette no longer tells the classes apart); Tier X: the
+  accents land in xmega65's colour RAM as `$47` / `$42`, no other
+  attribute bit (all failed before).  Seen in xmega65's screenshots,
+  the editor and `d` on CLOUDY.
+
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
 Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of
@@ -692,7 +720,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B,
-m65 29 072 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 058 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`

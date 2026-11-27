@@ -168,32 +168,42 @@ only handles the mode registers.
 
 ### The highlighting palette (m65)
 
-`hl_pal` (BSS, 8 bytes, exported) holds one colour per highlighting
+`hl_pal` (BSS, 9 bytes, exported) holds one colour per highlighting
 class, recomputed by `restore_colors` whenever the theme is applied
-(cold start, `C`, the warm starts, the return from a program):
+(cold start, `C`, the warm starts, the return from a program).  Less
+colour is more: three classes have an accent, the other six are the
+foreground.
 
-| Index | Class | Candidates, most preferred first |
+| Index | Class | Colour |
 |---|---|---|
 | 0 | the rest (default) | `theme_fg` |
-| 1 | label | 7 yellow, 12 grey, 14 light blue |
-| 2 | mnemonic, directive | 14 light blue, 3 cyan, 6 blue |
-| 3 | number | 13 light green, 0 black, 1 white |
-| 4 | string | 10 light red, 15 light grey, 9 brown |
-| 5 | comment | 11 dark grey, 1 white, 0 black |
-| 6 | an address (the disassembler's rows) | 15 light grey, 7 yellow, 5 green |
-| 7 | instruction bytes (the disassembler's rows) | 12 grey, 13 light green, 1 white |
+| 1 | label | `theme_fg` |
+| 2 | mnemonic, directive | 23 (spring green) |
+| 3 | number | `theme_fg` |
+| 4 | string | `theme_fg` |
+| 5 | comment | `theme_border` |
+| 6 | an address (the disassembler's rows) | `theme_fg` |
+| 7 | instruction bytes (the disassembler's rows) | `theme_fg` |
+| 8 | symbol (an operand's word) | 18 (amber) |
 
-A class takes its first candidate that is not `theme_fg` and whose luma
-differs from the background's by 7 or more, else `theme_fg`.  The first
-candidates are the usual ones; the others were searched so that the
-named themes show distinct colours: on 17 of the 18 the six source
-classes are six colours (CONCRETE five), CLOUDY's grey included.  The luma of the sixteen
-colours (the VIC-II's levels, 0–32): black 0; blue, brown 8; red, dark
-grey 10; purple, orange 12; grey, light blue 15; green, light red 16;
-cyan, light grey 20; yellow, light green 24; white 32.  The candidates
-and the contrast are checked on the machine (Phase H5); every colour is
-below 16, because in CSE's modes the colour RAM's top four bits are the
-VIC-III attributes.
+An accent is taken where its luma differs from the background's by 4
+or more, else the class is `theme_fg`.  On CLOUDY, the default (border
+light grey, background grey, foreground white), every accent is taken:
+mnemonics spring green, symbols amber, comments the border's light
+grey, the rest white (the operator's palette, 2026-11-27).  The luma
+(`hl_luma`, 0–32) is the MEGA65 default palette's (Rec. 601 of its
+RGB): black 0; blue 3; red 9; dark grey 10; brown 11; purple 12;
+orange, grey 16; green 18; light red, light blue 19; spring green
+(23) 20; cyan 21; light grey, amber (18) 22; light green 25; yellow
+27; white 30.  Over the 18 named themes: on the eight whose border is
+the background (MATRIX, MEGA, …) comments are the foreground; on the
+two green backgrounds (GREENLAND, MOSS) mnemonics are.
+
+Colours 16–31 are the palette's upper half: in CSE's modes the colour
+RAM's top four bits are the VIC-III attributes (`$D031` bit 5), and
+the bold attribute (bit 6) adds 16 to the foreground's index, so the
+palette stores 18 as `$42` and 23 as `$47`.  No other attribute bit is
+ever set.
 
 ### scroll_up
 **In:** none
@@ -264,7 +274,7 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 30 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 31 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
@@ -275,10 +285,10 @@ both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background luma) and
-`hl_pal` (8, § The highlighting palette).
+`hl_pal` (9, § The highlighting palette).
 
-**RODATA (m65 only, 140 bytes):** `hl_luma` (16) and `hl_cands` (24:
-three rows of eight, by class — § The highlighting palette),
+**RODATA (m65 only, 116 bytes):** `hl_luma` (16, § The highlighting
+palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
 × 20: `vic_reset`'s recorded register sets, held to

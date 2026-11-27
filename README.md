@@ -1088,12 +1088,12 @@ boots at reset; `DLOAD` then `RUN` start either file from any disk.
   mode you entered it in, and a source line may be 79 columns wide
   in every mode; in 40 columns a longer line shows `>` at its edge.
 - **Syntax highlighting.**  The editor colours your source as you
-  type: labels, mnemonics and directives, numbers, strings and
-  comments each in a colour of their own.  So do the disassembler's
-  rows (`d`, the `.` echo, the break and step panels): the address,
-  the bytes, then the instruction.  The colours follow the theme: each
-  kind takes a colour that reads well on the theme's background, and
-  `C` recolours them with the rest.
+  type, sparingly: mnemonics and directives spring green, the symbols
+  in operands amber, comments in the border's colour, everything else
+  the text colour.  So do the disassembler's rows (`d`, the `.` echo,
+  the break and step panels), from the mnemonic on.  The colours follow
+  the theme: an accent the background would wash out falls back to the
+  text colour, and `C` recolours them with the rest.
 - **HELP** opens the cheat sheet over the REPL or the editor: the
   commands, the keys, the directives and the expression syntax.
   The cursor keys scroll it; HELP, ESC or RUN/STOP close it.

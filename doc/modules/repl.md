@@ -1376,8 +1376,11 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   40 columns.  On m65 the row is coloured
   ([hilite.md](hilite.md)): `AAAA:.` in the palette's address class,
   the byte columns in its bytes class (both through `io_colour`, put
-  back to `theme_fg` before the instruction), then `hl_row` from the
-  mnemonic's column — the mnemonic, its operand's numbers and the rest.
+  back to `theme_fg` before the instruction; both classes are the
+  foreground, [screen.md § The highlighting
+  palette](screen.md#the-highlighting-palette-m65)), then `hl_row` from
+  the mnemonic's column — the mnemonic, its operand's symbols and the
+  rest.
   `d`, the `.` echo and the break and step panels all print through it.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full
