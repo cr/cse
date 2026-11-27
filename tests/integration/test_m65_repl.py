@@ -37,6 +37,7 @@ undefined operand as `;?expr undef` (repl.md § The `.` command in
 detail).
 """
 
+import copy
 import re
 
 import pytest
@@ -51,17 +52,28 @@ USER = 0x3000                            # user code, bank 0
 
 
 class M65Session:
-    """Cold start from `_main`, then commands typed on the prompt row."""
+    """Cold start from `_main`, then commands typed on the prompt row.
+    The cold start runs once per (PRG, snapshot); each session is a copy
+    of that booted machine (testing.md § The suite's budget)."""
+
+    _booted = {}
 
     def __init__(self, prg, snapshot):
         prg_path, map_path = prg
-        e = self.e = M65Emu(snapshot)
-        e.install_prg(prg_path, map_path)
-        self.WAIT = _local_after(map_path, "main_loop", "@wait")
-        self.cold_hits = e.run_until_with_watch(
-            e.sym("main_loop_top"), [e.sym("cse_brk_handler"), e.sym("cse_recover")],
-            max_cycles=5_000_000)
-        self.idle()
+        key = (str(prg_path), str(map_path), id(snapshot))
+        if key not in M65Session._booted:
+            e = self.e = M65Emu(snapshot)
+            e.install_prg(prg_path, map_path)
+            self.WAIT = _local_after(map_path, "main_loop", "@wait")
+            self.cold_hits = e.run_until_with_watch(
+                e.sym("main_loop_top"), [e.sym("cse_brk_handler"), e.sym("cse_recover")],
+                max_cycles=5_000_000)
+            self.idle()
+            M65Session._booted[key] = (snapshot, copy.deepcopy(e), self.WAIT,
+                                       list(self.cold_hits))
+        _, e, self.WAIT, hits = M65Session._booted[key]
+        self.e = copy.deepcopy(e)
+        self.cold_hits = list(hits)
 
     # ── CSE's cells (under the CSE map) ──
     def cell(self, name):

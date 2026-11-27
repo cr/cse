@@ -1044,22 +1044,37 @@ def cse_m65_release_prg():
 
 # ── M65Emu's post-boot snapshots, one per ROM ─────────────────────────────
 # testing.md § The m65 PRG on M65Emu, *ROMs*: a test taking
-# `m65_snapshot` runs once per snapshot under build/m65_state/ (ids: the
-# ROM versions), and is skipped, with the command that records one, when
-# there is none.
+# `m65_snapshot` runs on the newest snapshot under build/m65_state/; one
+# taking `m65_snapshot_each` runs once per snapshot (ids: the ROM
+# versions), for what differs between ROM versions.  Both are skipped,
+# with the command that records one, when there is none.
 
 from m65emu.harness import CAPTURE, SnapshotMissing, load_snapshot, snapshot_dirs  # noqa: E402
 
 _M65_SNAPSHOTS = snapshot_dirs()
+_M65_LOADED = {}
+
+
+def _m65_load(d):
+    if d is None:
+        pytest.skip(f"no M65Emu post-boot snapshot in build/m65_state/; run: {CAPTURE}")
+    if d not in _M65_LOADED:
+        try:
+            _M65_LOADED[d] = load_snapshot(d)
+        except SnapshotMissing as e:
+            pytest.skip(str(e))
+    return _M65_LOADED[d]
+
+
+@pytest.fixture(scope="session")
+def m65_snapshot():
+    """The newest ROM's snapshot."""
+    return _m65_load(_M65_SNAPSHOTS[-1] if _M65_SNAPSHOTS else None)
 
 
 @pytest.fixture(scope="session",
                 params=_M65_SNAPSHOTS or [None],
                 ids=[d.name for d in _M65_SNAPSHOTS] or ["no-snapshot"])
-def m65_snapshot(request):
-    if request.param is None:
-        pytest.skip(f"no M65Emu post-boot snapshot in build/m65_state/; run: {CAPTURE}")
-    try:
-        return load_snapshot(request.param)
-    except SnapshotMissing as e:
-        pytest.skip(str(e))
+def m65_snapshot_each(request):
+    """Every ROM's snapshot in turn."""
+    return _m65_load(request.param)

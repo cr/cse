@@ -98,7 +98,7 @@ _REGS = re.compile(
     r"([0-9A-F]{4}) [0-9A-F]{2} +([0-9A-F]{2}) ", re.M)
 _REG_NAMES = ("pc", "a", "x", "y", "z", "b", "sp", "maph", "mapl", "p")
 _DUMP = re.compile(r":[0-9A-F]{8}:([0-9A-F]{32})")
-_PROMPT = b"\r\n.\r\n"
+_PROMPT = b"\n.\r\n"          # `m` ends its line "\r\n", `M` its 16 lines "\n"
 
 
 ADDKEY = 0xFF4A                 # the KERNAL's: a key into its buffer
@@ -326,14 +326,20 @@ class XMega65:
             self.cmd(f"s {addr + k:x} " + " ".join(f"{b:02x}" for b in chunk))
 
     def read(self, addr, length):
-        """`length` bytes of linear memory from `addr`."""
-        out = bytearray()
-        for a in range(addr & ~15, addr + length, 16):
-            text = self.cmd(f"m {a:x}")
-            m = _DUMP.search(text)
-            if not m:
-                raise RuntimeError(f"cannot parse memory dump: {text!r}")
-            out += bytes.fromhex(m.group(1))
+        """`length` bytes of linear memory from `addr`: `M` (256 bytes a
+        command, from any 16-byte line) for each whole 256-byte stretch,
+        `m` (16) for the tail, so nothing past the last 16-byte line is
+        read (an I/O read can clear a flag).  Read in trace mode (`t1`):
+        while the CPU runs the monitor answers about once a frame."""
+        out, a, end = bytearray(), addr & ~15, addr + length
+        while a < end:
+            big = end - a >= 0x100
+            text = self.cmd(f"{'M' if big else 'm'} {a:x}")
+            rows = _DUMP.findall(text)
+            if len(rows) != (16 if big else 1):
+                raise RuntimeError(f"cannot parse memory dump at {a:x}: {text!r}")
+            out += bytes.fromhex("".join(rows))
+            a += 0x100 if big else 0x10
         return bytes(out[addr & 15:(addr & 15) + length])
 
     def addkeys(self, keys, at=DRIVER):

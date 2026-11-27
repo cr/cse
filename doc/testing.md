@@ -791,7 +791,9 @@ machine they check is
   trip.  `M65Session` (`test_m65_repl.py`) runs `main_loop` through the
   harness's run loop, so the harness's traps (the virtual drive's)
   serve typed commands too; stepping the CPU directly would bypass
-  them.
+  them.  Its cold start runs once per PRG and snapshot; each session
+  is a copy of that booted machine (`copy.deepcopy` of an `M65Emu`
+  runs on its own: § The suite's budget).
 - **M65Emu against the editor recording.**  `test_m65_editor.py`
   replays `m65_editor.json`'s probes on M65Emu (the real ROM, its DMA
   and keyboard devices): the jump table, `SCRORG` and `PLOT` per mode

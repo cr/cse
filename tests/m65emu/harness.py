@@ -26,6 +26,8 @@ the fixture m65_snapshot in tests/conftest.py runs a test on each):
 The snapshot holds the MEGA65 ROM, so it is never committed.
 """
 
+import copy
+import functools
 import json
 import pathlib
 import re
@@ -177,7 +179,7 @@ class M65Emu(EmuBase):
         mem.attach(self.cia2_icr, 0xD0D)
         mem.attach(IECPort(mem), 0xD00)
         mem.attach(self.vic_irq, 0x019)
-        mem.attach(RasterLine(mem, lambda: self._steps), 0x012)
+        mem.attach(RasterLine(mem, functools.partial(getattr, self, "_steps")), 0x012)
         self.vic_hot = VICHotRegisters(mem)
         for off in VICHotRegisters.REGISTERS:
             mem.attach(self.vic_hot, off)
@@ -196,6 +198,20 @@ class M65Emu(EmuBase):
         if snapshot is not None:
             for name, value in snapshot["state"]["regs"].items():
                 setattr(cpu, name, value)
+
+    def __deepcopy__(self, memo):
+        """A copy that runs on its own (testing.md § The suite's budget:
+        one booted machine, copied into each test).  The bank-0 view is
+        rebuilt over the copy's chip RAM; the raster line's step counter
+        is a partial over this emulator, which the memo maps to the
+        copy."""
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        for k, v in self.__dict__.items():
+            if k != "_ram":
+                setattr(new, k, copy.deepcopy(v, memo))
+        new._ram = memoryview(new._mem.chip)[:0x10000]
+        return new
 
     # ── the m65 PRG's start ───────────────────────────────────────
 
