@@ -190,32 +190,34 @@ directives on one page.
 
 ## A look
 
+The C64 in CLOUDY, the MEGA65 in CONCRETE — each one's default theme.
+
 <table>
-<tr><th>Commodore 64</th><th>MEGA65</th></tr>
+<tr><th width="50%">Commodore 64</th><th width="50%">MEGA65</th></tr>
 <tr>
-  <td align="center"><img src="img/running.png" width="380" alt="C64: assemble and run"><br><sub>Assemble, run</sub></td>
-  <td align="center"><img src="img/m65-running.png" width="380" alt="MEGA65: load, assemble, save, disassemble"><br><sub>Load, assemble, save, then <code>d</code> at <code>main</code>: the rows highlighted</sub></td>
+  <td align="center"><img src="img/splash.png" width="380" alt="C64: the start screen"><br><sub>The start: the memory that is yours</sub></td>
+  <td align="center"><img src="img/m65-splash.png" width="380" alt="MEGA65: the start screen"><br><sub>The start: the memory that is yours</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/tracing.png" width="380" alt="C64: stepping with t"><br><sub>Stepping with <code>t</code>: the trace, the break, the registers</sub></td>
-  <td align="center"><img src="img/m65-tracing.png" width="380" alt="MEGA65: stepping with t"><br><sub>Stepping with <code>t</code> — Z, B and the memory map in <code>r</code> — then <code>m</code> on the string</sub></td>
+  <td align="center"><img src="img/info.png" width="380" alt="C64: i and $"><br><sub><code>i</code>, the memory map; <code>$</code>, the disk</sub></td>
+  <td align="center"><img src="img/m65-info.png" width="380" alt="MEGA65: i and $"><br><sub><code>i</code>, the memory map; <code>$</code>, the disk</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/disassembly.png" width="380" alt="C64: disassembly"><br><sub><code>d</code>: every row is a command you can edit</sub></td>
-  <td align="center"><img src="img/m65-banks.png" width="380" alt="MEGA65: 45GS02 code in bank 4, the memory map"><br><sub>45GS02 code in bank 4, a 32-bit <code>?</code>, the map with <code>M</code></sub></td>
+  <td align="center"><img src="img/running.png" width="380" alt="C64: load, assemble, save, disassemble"><br><sub>Load, assemble, save, then <code>d</code> at <code>main</code></sub></td>
+  <td align="center"><img src="img/m65-running.png" width="380" alt="MEGA65: load, assemble, save, disassemble"><br><sub>Load, assemble, save, then <code>d</code> at <code>main</code>, highlighted</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/memoryediting.png" width="380" alt="C64: memory dump"><br><sub><code>m</code>: dump and edit memory</sub></td>
-  <td align="center"><img src="img/m65-help.png" width="380" alt="MEGA65: the HELP popup"><br><sub>The HELP key's cheat sheet</sub></td>
+  <td align="center"><img src="img/tracing.png" width="380" alt="C64: stepping with t"><br><sub>Stepping with <code>t</code>, then <code>m</code> on the string</sub></td>
+  <td align="center"><img src="img/m65-tracing.png" width="380" alt="MEGA65: stepping with t"><br><sub>Stepping with <code>t</code> — Z, B and the memory map in <code>r</code> — then <code>m</code></sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/m65-splash.png" width="380" alt="MEGA65: the start screen"><br><sub>MEGA65: the start, and the memory that is yours</sub></td>
-  <td align="center"><img src="img/m65-info.png" width="380" alt="MEGA65: i and $"><br><sub>MEGA65: <code>i</code>, the memory map; <code>$</code>, the disk</sub></td>
+  <td align="center"><img src="img/m65-banks.png" width="380" alt="MEGA65: 45GS02 code in bank 4, the memory map"><br><sub>MEGA65: 45GS02 code in bank 4, a 32-bit <code>?</code>, the map with <code>M</code></sub></td>
+  <td align="center"><img src="img/m65-help.png" width="380" alt="MEGA65: the HELP popup"><br><sub>MEGA65: the HELP key's cheat sheet</sub></td>
 </tr>
 </table>
 
-The MEGA65's pictures show CONCRETE, its default theme, and the
-example below; the editor at the top of this page shows it too.
+The pictures load, assemble and step this example; the editors at
+the top of this page show it too.
 
 ```
 ; hello, mega65: a greeting, then
@@ -297,33 +299,34 @@ green and blue, 0–15 each — makes 11 a darker grey).
 
 <table>
 <tr>
-  <td align="center"><img src="img/theme-CLOUDY.png" width="160" alt="CLOUDY"><br><sub>CLOUDY <i>(C64 default)</i></sub></td>
-  <td align="center"><img src="img/theme-CONCRETE.png" width="160" alt="CONCRETE"><br><sub>CONCRETE <i>(MEGA65 default)</i></sub></td>
-  <td align="center"><img src="img/theme-ASPHALT.png" width="160" alt="ASPHALT"><br><sub>ASPHALT</sub></td>
-  <td align="center"><img src="img/theme-JIFFY.png" width="160" alt="JIFFY"><br><sub>JIFFY</sub></td>
+  <td align="center" width="33%"><img src="img/theme-CLOUDY.png" width="240" alt="CLOUDY"><br><sub>CLOUDY <code>fc1</code><br><i>C64 default</i></sub></td>
+  <td align="center" width="33%"><img src="img/theme-CONCRETE.png" width="240" alt="CONCRETE"><br><sub>CONCRETE <code>fbf</code><br><i>MEGA65 default</i></sub></td>
+  <td align="center" width="33%"><img src="img/theme-ASPHALT.png" width="240" alt="ASPHALT"><br><sub>ASPHALT <code>fc0</code><br>&nbsp;</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/theme-GREENLAND.png" width="160" alt="GREENLAND"><br><sub>GREENLAND</sub></td>
-  <td align="center"><img src="img/theme-MOSS.png" width="160" alt="MOSS"><br><sub>MOSS</sub></td>
-  <td align="center"><img src="img/theme-RADIOACTIVITY.png" width="160" alt="RADIOACTIVITY"><br><sub>RADIOACTIVITY</sub></td>
-  <td align="center"><img src="img/theme-MATRIX.png" width="160" alt="MATRIX"><br><sub>MATRIX</sub></td>
+  <td align="center" width="33%"><img src="img/theme-JIFFY.png" width="240" alt="JIFFY"><br><sub>JIFFY <code>e61</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-GREENLAND.png" width="240" alt="GREENLAND"><br><sub>GREENLAND <code>d51</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MOSS.png" width="240" alt="MOSS"><br><sub>MOSS <code>d5d</code><br>&nbsp;</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/theme-HERCULES.png" width="160" alt="HERCULES"><br><sub>HERCULES</sub></td>
-  <td align="center"><img src="img/theme-MILKYWAY.png" width="160" alt="MILKYWAY"><br><sub>MILKYWAY</sub></td>
-  <td align="center"><img src="img/theme-BRUCELEE.png" width="160" alt="BRUCELEE"><br><sub>BRUCELEE</sub></td>
-  <td align="center"><img src="img/theme-LEEBRUCE.png" width="160" alt="LEEBRUCE"><br><sub>LEEBRUCE</sub></td>
+  <td align="center" width="33%"><img src="img/theme-RADIOACTIVITY.png" width="240" alt="RADIOACTIVITY"><br><sub>RADIOACTIVITY <code>cb5</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MATRIX.png" width="240" alt="MATRIX"><br><sub>MATRIX <code>005</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-HERCULES.png" width="240" alt="HERCULES"><br><sub>HERCULES <code>009</code><br>&nbsp;</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/theme-MSPIGGY.png" width="160" alt="MSPIGGY"><br><sub>MSPIGGY</sub></td>
-  <td align="center"><img src="img/theme-ORANGE.png" width="160" alt="ORANGE"><br><sub>ORANGE</sub></td>
-  <td align="center"><img src="img/theme-MUDDY.png" width="160" alt="MUDDY"><br><sub>MUDDY</sub></td>
-  <td align="center"><img src="img/theme-C64.png" width="160" alt="C64"><br><sub>C64</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MILKYWAY.png" width="240" alt="MILKYWAY"><br><sub>MILKYWAY <code>001</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-BRUCELEE.png" width="240" alt="BRUCELEE"><br><sub>BRUCELEE <code>770</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-LEEBRUCE.png" width="240" alt="LEEBRUCE"><br><sub>LEEBRUCE <code>007</code><br>&nbsp;</sub></td>
 </tr>
 <tr>
-  <td align="center"><img src="img/theme-C128.png" width="160" alt="C128"><br><sub>C128</sub></td>
-  <td align="center"><img src="img/theme-MEGA.png" width="160" alt="MEGA"><br><sub>MEGA <i>(the MEGA65's own)</i></sub></td>
-  <td colspan="2" align="left" valign="top"><sub>Or specify any 3-digit hex code directly: <code>make THEME=cb5</code> (border, background, foreground — the C64 palette <code>0</code>–<code>f</code>, which the MEGA65 shares).</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MSPIGGY.png" width="240" alt="MSPIGGY"><br><sub>MSPIGGY <code>a21</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-ORANGE.png" width="240" alt="ORANGE"><br><sub>ORANGE <code>880</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MUDDY.png" width="240" alt="MUDDY"><br><sub>MUDDY <code>990</code><br>&nbsp;</sub></td>
+</tr>
+<tr>
+  <td align="center" width="33%"><img src="img/theme-C64.png" width="240" alt="C64"><br><sub>C64 <code>e6e</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-C128.png" width="240" alt="C128"><br><sub>C128 <code>dbd</code><br>&nbsp;</sub></td>
+  <td align="center" width="33%"><img src="img/theme-MEGA.png" width="240" alt="MEGA"><br><sub>MEGA <code>661</code><br><i>the MEGA65's own</i></sub></td>
 </tr>
 </table>
 
