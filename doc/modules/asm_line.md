@@ -133,7 +133,7 @@ existing row (it adds no row and no table fact):
 | zero-page indirect | `(e),z` where the CPU adds Z; `(e)` on the seven Q forms that do not (`adcq` `andq` `cmpq` `eorq` `orq` `sbcq` `stq`) | as accepted |
 | far (32-bit pointer) | `[e],z` / `[e]`, by the same Z rule | as accepted |
 | stack-relative | `(e,sp),y` or `(e,s),y` | `(e,sp),y` |
-| `$EA` | `nop`, `eom` | `eom` |
+| `$EA` | `nop`, `eom`; `nop` alone in the 6502 view | `eom`; `nop` in the 6502 view |
 | quad form | the key (`stq`, `ldq`) or stem + `q` (`staq`, `ldaq`) | the compendium name (`stq`, `adcq`) |
 
 A spelling that misstates the CPU is `;?syntax` regardless: `(e)`

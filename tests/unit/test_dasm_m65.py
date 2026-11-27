@@ -11,7 +11,7 @@ The m65-45gs02 dasm and asm_core bundles on M65Emu (asm_dasm_runner's
 m65 path, clean mode).  The oracle is dev/instruction_set.py
 (asm_dasm_runner.row_sweep / prefixed_sweep):
 - every opcode at asm_cpu 0, 3 and 4 lists as its view's row (the
-  listing-name rule, `$EA` as `eom` in every view — D3; an opcode
+  listing-name rule, `$EA` as `eom`, but `nop` in the 6502 view — D3; an opcode
   outside the view as `...`, length 1), and each row's listing,
   assembled at its CPU, gives its bytes — the m65 assembler's row
   sweep and the round trip at once;
@@ -53,7 +53,8 @@ def test_every_prefixed_row_lists_and_reassembles_at_the_45gs02(dsyms, asyms):
 def test_no_peel_below_the_45gs02(dsyms, cpu):
     want = ("... ", 1) if cpu == 0 else ("NEG ", 1)          # $42: the 4510's NEG
     assert R.run_dasm(dsyms, cpu, [0x42, 0x42, 0x65, 0x12, 0]) == want
-    assert R.run_dasm(dsyms, cpu, [0xEA, 0xB2, 0x12, 0, 0]) == ("EOM ", 1)
+    eom = "NOP " if cpu == 0 else "EOM "                     # D3: no EOM in the 6502 view
+    assert R.run_dasm(dsyms, cpu, [0xEA, 0xB2, 0x12, 0, 0]) == (eom, 1)
 
 
 def test_a_lone_prefix_byte_is_its_own_instruction(dsyms):

@@ -255,26 +255,24 @@ def row_sweep(dsyms, asyms, view):
     """Every opcode at `view`'s asm_cpu lists as the oracle (text, length;
     `...` and 1 for none), and each listed row assembles from its
     listing to its bytes.  Returns the failures.  (The m65 set lists
-    `$EA` as EOM in every view, D3; EOM is no word of the 6502 view, so
-    there it is assembled by the row's own name, NOP.)"""
+    `$EA` as EOM in the 4510 and 45GS02 views and as NOP in the 6502
+    view, D3.)"""
     m65 = getattr(dsyms, "platform", "c64") == "m65"
     md, ma = (M65Bundle(dsyms), M65Bundle(asyms)) if m65 else (None, None)
     cpu, rows, bad = MT.ASM_CPU[view], view_rows(view), []
-    words = {r.mnemonic for r in I.instructions(view)}
     for op in range(256):
         text, n = run_dasm(dsyms, cpu, [op, *DASM_OPERANDS, 0, 0], md)
         r = rows.get(op)
         if r is None:
             want = ("...", 1)
         else:
-            mne = "EOM" if m65 and op == 0xEA else r.mnemonic
+            mne = "EOM" if m65 and op == 0xEA and view != "6502" else r.mnemonic
             want = (f"{mne} {operand_text(r.mode, DASM_OPERANDS, m65=m65)}".rstrip(),
                     1 + I.MODE_OPERAND_BYTES[r.mode])
         if (text.rstrip(), n) != want:
             bad.append(("dasm", view, f"${op:02X}", text, n, want))
         elif r is not None:
-            src = want[0] if mne in words else r.mnemonic + want[0][len(mne):]
-            fail = _again(asyms, cpu, src, bytes([op, *DASM_OPERANDS][:n]), ma)
+            fail = _again(asyms, cpu, want[0], bytes([op, *DASM_OPERANDS][:n]), ma)
             if fail:
                 bad.append((view, f"${op:02X}") + fail)
     return bad

@@ -24,6 +24,8 @@ MNE_DIGIT_HI = 4
 .ifdef CPU_45GS02
 MNE_UNK = 0
 DASM_SUBSET_CPU = 0             ; its view is the subset bitmap dasm_view_bm
+DASM_SUBSET_RENAME_OP = $EA     ; the subset view lists it apart from its map
+DASM_SUBSET_RENAME_MNE = 62     ; as NOP (mode IMP)
 MNE_DIGIT_LO = 1
 MNE_DIGIT_HI = 4
 MNE_QSFX_LO = 5

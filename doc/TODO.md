@@ -1022,14 +1022,7 @@ marked.
 
 ### m65
 
-- [ ] **`eom` listed where it is refused.**  The m65 CPU set lists `$EA`
-  as `eom` in every view (dasm.md § Listing name), but at `asm_cpu` 0
-  (the 6502 view) the assembler refuses `eom` with `;?cpu`: a `d` row
-  of `$EA` in that view cannot be re-entered as listed.  Confirmed in
-  the Tier U bundles (asm_core and dasm, 45gs02): the instruction-set
-  row sweep assembles that one case by its row name, `nop`
-  (`tests/asm_dasm_runner.py`).  The fix is the operator's call: list
-  `nop` in the 6502 view, or accept `eom` there.
+(None open.)
 
 ### Both platforms
 
@@ -2047,7 +2040,9 @@ disassembler (A4) followed: see A4 below.
 - **D2.** c64-65c02's CPU set includes 6510 (see the `.cpu`/`u` bug).
   (Superseded by D-P4b-1/-2: no c64-65c02 build; the CMOS mode is
   {6502, 65C02}.)
-- **D3.** `$EA` lists as `eom` in every view of the m65 build.
+- **D3.** `$EA` lists as `eom` in the 4510 and 45GS02 views of the m65
+  build; in the 6502 view as `nop` (amended 2026-11-27: `eom` is no
+  6502 word, so a listed row could not be entered again).
 - **D4.** `rtn #$nn` is the spelling of `$62` (`rts #$nn` refused),
   per bbbc64's leniency criterion.
 - **D5.** O1 and O3 stay open until checked on hardware; Phase A does
@@ -5491,6 +5486,22 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-27) **m65: `eom` listed where it is refused.**
+  The m65 set listed `$EA` as `eom` in every view (D3), but the 6502
+  view's assembler refuses `eom` (`;?cpu`): a `d` row of `$EA` at
+  `asm_cpu` 0 could not be entered again.  Found by the test-suite
+  round's instruction-set sweep, which had assembled that one row by
+  its name, `nop`.  The operator's call: the 6502 view lists `nop`, the
+  4510 and 45GS02 views keep `eom` (D3 amended).  dev/dasm_tables.py
+  names the one opcode the subset view lists apart from its map
+  (`DASM_SUBSET_RENAME_OP` / `_MNE`, one, of mode IMP) and adds `NOP`
+  to the m65 strings; `dasm_insn` lists it under that name.  Docs:
+  dasm.md § Listing name, asm_line.md § Mnemonic word.  Tests:
+  test_dasm_m65's row sweep at the 6502 view now assembles every
+  listing as listed, and `test_no_peel_below_the_45gs02[0]` expects
+  `nop` (both failed before).  Cost line: m65 29 494 → 29 506 B (+12:
+  10 B of code, the 2-byte string; estimate ~12 B); C64 unchanged.
 
 - [x] (fixed 2026-11-27) **m65: the boot stub's PALETTE example was a
   syntax error.**  Its REM (and build_system.md) suggested `palette

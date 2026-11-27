@@ -87,6 +87,7 @@ class DasmModel:
     qmap: list = None         # m65: opcode → 0 / 1 Q form / 2 Q form written ($nn)
     qsfx_range: tuple = None  # m65: the Q-suffix stems' indexes
     qname_range: tuple = None # m65: LDA LDQ STA STQ … — a stem, then its Q name
+    rename: tuple = None      # m65: (opcode, name) the subset view lists apart from its map
 
     @property
     def byte_modes(self):     # m65: one mode byte per opcode, not a nibble
@@ -94,15 +95,22 @@ class DasmModel:
 
 
 def _m65_subset(view, host):
-    """The opcodes of `view` as a subset of the 4510 map `host`: each lists
-    there as in the view, after D3 ($EA lists EOM in every view)."""
+    """The opcodes of `view` as a subset of the 4510 map `host`, and the
+    one opcode the view names apart from the map, as (opcode, name) or
+    None: each opcode has the map's mode, and all but that one its name
+    (D3: $EA is EOM in the map, NOP in the 6502 view).  dasm.s lists the
+    renamed opcode with mode IMP, so it must be IMP."""
     vm = view_map(view)
+    renames = []
     for op, (key, mode) in vm.items():
         hk, hm = host[op]
-        same_mode = hm == mode
-        if not (same_mode and (hk == key or (op == 0xEA and hk == 'EOM'))):
+        if hm != mode:
             raise DasmModelError(f"{view} ${op:02X} {key} {mode}: not {hk} {hm} of the 4510 map")
-    return set(vm)
+        if hk != key:
+            renames.append((op, key))
+    if len(renames) > 1 or any(vm[op][1] != 'IMP' for op, _ in renames):
+        raise DasmModelError(f"{view}: renames {renames}: dasm.s lists one, of mode IMP")
+    return set(vm), (renames[0] if renames else None)
 
 
 def build_m65_model(cpu_set):
@@ -111,12 +119,12 @@ def build_m65_model(cpu_set):
     define, views, _cls = MT.CPU_SETS[cpu_set]
     host = view_map('4510')
     n = n_asm_cpu(cpu_set)
-    bitmap = _m65_subset('6502', host)                # the subset view
+    bitmap, rename = _m65_subset('6502', host)        # the subset view
     qmap = [0] * 256
     for r in I.instructions('45gs02'):
         if r.prefix == I.PREFIX_Q:
             qmap[r.opcode] = 2 if (r.mode, host[r.opcode][1]) == ('ZPI', 'ZPIZ') else 1
-    used = sorted({k for k, _ in host.values()})
+    used = sorted({k for k, _ in host.values()} | ({rename[1]} if rename else set()))
     digit = [k for k in used if k in I.BIT_DIGIT_MNEMONICS]
     qsfx = sorted(k for k in used if k in I.Q_SUFFIX_STEMS)
     qname = [n for q, stem in I.Q_NAMES.items() for n in (stem, q)]
@@ -130,7 +138,7 @@ def build_m65_model(cpu_set):
     return _checked(DasmModel(cpu_set, define, [('4510', host)], [0] * n, MT.ASM_CPU['6502'],
                               bitmap, names, (1, len(digit)), n_modes, qmap,
                               (lo, lo + len(qsfx) - 1),
-                              (lo + len(qsfx), lo + len(qsfx) + len(qname) - 1)))
+                              (lo + len(qsfx), lo + len(qsfx) + len(qname) - 1), rename))
 
 
 def build_dasm_model(cpu_set):
@@ -267,6 +275,9 @@ def write(models, out):
         x += [f'.ifdef {m.define}', 'MNE_UNK = 0']
         if m.bitmap is not None:
             x += [f'DASM_SUBSET_CPU = {m.subset_cpu}             ; its view is the subset bitmap dasm_view_bm']
+        if m.rename:
+            x += [f'DASM_SUBSET_RENAME_OP = ${m.rename[0]:02X}     ; the subset view lists it apart from its map',
+                  f'DASM_SUBSET_RENAME_MNE = {m.names.index(m.rename[1])}     ; as {m.rename[1]} (mode IMP)']
         if m.digit_range:
             x += [f'MNE_DIGIT_LO = {m.digit_range[0]}', f'MNE_DIGIT_HI = {m.digit_range[1]}']
         if m.qsfx_range:

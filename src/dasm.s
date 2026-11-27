@@ -167,11 +167,24 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         and dasm_view_bm,x
         bne @in_view
         lda #MNE_UNK
+.ifdef DASM_SUBSET_RENAME_OP
+@imp:   sta _dasm_midx
+        lda #0
+.else
         sta _dasm_midx
+.endif
         sta _dasm_mode          ; MODE_IMP = 0: length 1, no operand
         jmp finish
 @in_view:
         ldy _dasm_in
+.ifdef DASM_SUBSET_RENAME_OP
+        ; The one opcode the subset view names apart from its map (m65:
+        ; $EA lists as NOP in the 6502 view, as EOM in the 4510's: D3).
+        cpy #DASM_SUBSET_RENAME_OP
+        bne @mapped
+        lda #DASM_SUBSET_RENAME_MNE
+        bne @imp                ; (index > 0: always)
+.endif
 @mapped:
 .endif
         lda (_dasm_mne),y       ; mnemonic index
