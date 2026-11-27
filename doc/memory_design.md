@@ -532,9 +532,11 @@ pointers ([platform_layer.md § Far memory](platform_layer.md#far-memory)).
     0.000A–0.008F    BASIC 65's cells, free under CSE           the user
     0.0090–0.00FA    the KERNAL's cells                         the KERNAL
     0.00FB–0.00FF    free                                       the user
-    0.0100–0.01FF  the stack (8-bit, E = 1), top at $01F1       shared
-    0.0200–0.15FF  KERNAL variables; the screen at 0.0800       the KERNAL
-                   (40 × 25 and 80 × 25)
+    0.0100–0.01FF  the stack (8-bit, E = 1), top at $01F1;      shared
+                   KERNAL cells at 0.0100–0127
+    0.0200–0.15FF  KERNAL and BASIC 65 variables; the screen    the KERNAL's;
+                   at 0.0800 (40 × 25 and 80 × 25)              BASIC 65's free
+                                                                under CSE
     0.1600–0.1EFF  free for programs                            —
     0.1F00–0.1FA7  CSE's base page (B = $1F)                    CSE
     0.1FA8–0.1FFF  the resident stub                            CSE

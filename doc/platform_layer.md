@@ -294,8 +294,11 @@ start pushes the `brk_stub` sentinel:
 
 On m65 `$01F2–$01FF` stays unused, so that a program finds the SP a
 `RUN`-started PRG finds ([memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode)),
-its top-level return address in the same two bytes.  On both
-platforms `r s:` moves `reg_sp`, and user code may reset SP and claim
+its top-level return address in the same two bytes.  The page's
+bottom, `0.0100–0.0127`, holds KERNAL cells (the map record among
+them), so a fresh start's 200 bytes of stack end at `$0128`
+([userland_contract.md § 3](userland_contract.md#on-m65-memory-regions)).
+On both platforms `r s:` moves `reg_sp`, and user code may reset SP and claim
 the whole page ([userland_contract.md § 4](userland_contract.md#4-stack-contract)).
 
 ### Banking

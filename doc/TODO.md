@@ -969,6 +969,68 @@ and carried out (six agents, the lead integrating).
   226 s → 15.7 s (274 → 35); about 15 000 lines of tests and 58 678 of
   golden JSON removed.
 
+### Phase S — the machine state across a break (m65; operator, 2026-11-27)
+
+"Are we covering every hardware state that we can and should be on
+the m65?" — the analyses A2, *The hardware state across a break* and
+*The display's state at the userland boundary* (§ M65 › Analysis and
+design, done 2026-11-27) answered no: five bugs and two cheap silent
+losses.  The operator chose the must-fix set and the two shoulds
+("OK, fix both").  Each item is its own CDD cycle and commit; the
+budget raise goes first.  The C64 builds are unchanged.
+
+- [x] **S0 — the m65 budget to 117 blocks** (29 952 B), its own
+  commit: the set below needs ~+125 B over 29 582 B, 114 B left in
+  block 116.  **Done 2026-11-27** (27c35c1).
+- [x] **S1 — the contract corrections** (docs only):
+  [userland_contract.md](userland_contract.md) § 3 — the stack's 200
+  bytes, not 240 (the KERNAL's cells `0.0100–0105`, `0.0110–0127`),
+  the *Low memory* table of `0.0200–0.15FF` (2 439 bytes free while
+  CSE runs), `0.1600–0.1EFF`'s edges; § 4's m65 budget notes; § 2's
+  limits (the CIAs, the raster compare, the CPU speed, the DMA list
+  registers, the write-only SIDs, the units CSE never touches); § 5.4's
+  private stack (not built); platform_layer.md § Stack,
+  memory_design.md's bank-0 listing.  **Done 2026-11-27** (docs only).
+- [ ] **S2 — `vic_reset` turns HOTREG on first** (R1): `$D05D` moves
+  to the front of the written order, so a program that turned HOTREG
+  off does not leave CSE's character pointer and text positions its
+  own (M65Emu, which gates the re-derivation as the book describes).
+- [ ] **S3 — `vic_reset` sets `$D070` = `$FF`** (R2): a program that
+  points the text at palette bank 0–2 (black after a boot) leaves the
+  REPL black on black today.
+- [ ] **S4 — `vic_reset` writes the character pointer** (R5):
+  `$D068–$D06A` = `00 18 00`; a program in VIC bank 1 or 2 (`$DD00`)
+  leaves CSE's charset at `$5800` / `$9800` today (xmega65).
+- [ ] **S5 — the VIC-IV personality knocked back at a break** (H1):
+  `$47 $53` to `$D02F` first in `bank_state_swap`; a program in the
+  VIC-II personality breaks into a hang in the KERNAL today (xmega65,
+  both ROMs).
+- [ ] **S6 — `IIRQ` swapped at a break** (H2): the KERNAL's handler
+  (`vec_buf`, the table the cold start read) while CSE has the machine, the
+  program's back inside `PLAT_TO_USER`'s hold; today a program's IRQ
+  handler runs on at the prompt under CSE's map, and one in
+  `$2000–$BFFF` runs CSE's bytes: the session is lost within seconds.
+- [ ] **S7 — the display's selection travels with the bank state**
+  (R3): `$D020`, `$D021`, `$D070` captured at a break, put back at the
+  resume; today `c` resumes the program in CSE's colours.
+- [ ] **S8 — the voices of all four SIDs gated** (H3): SIDs 2–4's
+  notes sound on at the prompt today.
+- [ ] **S9 — a break from outside page 1** (A2 T2): `;!stk 0`, the
+  session ended, CSE's stack back in page 1 with `E` set (`see` at
+  every break); today CSE reads a garbage frame and runs on the
+  program's stack, a page lower with each `c`.
+- [ ] **S10 — `E` across a break** (A2 T1): `cle` on the way back when
+  `reg_p`'s bit 5 is clear (S9 sets it at the break); today a break
+  with `E` clear leaves CSE and the next fresh start with `E` clear,
+  and `r` cannot set it (xmega65, both ROMs).
+
+**Cost line (estimate):** m65 ~+125 B (S2 0, S3 4, S4 12, S5 10, S6
+~18, S7 ~31, S8 9, S9 ~33, S10 ~8) → ~29 707 B, block 117; BSS +7 B
+(`um_vic` 3, `um_vec` 4) in bank 3, not in the PRG; the KERNAL's
+vector-table image `vec_buf` moves from main.s's BSS to zp.s's (0 B).
+Cycles: < 300 per round trip (a break and its resume), < 8 µs at 40 MHz, per `t`
+step as well.  C64 0.
+
 ### Status
 
 **Status (2026-11-27):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -1035,11 +1097,17 @@ marked.
 
 ### C64
 
-(None open.)
+- [ ] **The VIC bank in `$DD00` is never reset.**  CSE writes no
+  `$DD00` anywhere, so a program that runs in VIC bank 1–3 breaks into
+  a REPL the VIC does not show (CSE writes `$0400`, the VIC shows bank
+  N).  A fix: `lda $DD00` · `ora #3` · `sta $DD00` in the c64
+  `vic_reset` (+8 B; +8 B for `$DD02`'s two DDR bits).  From the
+  source, not probed on C64Emu (the m65 analysis, 2026-11-27).  Own
+  CDD cycle.
 
 ### m65
 
-(None open.)
+(None open; Phase S under § v1.1 — plan.)
 
 ### Both platforms
 
@@ -1047,7 +1115,13 @@ marked.
 
 ### Test gaps
 
-(None open.)
+- [ ] **M65Emu's jiffy clock is not usable on m65.**  With it on, the
+  KERNAL's IRQ handler re-enters (it runs with `I` clear and the
+  latched raster bit raises the IRQ again) and the stack runs away
+  within ~70 000 steps (3.E77D on 920421, 3.E656 on 920413); an `o`
+  step with the clock on never returned (A2, 2026-11-27).  No m65 test
+  enables it; an IRQ-driven test runs in Tier X until the harness
+  acknowledges the latch.
 
 ### Latent
 
@@ -1147,7 +1221,7 @@ Planned and Ideas › Done — Architecture).
 
 ### Analysis and design
 
-- [ ] **A2. Zero page and low memory** (after P1; changes the
+- [x] **A2. Zero page and low memory** (after P1; changes the
   userland contract).  Answered by P0's analysis: CSE's own base page
   (`0.1F00`), base page 0 wholly the user's and the KERNAL's.  Base
   page 0's split answered 2026-11-20 (operator; confirmed on M65Emu
@@ -1159,8 +1233,15 @@ Planned and Ideas › Done — Architecture).
   programs — what it costs, what it buys.  Output: a delta to
   [userland_contract.md](userland_contract.md) and
   [zp.md](modules/zp.md).
+  **Done 2026-11-27** (the ROMs' code on 920413 and 920421, M65Emu
+  traces, xmega65 fill-and-diff): the list is § 3's *Low memory*
+  table (2 439 bytes of BASIC 65's free while CSE runs); the stack has
+  200 bytes, not 240 (the KERNAL's cells at the page's bottom); the
+  private stack is not built (~85 B for one in `0.0000–0.1EFF`; an
+  Idea, § Ideas).  zp.md needs nothing.  Two bugs found, Phase S's
+  S9 (`E`) and S10 (a break outside page 1).
 
-- [ ] **The hardware state across a break** (changes the
+- [x] **The hardware state across a break** (changes the
   userland contract; operator, 2026-11-24).  What of the machine's
   state CSE can and should capture when a program breaks into it and
   install again at the resume.  Today on m65 the bank state (`MAP`,
@@ -1180,8 +1261,16 @@ Planned and Ideas › Done — Architecture).
   The C64 side for comparison, where room decides.  Output: a delta
   to the state tiers of [userland_contract.md](userland_contract.md)
   and, if anything is captured, to [debugger.md](modules/debugger.md).
+  **Done 2026-11-27** (probes per register group on M65Emu and in
+  xmega65, both ROMs; widened by the operator to "are we covering
+  every hardware state that we can and should be on the m65?"): the
+  findings are Phase S (S5, S6, S8, and § 2's limits in S1).  Left for
+  a later block, each ~16–35 B: the CPU speed put back at the resume,
+  the program's I/O personality put back, the audio DMA paused while
+  CSE runs.  Not done: the VIC-IV mode set saved (the REPL overwrites
+  the screen anyway; hot-register reads unreliable).
 
-- [ ] **The display's state at the userland boundary, m65** (border,
+- [x] **The display's state at the userland boundary, m65** (border,
   background, VIC-IV registers, palette; operator, 2026-11-27).  This
   is the operator's follow-up "revisit the entire border save/restore
   for the new platform" (2026-11-27).  Revisit
@@ -1209,6 +1298,12 @@ Planned and Ideas › Done — Architecture).
   userland_contract.md § 2's tiers and, if anything is captured, to
   screen.md (`vic_reset`, `restore_colors`) and
   [debugger.md](modules/debugger.md).
+  **Done 2026-11-27**: Phase S's S2–S4 (`vic_reset`) and S7 (the
+  border, background and `$D070` captured).  The palette RAM is left
+  as is and documented; a palette bank of CSE's own (~70 B) waits for
+  a later block (§ Ideas).  The C64's "border save/restore" is CSE
+  putting its theme back, not a backup of the program's; its `$DD00`
+  gap is § Bugs › C64.
 
 - [ ] **P-Q5.** Whether the source region's base (`2.4000–2.BFFF`,
   32 K, settled as P-Q1; slice 2's open design items under § Records)
@@ -1636,6 +1731,29 @@ later adds the C128 to it.
 ## Ideas
 
 Exploratory, not yet scoped.
+
+### The machine state across a break (m65, after Phase S)
+
+- [ ] **A private stack for programs** (A2, 2026-11-27): a program's
+  stack anywhere in `0.0000–0.1EFF`, `E` either — `reg_sph`, the frame
+  read through a pointer, `TYS` at every resume and warm start, `r s:`
+  with four digits; ~85 B.  One anywhere the program maps needs the
+  stub to leave the program's stack before its `MAP`: more than CSE's
+  page holds.  No known need.
+- [ ] **The rest of the hardware state** (the hardware-state analysis,
+  2026-11-27), each its own cycle in a later block: the CPU speed bits
+  (`$D031` FAST, `$D054` VFAST) put back at the resume, ~35 B; the
+  program's I/O personality (`$D02F`'s knock) put back, ~20 B; the
+  audio DMA (`$D711` AUDEN) paused while CSE runs, ~16 B, unprobed; a
+  palette bank of CSE's own (the text bank copied to bank 2 at the
+  cold start), ~70 B.
+- [ ] **The assembler's deepest line on m65** reaches `0.0121`, 7
+  bytes into the KERNAL's page-1 cells (userland_contract.md § 4);
+  gate it (a lower nesting cap on m65) or leave it documented.
+- [ ] **A program's IRQ handler at the C64 prompt.**  The c64 build
+  leaves `$0314` to the program (§ 5.2), so its handler runs on from
+  the CIA timer while CSE has the machine — harmless (its code stays
+  visible), but its VIC and SID writes fight the REPL's.
 
 ### Keyboard & input
 

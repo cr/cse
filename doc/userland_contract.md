@@ -174,20 +174,37 @@ The four tiers, for a program run under CSE on the MEGA65
   REPL there, a colour with every cell, and a program's `BSOUT`
   output stays visible as on c64; the colour RAM is not refilled on
   the way back, so cells CSE does not rewrite keep what they held;
-  the VIC-IV text-mode registers CSE writes back on every return (the
-  register set the KERNAL leaves for the current mode — a program's
-  bitmap, sprite or raster setup does not survive a break); the border
-  and background colours (the theme); the KERNAL screen editor's
-  modes and window (`ESC O`, `HOME HOME`: quote and insert mode off,
-  the full screen); the KERNAL's base page `$90–$FA`, which its IRQ
-  and the calls CSE makes write (`BSOUT` and `PLOT` alone: `$C4 $C5
-  $DA $E0 $E1 $E8 $E9 $EA $EB $EC $EF $F0`, recorded; the disk calls
-  more — § Zero page); the SID's three voice gates; the stack below
-  the user's SP (§ 4).
+  the VIC-IV text-mode registers CSE writes back on every return
+  (`vic_reset`: the register set the KERNAL leaves for the current
+  mode, sprites off — a program's text or bitmap mode, its screen,
+  character-set and colour-RAM pointers, its row and column counts,
+  its attributes (`$D031`), `$D054`, and the border and text
+  positions the hot registers re-derive do not survive a break: `c`
+  resumes the program in CSE's text mode) and with them the CPU speed
+  (`$D031` FAST, `$D054` VFAST: a program resumes at 40 MHz); the
+  border and background colours (the theme); the KERNAL screen
+  editor's modes and window (`ESC O`, `HOME HOME`: quote and insert
+  mode off, the full screen) and the keys typed while the program
+  ran; the KERNAL's base page `$90–$FA`, which its IRQ and the calls
+  CSE makes write (`BSOUT` and `PLOT` alone: `$C4 $C5 $DA $E0 $E1 $E8
+  $E9 $EA $EB $EC $EF $F0`, recorded; the disk calls more — § Zero
+  page); SID 1's three voice gates (control registers zeroed: the
+  SIDs are write-only, nothing else of them can be kept or put back)
+  and SID 1's voice 1 and volume when CSE blips; the DMA list
+  registers (`$D700–$D702`, `$D704`, `$D705`: CSE's own jobs; `$D703`
+  kept); the stack below the user's SP (§ 4).
 - **Compromised:** the IEC and disk state, interrupt timing — as on
-  c64.
-- **Untouched:** the I/O personality; bank 1, banks 4–5 (but for the
-  80 × 50 screen at `4.0800–4.179F`) and the Attic RAM.
+  c64: the CIAs' timers and time-of-day clocks run on through a break
+  (their latches and interrupt masks are write-only, so CSE neither
+  reads nor writes them), and a raster compare a program set stays
+  set while the KERNAL's IRQ serves it.
+- **Untouched:** the I/O personality; the VIC-II colour registers
+  `$D022–$D02E`, `$D06F` (PAL / NTSC), `$D072–$D07A`, `$D07C`, the
+  sprite positions; the CIAs' registers; the audio DMA (a sample a
+  program started plays on at the prompt), the math unit, the UART
+  and the RTC; everything above `$D02F` that this list does not name;
+  bank 1, banks 4–5 (but for the 80 × 50 screen at
+  `4.0800–4.179F`) and the Attic RAM.
 
 A fresh start (`j`, `g`) does not take the last run's bank state: it
 installs the run premise's — the user map, the port `$FF` / `$85`,
@@ -251,9 +268,9 @@ page, `0.1F00–0.1FFF`: CSE's page.
 | BASIC 65's base page | `0.000A–0.008F` | Yes — free (134 bytes): BASIC 65 is gone while CSE runs, and neither CSE nor the KERNAL uses them |
 | KERNAL base page | `0.0090–0.00FA` | **No** — the KERNAL's: I/O status `$90`, the STOP key flag `$91`, the file and disk cells, the jiffy clock, the screen editor's character attributes, insert and scroll state up to `$FA` |
 | Free base page | `0.00FB–0.00FF` | Yes — free (5 bytes), untouched by CSE and the KERNAL; the book's own example keeps a pointer at `$FD–$FF` (`PFKEY`, I-47) |
-| Stack page | `0.0100–0.01FF` | § 4 |
-| KERNAL variables, screen | `0.0200–0.15FF` | **No** — the MEGA65 KERNAL's (the screen at `0.0800` in 40 × 25 and 80 × 25); only through the KERNAL's jump table |
-| Free for programs | `0.1600–0.1EFF` | Yes — untouched by CSE |
+| Stack page | `0.0100–0.01FF` | § 4 — the stack's, from `$01EF` down to `$0128`; `0.0100–0.0127` are KERNAL cells (the map record `0.011C–011F` among them, § 5.5) |
+| KERNAL and BASIC 65 variables, screen | `0.0200–0.15FF` | **In part, while CSE runs** — the book gives the whole block to the ROM (14-11) and guarantees none of it (14-13); BASIC 65's parts are free while CSE runs, the KERNAL's never: [*Low memory*](#low-memory-m65) below |
+| Free for programs | `0.1600–0.1EFF` | Yes — the book's guaranteed free area (14-14); CSE touches it only at its edges, before a program runs (the boot stub's colours at `0.1EF0–0.1EFC`, read at the load) and at `Q` (the quit marker `0.1EFD–0.1EFE`) |
 | CSE's page | `0.1F00–0.1FFF` | **No** — CSE's base page and resident stub; overwriting it breaks every break and return |
 | Program region | `0.2000–0.BFFF` | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`, `f`, `T`).  `workstart` = `$2000`, `workend` = `$BFFF` |
 | Interface ROM | `$C000–$CFFF` | **No** — the KERNAL needs it there |
@@ -274,6 +291,44 @@ fresh registers, with `$2000–$7FFF` mapped to the address's bank and
 that map in the KERNAL's map record (§ 5.5), PC the address's low
 word — in `X.2000–X.7FFF` of banks 1, 4 and 5
 ([repl.md § Far starts](modules/repl.md#far-starts)).
+
+#### Low memory (m65)
+
+`0.0200–0.15FF` is one block in the book's memory map — "KERNAL
+variables and data", BASIC 65's among them (14-11) — and the book
+guarantees no address in it across ROM versions (14-13); the ROMs do
+move cells (the KERNAL's page-2 flag is `0.02AB` on 920413 and
+`0.02A5` on 920421, the screen editor's cells end at `0.1149` and
+`0.114B`).  BASIC 65 is gone while CSE runs, so its parts are free;
+the KERNAL's are not.  By the ROMs' code (920413 and 920421: every
+absolute reference of the KERNAL, the interface ROM and CBDOS, which
+runs on bank 1 at `$0000–$1FFF`) and confirmed by recordings (a
+session on M65Emu and in xmega65 — the REPL, the three modes, the
+disk through CBDOS, a program's `BSOUT` / `GETIN` / `PLOT`, steps,
+the jiffy IRQ — writes none of BASIC 65's cells; A2, 2026-11-27):
+
+| Range | What | Under CSE |
+|---|---|---|
+| `0.0200–0.02A1` | BASIC 65's input buffer | free |
+| `0.02A2–0.02BA` | a KERNAL flag; the keyboard queue (`0.02B0`) | **KERNAL** |
+| `0.02BB–0.02F9` | BASIC 65's cells (the highlight colour `0.02D8`, the USR vector `0.02F8`) | free |
+| `0.02FA–0.02FB` | the screen editor's autoscroll vector | **KERNAL** |
+| `0.02FC–0.0313` | BASIC 65's cells and vectors | free |
+| `0.0314–0.034B` | the vector table — through `VECTOR` (§ 5.4) | **KERNAL** |
+| `0.034C–0.037F` | the open-file tables (to `0.0369`), then unassigned | **KERNAL** |
+| `0.0380–0.03FF` | the KERNAL's RAM code: `JSRFAR`, `JMPFAR`, the map helpers | **KERNAL** |
+| `0.0400–0.07FF` | the ROM monitor's work area and BASIC 65's run-time stack; `BOOT_SYS` loads a boot sector at `0.0400`; BASIC's sprite shapes from `0.0600` | free (a program that calls `BOOT_SYS` loses `0.0400–0.05FF`) |
+| `0.0800–0.0FFF` | the screen (§ 2: clobbered), the sprite pointers `0.0BF8`, `0.0FF8` | **KERNAL** |
+| `0.1000–0.115F` | the function-key macros (`0.1000–10FF`), the KERNAL's and the screen editor's variables, then unassigned | **KERNAL** |
+| `0.1160–0.13FF` | BASIC 65's variables and DOS buffer | free |
+| `0.1400–0.1411` | the screen editor's DMA list | **KERNAL** |
+| `0.1412–0.15FF` | BASIC 65's DMA lists and graphics work areas | free |
+
+The free rows add up to 2 439 bytes.  They are free **while CSE
+runs** and on these ROMs; a program that also runs from BASIC 65 (and
+returns to it) must leave them alone, and a later ROM may move the
+KERNAL's cells: the guaranteed free memory is `0.1600–0.1EFF`.  CSE
+never writes any of `0.0200–0.15FF` but the screen.
 
 **A run starts as `RUN` starts a program:** in the `SYS` map, with
 the registers `r` shows (initially `A X Y Z B` = 0 and P = `$20`: the
@@ -326,9 +381,12 @@ memory by address, and `r` shows `B`.
 **Stack.**  Shared as on c64 (§ 4), with its top at `$01F1`
 (`STACK_TOP`, [platform_layer.md § Stack](platform_layer.md#stack)):
 a fresh start pushes the sentinel at `$01F1`/`$01F0`, and the program
-starts with SP = `$EF`, 240 bytes of free stack below the sentinel —
-the SP and the return-address bytes a `RUN`-started PRG finds.
-`$01F2–$01FF` stays unused.
+starts with SP = `$EF` — the SP and the return-address bytes a
+`RUN`-started PRG finds — and 200 bytes of stack below the sentinel,
+to `$0128`: the bottom of the page holds KERNAL cells (`0.0100–0105`
+and `0.0110–0127` by the ROMs' code, the map record `0.011C–011F`
+among them; the C65's design reserves up to `0.015C`).  A break needs
+64 of the 200 (§ 4).  `$01F2–$01FF` stays unused.
 
 **Quitting (`Q`)** is a Hypervisor reset.  This contract promises
 nothing across it; the source text is lost (CSE warns when it is
@@ -392,6 +450,7 @@ the commands typed at it (`r`, `@`, `m`, `d`, `.`, `?`, `t`, `b`) take
 36 bytes on c64 and 32 on m65, the deepest an expression (`?`):
 `TestKernelStackBudget` (test_kernel_transition.py) and
 `test_break_path_stays_within_64_bytes` (test_m65_repl.py) gate the 64.
+On m65 the 64 bytes come out of the 200 above `$0128` (§ 3).
 
 The deepest kernel path, the assembler, never runs on a break's
 stack: `a` with a live session ends the session first (§ 1), which
@@ -402,7 +461,10 @@ LINE_MAX characters of nesting with an operator pending at every
 level, 200 B on the c64, where a pending operator holds 8 bytes (the
 shared operator engine's two return addresses and the left operand,
 [expr.md](modules/expr.md)).  A `?` of such a line at the prompt takes
-198 B.  Typed at a break, it needs the user's SP above about `$D8`;
+198 B.  On m65 its 208 bytes from `STACK_TOP` reach `$0121`, 7 bytes
+into the KERNAL's page-1 cells (only its BASIC-IRQ paths use
+`0.0120–0127`; the map record is 5 bytes below) — known, not gated.
+Typed at a break, it needs the user's SP above about `$D8`;
 below, it can underrun — known, not gated, and the deepest case only:
 the commands measured above stay within the 64 bytes.
 
@@ -538,7 +600,10 @@ stated in its terms.
 - **`E`** (the 8-bit stack).  User code runs with `E` = 1 and must
   have it set again when a break can occur; a break with `E` = 0 puts
   the KERNAL's frame where an 8-bit stack does not find it.  A
-  private 16-bit stack for programs is analysis task A2's.
+  private stack outside page 1 for programs was weighed in A2
+  (2026-11-27) and not built: ~85 bytes for a stack in
+  `0.0000–0.1EFF`, more than CSE's page holds for one anywhere
+  ([TODO.md § Ideas](TODO.md#ideas)).
 
 ### 5.5 On m65: memory maps and KERNAL calls
 
