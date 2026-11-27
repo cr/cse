@@ -176,8 +176,8 @@ The four tiers, for a program run under CSE on the MEGA65
   the way back, so cells CSE does not rewrite keep what they held;
   the VIC-IV text-mode registers CSE writes back on every return
   (`vic_reset`: the register set the KERNAL leaves for the current
-  mode, HOTREG on first, the palette bank select `$D070` = `$FF`,
-  sprites off — a program's text or bitmap
+  mode, HOTREG on first, the character pointer written, the palette
+  bank select `$D070` = `$FF`, sprites off — a program's text or bitmap
   mode, its screen,
   character-set and colour-RAM pointers, its row and column counts,
   its attributes (`$D031`), `$D054`, and the border and text
@@ -210,7 +210,9 @@ The four tiers, for a program run under CSE on the MEGA65
   on black; `C` picks other indices); banks 0–2 are black after a boot
   (recorded, both ROMs); the VIC-II colour registers
   `$D022–$D02E`, `$D06F` (PAL / NTSC), `$D072–$D07A`, `$D07C`, the
-  sprite positions; the CIAs' registers; the audio DMA (a sample a
+  sprite positions, the legacy VIC bank in `$DD00` (CSE writes its
+  pointers outright, so the bank does not move its screen); the CIAs'
+  registers; the audio DMA (a sample a
   program started plays on at the prompt), the math unit, the UART
   and the RTC; everything above `$D02F` that this list does not name;
   bank 1, banks 4–5 (but for the 80 × 50 screen at

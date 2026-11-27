@@ -1006,9 +1006,14 @@ budget raise goes first.  The C64 builds are unchanged.
   estimated).  Test: test_m65_display.py
   `test_vic_reset_writes_the_modes_set_and_keeps_the_screen` (`$D070`;
   failed before).
-- [ ] **S4 — `vic_reset` writes the character pointer** (R5):
+- [x] **S4 — `vic_reset` writes the character pointer** (R5):
   `$D068–$D06A` = `00 18 00`; a program in VIC bank 1 or 2 (`$DD00`)
   leaves CSE's charset at `$5800` / `$9800` today (xmega65).
+  **Done 2026-11-27.**  **Measured:** m65 29 586 → 29 598 B (+12, as
+  estimated).  Test (Tier X: M65Emu does not model `$DD00`):
+  test_m65_break.py `test_a_program_in_vic_bank_1_leaves_cses_charset`
+  (failed before: `$D069` = `$58`), on a second boot, `machine`,
+  which S5 and S6 share.
 - [ ] **S5 — the VIC-IV personality knocked back at a break** (H1):
   `$47 $53` to `$D02F` first in `bank_state_swap`; a program in the
   VIC-II personality breaks into a hang in the KERNAL today (xmega65,

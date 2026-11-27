@@ -18,6 +18,10 @@ the first P2 body on the way back.
   the map and B at the stop equal M65Emu's for the same run.
 - A program that maps its own window, banks the I/O out and changes
   $D030, then breaks: resumed, it reads back what it set.
+- The machine state M65Emu does not model (userland_contract.md § 2
+  On m65; a second boot, `machine`): each program breaks and CSE runs
+  on to `main_loop_top` — a program in VIC bank 1 (`$DD00`) leaves
+  CSE's character pointer CSE's.
 
 Not collected by a plain `pytest` (testpaths); run it by path:
 
@@ -164,3 +168,57 @@ def test_a_programs_bank_state_survives_a_break_and_a_resume(runs):
     assert runs["reason_break"] == T.DBG_BRK
     assert runs["reason_end"] == T.DBG_RTS
     assert runs["readback"] == [0xFF, BANKED["port"], BANKED["d030"], 0xC7]
+
+
+# ── the machine state M65Emu does not model (Phase S) ──────────────
+
+IO = 0xFFD3000                   # the I/O as xmega65's monitor reads it
+# VIC bank 1 ($DD00 bits 1-0 = %10), then BRK
+VIC_BANK_1 = [0xAD, 0x00, 0xDD, 0x29, 0xFC, 0x09, 0x02, 0x8D, 0x00, 0xDD,
+              0x00, 0x42, 0x60]
+
+
+@pytest.fixture(scope="module", **NEWEST)
+def machine(request, cse_m65_prg):
+    """One xmega65 boot; each program is started as `j` starts it and
+    run on to main_loop_top (a hang there is a TimeoutError)."""
+    d = snapshot_dir(request)
+    snap = load_snapshot(d)
+    prg, map_path = cse_m65_prg
+    ref = M65Emu(snap)
+    ref.install_prg(prg, map_path)
+    s = ref.sym
+    work = WORK / (d.name + "-machine")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    rom = work / "rom.bin"
+    rom.write_bytes(snap["chip"][CHIP_ROM])
+    out = {}
+    try:
+        with XMega65(work / "run", rom=rom, prg=prg) as xm:
+            xm.run_to_page(s("_main"), CSE_BP)
+
+            def run(code, timeout=10):
+                xm.write(T.CODE, code)
+                xm.write(DRIVER, _start_driver(ref, T.CODE))
+                xm.cmd(f"g {DRIVER:x}")
+                for _ in range(20):
+                    hit = xm.run_to(s("main_loop_top"), timeout=timeout, at_hit=True)
+                    if hit["b"] == CSE_BP:
+                        return hit
+                raise TimeoutError("main_loop_top")
+
+            # S4: VIC bank 1
+            run(VIC_BANK_1)
+            out["vic bank 1"] = list(xm.read(IO + 0x68, 3))
+            dd00 = xm.read(IO + 0xD00, 1)[0]
+            xm.write(IO + 0xD00, [dd00 | 0x03])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return out
+
+
+def test_a_program_in_vic_bank_1_leaves_cses_charset(machine):
+    """screen.md § vic_reset: the character pointer is written, not
+    re-derived from $DD00 (bank 1 would put it at $5800)."""
+    assert machine["vic bank 1"] == [0x00, 0x18, 0x00]

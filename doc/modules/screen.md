@@ -10,6 +10,8 @@
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
 | [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state and palette bank, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
 
+Also in Tier X ([`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py), owned by debugger.md): a program in VIC bank 1 (`$DD00`, which M65Emu does not model) breaks, and CSE's character pointer is its own.
+
 ## Interface
 
 **On m65** each entry below has the body of
@@ -174,7 +176,9 @@ VIC-IV register set (a RODATA table per mode, recorded on both ROMs):
 `$D05D` first — HOTREG on, so the hot registers written next (`$D031
 $D018 $D016 $D011`) re-derive the text layout, the border and text
 positions `$D048–$D04F` among it, even when a program turned HOTREG
-off — then the derived ones, among them the palette bank select
+off — then the derived ones, among them the character pointer
+`$D068–$D06A` (written, not left to the re-derivation, which takes the
+legacy VIC bank from `$DD00`) and the palette bank select
 `$D070` = `$FF` (text, bitmaps, sprites and the CPU's view in bank 3,
 as BASIC 65 leaves them; banks 0–2 are black after a boot); sprites
 off, then `$0E` (the lower/upper-case set) through `BSOUT`; the
@@ -345,12 +349,12 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 167 bytes):** `theme_defaults` (12, § Theme
+**RODATA (m65 only, 179 bytes):** `theme_defaults` (12, § Theme
 System; exported, the loader patches it), `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
-`BSOUT` colour code), `vic_regs` (21) and `vic_sets` (63, three modes
-× 21: `vic_reset`'s recorded register sets, held to
+`BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
+× 24: `vic_reset`'s recorded register sets, held to
 `tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`),
 `ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
 
