@@ -462,7 +462,7 @@ user's registers, P and SP, in the user machine of
 | Platform | `PLAT_TO_USER` | User → kernel |
 |---|---|---|
 | c64 | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `rti` | the vectors reach the handlers directly |
-| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ` back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
+| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ` back to the program's; `E` (`cle` when `reg_p`'s bit 5 is clear); push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
 
 **The user's bank state (m65).**  The debugger is transparent to the
 program's banking as it is to its registers: a break captures the
@@ -583,7 +583,9 @@ PCL, PCH) when control reaches `cse_brk_handler` or
 On m65 `RTI` and `PLP` do not load the `E` flag (P bit 5); the stack
 mode is the CPU's, not the frame's.  The handlers keep bit 5 in
 `reg_p` (the c64's clear it), and their userland path sets `E`
-(`see`, main.s's `take_break`) before it reads the frame.
+(`see`, main.s's `take_break`) before it reads the frame;
+`PLAT_TO_USER` clears it (`cle`) when the program's, `reg_p`'s bit 5,
+is clear.
 
 On m65 `save_userland_state` also reads `reg_z` (P − 4) and `reg_b`
 (P − 5); the BRK and the NMI frame are the same shape, so
@@ -780,6 +782,7 @@ The macros are the instructions the m65 platform bodies use:
 | `M45_PHY`, `M45_PLY`, `M45_PLX`, `M45_PLZ` | `PHY`, `PLY`, `PLX`, `PLZ` |
 | `M45_JMP_IND_X addr` | `JMP (addr,X)` — the resident stub's dispatch to its three CSE targets |
 | `M45_SEE`, `M45_TSY`, `M45_TYS` | `SEE`, `TSY`, `TYS` — a break's entry (main.s's `take_break`): the 8-bit stack, the stack's page read and set |
+| `M45_CLE` | `CLE` — `PLAT_TO_USER`: the program's `E` back when `reg_p`'s bit 5 is clear |
 | `M45_FAR_LDA zp`, `M45_FAR_STA zp` | `LDA [zp],Z`, `STA [zp],Z`: the `EOM` prefix before `(zp),Z` |
 
 The DMAgic's job lists are data and its trigger a store to an I/O

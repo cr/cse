@@ -158,7 +158,7 @@ The four tiers, for a program run under CSE on the MEGA65
 ([§ 3 On m65: memory regions](#on-m65-memory-regions) for the regions):
 
 - **Preserved:** the registers `A`, `X`, `Y`, `Z`, `B`, `P`, `PC` and
-  `SP` (the decimal flag as on c64; `E` stays 1, § 5.4); the **bank
+  `SP` (the decimal flag as on c64; `E` as the program left it, § 4); the **bank
   state** — the `MAP` setting, the CPU port and `$D030` — captured at
   every break and installed again by every resume, so a break inside
   the program's own mapping resumes inside it; its `SYSFLAGS`
@@ -462,7 +462,8 @@ on — the KERNAL's interrupt entry works on any stack in memory the
 map shows (recorded, a 16-bit stack at `0.1701`, both ROMs) — but
 not across a KERNAL call to `PRIMM` (it fixes its return address
 through page 1), and it must be back in page 1 before a break can
-occur.  A break from another page is reported (`;!stk 0`) and ends
+occur.  `E` may be clear (a 16-bit stack that stays in page 1): `r`
+shows it, `c` gives it back, a fresh start installs what `r` shows.  A break from another page is reported (`;!stk 0`) and ends
 the session, CSE's stack back in page 1; from a stack the CSE map
 does not show (`$2000–$BFFF`) it cannot be taken at all.
 
@@ -639,7 +640,9 @@ stated in its terms.
   into while it is current.  The capture runs the Hypervisor's
   `hyppo_get_mapping`, so a break costs one Hypervisor trap.
 - **`E` and the stack page.**  A break needs the stack in page 1
-  (§ 4); CSE sets `E` at every break and runs on the 8-bit stack.  A
+  (§ 4); CSE sets `E` at every break and runs on the 8-bit stack.
+  The program's `E` may be clear: a break captures it in `reg_p`, and
+  the resume and a fresh start install what `r` shows.  A
   private stack outside page 1 for programs was weighed in A2
   (2026-11-27) and not built: ~85 bytes for a stack in
   `0.0000–0.1EFF`, more than CSE's page holds for one anywhere

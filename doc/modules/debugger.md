@@ -72,8 +72,9 @@ there is no `kernel_zp_buf`.  `run_bank` is in the swept block, so
 the seed is the plain premise's: a `cse_recover` after a far start
 installs the user map, not the far start's.  The registers a fresh
 start installs are the run premise's: `A X Y Z B` = 0, P = `$20`,
-`E` = 1, which `RTI` does not load
-([userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)).
+`E` = 1 — `RTI` does not load `E`, so `PLAT_TO_USER` installs it
+(§ restore_userland_state;
+[userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)).
 
 ### save_userland_state
 **In:** called (`jsr`) by `cse_brk_handler` / `cse_nmi_handler` with
@@ -164,7 +165,9 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
    background and `$D070` (`um_vic`), the CPU port, the
    KERNAL's map record (`um_kmap`) and `IIRQ` and `IBRK` (`um_vec`)
    are the user's again — the vectors inside the hold, so no IRQ finds
-   the program's handler under CSE's map
+   the program's handler under CSE's map — and `E` is cleared (`cle`)
+   when `reg_p`'s bit 5 is (`RTI` does not load it; CSE runs with it
+   set)
    ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 
 Step 2 is c64 only.  On m65, after step 1, the program's `SYSFLAGS`
@@ -461,8 +464,8 @@ the matching rows above; the others apply unchanged:
 
 The 16-bit offsets count from the instruction's last byte, the
 target `PC + 2` + offset ([TODO § Open questions](../TODO.md#open-questions-hardware),
-O1: xmega65 agrees).  The user stack is page 1 (`E` = 1, the
-run premise).
+O1: xmega65 agrees).  The user stack is page 1 (`E` either,
+[userland_contract.md § 4](../userland_contract.md#4-stack-contract)).
 
 `RTS` and `RTI` are followed through the user's stack, so stepping
 continues past a return.  Stepping over the program's top-level RTS
@@ -630,9 +633,11 @@ it is given and leaves the rest (§ `r`).  `emit_reg` chooses by the
 current width at each call.
 
 Bit 5 of the flags field is the 45GS02's `E`.  `r` shows it and
-sets it in `reg_p`, but `RTI` does not load it
+sets it in `reg_p`, and the next transfer to user code installs it:
+`RTI` does not load it
 ([platform_layer.md § Interrupt frame](../platform_layer.md#interrupt-frame)),
-so the program runs with the CPU's `E` = 1 whatever the field says.
+so `PLAT_TO_USER` clears it (`cle`) when the field's is clear; CSE
+itself runs with it set.
 The fields are assembled under `.ifdef
 PLATFORM_M65` (the KERNAL's frame carries Z and B on the platform,
 whatever the build's CPU set).

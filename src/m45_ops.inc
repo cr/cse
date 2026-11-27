@@ -56,9 +56,13 @@ M45_OPS_INC = 1
         .byte $FB               ; PLZ
 .endmacro
 
-; ── the stack mode: E and SPH (a break's entry, main.s's take_break) ──
+; ── the stack mode: E and SPH (take_break, PLAT_TO_USER) ─────────────
 .macro M45_SEE
         .byte $03               ; SEE: E = 1, the 8-bit stack
+.endmacro
+
+.macro M45_CLE
+        .byte $02               ; CLE: E = 0, the 16-bit stack
 .endmacro
 
 .macro M45_TSY

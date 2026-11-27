@@ -912,3 +912,32 @@ def test_a_break_outside_page_1_ends_the_session(session):
     assert s.v("dbg_reason") == 0
     assert s.v("reg_sp") == STACK_TOP
     assert s.e.cpu.sph == 0x01 and s.e.cpu.p & E_FLAG
+
+
+PHP_PLA_STA = [0x08, 0x68, 0x8D]                         # PHP · PLA · STA abs
+
+
+def test_c_gives_the_program_its_e_back(session):
+    """debugger.md § restore_userland_state: RTI does not load E, so
+    PLAT_TO_USER clears it when reg_p's bit 5 is clear."""
+    s = session
+    #   CLE · BRK · PHP · PLA · STA $1700 · SEE · RTS
+    s.poke(USER, [CLE, 0x00, 0x42] + PHP_PLA_STA + [0x00, 0x17, SEE, 0x60])
+    s.type(f"j ${USER:04x}")
+    assert s.v("reg_p") & E_FLAG == 0
+    s.type("c")
+    assert s.v("dbg_reason") == DBG_RTS
+    assert s.peek(0x1700)[0] & E_FLAG == 0
+
+
+def test_a_fresh_start_installs_the_e_r_shows(session):
+    """debugger.md § `r`: `r` clears E in reg_p; `j` starts the program
+    with it clear (and CSE runs on with E set)."""
+    s = session
+    #   PHP · PLA · STA $1700 · SEE · RTS
+    s.poke(USER, PHP_PLA_STA + [0x00, 0x17, SEE, 0x60])
+    s.type("r nvebdizc")
+    s.type(f"j ${USER:04x}")
+    assert s.v("dbg_reason") == DBG_RTS
+    assert s.peek(0x1700)[0] & E_FLAG == 0
+    assert s.e.cpu.p & E_FLAG

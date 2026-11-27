@@ -1060,10 +1060,14 @@ budget raise goes first.  The C64 builds are unchanged.
   Tests: test_m65_debugger.py
   `test_cse_runs_with_e_set_after_a_break_with_e_clear`,
   `test_a_break_outside_page_1_ends_the_session` (both failed before).
-- [ ] **S10 — `E` across a break** (A2 T1): `cle` on the way back when
+- [x] **S10 — `E` across a break** (A2 T1): `cle` on the way back when
   `reg_p`'s bit 5 is clear (S9 sets it at the break); today a break
   with `E` clear leaves CSE and the next fresh start with `E` clear,
   and `r` cannot set it (xmega65, both ROMs).
+  **Done 2026-11-27.**  **Measured:** m65 29 699 → 29 707 B (+8, as
+  estimated).  Raw-byte macro `M45_CLE`.  Tests: test_m65_debugger.py
+  `test_c_gives_the_program_its_e_back`,
+  `test_a_fresh_start_installs_the_e_r_shows` (both failed before).
 
 **Cost line (estimate):** m65 ~+125 B (S2 0, S3 4, S4 12, S5 10, S6
 ~18, S7 ~31, S8 9, S9 ~33, S10 ~8) → ~29 707 B, block 117; BSS +7 B

@@ -395,7 +395,11 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         pha
         lda um_map + 2              ;   Z
         pha
-        lda um_map + 4              ; MAPLO's megabyte
+        lda reg_p                   ; E: RTI does not load it, and CSE
+        and #$20                    ;   runs with it set — cleared here
+        bne :+                      ;   when the program's is (r shows
+        M45_CLE                     ;   it, a break captured it)
+:       lda um_map + 4              ; MAPLO's megabyte
         ldx #MAP_MB
         ldy um_map + 5              ; MAPHI's megabyte
         M45_LDZ_IMM MAP_MB
