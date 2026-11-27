@@ -220,13 +220,13 @@ def test_hygiene_gates_the_sid_and_sets_cses_sysflags(emu):
 
 # ── the default theme ──────────────────────────────────────────────
 
-def test_the_default_theme_is_cloudy(emu):
-    """The default THEME is CLOUDY, fc1, on m65 as on the C64: white
-    on grey (screen.md § Theme System)."""
+def test_the_default_theme_is_concrete(emu):
+    """The m65's default THEME is CONCRETE, fbf: light grey on dark grey,
+    where the highlighting reads best (screen.md § Theme System)."""
     call(emu, "theme_init")
     m = emu.memory
     assert (m[emu.cell("theme_border")], m[emu.cell("theme_bg")],
-            m[emu.cell("theme_fg")]) == (0xF, 0xC, 0x1)
+            m[emu.cell("theme_fg")]) == (0xF, 0xB, 0xF)
 
 
 # ── colour per cell (cse_io.md § Colour on m65; Phase H1) ──────────
@@ -318,7 +318,7 @@ RGB = ["000", "FFF", "F00", "0FF", "F0F", "0F0", "00F", "FF0",
        "F60", "A40", "F77", "555", "888", "9F9", "99F", "BBB",
        "E00", "F50", "FB0", "EE0", "7F0", "6E6", "0E3", "0F9",
        "0DD", "09F", "03F", "00E", "70F", "C0F", "F0B", "F36"]
-ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 15, 6: 14}       # class: colour
+ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 12, 6: 14}       # class: colour
 
 
 def stored(c):
@@ -339,13 +339,13 @@ def palette_model(bg, fg):
 
 
 def test_the_default_theme_is_the_operators_palette(emu):
-    """screen.md § The highlighting palette: on CLOUDY (fc1) every
-    accent is taken."""
+    """screen.md § The highlighting palette: on CONCRETE (fbf, the
+    m65's default) every accent is taken."""
     call(emu, "theme_init")
     call(emu, "restore_colors")
     pal = emu.cell("hl_pal")
     assert [emu.memory[pal + k] for k in range(7)] == \
-        [1, 14, 0x48, 0x42, 0x44, 15, 14]
+        [15, 14, 0x48, 0x42, 0x44, 12, 14]
 
 
 @pytest.mark.parametrize("bg", range(16))

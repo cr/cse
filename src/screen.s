@@ -86,11 +86,11 @@ hl_pal:   .res 7                ; a colour per highlighting class (§ The
 ; ahead of time (test_m65_display.py derives both).  0: the foreground.
 HL_CLASSES = 7
 HL_BOLD    = $40
-hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 15, 14
+hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 12, 14
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
-                                ;   comments 15, symbols 14 (light blue)
+                                ;   comments 12, symbols 14 (light blue)
 hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $FF, $FF   ; bg 0-7
-           .byte $00, $3F, $FF, $FE, $FF, $1F, $3F   ; bg 8-15
+           .byte $00, $3F, $FF, $FE, $FF, $EF, $3F   ; bg 8-15
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E

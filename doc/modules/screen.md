@@ -187,18 +187,18 @@ classes have an accent, the default class is the foreground:
 | 2 | mnemonic, directive | 24 (`#00D0D0`, turquoise) |
 | 3 | number | 18 (`#F0B000`, amber) |
 | 4 | string | 20 (`#70F000`, lime) |
-| 5 | comment | 15 (`#B0B0B0`, light grey) |
+| 5 | comment | 12 (`#808080`, grey) |
 | 6 | symbol (an operand's word) | 14 (`#9090F0`, light blue) |
 
 (The operator's palette, 2026-11-27.)  An accent is taken where it
 stands apart from the background, else the class is `theme_fg`: in the
 MEGA65 default palette's RGB (four bits a channel), the squared
-distance between the two colours is more than 25.  On CLOUDY, the
-default (a grey background), every accent is taken — the comments'
-light grey is the closest, at 27.  The accents give way on: a cyan
-background (mnemonics), light blue and light grey (labels, symbols),
-yellow and orange (numbers; BRUCELEE and ORANGE among the named
-themes), light green, light blue and light grey (comments).  The rule is applied ahead of time:
+distance between the two colours is more than 25.  On CONCRETE, the
+m65's default (a dark grey background), every accent is taken — the
+comments' grey is the closest, at 27.  The accents give way on: a
+cyan background (mnemonics), light blue and light grey (labels,
+symbols), yellow and orange (numbers; BRUCELEE and ORANGE among the
+named themes), grey (comments; CLOUDY and ASPHALT).  The rule is applied ahead of time:
 `hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
 bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
 without an accent), `hl_colour` the accent itself; the tests derive
@@ -311,8 +311,10 @@ Three BSS bytes control the color scheme: `theme_border`,
 
 **Build-time selection:** `make THEME=NAME` or `make THEME=BGF`
 (three hex nybbles: border, background, foreground).  The default is
-CLOUDY (`fc1`, white on grey; the Makefile's `THEME ?= CLOUDY`) on
-every platform, readable on a C64 monitor and on the MEGA65's.  The
+CLOUDY (`fc1`, white on grey) on the C64 builds, readable on a C64
+monitor, and CONCRETE (`fbf`, light grey on dark grey) on the m65,
+where the highlighting's colours read best (§ The highlighting
+palette; the Makefile's `THEME ?=` by platform).  The
 Makefile maps names through `_THEME_MAP` and passes
 `-DTHEME_BOR=N -DTHEME_BG=N -DTHEME_FG=N`
 ([build_system.md](../build_system.md)).  screen.s's own fallback

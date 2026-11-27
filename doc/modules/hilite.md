@@ -36,9 +36,9 @@ below costs about 1.8× the drawing, not 3×.
 **Clobbers:** A, Y, `_io_scr`, `_io_col`, the module's BSS.  X kept.
 
 The editor runs it on every source row it draws (from column 0); the
-disassembler's rows — `d`'s, not the `.` echo's or the break and
+disassembler's rows — `d`'s and the `.` echo's, not the break and
 step panels' — from the mnemonic's column ([repl.md](repl.md),
-`dot_col`), so the first word there is the mnemonic.  A row the
+`emit_dot_hl`), so the first word there is the mnemonic.  A row the
 editor's scroll copies keeps its colours by a copy, not a second lex
 (screen.s's `row_copy`): re-lexing every row on each scroll cost twice
 the scroll in 80 × 50.

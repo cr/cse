@@ -2290,6 +2290,26 @@ zp_stage_prep_addr:                     ; convenience entry: load
 .endproc
 
 ; ═══════════════════════════════════════════════════════════
+; emit_dot_hl — emit_dot, then (m65) the row's instruction highlighted
+;   from dot_col (hilite.md): `d`'s rows and the `.` echo.  Returns
+;   olen in A.
+; ═══════════════════════════════════════════════════════════
+.ifdef PLATFORM_M65
+.proc emit_dot_hl
+        jsr emit_dot
+        pha
+        ldy dot_col
+        ldx IO_CY
+        lda WIDTH
+        jsr hl_row
+        pla
+        rts
+.endproc
+.else
+emit_dot_hl = emit_dot
+.endif
+
+; ═══════════════════════════════════════════════════════════
 ; emit_mem — print memory dump line
 ;   rp_addr = address, A = cols (0 → a full row; capped at the row:
 ;   8, m65 mem_row's 8 or 16).  Out: rp_save = the cols shown.
@@ -2700,9 +2720,9 @@ brk_at_cur:
         iny
         bne @write
 
-@show:  ; emit_dot, advance cur_addr, newline
+@show:  ; emit_dot_hl, advance cur_addr, newline
         ; if rp_cnt (nbytes) > 0, skip clear_eol
-        jsr emit_dot
+        jsr emit_dot_hl
         clc
         adc rp_addr
         sta cur_addr
@@ -2807,15 +2827,8 @@ brk_at_cur:
 @loop:  lda rp_cnt
         ora rp_cnt+1
         beq @done
-        jsr emit_dot            ; returns olen in A
+        jsr emit_dot_hl         ; returns olen in A
         sta rp_tmp2
-.ifdef PLATFORM_M65
-        ldy dot_col             ; the row's instruction, highlighted
-        ldx IO_CY               ;   (hilite.md)
-        lda WIDTH
-        jsr hl_row
-        lda rp_tmp2
-.endif
         clc                     ; addr += olen
         adc rp_addr
         sta rp_addr

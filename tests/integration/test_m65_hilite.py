@@ -218,14 +218,27 @@ def test_the_disassemblers_rows_are_coloured(s, name):
     assert s.v("io_colour") == fg(s)
 
 
-def test_the_dot_echo_and_the_break_panel_stay_plain(s):
-    """repl.md § emit_dot: only `d` highlights."""
+def test_the_dot_echo_is_coloured(s):
+    """repl.md § emit_dot_hl: `.` rewrites its row highlighted, as `d`."""
+    s.type("@ $3000")
+    s.type(". lda #<$2233")
+    (r,) = dot_rows(s, b"\x33\x30\x30\x30\x3a\x2e")         # 3000:.
+    check_dot_row(s, r)
+    assert colours(s, r)[MNEMONIC_COL] != fg(s)      # the mnemonic, coloured
+
+
+def test_the_break_panel_stays_plain(s):
+    """repl.md § emit_dot_hl: the break and step panels print through
+    emit_dot, in the foreground."""
     s.type("@ $3000")
     s.type(". inx")
     s.type(". brk")
+    echoes = dot_rows(s, b"\x33\x30\x30")             # the two echo rows
     s.type("j $3000")
     assert s.v("dbg_reason") == 2                  # DBG_BRK: the panel is up
-    for r in dot_rows(s, b"\x33\x30\x30"):          # 300x:. rows
+    panel = [r for r in dot_rows(s, b"\x33\x30\x30") if r not in echoes]
+    assert panel
+    for r in panel:
         assert colours(s, r) == [fg(s)] * s.width, f"row {r}"
 
 

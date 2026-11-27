@@ -214,13 +214,14 @@ directives on one page.
 
 CSE ships with eighteen colour themes, chosen at build time — pick
 one with `make THEME=NAME` — and the `C` command changes the colours
-while it runs.  CLOUDY is the default on every platform; the pictures
-are the C64's, the colours the same everywhere.
+while it runs.  CLOUDY is the default on the C64, CONCRETE on the
+MEGA65 (the syntax highlighting reads best on its dark grey); the
+pictures are the C64's, the colours the same everywhere.
 
 <table>
 <tr>
-  <td align="center"><img src="img/theme-CLOUDY.png" width="160" alt="CLOUDY"><br><sub>CLOUDY <i>(default)</i></sub></td>
-  <td align="center"><img src="img/theme-CONCRETE.png" width="160" alt="CONCRETE"><br><sub>CONCRETE</sub></td>
+  <td align="center"><img src="img/theme-CLOUDY.png" width="160" alt="CLOUDY"><br><sub>CLOUDY <i>(C64 default)</i></sub></td>
+  <td align="center"><img src="img/theme-CONCRETE.png" width="160" alt="CONCRETE"><br><sub>CONCRETE <i>(MEGA65 default)</i></sub></td>
   <td align="center"><img src="img/theme-ASPHALT.png" width="160" alt="ASPHALT"><br><sub>ASPHALT</sub></td>
   <td align="center"><img src="img/theme-JIFFY.png" width="160" alt="JIFFY"><br><sub>JIFFY</sub></td>
 </tr>
@@ -1090,8 +1091,9 @@ boots at reset; `DLOAD` then `RUN` start either file from any disk.
 - **Syntax highlighting.**  The editor colours your source as you
   type: mnemonics and directives turquoise, labels and the symbols in
   operands light blue, numbers amber (`#<$2233` whole), strings lime,
-  comments light grey, everything else the text colour.  So does `d`, from the mnemonic
-  on; the prompt, the addresses and the bytes stay plain.  The colours follow
+  comments grey, everything else the text colour.  So do `d` and the line `.`
+  rewrites, from the mnemonic on; the prompt, the addresses and the
+  bytes stay plain.  The colours follow
   the theme: an accent the background would wash out falls back to the
   text colour, and `C` recolours them with the rest.
 - **HELP** opens the cheat sheet over the REPL or the editor: the

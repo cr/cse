@@ -59,5 +59,5 @@ def test_the_colour_ram_is_m65emus(coloured):
 
 def test_the_accents_are_bold_and_no_other_attribute_is_set(coloured):
     want, got = coloured
-    assert {0x48, 14, 15} <= set(got)          # mnemonic, symbol, comment (CLOUDY)
+    assert {0x48, 14, 12} <= set(got)          # mnemonic, symbol, comment (CONCRETE)
     assert all(c & 0xB0 == 0 for c in got)

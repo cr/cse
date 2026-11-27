@@ -162,10 +162,15 @@ else
 endif
 
 # ── Theme selection ──────────────────────────────────────────────────────
-# make THEME=fc1  →  border=F bg=C fg=1 (CLOUDY, the default on every
-# platform).  Predefined names: `make themes` (screen.md § Theme System
-# owns the table), or a 3-digit hex code: make THEME=cb5
-THEME ?= CLOUDY
+# make THEME=fc1  →  border=F bg=C fg=1 (CLOUDY, the C64 builds' default;
+# m65's is CONCRETE, fbf, where the highlighting reads best).  Predefined
+# names: `make themes` (screen.md § Theme System owns the table), or a
+# 3-digit hex code: make THEME=cb5
+ifeq ($(PLATFORM),m65)
+  THEME ?= CONCRETE
+else
+  THEME ?= CLOUDY
+endif
 
 # Named theme → 3-digit hex code
 _THEME_MAP = CLOUDY=fc1 CONCRETE=fbf ASPHALT=fc0 JIFFY=e61 \
@@ -595,7 +600,7 @@ help:
 	@printf "\nOptions (prefix any target):\n"
 	@printf "  %-20s %s\n" "PLATFORM=c64|m65"    "platform (default: c64; m65: one PRG, its D81)"
 	@printf "  %-20s %s\n" "CPU=6510|6502" "target CPU (default: 6510)"
-	@printf "  %-20s %s\n" "THEME=NAME|BGF"      "colour theme (default: CLOUDY)"
+	@printf "  %-20s %s\n" "THEME=NAME|BGF"      "colour theme (default: CLOUDY; m65 CONCRETE)"
 	@printf "  %-20s %s\n" "TAB_WIDTH=N"         "editor tab width, 1|2|4|8|16|32 (default: 8)"
 	@printf "  %-20s %s\n" "VERSION=STRING"      "version string (default: $(VERSION))"
 	@printf "  %-20s %s\n" "ROMSET=cbm|mega"     "KERNAL set for 'run' (default: cbm)"

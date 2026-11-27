@@ -568,8 +568,8 @@ where listed under *Behaviour* below.
 
 ### Phase H — syntax highlighting (m65; operator, 2026-11-26)
 
-**Done 2026-11-26** (H6–H9, the operator's palette and scope,
-2026-11-27): m65 28 390 → 29 039 B (+649 over nine phases and the
+**Done 2026-11-26** (H6–H11, the operator's palette and scope,
+2026-11-27): m65 28 390 → 29 043 B (+653 over eleven phases and the
 palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
 throughout; the records per phase below.
 
@@ -771,6 +771,31 @@ commit, the feature commit); estimates are the m65 PRG's:
   source row, `test_the_context_strip_keeps_the_repls_colours`;
   test_m65_source_editor.py `test_the_editor_keeps_the_repls_colour`
   (the strip's rows the REPL's) — all failed before.
+- **H10 — CONCRETE the m65's default, comments 12 (operator,
+  2026-11-27; ~0 B).**  "The colors look good with C fbf.  Make that
+  the default for the highlighted theme.  Make the comments color 12."
+  The Makefile's `THEME ?=` by platform: CLOUDY on the C64 builds (their
+  PRGs unchanged), CONCRETE (`fbf`) on m65; comments 12 (grey; they
+  give way on a grey background: CLOUDY, ASPHALT).  Docs: screen.md
+  § Theme System, § The highlighting palette; README § Themes,
+  § On the MEGA65; build_system.md.
+  **H10 done 2026-11-27.**  **Measured:** m65 29 039 B, unchanged (a
+  table byte and a mask byte); estimate ~0 B.  C64 PRGs byte-identical.
+  Tests: test_m65_display.py `test_the_default_theme_is_concrete`, the
+  palette's model (comments 12); Tier X's accents on CONCRETE (all
+  failed before).
+- **H11 — the `.` echo highlighted (operator, 2026-11-27; ~+8 B).**
+  "Coloring isn't applied to the self re-render of a . line.  It should
+  be going through the same highlighted function."  `emit_dot_hl`
+  (repl.s): `emit_dot`, then `hl_row` from `dot_col`; `d`'s loop and
+  `cmd_dot`'s echo both call it (H8 had left the echo plain); the break
+  and step panels stay in the foreground.  Docs: repl.md § `d`,
+  `emit_dot_hl`, `dot_col`; hilite.md; README.
+  **H11 done 2026-11-27.**  **Measured:** m65 29 039 → 29 043 B (+4:
+  the routine's 15 B for the `d` loop's inline call); estimate ~+8 B,
+  within the bound.  C64 PRGs byte-identical.  Tests: test_m65_hilite.py
+  `test_the_dot_echo_is_coloured` (failed before),
+  `test_the_break_panel_stays_plain`.
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
@@ -783,7 +808,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B,
-m65 29 073 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 077 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`

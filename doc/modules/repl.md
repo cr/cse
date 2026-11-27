@@ -213,7 +213,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 | `last_cmd` | 1 | Repeatable command byte |
 | `cur_save` | 2 | `j` / `g`: `cur_addr` before the start, restored on a cancel or refusal (`cur_stash`) |
 | `cur_save_spc` (m65) | 3 | … and its space (`cur_flat`, `cur_bank`) |
-| `dot_col` (m65) | 1 | `emit_dot`: the column its instruction starts at — `d` highlights its row from there ([hilite.md](hilite.md)) |
+| `dot_col` (m65) | 1 | `emit_dot`: the column its instruction starts at — `emit_dot_hl` highlights the row from there ([hilite.md](hilite.md)) |
 | `block_size` | 2 | Block size |
 | `disk_name_buf` | 18 | Composed disk filename (FILENAME_MAX + 2) |
 | `_verbatim_type` | 1 | 0 / 's' / 'p' from `strip_and_classify` |
@@ -441,9 +441,10 @@ data in bulk.  It has two phases: **dump** and **edit**.
 - `d` prints `AAAA:.  HH HH HH  mne opr` rows (`emit_dot`); on m65
   five byte columns, `AAAA:.  HH HH HH HH HH  mne opr`
   ([§ Line format and address handling](#line-format-and-address-handling)),
-  and each row's instruction highlighted: `hl_row` from `dot_col`
-  ([hilite.md](hilite.md)) — the mnemonic, its operand's numbers and
-  symbols; the address and the bytes stay in the foreground.
+  and each row's instruction highlighted (`emit_dot_hl`: `hl_row` from
+  `dot_col`, [hilite.md](hilite.md)) — the mnemonic, its operand's
+  numbers and symbols; the address and the bytes stay in the
+  foreground.
 - `m` prints `AAAA:m HH HH HH HH HH HH HH HH;cccccccc` rows
   (`emit_mem`).  The `;` before the character column makes the row
   re-executable: `_require_eoi_or_err` accepts `;` as the end of
@@ -1378,9 +1379,13 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   mode: the mnemonic at
   column 24, a row 38 columns at most (`lda ($12,sp),y`), so it fits
   40 columns.  The row is in the foreground; on m65 `dot_col` keeps
-  the instruction's column, from which `d` (and only `d`) highlights
-  the row.
+  the instruction's column.
   `d`, the `.` echo and the break and step panels all print through it.
+- `emit_dot_hl(rp_addr)` — `emit_dot`, then on m65 the row's
+  instruction highlighted from `dot_col` (`hl_row`, [hilite.md](hilite.md));
+  returns the instruction length in A (on c64 it is `emit_dot`).  `d`'s
+  rows and the `.` echo print through it; the break and step panels
+  stay in the foreground.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full
   row; A is capped at the row: 8 on c64, on m65 the width's 8 or 16
