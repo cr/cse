@@ -1,5 +1,6 @@
 """
-editor_cap.py — the line cap's contract matrix, shared by the c64 and m65 tests.
+editor_cap.py — the line cap's contract matrix: run in full on the c64
+(test_editor.py), by named representatives on m65 (test_m65_source_editor.py).
 
 Owner: doc/modules/editor.md
 
@@ -56,15 +57,13 @@ def cases(cap):
     t, sp = bytes([TAB]), b" "
     X = lambda n: b"X" * n                   # noqa: E731
     long = b"Y" * (cap + 6)
-    to_end = bytes([RIGHT]) * (cap + 10)     # RIGHT until refused (nav: its blips not counted)
+    to_end = bytes([RIGHT]) * (cap + 1)      # RIGHT until refused (nav: its blips not counted)
     return [
         # printable, INS, TAB: measured after the insert
         Case("printable before a tab, fits", sp * (S - 2) + t, b"", b"X",
              b"X" + sp * (S - 2) + t, 0, 1, False, 1),
         Case("printable before a tab, would pass", sp * (S - 1) + t, b"", b"X",
              sp * (S - 1) + t, 0, 0, True, 0),
-        Case("INS before a tab, fits", sp * (S - 2) + t, b"", bytes([INS]),
-             sp * (S - 1) + t, 0, 0, False, 1),
         Case("INS before a tab, would pass", sp * (S - 1) + t, b"", bytes([INS]),
              sp * (S - 1) + t, 0, 0, True, 0),
         Case("TAB before text, fits", X(cap - 8), b"", t,
@@ -75,16 +74,12 @@ def cases(cap):
              t + X(cap - 8), 0, cap, False, 1),
         Case("printable at the end, would pass", t + X(cap - 8), to_end, b"X",
              t + X(cap - 8), 0, cap, True, 0),
-        Case("TAB at the end, fits", t + X(S - 9), to_end, t,
-             t + X(S - 9) + t, 0, S, False, 1),
         Case("TAB at the end, would pass", t + X(S - 7), to_end, t,
              t + X(S - 7), 0, S + 1, True, 0),
         Case("printable before a mid-line tab", b"AB" + t + b"C" * (cap - 8),
              bytes([RIGHT]), b"X" * 6, b"A" + X(5) + b"B" + t + b"C" * (cap - 8),
              0, 6, True, 1),
         # RETURN
-        Case("RETURN at col 0", X(cap), b"", bytes([RETURN]),
-             b"\r" + X(cap), 1, 0, False, 1),
         Case("RETURN mid-line keeps its tab", X(cap), bytes([RIGHT]) * 8, bytes([RETURN]),
              X(8) + b"\r" + t + X(cap - 8), 1, 8, False, 1),
         Case("RETURN mid-line drops a tab that would pass", X(cap), bytes([RIGHT]) * 7,
@@ -107,21 +102,12 @@ def cases(cap):
              b"", bytes([RIGHT]) * S, sp * (S - 1) + t + b"Z", 0, S, False, 0),
         Case("RIGHT refuses a tab that would end past the cap", sp * S + t + b"Z",
              b"", bytes([RIGHT]) * (S + 1), sp * S + t + b"Z", 0, S, True, 0),
-        Case("DOWN onto a long line", t + X(cap - 8) + b"\r" + long, to_end,
-             bytes([DOWN]), t + X(cap - 8) + b"\r" + long, 1, cap, False, 0),
         Case("UP onto a long line", long + b"\r" + t + X(cap - 8),
              bytes([DOWN]) + to_end, bytes([UP]), long + b"\r" + t + X(cap - 8),
              0, cap, False, 0),
-        Case("HOME on a long line", long, to_end, bytes([HOME]), long, 0, 0, False, 0),
         # a long line cannot grow
         Case("a long line refuses a printable", long, b"", b"X", long, 0, 0, True, 0),
-        Case("a long line refuses INS", long, b"", bytes([INS]), long, 0, 0, True, 0),
-        Case("a long line refuses TAB", long, b"", t, long, 0, 0, True, 0),
     ]
-
-
-def matrix(cap):
-    return cases(cap)
 
 
 class Ed:

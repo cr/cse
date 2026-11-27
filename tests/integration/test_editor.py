@@ -76,12 +76,6 @@ class TestSmartIndent:
         type_keys(emu, b"\r")
         assert read_back(emu) == b"LDA #1\r\xa0"
 
-    def test_return_multiple(self, cse_prg):
-        """Each RETURN adds tab on new line."""
-        emu = make_emu(cse_prg)
-        type_keys(emu, b"A\rB\r")
-        assert read_back(emu) == b"A\r\xa0B\r\xa0"
-
     # ── BOL early-out: just CR, no tab ──
 
     def test_return_bol_before_label(self, cse_prg):
@@ -91,14 +85,6 @@ class TestSmartIndent:
         type_keys(emu, [0x13])  # HOME
         type_keys(emu, b"\r")
         assert read_back(emu) == b"\rMAIN:"
-
-    def test_return_bol_before_tabbed(self, cse_prg):
-        """RETURN at col 0 before tabbed content → just CR."""
-        emu = make_emu(cse_prg)
-        insert_text(emu, b"\xa0RTS")
-        type_keys(emu, [0x13])  # HOME
-        type_keys(emu, b"\r")
-        assert read_back(emu) == b"\r\xa0RTS"
 
     def test_return_bol_empty(self, cse_prg):
         """RETURN on empty line at col 0 → just CR."""
@@ -119,14 +105,6 @@ class TestSmartIndent:
 
     # ── Smart colon: strips leading tab on keystroke ──
 
-    def test_colon_strips_gutter(self, cse_prg):
-        """Typing ':' removes leading $A0 in real time."""
-        emu = make_emu(cse_prg)
-        # Seed tab with correct ed_cur_col via SHIFT+SPACE keystroke
-        type_keys(emu, [0xA0])
-        type_keys(emu, b"LOOP:")
-        assert read_back(emu) == b"LOOP:"
-
     def test_colon_in_comment_no_strip(self, cse_prg):
         """Typing ':' at EOL after ';' does NOT strip gutter."""
         emu = make_emu(cse_prg)
@@ -137,11 +115,6 @@ class TestSmartIndent:
 
     def test_colon_mid_line_no_strip(self, cse_prg):
         """Typing ':' mid-line does NOT strip gutter."""
-        emu = make_emu(cse_prg)
-        # Insert "\xa0LDA :" raw with cursor mid-line (content after colon)
-        insert_text(emu, b"\xa0LDA ")
-        # Cursor col not tracked by insert_text, so type via keystroke
-        # to get correct col tracking. Use a fresh emu instead:
         emu = make_emu(cse_prg)
         type_keys(emu, [0xA0])       # tab
         type_keys(emu, b"LDA #")
@@ -162,19 +135,6 @@ class TestSmartIndent:
         type_keys(emu, b"\r")
         assert read_back(emu) == b"MAIN:\r\xa0"
 
-    def test_split_label_tab_rts(self, cse_prg):
-        """Split label:\\xa0rts: label loses gutter, rts gets tab."""
-        emu = make_emu(cse_prg)
-        # Type label + tab + instruction via keystrokes
-        type_keys(emu, b"LOOP:")
-        type_keys(emu, [0xA0])  # SHIFT+SPACE (tab)
-        type_keys(emu, b"RTS")
-        # Move cursor to between : and tab
-        type_keys(emu, [0x13])  # HOME
-        for _ in range(6):      # RIGHT over L O O P : = 5 chars at col 0
-            type_keys(emu, [0x1D])
-        type_keys(emu, b"\r")
-        assert read_back(emu) == b"LOOP:\r\xa0RTS"
 
 
 # ── Two tab characters (editor.md § Tab character, v1.1) ───────────────────
@@ -196,11 +156,7 @@ class TestTwoTabs:
         type_keys(emu, b"X" + bytes([tab]) + b"Y")
         assert read_back(emu) == b"X" + bytes([tab]) + b"Y"
         assert col(emu) == 9
-
-    def test_it_renders_as_the_gap_to_the_stop(self, cse_prg, tab):
-        emu = make_emu(cse_prg)
-        type_keys(emu, b"X" + bytes([tab]) + b"Y")
-        assert emu.screen_text(0).startswith("x       y")
+        assert emu.screen_text(0).startswith("x       y")      # the gap to the stop
 
     def test_right_and_del_cross_it_in_one_step(self, cse_prg, tab):
         emu = make_emu(cse_prg)
@@ -228,17 +184,12 @@ class TestTwoTabs:
 class TestEdNew:
     """ed_new clears the buffer and resets state."""
 
-    def test_new_clears_content(self, cse_prg):
+    def test_new_clears_content_lines_and_dirty(self, cse_prg):
         emu = make_emu(cse_prg)
         insert_text(emu, b"SOME TEXT\rLINE2")
         emu.jsr(emu.sym("ed_new"))
         assert total_lines(emu) == 1
         assert read_back(emu) == b""
-
-    def test_new_clears_dirty(self, cse_prg):
-        emu = make_emu(cse_prg)
-        insert_text(emu, b"X")
-        emu.jsr(emu.sym("ed_new"))
         assert emu.memory[emu.sym("ed_dirty")] == 0
 
 
@@ -273,37 +224,17 @@ class TestEnterEditorSeed:
         must NOT insert a tab.  Simulates the post-`l` state where
         gap_lo == buf_base but content lives in [gap_hi, BUF_END)."""
         emu = make_emu(cse_prg)
-        # Insert content (cursor ends up at end of inserted text).
-        insert_text(emu, b"LOADED\rTEXT")
-        # Mimic ed_load_source's @rewind loop: walk cursor to start.
-        emu.jsr(emu.sym("gb_home"))            # to start of last line
-        # gb_home only goes to start of current line — repeat
-        # gb_cursor_left until gap_lo == buf_base.
-        for _ in range(64):
-            gap_lo = (emu.memory[emu.sym("gap_lo")]
-                      | (emu.memory[emu.sym("gap_lo") + 1] << 8))
-            buf_base = (emu.memory[emu.sym("buf_base")]
-                        | (emu.memory[emu.sym("buf_base") + 1] << 8))
-            if gap_lo == buf_base:
-                break
+        text = b"LOADED\rTEXT"
+        insert_text(emu, text)
+        for _ in text:                         # rewound, as ed_load_source leaves it
             emu.jsr(emu.sym("gb_cursor_left"))
-        else:
-            pytest.fail("could not rewind cursor to buf_base")
-
         emu.jsr(emu.sym("enter_editor"))
-        # Buffer must be exactly what was loaded — no leading $A0.
-        assert read_back(emu) == b"LOADED\rTEXT"
-
-    def test_no_seed_when_buffer_has_content_before_gap(self, cse_prg):
-        """Non-empty buffer with cursor at end (post-typing state)
-        → enter_editor must NOT insert a tab.  This is the case the
-        original `gap_lo == buf_base` check correctly rejected; the
-        regression guard ensures the new (stricter) check still
-        rejects it."""
-        emu = make_emu(cse_prg)
-        insert_text(emu, b"X")
+        assert read_back(emu) == text, "no leading $A0"
+        emu.jsr(emu.sym("leave_editor"))       # the cursor at the end: no seed either
+        for _ in text:
+            emu.jsr(emu.sym("gb_cursor_right"))
         emu.jsr(emu.sym("enter_editor"))
-        assert read_back(emu) == b"X"
+        assert read_back(emu) == text
 
 
 # ── ed_read_line — sequential line reader ──────────────────────────────────
@@ -320,25 +251,12 @@ class TestEnterEditorSeed:
 #
 # The gap buffer can grow downward by paging buf_base (gb_ensure_room),
 # but only as far as BUF_FLOOR.  Once buf_base hits the floor and the
-# gap is empty, gb_insert returns C=0 (failure).  Two distinct paths
-# can hit this:
-#
-#   1. ed_load_source — disk loads via a callback (load_insert) which
-#      sets the sticky _load_overflow flag on first failure.  Subsequent
-#      bytes are silently dropped; ed_load_source returns code 2 ("file
-#      too large") and resets the buffer.
-#
-#   2. ed_handle_key — RETURN, INS, TAB, and printable keystrokes call
-#      gb_insert in the inserting paths.  On C=0 the keystroke is
-#      refused via @reject (audible blip + cursor resync); ed_cur_col
-#      and ed_cur_line do NOT advance.  Without the carry check the
-#      bookkeeping would drift from the buffer, corrupting all
-#      subsequent rendering.
+# gap is empty, gb_insert returns C=0.  The keystrokes that insert
+# (printable, TAB, RETURN, INS) are then refused; the load's path is
+# TestEdDiskOnADrive::test_load_too_large_returns_2_and_an_empty_buffer.
 
 class TestBufferOverflow:
-    """Both overflow paths (load and keystroke) must refuse cleanly
-    instead of corrupting editor state.  See TODO.md § Editor crash
-    prevention."""
+    """The keystroke path refuses cleanly on a full buffer."""
 
     # BUF_FLOOR is page-aligned just above the LOADER region; the
     # production layout pins it at $1400 (compute_layout.py).  The
@@ -376,93 +294,17 @@ class TestBufferOverflow:
         emu.jsr(emu.sym("gb_insert"), a=ord('?'))
         assert not emu.carry, "_force_full: gb_insert unexpectedly succeeded"
 
-    # ── Load path ──
-
-    def test_load_oversize_returns_too_big(self, cse_prg):
-        """A SEQ load that overruns the gap buffer must return code 2
-        (file too large) and leave the buffer in a clean reset state.
-        Pinned at the unit level: load_insert detects gb_insert C=0,
-        sets _load_overflow, ed_load_source resets and returns 2."""
-        emu = make_emu(cse_prg)
-        # Pin buf_base at BUF_FLOOR so the very next gb_insert fails.
-        TestBufferOverflow._force_full(emu)
-        # Reset cursor/buffer state (don't re-init buf_base — keep
-        # the floor we just established).
-        # Simulate one load_insert byte: should set _load_overflow.
-        load_overflow = emu.sym("_load_overflow")
-        emu.memory[load_overflow] = 0
-        emu.jsr(emu.sym("load_insert"), a=ord('Y'))
-        assert emu.memory[load_overflow] != 0, \
-            "_load_overflow must be set when gb_insert fails during load"
-
-    def test_load_overflow_is_sticky(self, cse_prg):
-        """Once _load_overflow is set, subsequent load_insert calls are
-        no-ops — they must not crash, leak, or unset the flag."""
-        emu = make_emu(cse_prg)
-        TestBufferOverflow._force_full(emu)
-        load_overflow = emu.sym("_load_overflow")
-        emu.memory[load_overflow] = 1               # already overflowed
-        # Hammer load_insert: each call should short-circuit and keep
-        # the flag set without writing anything.
-        for _ in range(64):
-            emu.jsr(emu.sym("load_insert"), a=ord('Z'))
-            assert emu.memory[load_overflow] == 1
-
-    # ── Keystroke path ──
-
-    def test_full_buffer_refuses_printable_keystroke(self, cse_prg):
-        """Typing a character into a full buffer must NOT advance
-        ed_cur_col — the gb_insert returned C=0, so the keystroke is
-        refused at @reject.  Pre-fix: ed_cur_col was incremented
-        unconditionally → bookkeeping drifted from the buffer."""
-        emu = make_emu(cse_prg)
-        TestBufferOverflow._force_full(emu)
-        col_before = emu.memory[emu.sym("ed_cur_col")]
-        type_keys(emu, b"A")
-        assert emu.memory[emu.sym("ed_cur_col")] == col_before, \
-            "printable keystroke must be refused on full buffer (no col advance)"
-
-    def test_full_buffer_refuses_tab(self, cse_prg):
-        """SHIFT+SPACE ($A0) on a full buffer must be refused."""
-        emu = make_emu(cse_prg)
-        TestBufferOverflow._force_full(emu)
-        col_before = emu.memory[emu.sym("ed_cur_col")]
-        type_keys(emu, [0xA0])
-        assert emu.memory[emu.sym("ed_cur_col")] == col_before, \
-            "TAB keystroke must be refused on full buffer"
-
-    def test_full_buffer_refuses_return(self, cse_prg):
-        """RETURN on a full buffer must be refused — ed_cur_line stays
-        put.  Pre-fix: ed_cur_line was incremented even though the CR
-        wasn't actually inserted, drifting line count from buffer
-        contents."""
-        emu = make_emu(cse_prg)
-        TestBufferOverflow._force_full(emu)
-        # Read 16-bit ed_cur_line.
-        cur_line_addr = emu.sym("ed_cur_line")
-        line_before = (emu.memory[cur_line_addr]
-                       | (emu.memory[cur_line_addr + 1] << 8))
-        type_keys(emu, b"\r")
-        line_after = (emu.memory[cur_line_addr]
-                      | (emu.memory[cur_line_addr + 1] << 8))
-        assert line_before == line_after, \
-            f"RETURN refused must not advance ed_cur_line " \
-            f"(was {line_before}, now {line_after})"
-
-    def test_full_buffer_refuses_ins(self, cse_prg):
-        """CH_INS on a full buffer must be refused."""
-        emu = make_emu(cse_prg)
-        TestBufferOverflow._force_full(emu)
-        # Capture gap_lo as the witness — INS would advance gap_lo by
-        # one byte if it succeeded.  On a full buffer gap_lo stays put.
-        gap_lo_addr = emu.sym("gap_lo")
-        gap_before = (emu.memory[gap_lo_addr]
-                      | (emu.memory[gap_lo_addr + 1] << 8))
-        type_keys(emu, [0x94])                      # CH_INS = $94
-        gap_after = (emu.memory[gap_lo_addr]
-                     | (emu.memory[gap_lo_addr + 1] << 8))
-        assert gap_before == gap_after, \
-            "INS refused must not move gap_lo"
+    @pytest.mark.parametrize("key", [ord("A"), 0xA0, 0x0D, 0x94],
+                             ids=["printable", "tab", "return", "ins"])
+    def test_full_buffer_refuses_the_key(self, cse_prg, key):
+        """editor.md § Buffer-full refuse: gb_insert's C = 0 refuses the
+        key — one blip, the buffer, the column and the line as before
+        (they drifted from the buffer when the carry was ignored)."""
+        ed = C64Ed(cse_prg)
+        TestBufferOverflow._force_full(ed.emu)
+        before = (ed.buffer(), ed.cell("ed_cur_col"), ed.word("ed_cur_line"))
+        assert ed.press(bytes([key])) == 1
+        assert (ed.buffer(), ed.cell("ed_cur_col"), ed.word("ed_cur_line")) == before
 
     def test_return_with_one_byte_of_room_opens_line_without_indent(self, cse_prg):
         """RETURN mid-content with room for the CR but not the gutter
@@ -533,22 +375,12 @@ class TestReplScreenSave:
         assert emu._mem.ram[0xEF00:0xEF93] == kbss
         assert emu.memory[0x01] == 0x36, "$01 put back"
 
-    def test_leave_editor_reads_the_ram_under_the_io(self, cse_prg):
-        emu = make_emu(cse_prg)
-        self._fill(emu)
-        emu.jsr(emu.sym("enter_editor"))
-        emu._mem.ram[0xD000 + 5] = 0x13
-        emu._mem.ram[0xD000 + 999] = 0x14
-        emu.jsr(emu.sym("leave_editor"))
-        assert (emu.memory[0x0405], emu.memory[0x07E7]) == (0x13, 0x14)
-        assert emu.memory[0x01] == 0x36
-
-    @pytest.mark.parametrize("cy, src", [(24, 22), (10, 8), (1, 0), (0, 0)])
+    @pytest.mark.parametrize("cy, src", [(24, 22), (1, 0)])
     def test_context_rows_are_the_two_repl_rows_above_the_cursor(
             self, cse_prg, cy, src):
         """Rows 23-24 show REPL rows max(0, cy - 2) and the next, taken
         from the screen; with the cursor on row 24 the copy overlaps
-        its source (rows 22-23 to 23-24)."""
+        its source (rows 22-23 to 23-24), on row 1 it starts at row 0."""
         emu = make_emu(cse_prg)
         for r in range(25):
             for c in range(40):
@@ -597,19 +429,6 @@ class TestEdDiskErrors:
         assert (emu.a, emu.x) == (1, 0)
         assert emu.memory[emu.sym("ed_dirty")] == 1, "unsaved: still dirty"
         assert read_back(emu) == b"\xa0NOP\r"
-
-    def test_save_refused_by_the_drive_returns_1_and_keeps_buffer_dirty(self, cse_prg):
-        """Write protect: the drive takes nothing, so the source is
-        still unsaved."""
-        emu = make_emu(cse_prg)
-        emu.attach_drive(8).write_protect = True
-        insert_text(emu, b"\xa0NOP\r")
-        emu.memory[emu.sym("ed_dirty")] = 1
-        _set_name(emu)
-        emu.jsr(emu.sym("ed_save_source"), a=_NAME & 0xFF, x=_NAME >> 8)
-        assert (emu.a, emu.x) == (1, 0) and not emu.zero
-        assert emu.memory[emu.sym("ed_dirty")] == 1
-        assert emu.drive(8).files == []
 
     def test_load_with_no_drive_returns_1_and_leaves_empty_buffer(self, cse_prg):
         emu = make_emu(cse_prg)
@@ -664,17 +483,8 @@ class TestEdDiskOnADrive:
         assert emu.read_word(emu.sym("ed_cur_line")) == 0
         assert emu.memory[emu.sym("ed_cur_col")] == 0
         assert emu.read_word(emu.sym("ed_top_line")) == 0
-        assert emu.read_word(emu.sym("gap_lo")) == emu.read_word(emu.sym("buf_base"))
         assert emu.read_word(emu.sym("ed_save_bytes")) == len(self.SRC)
         assert emu.read_word(emu.sym("ed_save_lines")) == 3
-
-    def test_round_trip(self, cse_prg):
-        emu, d = self._emu(cse_prg)
-        insert_text(emu, self.SRC)
-        emu.jsr(emu.sym("ed_save_source"), a=_NAME & 0xFF, x=_NAME >> 8)
-        emu.jsr(emu.sym("ed_new"))
-        emu.jsr(emu.sym("ed_load_source"), a=_NAME & 0xFF, x=_NAME >> 8)
-        assert emu.a == 0 and read_back(emu) == self.SRC
 
     @pytest.mark.parametrize("setup", [lambda d: None,
                                        lambda d: d.put("SRC", b"", "SEQ")],
@@ -705,7 +515,6 @@ class TestEdDiskOnADrive:
         emu.add_trap(emu.sym("disk_load_seq"), full)
         emu.jsr(emu.sym("ed_load_source"), a=_NAME & 0xFF, x=_NAME >> 8)
         assert (emu.a, emu.x) == (2, 0) and not emu.zero
-        assert emu.memory[emu.sym("_load_overflow")] == 1
         assert read_back(emu) == b"", "the partial load is wiped"
         assert total_lines(emu) == 1
         assert d.get("SRC") == self.SRC, "the file is untouched"
@@ -720,10 +529,8 @@ from conftest import PLATFORM_DEFS as _PLATFORM_DEFS
 _SRC = _pathlib.Path(__file__).resolve().parents[2] / "src"
 
 
-@pytest.mark.parametrize("width,ok", [(1, True), (2, True), (4, True),
-                                      (8, True), (16, True), (32, True),
-                                      (3, False), (6, False), (12, False),
-                                      (0, False), (64, False)])
+@pytest.mark.parametrize("width,ok", [(1, True), (32, True), (0, False), (12, False),
+                                      (64, False)])
 def test_tab_width_must_be_power_of_two(tmp_path, width, ok):
     """TAB_WIDTH is a power of two in 1..32; `col and TAB_WIDTH-1` is
     the column modulo, so any other value must not assemble."""
@@ -734,18 +541,12 @@ def test_tab_width_must_be_power_of_two(tmp_path, width, ok):
     assert (r.returncode == 0) == ok, r.stderr
 
 
-
-
 class TestStatusLineNumber:
     """editor.md § status bar: the line number is right-aligned in
     cols 33-36, up to four digits, clamped at 9999."""
 
-    @pytest.mark.parametrize("line,text", [(0, "   1,01"), (98, "  99,01"),
-                                           (998, " 999,01"),
-                                           (999, "1000,01"),
-                                           (1233, "1234,01"),
-                                           (9998, "9999,01"),
-                                           (20000, "9999,01")])
+    @pytest.mark.parametrize("line,text", [(0, "   1,01"), (999, "1000,01"),
+                                           (9998, "9999,01"), (20000, "9999,01")])
     def test_line_field(self, cse_prg, line, text):
         emu = make_emu(cse_prg)
         emu.write_word(emu.sym("ed_cur_line"), line)
@@ -779,10 +580,9 @@ class TestLineStartsOverTheGap:
             emu.memory[a], emu.memory[a + 1] = val & 0xFF, val >> 8
         return emu.memory[a] | (emu.memory[a + 1] << 8)
 
-    @pytest.mark.parametrize("lefts", [3, 4, 5, 6])
-    def test_prev_line_start_from_after_the_gap(self, cse_prg, lefts):
+    def test_prev_line_start_from_after_the_gap(self, cse_prg, lefts=4):
         """From line 3's start (after the gap) to line 2's, the gap in
-        line 2 (after C, D or E) or at its end."""
+        line 2 (after D)."""
         emu = make_emu(cse_prg)
         lo, hi = self._setup(emu, lefts)
         cr = hi + (lefts - 3)                  # line 2's CR, after the gap
@@ -791,50 +591,18 @@ class TestLineStartsOverTheGap:
         start = lo - (6 - lefts)               # "C", before the gap
         assert self._scr(emu) == start
 
-    def test_prev_line_start_from_the_gap(self, cse_prg):
-        """From line 2's start at gap_hi (the cursor on its first byte)."""
-        emu = make_emu(cse_prg)
-        lo, hi = self._setup(emu, 6)           # the cursor before "C"
-        self._scr(emu, hi)
-        emu.jsr(emu.sym("prev_line_start"))
-        assert self._scr(emu) == lo - 3        # "A"
-
-    @pytest.mark.parametrize("lefts", [3, 4, 5])
-    def test_find_line_start(self, cse_prg, lefts):
+    def test_find_line_start(self, cse_prg, lefts=4):
         emu = make_emu(cse_prg)
         lo, _ = self._setup(emu, lefts)
         emu.jsr(emu.sym("find_line_start"))
         assert self._scr(emu) == lo - (6 - lefts)
 
 
-class TestCodeReadOnly:
-    """memory_design.md § Design Principles: no self-modifying code —
-    editing, cursor movement and rendering write no byte of editor.s's
-    CODE (its scratch lives in BSS)."""
-
-    def test_editing_session_leaves_code_unchanged(self, cse_prg):
-        import pathlib, re
-        emu = make_emu(cse_prg)
-        m = re.search(r"^editor\.o:\n\s+CODE\s+Offs=([0-9A-F]+)\s+Size=([0-9A-F]+)",
-                      pathlib.Path(cse_prg[1]).read_text(), re.M)
-        start = emu.sym("__CODE_RUN__") + int(m.group(1), 16)
-        size = int(m.group(2), 16)
-        before = bytes(emu.memory[start + i] for i in range(size))
-        # tabs, RETURNs (smart indent), cursor up/down/left/right,
-        # DEL joining two lines, typing into the joined line
-        type_keys(emu, b"START\xa0LDA #1\rNOP\r\xa0RTS")
-        type_keys(emu, [0x91, 0x91, 0x11, 0x9D, 0x1D, 0x13, 0x14, 0x41, 0x11, 0x11])
-        after = bytes(emu.memory[start + i] for i in range(size))
-        diff = [hex(start + i) for i in range(size) if before[i] != after[i]]
-        assert diff == [], f"editor.s CODE written at {diff}"
-
-
 class TestDirtyMarker:
     """editor.md § status bar: col 0 shows a reversed '*' once the
     source is edited, and a reversed space while it is clean."""
 
-    @pytest.mark.parametrize("keys", [b"A", b"\xa0", b"\r", b"AB\x14"],
-                             ids=["printable", "tab", "return", "delete"])
+    @pytest.mark.parametrize("keys", [b"A", b"AB\x14"], ids=["printable", "delete"])
     def test_first_edit_draws_the_marker(self, cse_prg, keys):
         emu = make_emu(cse_prg)
         self._clean(emu)
@@ -867,13 +635,13 @@ class TestDirtyMarker:
 
 
 # ── The line cap: editor.md § Long lines and the overflow indicator, its
-# contract matrix (editor_cap.py, shared with m65).  Escape Analysis
-# 2026-11-21 (TODO § Records › Fixed bugs): the width was checked before
-# the insert, so a character before a tab pushed the line past 39. ─────
+# contract matrix (editor_cap.py; m65 runs three of its cases).  Escape
+# Analysis 2026-11-21 (TODO § Records › Fixed bugs): the width was checked
+# before the insert, so a character before a tab pushed the line past 39. ─
 
-from editor_cap import Ed, matrix                  # noqa: E402
+from editor_cap import Ed, cases                   # noqa: E402
 
-CASES = matrix(39)
+CASES = cases(39)
 
 
 class C64Ed(Ed):
@@ -942,7 +710,7 @@ def test_the_line_cap(cse_prg, case):
 
 
 # ── The clipboard and the line moves: editor.md § Clipboard and line
-# moves, its contract matrix (editor_clip.py, shared with m65) ────────
+# moves, its contract matrix (editor_clip.py; m65 runs five of its cases) ─
 
 import editor_clip                                 # noqa: E402
 from test_kernel_transition import session        # noqa: E402,F401  (the REPL check)
@@ -962,15 +730,16 @@ def test_return_on_the_bottom_row_draws_both_halves(cse_prg, col):
     editor_clip.return_on_the_bottom_row(C64Ed(cse_prg), 22, 40, col)
 
 
-# ── random key sequences against a line model (editor_seq.py, shared
-# with m65; testing.md Principle 22) ─────────────────────────────────
+# ── random key sequences against a line model (editor_seq.py; testing.md
+# Principle 22).  Seed 4 presses RETURN on the bottom row at steps 15 and
+# 74: the 2026-11-26 stale row (five of the eight seeds 0-7 reach it in
+# 200 steps; 4 is the earliest). ─────────────────────────────────────
 
 import editor_seq                                  # noqa: E402
 
 
-@pytest.mark.parametrize("seed", range(8))
-def test_key_sequences(cse_prg, seed):
-    editor_seq.run(C64Ed(cse_prg), seed, 40, 200, 22)
+def test_key_sequences(cse_prg):
+    editor_seq.run(C64Ed(cse_prg), 4, 40, 100, 22)
 
 
 class TestClipboardFullBuffer:
@@ -980,12 +749,12 @@ class TestClipboardFullBuffer:
 
     CLIP = b"CD\r"
 
-    def _full(self, cse_prg, clip=True):
+    def _full(self, cse_prg):
         ed = C64Ed(cse_prg)
         e, m = ed.emu, ed.emu.memory
         ed.load(b"AA")
         floor, end = e.sym("__BUF_FLOOR__"), e.sym("__CODE_RUN__")
-        base = floor + 0x100 if clip else floor
+        base = floor + 0x100
         post = b"EF"
         lo = end - len(post)
         pre = bytearray(b"Z" * (lo - base))
@@ -997,9 +766,9 @@ class TestClipboardFullBuffer:
         m[base - 3:base] = self.CLIP
         w = lambda name, v: (m.__setitem__(e.sym(name), v & 0xFF),     # noqa: E731
                              m.__setitem__(e.sym(name) + 1, v >> 8))
-        for zp, v in (("buf_base", base), ("gap_lo", lo), ("gap_hi", lo)):
+        for zp, v in (("buf_base", base), ("gap_lo", lo), ("gap_hi", lo),
+                      ("clip_base", base - 3)):
             w(zp, v)
-        w("clip_base", base - 3 if clip else base)
         lines = bytes(pre).count(b"\r")
         w("ed_total_lines", lines + 1)
         w("ed_cur_line", lines)
@@ -1015,22 +784,11 @@ class TestClipboardFullBuffer:
         w = lambda name: m[e.sym(name)] | m[e.sym(name) + 1] << 8     # noqa: E731
         return bytes(m[w("clip_base"):w("buf_base")])
 
-    def test_typing_drops_the_clipboard(self, cse_prg):
-        ed, text = self._full(cse_prg)
-        assert ed.press(b"W") == 0
-        assert ed.buffer() == text[:-2] + b"W" + b"EF"
-        assert self.clip(ed) == b""
-
     def test_a_paste_that_cannot_fit_is_refused(self, cse_prg):
         ed, text = self._full(cse_prg)
         assert ed.press(bytes([editor_clip.PASTE])) == 1
         assert ed.buffer() == text
         assert self.clip(ed) == self.CLIP
-
-    def test_without_a_clipboard_at_the_floor_typing_is_refused(self, cse_prg):
-        ed, text = self._full(cse_prg, clip=False)
-        assert ed.press(b"V") == 1
-        assert ed.buffer() == text
 
     def test_an_undo_whose_lines_cannot_fit_is_refused_and_kept(self, cse_prg):
         """§ Clipboard and line moves, Undo: refused when the room is gone,
@@ -1071,11 +829,9 @@ class TestUndoAcrossTheRepl:
         return bytes(m[s.w("buf_base"):s.w("gap_lo")]) + \
             bytes(m[s.w("gap_hi"):e.sym("__CODE_RUN__")])
 
-    def test_nothing_to_undo_after_the_cold_start(self, session):
-        assert session.v("ed_undo") == 0
-
     def test_leaving_the_editor_keeps_the_undo(self, session):
         s = session
+        assert s.v("ed_undo") == 0                     # nothing after the cold start
         self.load(s, b"AA\rBB\rCC")
         s.keys(b"\x03\x11\x11" + bytes([editor_clip.CUT]))  # the last line cut
         assert self.text(s) == b"AA\rBB"

@@ -8,10 +8,10 @@
 |------|------|
 | [`src/editor.s`](../../src/editor.s) | implementation |
 | [`tests/integration/test_editor.py`](../../tests/integration/test_editor.py) | test contract |
-| [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG in each text mode ([§ On m65](#on-m65-the-layout-follows-the-mode)) |
-| [`tests/integration/editor_cap.py`](../../tests/integration/editor_cap.py) | test contract — the line cap's matrix (§ Long lines and the overflow indicator): every entry point, a case that fits and one that would pass the cap, run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25) |
-| [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present, the undo; run by test_editor.py (c64) and test_m65_source_editor.py |
-| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model ([testing.md § Principles](../testing.md#principles), item 22): the text, the cursor's line, the refusals, the view's least move and every source row's render after every key, the undo among the keys; run by test_editor.py (c64) and test_m65_source_editor.py (80 × 25, 40 × 25, 80 × 50) |
+| [`tests/integration/test_m65_source_editor.py`](../../tests/integration/test_m65_source_editor.py) | test contract — the editor on the m65 PRG ([§ On m65](#on-m65-the-layout-follows-the-mode)): what m65 changes — the layout per mode, the source in bank 2, the 79 cap, the 47-row view, the colour RAM and the screen save, a mode change between visits — and representatives of the two matrices that cross the bank-2 far pointers; one ROM |
+| [`tests/integration/editor_cap.py`](../../tests/integration/editor_cap.py) | test contract — the line cap's matrix (§ Long lines and the overflow indicator): every entry point, a case that fits and one that would pass the cap; run in full by test_editor.py (c64), three cases by test_m65_source_editor.py (80 × 25) |
+| [`tests/integration/editor_clip.py`](../../tests/integration/editor_clip.py) | test contract — the clipboard's and the line moves' matrix (§ Clipboard and line moves): each key from a load, the view on forty lines, swaps with a clipboard present, the undo; run in full by test_editor.py (c64), five cases by test_m65_source_editor.py (80 × 25) |
+| [`tests/integration/editor_seq.py`](../../tests/integration/editor_seq.py) | test contract — seeded random key sequences against a line model ([testing.md § Principles](../testing.md#principles), item 22): the text, the cursor's line, the refusals, the view's least move and every source row's render after every key, the undo among the keys; one seed, run by test_editor.py (c64) |
 
 ## Purpose
 
@@ -631,8 +631,9 @@ hard physical constraint.
 table with a case that fits and a case that would pass the cap, from
 a load, checked whole — the buffer, the cursor's line and column, the
 KERNAL cursor, `>` on exactly the long rows, a refusal's blip with the
-buffer and `ed_dirty` as before — on the c64 and on m65 in 80 and 40
-columns.
+buffer and `ed_dirty` as before — on the c64; m65, whose caps are the
+same code with `LAST_COL` 79, runs three of its cases in 80 columns
+and the 40-column long line.
 
 **Rationale — joins and loads keep long lines.**  A DEL join or a
 load that makes or brings a line wider than 39 preserves every byte

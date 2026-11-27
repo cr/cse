@@ -7,7 +7,7 @@
 | File | Role |
 |------|------|
 | [`src/gap_buffer.s`](../../src/gap_buffer.s) | implementation |
-| [`tests/unit/test_gap_buffer.py`](../../tests/unit/test_gap_buffer.py) | test contract — Tier-U bundled coverage (68 tests) |
+| [`tests/unit/test_gap_buffer.py`](../../tests/unit/test_gap_buffer.py) | test contract — Tier-U bundled coverage (40 tests) |
 
 The editor's Tier I tests, [`tests/integration/test_editor.py`](../../tests/integration/test_editor.py)
 (owned by [editor.md](editor.md)), exercise this module transitively.
@@ -376,22 +376,24 @@ constants on m65.
 
 ## Test contract
 
-Full Tier U coverage via `tests/unit/test_gap_buffer.py` (68 tests):
+Full Tier U coverage via `tests/unit/test_gap_buffer.py` (40 tests).
+The tests check the interface — the text read back, the line count,
+the dirty flag, the refusals, the clipboard — not the gap's pointers:
 
 | Test class | Coverage |
 |---|---|
-| `TestGapBufferInsert` (5) | `gb_insert` (the tests seed the buffer through it, byte by byte, as typed keys do), `ed_total_lines` bump on CR, `ed_dirty` flag. |
-| `TestEdReadLine` (15) | `ed_read_rewind`, `ed_read_byte`, `ed_read_line` (3 cases), the dropped-characters flag (38/39/40/60 characters, CR- and EOF-ended: 8) + 4 position-pinning cases (exact delta for CR-terminated, empty-line, no-CR-last-line, post-EOF idempotency). |
-| `TestGbBackspace` (5) | `gb_backspace` content shortening, gap_lo decrement (ancillary state), CR-deletion decrements `ed_total_lines`, no-op at buf_base. |
-| `TestGbCursorMove` (6) | `gb_cursor_left` / `gb_cursor_right` content preservation, round-trip, gap_lo/gap_hi co-movement, no-op at buffer ends. |
-| `TestGbHome` (4) | `gb_home` single-line → buf_base, multi-line → just past CR, `ed_tmp` kept, already-at-start no-op. |
-| `TestGbEnsureRoom` (3) | First insert triggers growth, content preserved across multiple growth rounds, BUF_FLOOR returns C=0. |
+| `TestGapBufferInsert` (2) | `gb_insert` (the tests seed the buffer through it, byte by byte, as typed keys do): the text read back, CR raw, `ed_total_lines` (1 for the empty buffer, +1 a CR), `ed_dirty`. |
+| `TestEdReadLine` (6) | `ed_read_rewind`, `ed_read_line`: lines, an empty one, EOF; the dropped-characters flag at 39 and 40 characters, CR- and EOF-ended (4); repeated EOF calls idempotent, `read_ptr` stable (§ Partial-result contract). |
+| `TestGbBackspace` (3) | `gb_backspace` deletes the byte before the cursor, a CR's deletion decrements `ed_total_lines`, a no-op at the start. |
+| `TestGbCursorMove` (2) | `gb_cursor_left` / `gb_cursor_right` keep the text, past either end too. |
+| `TestGbHome` (3) | `gb_home` single-line → buf_base (and stays), multi-line → just past the CR, `ed_tmp` kept. |
+| `TestGbEnsureRoom` (1) | The text kept across two growth rounds. |
 | `TestGbInsertFull` (1) | `gb_insert` on a full buffer: C = 0, the byte discarded, nothing written past the gap. |
 | `TestGbInitLeaf` (1) | `gb_init` does not reach the symbol table (`$0000`–`$0007` untouched with `_st_heap` = 0). |
-| `TestWorkspaceSymbols` (3) | `define_ws_syms` registers `workstart = $0800`, `workend = clip_base - 1`, and `update_workend` tracks growth. |
-| `TestBufferBoundsState` (6) | `clip_base` set by `gb_init`, moving with the growth; `check_buf_end` below, at and past `BUF_END` (4). |
-| `TestClipboard` (14) | `gb_clip_copy` (the bytes before the cursor below `buf_base`, the text kept, dirty untouched; C=1 adds the CR; the old one dropped; refused below the floor, the old one kept), `gb_delete` (line count, dirty), `gb_clip_put` (twice, line count; empty and no-room refusals), the growth carrying it, cursor moves and deletes never touching it, the document wins (an insert drops it and grows; without one at the floor refused), the reader and line count never seeing it, `gb_clip_drop` / `gb_init`. |
-| `TestGbRev` (5) | `gb_rev` for 0, 1, 2, 7 and 300 bytes. |
+| `TestWorkspaceSymbols` (2) | `define_ws_syms` registers `workstart = $0800` and `workend = buf_base - 1`; `update_workend` tracks growth. |
+| `TestBufferBoundsState` (3) | `check_buf_end` below, at and past `BUF_END`. |
+| `TestClipboard` (13) | `gb_clip_copy` (the bytes before the cursor below `buf_base`, the text kept, dirty untouched; C=1 adds the CR; the old one dropped; refused below the floor, the old one kept), `gb_delete` (line count, dirty), `gb_clip_put` (twice, line count; empty and no-room refusals), the growth carrying it, cursor moves and deletes never touching it, the document wins (an insert drops it and grows; without one at the floor refused), the reader and line count never seeing it, `gb_clip_drop` / `gb_init`. |
+| `TestGbRev` (3) | `gb_rev` for 0, 1 and 300 bytes (empty, one, a page crossed). |
 
 `ed_read_byte`'s per-call advance is also witnessed transitively by
 the `_read_back` helper, which walks the whole buffer byte by byte

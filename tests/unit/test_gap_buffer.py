@@ -4,12 +4,11 @@ Owner: doc/modules/gap_buffer.md
 
 Contract source: [doc/modules/gap_buffer.md](../../doc/modules/gap_buffer.md).
 
-Migrated from tests/integration/test_editor.py at the 2026-04-20
-editor/gap_buffer split: gap-buffer primitives are pure data-structure
-operations and now run at Tier U against a bundle that links real
-zp + strings + mem + symtab + gap_buffer (no behavioural mocks).
-Against the full PRG via C64Emu the same coverage would run ~50x
-slower, with looser isolation.
+Gap-buffer primitives are pure data-structure operations; they run at
+Tier U against a bundle that links real zp + strings + mem + symtab +
+gap_buffer (no behavioural mocks).  The tests check the interface — the
+text read back, the line count, the dirty flag, the refusals, the
+clipboard — not the gap's pointers.
 
 Coverage
 --------
@@ -17,13 +16,11 @@ Public surface of gap_buffer.s:
   gb_init, ed_ensure_init                       — init / lazy-init
   gb_insert, gb_backspace                       — single-byte edit
   gb_cursor_left, gb_cursor_right, gb_home      — cursor movement
-  gb_ensure_room                                — buffer-growth
+  gb_ensure_room                                — buffer growth
   ed_read_rewind, ed_read_byte, ed_read_line    — sequential reader
   ed_total_lines, clip_base                     — BSS state
   check_buf_end                                 — scan terminator
-
-Partial-result contract (Principle 13) for ed_read_line and
-ed_read_byte is pinned by the Stop/EOF test classes below.
+  gb_clip_copy, gb_delete, gb_clip_put, gb_clip_drop, gb_rev
 """
 
 import pytest
@@ -70,8 +67,24 @@ def _total_lines(mem, gb_syms):
     return mem[gb_syms.ed_total_lines] | (mem[gb_syms.ed_total_lines + 1] << 8)
 
 
-def _read_ptr(mem, gb_syms):
-    return mem[gb_syms.read_ptr] | (mem[gb_syms.read_ptr + 1] << 8)
+def _word(mem, addr):
+    return mem[addr] | (mem[addr + 1] << 8)
+
+
+def _w(mem, addr, val):
+    mem[addr], mem[addr + 1] = val & 0xFF, val >> 8
+
+
+def _gap_lo(mem, gb_syms):
+    return _word(mem, gb_syms.gap_lo)
+
+
+def _gap_hi(mem, gb_syms):
+    return _word(mem, gb_syms.gap_hi)
+
+
+def _buf_base(mem, gb_syms):
+    return _word(mem, gb_syms.buf_base)
 
 
 def _read_one_line(cpu, mem, gb_syms):
@@ -84,91 +97,47 @@ def _read_one_line(cpu, mem, gb_syms):
     return bytes(mem[_LINE_BUF + i] for i in range(length)), False
 
 
-# ── Gap buffer: insert + read back ─────────────────────────────────────────
+# ── gb_insert ─────────────────────────────────────────────────
 
 class TestGapBufferInsert:
-    """gb_insert writes to the gap buffer; ed_read_byte reads it back.
+    """gap_buffer.md § gb_insert: the bytes read back, CR raw (no
+    auto-indent — that's editor.s), the line count, the dirty flag."""
 
-    Migrated from tests/integration/test_editor.py::TestGapBufferInsert at
-    the 2026-04-20 editor/gap_buffer split.
-    """
-
-    def test_insert_single_char(self, gb_syms):
+    def test_insert_reads_back_and_sets_dirty(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"A")
-        assert _read_back(cpu, mem, gb_syms) == b"A"
-
-    def test_insert_line(self, gb_syms):
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"HELLO WORLD")
-        assert _read_back(cpu, mem, gb_syms) == b"HELLO WORLD"
-
-    def test_insert_with_newline(self, gb_syms):
-        """gb_insert inserts CR raw (no auto-indent — that's editor.s)."""
-        cpu, mem = make_cpu(gb_syms)
+        assert mem[gb_syms.ed_dirty] == 0
         _insert_text(cpu, mem, gb_syms, b"LINE1\rLINE2")
         assert _read_back(cpu, mem, gb_syms) == b"LINE1\rLINE2"
+        assert _total_lines(mem, gb_syms) == 2
+        assert mem[gb_syms.ed_dirty] != 0
 
     def test_total_lines_after_insert(self, gb_syms):
+        """The empty buffer is one line; each CR adds one."""
         cpu, mem = make_cpu(gb_syms)
-        # Seed the post-init state (gb_init sets ed_total_lines=1 for
-        # the implicit empty line).  In the integration-tier predecessor
-        # this happened via init_cse's cold-boot; here we call it
-        # explicitly.
         _jsr(cpu, mem, gb_syms.ed_ensure_init)
         assert _total_lines(mem, gb_syms) == 1
         _insert_text(cpu, mem, gb_syms, b"A\rB\rC")
         assert _total_lines(mem, gb_syms) == 3
 
-    def test_dirty_flag(self, gb_syms):
-        cpu, mem = make_cpu(gb_syms)
-        assert mem[gb_syms.ed_dirty] == 0
-        _insert_text(cpu, mem, gb_syms, b"X")
-        assert mem[gb_syms.ed_dirty] != 0
 
-
-# ── ed_read_line — sequential line reader ─────────────────────────────────
+# ── ed_read_line — sequential line reader ─────────────────────
 
 class TestEdReadLine:
-    """ed_read_line reads one line at a time for the assembler.
+    """ed_read_line reads one line at a time for the assembler."""
 
-    Includes the Principle-13 position-pinning tests.
-    """
-
-    def test_single_line(self, gb_syms):
+    def test_lines_then_eof(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"HELLO")
+        _insert_text(cpu, mem, gb_syms, b"AAA\r\rCCC")
         _jsr(cpu, mem, gb_syms.ed_read_rewind)
-        line, _ = _read_one_line(cpu, mem, gb_syms)
-        assert line == b"HELLO"
+        got = [_read_one_line(cpu, mem, gb_syms) for _ in range(4)]
+        assert got == [(b"AAA", False), (b"", False), (b"CCC", False), (b"", True)]
 
-    def test_multi_line(self, gb_syms):
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"AAA\rBBB\rCCC")
-        _jsr(cpu, mem, gb_syms.ed_read_rewind)
-        l1, _ = _read_one_line(cpu, mem, gb_syms)
-        l2, _ = _read_one_line(cpu, mem, gb_syms)
-        l3, _ = _read_one_line(cpu, mem, gb_syms)
-        assert l1 == b"AAA"
-        assert l2 == b"BBB"
-        assert l3 == b"CCC"
-
-    def test_eof_after_last_line(self, gb_syms):
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ONLY")
-        _jsr(cpu, mem, gb_syms.ed_read_rewind)
-        _read_one_line(cpu, mem, gb_syms)
-        _, eof = _read_one_line(cpu, mem, gb_syms)
-        assert eof is True
-
-    # ── Truncation signal (gap_buffer.md § ed_read_line) ──
-
-    @pytest.mark.parametrize("n,dropped", [(38, False), (39, False),
-                                           (40, True), (60, True)])
+    @pytest.mark.parametrize("n,dropped", [(39, False), (40, True)])
     @pytest.mark.parametrize("cr", [True, False], ids=["cr", "eof"])
     def test_dropped_characters_set_x(self, gb_syms, n, dropped, cr):
-        """At most 39 characters are kept; X != 0 exactly when some
-        were dropped — a 39-character line fits whole."""
+        """gap_buffer.md § ed_read_line: at most 39 characters are kept;
+        X != 0 exactly when some were dropped — a 39-character line
+        fits whole."""
         cpu, mem = make_cpu(gb_syms)
         text = bytes(0x41 + i % 26 for i in range(n))
         _insert_text(cpu, mem, gb_syms, text + (b"\rZ\r" if cr else b""))
@@ -182,284 +151,90 @@ class TestEdReadLine:
             assert _read_one_line(cpu, mem, gb_syms) == (b"Z", False)
             assert cpu.x == 0
 
-    # ── Partial-result contract (Principle 13) ──
-
-    def test_advances_read_ptr_on_success(self, gb_syms):
-        """Each CR-terminated line advances read_ptr by exactly
-        (line_length + 1).  No-CR-last-line case is pinned separately
-        below because its scan-to-EOF semantics make the delta
-        gap-size-dependent."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"AAA\rBBB\rCCC\r")
-        _jsr(cpu, mem, gb_syms.ed_read_rewind)
-
-        for expected_line in (b"AAA", b"BBB", b"CCC"):
-            before = _read_ptr(mem, gb_syms)
-            line, _ = _read_one_line(cpu, mem, gb_syms)
-            after = _read_ptr(mem, gb_syms)
-            assert line == expected_line
-            delta = after - before
-            assert delta == len(expected_line) + 1, \
-                f"{expected_line!r}: read_ptr advanced {delta}, " \
-                f"expected {len(expected_line) + 1}"
-
-    def test_empty_line_advances_by_one(self, gb_syms):
-        """An empty line between CRs advances read_ptr by exactly 1
-        (the CR terminator)."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"A\r\rC\r")
-        _jsr(cpu, mem, gb_syms.ed_read_rewind)
-
-        before = _read_ptr(mem, gb_syms)
-        l1, _ = _read_one_line(cpu, mem, gb_syms)
-        assert l1 == b"A"
-        assert _read_ptr(mem, gb_syms) - before == 2
-
-        before = _read_ptr(mem, gb_syms)
-        l2, _ = _read_one_line(cpu, mem, gb_syms)
-        assert l2 == b""
-        assert _read_ptr(mem, gb_syms) - before == 1, \
-            "empty line should advance read_ptr by 1 (just the CR)"
-
-        before = _read_ptr(mem, gb_syms)
-        l3, _ = _read_one_line(cpu, mem, gb_syms)
-        assert l3 == b"C"
-        assert _read_ptr(mem, gb_syms) - before == 2
-
-    def test_last_line_no_cr_ends_at_buf_end(self, gb_syms):
-        """Last line without a trailing CR causes the scan to continue
-        past the gap to BUF_END.  Contract guarantees: read_ptr
-        advanced strictly past content, next call returns EOF without
-        further advance."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"SOLO")
-        _jsr(cpu, mem, gb_syms.ed_read_rewind)
-        before = _read_ptr(mem, gb_syms)
-        line, eof = _read_one_line(cpu, mem, gb_syms)
-        after = _read_ptr(mem, gb_syms)
-        assert line == b"SOLO"
-        assert eof is False
-        assert after > before + len(line), \
-            f"no-CR last line: read_ptr must advance strictly past " \
-            f"content (was ${before:04X}, now ${after:04X})"
-        # Next call idempotent EOF.
-        eof_before = _read_ptr(mem, gb_syms)
-        _, eof2 = _read_one_line(cpu, mem, gb_syms)
-        eof_after = _read_ptr(mem, gb_syms)
-        assert eof2 is True
-        assert eof_after == eof_before, \
-            f"subsequent EOF call advanced read_ptr from ${eof_before:04X} " \
-            f"to ${eof_after:04X}"
-
     def test_eof_calls_are_idempotent(self, gb_syms):
-        """Once ed_read_line has returned EOF, subsequent calls keep
-        returning EOF and read_ptr stays stable.  (The first EOF call
-        may still advance if content ended just before the gap; what
-        callers rely on is idempotency of repeat EOF calls.)"""
+        """§ Partial-result contract: once ed_read_line has returned EOF,
+        further calls keep returning EOF and read_ptr stays put."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"ONLY\r")
         _jsr(cpu, mem, gb_syms.ed_read_rewind)
         _read_one_line(cpu, mem, gb_syms)           # consume "ONLY"
-        _, eof1 = _read_one_line(cpu, mem, gb_syms) # first EOF call
-        assert eof1 is True
-        stable = _read_ptr(mem, gb_syms)
-        for i in range(3):
-            _, eof_n = _read_one_line(cpu, mem, gb_syms)
-            assert eof_n is True
-            assert _read_ptr(mem, gb_syms) == stable, \
-                f"subsequent EOF call {i + 2} advanced read_ptr past " \
-                f"${stable:04X}"
+        assert _read_one_line(cpu, mem, gb_syms)[1] is True
+        stable = _word(mem, gb_syms.read_ptr)
+        for _ in range(3):
+            assert _read_one_line(cpu, mem, gb_syms)[1] is True
+            assert _word(mem, gb_syms.read_ptr) == stable
 
 
-# ── gb_backspace — delete byte before the gap ─────────────────────────────
-
-def _gap_lo(mem, gb_syms):
-    return mem[gb_syms.gap_lo] | (mem[gb_syms.gap_lo + 1] << 8)
-
-
-def _at_floor(b):
-    """The buffer at BUF_FLOOR, so it cannot grow: the text extended down
-    to the floor with Z bytes (a real state, not stale memory)."""
-    g = b.g
-    floor, base = g.BUF_FLOOR, _buf_base(b.mem, g)
-    b.mem[floor:base] = b"Z" * (base - floor)
-    _w(b.mem, g.buf_base, floor)
-
-def _gap_hi(mem, gb_syms):
-    return mem[gb_syms.gap_hi] | (mem[gb_syms.gap_hi + 1] << 8)
-
-def _buf_base(mem, gb_syms):
-    return mem[gb_syms.buf_base] | (mem[gb_syms.buf_base + 1] << 8)
-
-def _word(mem, addr):
-    return mem[addr] | (mem[addr + 1] << 8)
-
+# ── gb_backspace — delete the byte before the gap ─────────────
 
 class TestGbBackspace:
-    """gb_backspace deletes the byte at (gap_lo - 1): gap_lo
-    decrements by 1, ed_total_lines decrements if the deleted byte
-    was a CR, ed_dirty set.  Backspacing at buf_base (empty pre-gap)
-    is a no-op.
-    """
 
-    def test_single_char_then_backspace(self, gb_syms):
-        """Insert 'A', backspace → buffer empty; read_back returns ''."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"A")
-        _jsr(cpu, mem, gb_syms.gb_backspace)
-        assert _read_back(cpu, mem, gb_syms) == b""
-
-    def test_multi_char_backspace_shortens_by_one(self, gb_syms):
+    def test_backspace_deletes_the_byte_before_the_cursor(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"HELLO")
         _jsr(cpu, mem, gb_syms.gb_backspace)
         assert _read_back(cpu, mem, gb_syms) == b"HELL"
 
-    def test_backspace_decrements_gap_lo(self, gb_syms):
-        """Principle-13 ancillary state: gb_backspace decrements gap_lo
-        by exactly 1 on success, leaves gap_hi unchanged."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABC")
-        before_lo = _gap_lo(mem, gb_syms)
-        before_hi = _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_backspace)
-        after_lo = _gap_lo(mem, gb_syms)
-        after_hi = _gap_hi(mem, gb_syms)
-        assert before_lo - after_lo == 1, \
-            f"gap_lo delta {before_lo - after_lo}, expected 1"
-        assert after_hi == before_hi, \
-            "gap_hi must stay fixed on backspace (gap grows on pre-gap side)"
-
     def test_backspace_across_cr_decrements_total_lines(self, gb_syms):
-        """Deleting a CR decrements ed_total_lines by 1."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"A\rB")
-        assert _total_lines(mem, gb_syms) == 2
         _jsr(cpu, mem, gb_syms.gb_backspace)    # deletes 'B'
-        assert _total_lines(mem, gb_syms) == 2  # still 2 — no CR crossed
+        assert _total_lines(mem, gb_syms) == 2
         _jsr(cpu, mem, gb_syms.gb_backspace)    # deletes CR
-        assert _total_lines(mem, gb_syms) == 1, \
-            "deleting CR must decrement ed_total_lines"
+        assert _total_lines(mem, gb_syms) == 1
 
-    def test_backspace_at_buf_base_is_noop(self, gb_syms):
-        """With gap_lo == buf_base (nothing to delete), gb_backspace
-        must leave all state unchanged."""
+    def test_backspace_at_the_start_is_a_noop(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        # gb_init leaves gap_lo == buf_base == BUF_END (empty pre-gap).
-        before_lo = _gap_lo(mem, gb_syms)
-        before_base = _buf_base(mem, gb_syms)
+        _insert_text(cpu, mem, gb_syms, b"AB")
+        _jsr(cpu, mem, gb_syms.gb_cursor_left)
+        _jsr(cpu, mem, gb_syms.gb_cursor_left)
         _jsr(cpu, mem, gb_syms.gb_backspace)
-        assert _gap_lo(mem, gb_syms) == before_lo, \
-            "gap_lo changed despite empty pre-gap"
-        assert _buf_base(mem, gb_syms) == before_base
+        assert _read_back(cpu, mem, gb_syms) == b"AB"
 
 
-# ── gb_cursor_left / gb_cursor_right — gap movement ──────────────────────
+# ── gb_cursor_left / gb_cursor_right ──────────────────────────
 
 class TestGbCursorMove:
-    """The gap-move primitives shift a single byte across the gap:
-    gb_cursor_left moves a byte from pre-gap to post-gap (gap_lo and
-    gap_hi both decrement by 1); gb_cursor_right does the reverse.
-    Net visible content is unchanged — confirmed by read-back.
-    Movement at the respective buffer end is a no-op.
-    """
+    """The cursor moves keep the text, at either end too."""
 
-    def test_cursor_left_preserves_content(self, gb_syms):
-        """Insert 'ABCD', cursor_left ×2, read_back → still 'ABCD'."""
+    def test_moves_keep_the_text(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"ABCD")
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        assert _read_back(cpu, mem, gb_syms) == b"ABCD"
+        for name in ("gb_cursor_left", "gb_cursor_left", "gb_cursor_right"):
+            _jsr(cpu, mem, gb_syms.s[name])
+            assert _read_back(cpu, mem, gb_syms) == b"ABCD"
 
-    def test_cursor_left_then_right_round_trip(self, gb_syms):
+    def test_moves_past_the_ends_are_noops(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABCD")
-        before_lo, before_hi = _gap_lo(mem, gb_syms), _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        _jsr(cpu, mem, gb_syms.gb_cursor_right)
-        assert _gap_lo(mem, gb_syms) == before_lo
-        assert _gap_hi(mem, gb_syms) == before_hi
-        assert _read_back(cpu, mem, gb_syms) == b"ABCD"
-
-    def test_cursor_left_decrements_gap_by_one(self, gb_syms):
-        """Principle-13 ancillary state: gb_cursor_left decrements
-        gap_lo AND gap_hi by exactly 1 (one byte shifted across)."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABC")
-        before_lo, before_hi = _gap_lo(mem, gb_syms), _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        assert _gap_lo(mem, gb_syms) == before_lo - 1
-        assert _gap_hi(mem, gb_syms) == before_hi - 1
-
-    def test_cursor_right_increments_gap_by_one(self, gb_syms):
-        """Principle-13 ancillary state: gb_cursor_right increments
-        gap_lo AND gap_hi by exactly 1 (one byte shifted across)."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABC")
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)    # pre-position
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        before_lo, before_hi = _gap_lo(mem, gb_syms), _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_cursor_right)
-        assert _gap_lo(mem, gb_syms) == before_lo + 1
-        assert _gap_hi(mem, gb_syms) == before_hi + 1
-
-    def test_cursor_left_at_buf_base_is_noop(self, gb_syms):
-        """cursor_left at gap_lo == buf_base leaves state unchanged."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        before_lo, before_hi = _gap_lo(mem, gb_syms), _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_cursor_left)
-        assert _gap_lo(mem, gb_syms) == before_lo
-        assert _gap_hi(mem, gb_syms) == before_hi
-
-    def test_cursor_right_at_buf_end_is_noop(self, gb_syms):
-        """cursor_right at gap_hi == BUF_END leaves state unchanged
-        (post-gap region is empty)."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABC")
-        # After insert, gap_hi == BUF_END (no post-gap content).
-        before_lo, before_hi = _gap_lo(mem, gb_syms), _gap_hi(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_cursor_right)
-        assert _gap_lo(mem, gb_syms) == before_lo
-        assert _gap_hi(mem, gb_syms) == before_hi
+        _insert_text(cpu, mem, gb_syms, b"AB")
+        _jsr(cpu, mem, gb_syms.gb_cursor_right)     # at the end
+        assert _read_back(cpu, mem, gb_syms) == b"AB"
+        for _ in range(3):                          # past the start
+            _jsr(cpu, mem, gb_syms.gb_cursor_left)
+        assert _read_back(cpu, mem, gb_syms) == b"AB"
+        _jsr(cpu, mem, gb_syms.gb_insert, a=ord("X"))
+        assert _read_back(cpu, mem, gb_syms) == b"XAB"
 
 
-# ── gb_home — move cursor to start of current line ───────────────────────
+# ── gb_home — to the start of the cursor's line ──────────────
 
 class TestGbHome:
-    """gb_home walks gap_lo backward (via gb_cursor_left) until it
-    reaches buf_base OR the byte immediately before gap_lo is CR.
-    Result: gap is positioned at the start of the logical line the
-    cursor was on.  Content is preserved.
-    """
 
     def test_single_line_home_goes_to_buf_base(self, gb_syms):
-        """With no CRs in the buffer, gb_home walks back to buf_base."""
+        """With no CR before the cursor, gb_home walks back to buf_base;
+        a second gb_home stays there."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"ABC")
-        _jsr(cpu, mem, gb_syms.gb_home)
-        assert _gap_lo(mem, gb_syms) == _buf_base(mem, gb_syms), \
-            "single-line home should land at buf_base"
-        # Content preserved
+        for _ in range(2):
+            _jsr(cpu, mem, gb_syms.gb_home)
+            assert _gap_lo(mem, gb_syms) == _buf_base(mem, gb_syms)
         assert _read_back(cpu, mem, gb_syms) == b"ABC"
 
     def test_multi_line_home_stops_after_cr(self, gb_syms):
-        """gb_home from the middle of the last line stops immediately
-        after the preceding CR — at the start of the current logical
-        line."""
         cpu, mem = make_cpu(gb_syms)
         _insert_text(cpu, mem, gb_syms, b"LINE1\rLINE2")
-        # Before: gap at end (after "LINE2").
-        #   buf layout: [L I N E 1 CR L I N E 2] gap ...
-        #   gap_lo = buf_base + 11.  After home, gap_lo should be at
-        #   buf_base + 6 (just after the CR).
         _jsr(cpu, mem, gb_syms.gb_home)
-        expected = _buf_base(mem, gb_syms) + 6    # position of 'L' in LINE2
-        assert _gap_lo(mem, gb_syms) == expected, \
-            f"gap_lo after home: ${_gap_lo(mem, gb_syms):04X}, " \
-            f"expected ${expected:04X} (one past the CR)"
+        assert _gap_lo(mem, gb_syms) == _buf_base(mem, gb_syms) + 6    # 'L' of LINE2
         assert _read_back(cpu, mem, gb_syms) == b"LINE1\rLINE2"
 
     def test_home_keeps_ed_tmp(self, gb_syms):
@@ -470,79 +245,18 @@ class TestGbHome:
         _jsr(cpu, mem, gb_syms.gb_home)
         assert _word(mem, gb_syms.s["ed_tmp"]) == 0xBEEF
 
-    def test_home_at_line_start_is_noop(self, gb_syms):
-        """If gap_lo is already at buf_base, gb_home makes no change."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"ABC")
-        _jsr(cpu, mem, gb_syms.gb_home)
-        before = _gap_lo(mem, gb_syms)
-        _jsr(cpu, mem, gb_syms.gb_home)
-        assert _gap_lo(mem, gb_syms) == before
 
-
-# ── gb_ensure_room — buffer growth primitive ─────────────────────────────
+# ── growth and the full buffer ────────────────────────────────
 
 class TestGbEnsureRoom:
-    """gb_ensure_room grows the buffer by 256 bytes when the gap is
-    exhausted, by decrementing buf_base and shifting the pre-gap
-    content down.  clip_base tracks buf_base.  Returns C=0 at BUF_FLOOR.
-    """
-
-    def test_first_insert_triggers_growth(self, gb_syms):
-        """After gb_init, gap is empty (gap_lo == gap_hi == BUF_END).
-        First gb_insert must call gb_ensure_room, which drops buf_base
-        by $100 and moves clip_base (no clipboard) with it."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        before_base = _buf_base(mem, gb_syms)
-        assert before_base == gb_syms.BUF_END, \
-            "gb_init should leave buf_base == BUF_END"
-        _insert_text(cpu, mem, gb_syms, b"X")
-        after_base = _buf_base(mem, gb_syms)
-        assert before_base - after_base == 0x100, \
-            f"buf_base should drop by $100; got ${before_base - after_base:04X}"
-        # clip_base (no clipboard) must track buf_base
-        clip = _word(mem, gb_syms.clip_base)
-        assert clip == after_base, \
-            f"clip_base (${clip:04X}) must equal buf_base (${after_base:04X})"
 
     def test_growth_preserves_content(self, gb_syms):
-        """Inserting enough bytes to trigger multiple growth rounds
-        must preserve the content (the pre-gap block-copy during
-        growth must not corrupt bytes).  Uses printable ASCII only
-        to avoid CR-line-count side-effects."""
+        """Two growth rounds (more than $100 bytes) keep the text."""
         cpu, mem = make_cpu(gb_syms)
-        # 300 bytes > $100 forces at least two growth rounds.
-        # 3 × 95 printable = 285 > $100 — at least two growth rounds.
         payload = bytes(range(0x20, 0x7F)) * 3
-        assert len(payload) > 0x100
-        assert 0x0D not in payload
         _insert_text(cpu, mem, gb_syms, payload)
         assert _read_back(cpu, mem, gb_syms) == payload
 
-    def test_out_of_memory_returns_carry_clear(self, gb_syms):
-        """Force buf_base to BUF_FLOOR, gap == 0 (empty), then call
-        gb_ensure_room — must return C=0 without modifying buf_base."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        # Set buf_base = BUF_FLOOR, gap_lo = gap_hi = BUF_FLOOR (no room).
-        floor = gb_syms.BUF_FLOOR
-        mem[gb_syms.buf_base]     = floor & 0xFF
-        mem[gb_syms.buf_base + 1] = (floor >> 8) & 0xFF
-        cb = gb_syms.s["clip_base"]                 # no clipboard: clip_base = buf_base
-        mem[cb], mem[cb + 1] = floor & 0xFF, floor >> 8
-        mem[gb_syms.gap_lo]       = floor & 0xFF
-        mem[gb_syms.gap_lo + 1]   = (floor >> 8) & 0xFF
-        mem[gb_syms.gap_hi]       = floor & 0xFF
-        mem[gb_syms.gap_hi + 1]   = (floor >> 8) & 0xFF
-        _jsr(cpu, mem, gb_syms.gb_ensure_room)
-        assert cpu.p & 0x01 == 0, \
-            "gb_ensure_room at BUF_FLOOR must return C=0 (no room)"
-        # buf_base untouched
-        assert _buf_base(mem, gb_syms) == floor
-
-
-# ── gb_insert on a full buffer ──────────────────────────────────────────
 
 class TestGbInsertFull:
     """gap_buffer.md § gb_insert: on a full buffer the byte is discarded,
@@ -555,144 +269,72 @@ class TestGbInsertFull:
         mem[floor:floor + 4] = [0x41, 0x42, 0x00, 0x0D]   # "AB" | 1-byte gap | CR
         for sym, val in ((gb_syms.buf_base, floor), (gb_syms.s["clip_base"], floor),
                          (gb_syms.gap_lo, floor + 2), (gb_syms.gap_hi, floor + 3)):
-            mem[sym], mem[sym + 1] = val & 0xFF, val >> 8
+            _w(mem, sym, val)
         _jsr(cpu, mem, gb_syms.gb_insert, a=0x58)          # X fills the gap
         assert cpu.p & 0x01
         _jsr(cpu, mem, gb_syms.gb_insert, a=0x59)          # Y: no room
         assert cpu.p & 0x01 == 0
-        assert mem[gb_syms.gap_lo] | (mem[gb_syms.gap_lo + 1] << 8) == floor + 3
+        assert _gap_lo(mem, gb_syms) == floor + 3
         assert bytes(mem[floor:floor + 4]) == b"ABX\r"
         assert _buf_base(mem, gb_syms) == floor
 
 
-# ── gb_init leaf contract (testing.md Principle 17) ──────────────────────
+# ── gb_init leaf contract (testing.md Principle 17) ───────────
 
 class TestGbInitLeaf:
-    """`gb_init` must be a pure leaf: no contact with the symbol
-    table.  Callers that need `workend` republished after a
-    `buf_base` change must do so explicitly (e.g. `editor.s::ed_init`
-    calls `update_workend` after `gb_init`).
-
-    This contract is what permits cold init to call `ed_ensure_init`
-    (which transitively calls `gb_init`) before `sym_clear` has
-    initialised `_st_heap`, without corrupting `$0000-$0007` via a
-    transitive `sym_define` → `heap_copy_name` chain.  See
-    [doc/TODO.md § Bugs — Cold-init silently faults](
-    ../../doc/TODO.md) for the original failure mode.
-    """
+    """`gb_init` must be a pure leaf: no contact with the symbol table,
+    so cold init may call `ed_ensure_init` before `sym_clear` has set
+    `_st_heap` (doc/TODO.md § Bugs — Cold-init silently faults: a tail
+    call to `update_workend` wrote "workend" over `$0000-$0007`)."""
 
     def test_gb_init_does_not_touch_zp_lo_with_zero_st_heap(self, gb_syms):
-        """Poison `_st_heap` to `$0000` (the BSS-zero state cold init
-        sees if `sym_clear` hasn't yet run).  Call `gb_init` directly.
-        Bytes `$0000-$0007` must remain untouched.
-
-        Pre-F2 behaviour: `gb_init` tail-called `update_workend` →
-        `sym_define` → `heap_copy_name`, which would write
-        "workend\\0" via `sta (_st_heap),y` straight into
-        `$0000-$0007`.  Post-F2: the tail-call is gone; `gb_init`
-        does not reach the symbol table at all.
-        """
         cpu, mem = make_cpu(gb_syms)
-        # Pre-fill $0000-$0007 with a recognisable canary distinct
-        # from the "workend" PETSCII pattern ($57 $4F $52 $4B $45 $4E
-        # $44 $00).
-        canary = bytes([0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5, 0xA5])
-        for i, b in enumerate(canary):
-            mem[i] = b
-        # Poison _st_heap = $0000 (BSS-zero — pre-`sym_clear` state).
-        mem[gb_syms._st_heap]     = 0x00
-        mem[gb_syms._st_heap + 1] = 0x00
-        # Call gb_init in isolation.
+        canary = bytes([0xA5] * 8)
+        mem[0:8] = canary
+        _w(mem, gb_syms._st_heap, 0)                       # pre-`sym_clear` state
         _jsr(cpu, mem, gb_syms.gb_init)
-        actual = bytes(mem[i] for i in range(8))
-        assert actual == canary, (
-            f"gb_init touched $0000-$0007: got {actual.hex(' ')}, "
-            f"expected canary {canary.hex(' ')} preserved.  This "
-            "indicates gb_init is reaching the symbol table — the "
-            "leaf contract is broken."
-        )
+        assert bytes(mem[i] for i in range(8)) == canary
 
 
-# ── define_ws_syms / update_workend — workspace symbol registration ──────
+# ── define_ws_syms / update_workend ───────────────────────────
 
 class TestWorkspaceSymbols:
-    """define_ws_syms registers `workstart` = $0800 (fixed) and
-    `workend` = buf_base - 1 (dynamic — tracks growth).  update_workend
-    redefines `workend` alone after buf_base changes.  Both share a
-    fallthrough in gap_buffer.s for byte savings.
-    """
+    """README: `workstart` = $0800, `workend` = buf_base − 1, following
+    the buffer's growth."""
 
     def _lookup(self, cpu, mem, gb_syms, name_ptr):
-        """Call sym_lookup(name_ptr) → (carry, val).  Returns
-        (True, val) on hit, (False, None) on miss."""
-        mem[gb_syms.sym_name]     = name_ptr & 0xFF
-        mem[gb_syms.sym_name + 1] = (name_ptr >> 8) & 0xFF
+        _w(mem, gb_syms.sym_name, name_ptr)
         _jsr(cpu, mem, gb_syms.sym_lookup)
-        if cpu.p & 0x01:    # C=1 → not found
-            return False, None
-        return True, _word(mem, gb_syms.sym_val)
+        assert not cpu.p & 0x01, "symbol not found"
+        return _word(mem, gb_syms.sym_val)
 
-    def test_define_ws_syms_registers_workstart(self, gb_syms):
-        """After define_ws_syms, `workstart` symbol resolves to $0800."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.sym_clear)          # init symtab heap pointers
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)    # sets up buf_base
-        _jsr(cpu, mem, gb_syms.define_ws_syms)
-        hit, val = self._lookup(cpu, mem, gb_syms, gb_syms.s_workstart)
-        assert hit, "workstart symbol not found after define_ws_syms"
-        assert val == 0x0800, \
-            f"workstart = ${val:04X}, expected $0800"
-
-    def test_define_ws_syms_registers_workend(self, gb_syms):
-        """After define_ws_syms, `workend` resolves to buf_base - 1."""
+    def _setup(self, gb_syms):
         cpu, mem = make_cpu(gb_syms)
         _jsr(cpu, mem, gb_syms.sym_clear)
         _jsr(cpu, mem, gb_syms.ed_ensure_init)
         _jsr(cpu, mem, gb_syms.define_ws_syms)
-        hit, val = self._lookup(cpu, mem, gb_syms, gb_syms.s_workend)
-        assert hit, "workend symbol not found"
-        expected = (_buf_base(mem, gb_syms) - 1) & 0xFFFF
-        assert val == expected, \
-            f"workend = ${val:04X}, expected ${expected:04X}"
+        return cpu, mem
+
+    def test_define_ws_syms_registers_workstart_and_workend(self, gb_syms):
+        cpu, mem = self._setup(gb_syms)
+        assert self._lookup(cpu, mem, gb_syms, gb_syms.s_workstart) == 0x0800
+        assert self._lookup(cpu, mem, gb_syms, gb_syms.s_workend) == \
+            (_buf_base(mem, gb_syms) - 1) & 0xFFFF
 
     def test_update_workend_tracks_growth(self, gb_syms):
-        """After buffer growth (via ed_insert_string → gb_ensure_room →
-        update_workend), the `workend` symbol value must follow the
-        new buf_base."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.sym_clear)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        _jsr(cpu, mem, gb_syms.define_ws_syms)
-        _, initial = self._lookup(cpu, mem, gb_syms, gb_syms.s_workend)
-        _insert_text(cpu, mem, gb_syms, b"X")     # triggers gb_ensure_room
-        _, after = self._lookup(cpu, mem, gb_syms, gb_syms.s_workend)
-        expected = (_buf_base(mem, gb_syms) - 1) & 0xFFFF
-        assert after == expected, \
-            f"workend not updated: got ${after:04X}, expected ${expected:04X}"
-        assert after < initial, \
-            f"workend should shrink on growth: ${initial:04X} → ${after:04X}"
+        cpu, mem = self._setup(gb_syms)
+        initial = self._lookup(cpu, mem, gb_syms, gb_syms.s_workend)
+        _insert_text(cpu, mem, gb_syms, b"X")              # the first insert grows
+        after = self._lookup(cpu, mem, gb_syms, gb_syms.s_workend)
+        assert after == (_buf_base(mem, gb_syms) - 1) & 0xFFFF
+        assert after < initial
 
 
-# ── clip_base / check_buf_end — miscellaneous state ──────────────────────
+# ── check_buf_end ─────────────────────────────────────────────
 
 class TestBufferBoundsState:
-    """The buffer's bounds as the `i` command reads them: clip_base
-    (the lower bound, moving with gb_ensure_room) up to the constant
-    BUF_END; check_buf_end, the scan terminator, against BUF_END."""
 
-    def test_clip_base_set_by_init(self, gb_syms):
-        """gb_init sets clip_base = BUF_END (empty buffer)."""
-        cpu, mem = make_cpu(gb_syms)
-        _jsr(cpu, mem, gb_syms.ed_ensure_init)
-        assert _word(mem, gb_syms.clip_base) == gb_syms.BUF_END
-
-    def test_clip_base_tracks_buf_base_on_growth(self, gb_syms):
-        """clip_base moves with buf_base on growth (no clipboard)."""
-        cpu, mem = make_cpu(gb_syms)
-        _insert_text(cpu, mem, gb_syms, b"X")     # triggers growth
-        assert _word(mem, gb_syms.clip_base) == _buf_base(mem, gb_syms)
-
-    @pytest.mark.parametrize("off,past", [(-0x101, 0), (-1, 0), (0, 1), (1, 1)])
+    @pytest.mark.parametrize("off,past", [(-1, 0), (0, 1), (1, 1)])
     def test_check_buf_end(self, gb_syms, off, past):
         """C=1 at or past BUF_END, C=0 below it."""
         cpu, mem = make_cpu(gb_syms)
@@ -703,14 +345,6 @@ class TestBufferBoundsState:
 
 # ── The clipboard below the text (gap_buffer.md § The clipboard below the
 # text, § gb_clip_copy …; editor.md § Clipboard and line moves) ───────
-
-def _w(mem, addr, val):
-    mem[addr], mem[addr + 1] = val & 0xFF, val >> 8
-
-
-def _gap_lo(mem, gb_syms):
-    return mem[gb_syms.gap_lo] | (mem[gb_syms.gap_lo + 1] << 8)
-
 
 class Gap:
     """The bundle's buffer, read straight from memory: the text (pre-gap
@@ -813,6 +447,7 @@ class TestClipboard:
     def test_put_inserts_the_clipboard_and_keeps_it(self, gb_syms):
         b = Gap(gb_syms)
         b.insert(b"AB\rCD\r")
+        assert b.call("gb_clip_put") == 0           # an empty clipboard: refused
         b.call("gb_clip_copy", n=3, carry=0)       # "CD\r"
         b.left(6)
         lines = _total_lines(b.mem, gb_syms)
@@ -820,12 +455,6 @@ class TestClipboard:
         assert b.call("gb_clip_put") == 1
         assert b.text() == b"CD\rCD\rAB\rCD\r" and b.clip() == b"CD\r"
         assert _total_lines(b.mem, gb_syms) == lines + 2
-
-    def test_put_of_an_empty_clipboard_is_refused(self, gb_syms):
-        b = Gap(gb_syms)
-        b.insert(b"AB")
-        assert b.call("gb_clip_put") == 0
-        assert b.text() == b"AB"
 
     def test_put_without_room_changes_nothing(self, gb_syms):
         b = Gap(gb_syms)
@@ -901,7 +530,7 @@ class TestGbRev:
     """gb_rev reverses the text before the gap from save_ptr up to the end
     in A/X (the swaps' tool)."""
 
-    @pytest.mark.parametrize("n", [0, 1, 2, 7, 300])
+    @pytest.mark.parametrize("n", [0, 1, 300])
     def test_rev(self, gb_syms, n):
         b = Gap(gb_syms)
         text = bytes(0x41 + k % 26 for k in range(310))

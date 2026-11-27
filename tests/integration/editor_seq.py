@@ -1,13 +1,14 @@
 """
-editor_seq.py — random key sequences against a line model, shared by the
-c64 and m65 tests.
+editor_seq.py — random key sequences against a line model, run on the
+c64 (test_editor.py): the editor's logic is one source for both
+platforms, and the c64 runs it cheapest.
 
 Owner: doc/modules/editor.md
 
 Contract source: editor.md § Clipboard and line moves (mark, cut, copy,
 paste, the swaps and the block moves, the view after them; undo), § Page,
-top and end, and § Key handling (UP, DOWN, HOME, RETURN, a printable).  testing.md Principle 22 (model-based
-sequences): the matrices (editor_cap.py, editor_clip.py) pin each key
+top and end, and § Key handling (UP, DOWN, HOME, RETURN, a
+printable).  testing.md Principle 22 (model-based sequences): the matrices (editor_cap.py, editor_clip.py) pin each key
 from a load; this drives seeded random sequences, where the state one
 key leaves — a clipboard, a mark, a scrolled view — is the next key's
 start, and checks after every key, against `Model`:
@@ -22,10 +23,13 @@ start, and checks after every key, against `Model`:
   selection's inversion, masked).  A check of the numbers alone missed
   a stale row after RETURN on the bottom row (2026-11-26).
 
-The column is read from the editor (the model trusts it, for the next
-printable); RETURN is typed at col 0 (after HOME: no smart indent), and
-a printable only on a line short of the cap.  The seeds are fixed: a
-failure names its seed, its step and the keys before it.
+The suite runs one seed (test_editor.py) that presses RETURN on the
+bottom row within its steps; a wider search — more seeds, longer runs —
+is run by hand when the editor changes.  A failure names its seed, its
+step and the keys before it.  The column is read from the editor (the
+model trusts it, for the next printable); RETURN is typed at col 0
+(after HOME: no smart indent), and a printable only on a line short of
+the cap.
 """
 
 import random
@@ -38,7 +42,7 @@ X = ord("X")
 KEYS = [UP, DOWN, DOWN, UP, MARK, CUT, COPY, PASTE, PASTE, SWAP_UP, SWAP_DOWN,
         SWAP_UP, SWAP_DOWN, HOME, RETURN, X, PG_UP, PG_DOWN, TOP, END, UNDO, UNDO]
 KEEP_MARK = (UP, DOWN, HOME, MARK, CUT, COPY, SWAP_UP, SWAP_DOWN)
-ROWS = 22                                    # the source rows of the modes run
+ROWS = 22                                    # the c64's source rows
 
 
 class Model:

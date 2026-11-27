@@ -85,8 +85,8 @@ def recorded(rom):
 
 
 @pytest.fixture
-def machine(m65_snapshot):
-    return Machine(m65_snapshot), recorded(m65_snapshot["state"]["rom"])
+def machine(m65_snapshot_each):
+    return Machine(m65_snapshot_each), recorded(m65_snapshot_each["state"]["rom"])
 
 
 @pytest.mark.parametrize("probe", ["jump_table", "clobbers", "scrorg",
@@ -108,18 +108,18 @@ def test_an_interrupted_bsout_recovers_as_recorded(machine):
     assert got == want
 
 
-def test_editor_modes_as_recorded(m65_snapshot):
+def test_editor_modes_as_recorded(m65_snapshot_each):
     """Quote and insert mode, each case on a fresh machine."""
-    rec = recorded(m65_snapshot["state"]["rom"])
-    got = E.editor_modes(lambda: contextlib.nullcontext(Machine(m65_snapshot)))
+    rec = recorded(m65_snapshot_each["state"]["rom"])
+    got = E.editor_modes(lambda: contextlib.nullcontext(Machine(m65_snapshot_each)))
     assert got == rec["editor_modes"]
 
 
 # ── T2: the MEGA65's keys (tests/fixtures/m65_keys.json) ──────────
 
 KEYS = json.loads((ROOT / "tests" / "fixtures" / "m65_keys.json").read_text())
-RAW = ["TAB", "HELP", "ESC", "F9", "F10", "F11", "F12", "F13", "F14",
-       "F1", "F3", "F5", "F7"]
+RAW = ["TAB", "ESC", "F3", "HELP"]          # one per class CSE relies on: the editor's tab,
+                                            # the mode keys, the quote toggle, HELP
 
 
 def getin_after(m, code, raw):
@@ -133,16 +133,16 @@ def getin_after(m, code, raw):
 
 
 @pytest.mark.parametrize("key", RAW)
-def test_getin_passes_a_key_through_with_macros_off(m65_snapshot, key):
+def test_getin_passes_a_key_through_with_macros_off(m65_snapshot_each, key):
     """With SYSFLAGS bit 5 set, as CSE reads keys (D-P2-3), GETIN
-    answers the hardware's PETSCII for every key CSE may see."""
+    answers the hardware's PETSCII for the keys CSE may see."""
     code = KEYS["petscii"][key]
-    assert getin_after(Machine(m65_snapshot), code, raw=True) == code
+    assert getin_after(Machine(m65_snapshot_each), code, raw=True) == code
 
 
-def test_function_keys_are_macros_with_macros_on(m65_snapshot):
+def test_function_keys_are_macros_with_macros_on(m65_snapshot_each):
     """At the run premise ($00) the KERNAL expands F1 into its BASIC
     macro: GETIN does not answer the key's own code — why CSE turns the
     macros off while it reads keys."""
     code = KEYS["petscii"]["F1"]
-    assert getin_after(Machine(m65_snapshot), code, raw=False) != code
+    assert getin_after(Machine(m65_snapshot_each), code, raw=False) != code

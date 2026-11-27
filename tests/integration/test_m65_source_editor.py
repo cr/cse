@@ -9,32 +9,29 @@ source region, `LINE_MAX`), [doc/modules/asm_src.md § Caveats](../../doc/module
 
 The debug m65 PRG, cold-started and driven through main_loop as in
 test_m65_repl.py; RUN/STOP ($03 in the typing queue) enters and leaves
-the editor.  Per mode (80 x 25, 40 x 25, 80 x 50):
-
-- the layout: ED_ROWS = height - 3 text rows, the status bar on row
-  height - 3 (all reversed; `free:2000-bfff` and `LLLL,CC` anchored
-  to the right edge), the two REPL rows above the prompt below it;
-- the source text in bank 2 (the source region), bank 0's program
-  region untouched; `workend` is $BFFF;
-- typing up to LINE_MAX 79 in 80 columns, 39 in 40 columns; a longer
-  line shows `>` in 40 columns and cannot grow there;
-- the REPL screen saved and restored (80 x 50 too); ESC 4 / 5 / 8
-  switch nothing while the editor runs;
-- scrolling keeps the status bar and the context rows;
-- the assembler reads 79 columns (`;!N: truncated` past them),
-  `warn_long_lines` warns past 79.
+the editor.  The editor's logic is one source for both platforms: the
+contract matrices (editor_cap.py, editor_clip.py) and the key sequences
+run in full on the c64 (test_editor.py); here run what m65 changes —
+the layout per mode, the source in bank 2, the 79 cap, the 47-row view,
+the colour RAM and the DMA screen save, a mode change between visits —
+and matrix representatives that cross the bank-2 far pointers.  One ROM:
+the editor reads keys through GETIN, which test_m65_editor.py pins on
+both.
 """
 
 import re
 
 import pytest
 
+import editor_clip
+from editor_cap import Ed, cases
 from m65emu.harness import TEXT_MODES as MODES, flat
 from test_m65_repl import M65Session
 
-STOP, RETURN, ESC, TAB = 0x03, 0x0D, 0x1B, 0xA0
+STOP, ESC = 0x03, 0x1B
 ST_REPL, ST_EDIT = 1, 2
 SRC_LO, SRC_HI = 0x4000, 0xC000          # the source region's offsets, bank 2
+COLOUR = 0xFF80000                       # colour RAM, flat
 
 
 @pytest.fixture
@@ -93,90 +90,6 @@ def load_source(s, text):
         s.e.memory[s.cell("buf_base") + 1]
 
 
-# ── the layout ─────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_layout_status_bar_and_context_rows(s, name):
-    width, height = in_mode(s, name)
-    s.type("? 1")
-    s.type("? 2")
-    cy = s.v("io_cy")
-    above = [s.row(cy - 2), s.row(cy - 1)]
-    edit(s)
-    assert s.v("scr_ed_rows") == height - 3
-    bar = raw(s, height - 3)
-    assert all(c & 0x80 for c in bar), "the status bar is reversed"
-    text = s.row(height - 3)
-    assert text[width - 21:width - 7] == "free:2000-bfff"
-    assert text[width - 7:] == "   1,09"            # line 1, the seeded tab's col 9
-    assert text[:width - 21].strip() == ""
-    assert [s.row(height - 2), s.row(height - 1)] == above
-    assert s.v("io_cy") == 0 and s.v("io_cx") == 8   # the cursor after the seed tab
-
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_typed_text_lands_in_bank_2_and_renders(s, name):
-    in_mode(s, name)
-    for k in range(SRC_LO, SRC_HI, 0x0400):          # bank 0's program region: a pattern
-        s.e.memory.write_flat(flat(0, k), 0xA5)
-    edit(s)
-    s.keys(b"LDA #1\rRTS")
-    assert source(s) == b"\xa0LDA #1\r\xa0RTS"
-    assert s.row(0) == "        lda #1"
-    assert s.row(1) == "        rts"
-    assert all(s.e.memory.read_flat(flat(0, k)) == 0xA5 for k in range(SRC_LO, SRC_HI, 0x0400))
-    assert SRC_LO <= s.w("buf_base") < SRC_HI
-
-
-def test_workend_is_the_program_regions_end(s):
-    edit(s)
-    s.keys(b"NOP")
-    leave(s)
-    s.type("? workend")
-    s.find(r'^; \$bfff  49151  %1011111111111111  "\.\."$')
-
-
-# ── LINE_MAX and the caps ──────────────────────────────────────────
-
-@pytest.mark.parametrize("name,cap", [("80x25", 79), ("40x25", 39), ("80x50", 79)])
-def test_typing_stops_at_the_cap(s, name, cap):
-    in_mode(s, name)
-    edit(s)
-    s.keys(b"X" * 100)
-    assert source(s) == b"\xa0" + b"X" * (cap - 8)
-    assert s.v("ed_cur_col") == cap
-
-
-def test_a_long_line_shows_gt_in_40_columns_and_cannot_grow(s):
-    edit(s)
-    s.keys(b"Y" * 60)                                 # 68 columns, in 80
-    leave(s)
-    s.mode("4")
-    edit(s)
-    assert raw(s, 0)[39] == 0x3E                      # '>' in col 39, not reversed
-    before = source(s)
-    s.keys(b"\x11")                                   # cursor down: stays on line 1
-    s.keys(b"Z")
-    assert source(s) == before
-
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_right_stops_at_the_last_column(s, name):
-    width, _ = in_mode(s, name)
-    load_source(s, b"Q" * (width + 5) + b"\r")
-    edit(s)
-    s.keys(b"\x1d" * (width + 10))                    # cursor right
-    assert s.v("ed_cur_col") == width - 1
-
-
-# The line cap's contract matrix (editor.md § Long lines; editor_cap.py,
-# shared with the c64): every entry point, in 80 and in 40 columns.
-from editor_cap import Ed, matrix                  # noqa: E402
-
-CAPS = [("80x25", 79), ("40x25", 39)]
-CAP_CASES = [(name, cap, case) for name, cap in CAPS for case in matrix(cap)]
-
-
 class M65Ed(Ed):
     """The m65 editor: M65Emu, keys through main_loop, in a mode."""
 
@@ -225,100 +138,154 @@ class M65Ed(Ed):
         return raw(self.s, self.s.height - 3)
 
 
-@pytest.mark.parametrize("name,cap,case", CAP_CASES,
-                         ids=[f"{n}-{c.name}" for n, _, c in CAP_CASES])
-def test_the_line_cap(s, name, cap, case):
-    M65Ed(s, name, cap).check(case)
-
-
-import editor_clip                                 # noqa: E402
-
-CLIP_CASES = [("80x25", 79, c) for c in editor_clip.CASES] + \
-    [("40x25", 39, c) for c in editor_clip.CASES if c.name.startswith(("cut a block", "swap up"))]
-
-
-@pytest.mark.parametrize("name,cap,case", CLIP_CASES,
-                         ids=[f"{n}-{c.name}" for n, _, c in CLIP_CASES])
-def test_the_clipboard(s, name, cap, case):
-    """editor.md § Clipboard and line moves, MEGA + the letters."""
-    editor_clip.check(M65Ed(s, name, cap), case)
-
-
-@pytest.mark.parametrize("name,cap", CAPS)
-def test_a_refused_insert_keeps_the_undo(s, name, cap):
-    editor_clip.refused_insert_keeps_the_undo(M65Ed(s, name, cap), cap)
-
-
-@pytest.mark.parametrize("col", [3, 0])
-@pytest.mark.parametrize("name,rows", [("80x25", 22), ("40x25", 22), ("80x50", 47)])
-def test_return_on_the_bottom_row_draws_both_halves(s, name, rows, col):
-    width = MODES[name][1]
-    editor_clip.return_on_the_bottom_row(M65Ed(s, name, width - 1), rows, width, col)
-
+# ── the layout ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("name", list(MODES))
-def test_the_editor_keeps_the_repls_colour(s, name):
-    """editor.md § Caveats: the screen save carries the colour RAM; the
-    editor's screen starts in the foreground colour, but for the context
-    strip's two rows, the REPL rows' colours; leaving restores every
-    REPL cell's colour."""
+def test_layout_status_bar_and_context_rows(s, name):
+    width, height = in_mode(s, name)
+    s.type("? 1")
+    s.type("? 2")
+    cy = s.v("io_cy")
+    above = [s.row(cy - 2), s.row(cy - 1)]
+    edit(s)
+    assert s.v("scr_ed_rows") == height - 3
+    bar = raw(s, height - 3)
+    assert all(c & 0x80 for c in bar), "the status bar is reversed"
+    text = s.row(height - 3)
+    assert text[width - 21:width - 7] == "free:2000-bfff"
+    assert text[width - 7:] == "   1,09"            # line 1, the seeded tab's col 9
+    assert text[:width - 21].strip() == ""
+    assert [s.row(height - 2), s.row(height - 1)] == above
+    assert s.v("io_cy") == 0 and s.v("io_cx") == 8   # the cursor after the seed tab
+
+
+def test_typed_text_lands_in_bank_2_and_renders(s):
+    """The smart colon strips the seed tab and RETURN indents (editor.md
+    § Tab character), in bank 2."""
+    for k in range(SRC_LO, SRC_HI, 0x0400):          # bank 0's program region: a pattern
+        s.e.memory.write_flat(flat(0, k), 0xA5)
+    edit(s)
+    s.keys(b"START:\rRTS")
+    assert source(s) == b"START:\r\xa0RTS"
+    assert s.row(0) == "start:"
+    assert s.row(1) == "        rts"
+    assert all(s.e.memory.read_flat(flat(0, k)) == 0xA5 for k in range(SRC_LO, SRC_HI, 0x0400))
+    assert SRC_LO <= s.w("buf_base") < SRC_HI
+
+
+def test_workend_is_the_program_regions_end(s):
+    edit(s)
+    s.keys(b"NOP")
+    leave(s)
+    s.type("? workend")
+    s.find(r'^; \$bfff  49151  %1011111111111111  "\.\."$')
+
+
+# ── the 79 cap and the matrices' representatives ──────────────────
+
+CAP_CASES = [c for c in cases(79) if c.name in (
+    "printable at the end, would pass",              # RIGHT stops at 79, the refusal there
+    "TAB before text, would pass",                   # the tab stop's jump past 79
+    "DEL join under a long line")]                   # the cursor clamped at 79
+
+
+@pytest.mark.parametrize("case", CAP_CASES, ids=[c.name for c in CAP_CASES])
+def test_the_line_cap(s, case):
+    M65Ed(s, "80x25", 79).check(case)
+
+
+CLIP_CASES = [c for c in editor_clip.CASES if c.name in (
+    "the selection runs down to the cursor",         # 80-column row inversion
+    "cut a block, then paste it two lines down",
+    "copy, then swap up",                            # the clipboard below the text, bank 2
+    "copy the last line adds its CR",                # the CR written below the text
+    "undo a block move up brings the mark back",     # the undo record
+    "find wraps to the start",                       # the match before the cursor
+    "a find below the view scrolls it")]             # the prompt field, the search in bank 2
+
+
+@pytest.mark.parametrize("case", CLIP_CASES, ids=[c.name for c in CLIP_CASES])
+def test_the_clipboard(s, case):
+    """editor.md § Clipboard and line moves, MEGA + the letters."""
+    editor_clip.check(M65Ed(s, "80x25", 79), case)
+
+
+def test_return_on_the_bottom_row_of_47(s):
+    """80 x 50: ED_ROWS 47, the only m65 row count that is not 22.  The
+    row scrolls (`row_copy`'s DMA) keep the status bar and the context
+    rows, and UP past the top scrolls back."""
+    editor_clip.return_on_the_bottom_row(M65Ed(s, "80x50", 79), 47, 80, 3)
+
+
+# ── a long line in 40 columns, and a mode change between visits ────
+
+def test_a_long_line_in_40_columns(s):
+    """A 68-column line, the cursor at its end in 80 columns: in 40 the
+    cursor comes back at the line's start, `>` (not reversed) in col 39,
+    and the line cannot grow (editor.md § On m65, *Line length*,
+    *Entering after a mode change*)."""
+    line = b"\xa0" + b"Y" * 60
+    load_source(s, line)
+    edit(s)
+    s.keys(bytes([editor_clip.END]))
+    assert s.v("ed_cur_col") == 68
+    leave(s)
+    s.mode("4")
+    edit(s)
+    assert (s.v("ed_cur_col"), s.v("io_cy"), s.v("io_cx")) == (0, 0, 0)
+    assert raw(s, 0)[39] == 0x3E
+    s.keys(b"\x11Z")                                  # DOWN: stays on line 1; Z refused
+    assert source(s) == line
+
+
+def test_a_cursor_below_the_last_row_comes_back_on_entry(s):
+    """A cursor on row 40 (80 x 50) makes its line the top when the
+    editor opens in 80 x 25."""
+    s.mode("5")
+    load_source(s, b"\r".join(b"L%d" % k for k in range(41)))
+    edit(s)
+    s.keys(b"\x11" * 40)
+    assert s.w("ed_cur_line") == 40 and s.w("ed_top_line") == 0
+    leave(s)
+    s.mode("8")
+    edit(s)
+    assert s.w("ed_top_line") == 40
+    assert s.v("io_cy") == 0
+    assert s.row(0).strip() == "l40"
+    s.keys(b"\x91")                                   # up: scrolls one line back
+    assert s.w("ed_top_line") == 39 and s.row(0).strip() == "l39"
+
+
+# ── the screen save, the mode keys ────────────────────────────────
+
+@pytest.mark.parametrize("name", ["40x25", "80x50"])
+def test_the_repl_screen_and_colours_are_saved_and_restored(s, name):
+    """platform_layer.md § Screen save; editor.md § Caveats: the save
+    carries the colour RAM; the editor's screen starts in the foreground
+    colour, but for the context strip's two rows, the REPL rows'
+    colours; leaving restores every cell, colour and the cursor."""
     width, height = in_mode(s, name)
     m, n = s.e.memory, width * height
+    scr = flat(s.v("scr_bank"), 0x0800)
     for k in range(n):
-        m.write_flat(0xFF80000 + k, k % 15)
+        m.write_flat(scr + k, (k * 7 + 3) & 0x7F)
+        m.write_flat(COLOUR + k, k % 15)
+    cy, cx = height // 2, 5
+    m[s.cell("io_cy")], m[s.cell("io_cx")] = cy, cx
+    s.call("cursor_show")                             # as main_loop shows it, idle
+    chars = [m.read_flat(scr + k) for k in range(n)]
     edit(s)
     fg = s.v("theme_fg")
     strip = (height - 2) * width
-    assert all(m.read_flat(0xFF80000 + k) == fg for k in range(strip))
-    top = max(0, s.v("repl_cur_y") - 2) * width          # the REPL rows shown
-    assert [m.read_flat(0xFF80000 + strip + k) for k in range(2 * width)] == \
+    assert all(m.read_flat(COLOUR + k) == fg for k in range(strip))
+    top = (cy - 2) * width                            # the REPL rows shown
+    assert [m.read_flat(COLOUR + strip + k) for k in range(2 * width)] == \
         [(top + k) % 15 for k in range(2 * width)]
+    s.keys(b"X")
     leave(s)
-    assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]
-
-
-def test_leaving_the_editor_keeps_the_undo(s):
-    """editor.md § Clipboard and line moves, Undo: nothing to undo after
-    the start; leaving the editor and coming back keeps it."""
-    assert s.v("ed_undo") == 0
-    load_source(s, b"AA\rBB\rCC")
-    edit(s)
-    s.keys(b"\x11\x11" + bytes([editor_clip.CUT]))   # the last line cut
-    assert source(s) == b"AA\rBB"
-    s.keys(b"\x03")
-    s.keys(b"\x03")
-    s.keys(bytes([editor_clip.UNDO]))
-    assert source(s) == b"AA\rBB\rCC"
-    assert (s.w("ed_cur_line"), s.v("ed_cur_col")) == (2, 0)
-
-
-@pytest.mark.parametrize("name,cap", CAPS)
-def test_spaces_before_the_seed_tab_stop_at_the_cap(s, name, cap):
-    """The reported scenario, from the seeded tab: HOME, then spaces."""
-    in_mode(s, name)
-    edit(s)
-    s.keys(b"\x13")                                   # HOME: before the seed tab
-    for _ in range(cap + 5):
-        s.keys(b" ")
-    k = cap // 8 * 8 - 1                               # the spaces that keep it ≤ cap
-    assert source(s) == b" " * k + b"\xa0"
-    assert raw(s, 0)[s.width - 1] != 0x3E
-
-
-# ── the screen save, the mode keys, scrolling ─────────────────────
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_the_repl_screen_is_saved_and_restored(s, name):
-    _, height = in_mode(s, name)
-    for k in range(height - 1):
-        s.type(f"? {k}")
-    before = s.rows()
-    cursor = (s.v("io_cy"), s.v("io_cx"))
-    edit(s)
-    s.keys(b"LDA #2\r" * 3)
-    leave(s)
-    assert s.rows() == before
-    assert (s.v("io_cy"), s.v("io_cx")) == cursor
+    assert [m.read_flat(scr + k) for k in range(n)] == chars
+    assert [m.read_flat(COLOUR + k) for k in range(n)] == [k % 15 for k in range(n)]
+    assert (s.v("io_cy"), s.v("io_cx")) == (cy, cx)
 
 
 def test_esc_mode_keys_switch_nothing_in_the_editor(s):
@@ -329,26 +296,6 @@ def test_esc_mode_keys_switch_nothing_in_the_editor(s):
     leave(s)
     s.mode("5")                                       # the REPL still switches
     assert s.height == 50
-
-
-@pytest.mark.parametrize("name", list(MODES))
-def test_scrolling_keeps_the_status_bar_and_the_context(s, name):
-    _, height = in_mode(s, name)
-    edit(s)
-    rows = height - 3
-    bar, ctx = s.row(height - 3), [s.row(height - 2), s.row(height - 1)]
-    s.keys(b"".join(b"L%d\r" % k for k in range(rows + 2)))
-    assert s.v("ed_top_line") == 3
-    assert s.row(0) == "        l3"                   # the seed tab, then L3
-    assert s.row(rows - 2) == f"        l{rows + 1}"
-    assert s.row(rows - 1) == ""                      # the new line: its tab
-    free = s.width - 7                                # the bar up to the position field
-    assert s.row(height - 3)[1:free] == bar[1:free]      # col 0: the dirty '*'
-    assert [s.row(height - 2), s.row(height - 1)] == ctx
-    for k in range(4):                                # back up past the top: scroll down
-        s.keys(b"\x91" * rows)
-    assert s.v("ed_top_line") == 0
-    assert s.row(0) == "        l0"
 
 
 # ── the assembler and warn_long_lines at LINE_MAX ─────────────────
@@ -372,38 +319,6 @@ def test_warn_long_lines_past_79(s, tab):
     assert not re.search(r";!long L1\b", text)
 
 
-# ── a mode change between visits ──────────────────────────────────
-
-def test_a_cursor_past_the_last_column_comes_back_on_entry(s):
-    """A cursor at col 68 (80 columns) is at its line's start when the
-    editor opens in 40 columns: on the screen, the line kept."""
-    edit(s)
-    s.keys(b"Y" * 60)
-    leave(s)
-    s.mode("4")
-    edit(s)
-    assert s.v("ed_cur_col") == 0
-    assert s.v("io_cx") == 0 and s.v("io_cy") == 0
-    assert source(s) == b"\xa0" + b"Y" * 60
-
-
-def test_a_cursor_below_the_last_row_comes_back_on_entry(s):
-    """A cursor on row 40 (80 x 50) makes its line the top when the
-    editor opens in 80 x 25."""
-    s.mode("5")
-    edit(s)
-    s.keys(b"".join(b"L%d\r" % k for k in range(40)))
-    assert s.w("ed_cur_line") == 40 and s.w("ed_top_line") == 0
-    leave(s)
-    s.mode("8")
-    edit(s)
-    assert s.w("ed_top_line") == 40
-    assert s.v("io_cy") == 0
-    assert s.row(0) == ""                             # line 40: its seed tab
-    s.keys(b"\x91")                                   # up: scrolls one line back
-    assert s.w("ed_top_line") == 39 and s.row(0) == "        l39"
-
-
 # ── the MEGA65's TAB key (TODO § Bugs › m65, fixed 2026-11-20) ──────
 
 def test_the_mega65_tab_key_inserts_the_real_tab(s):
@@ -424,15 +339,3 @@ def test_the_tab_key_does_nothing_at_the_prompt(s):
     plain = raw(s, cy)
     s.keys(bytes([0x14] * 2) + b"X" + bytes([0x09]) + b"Y")    # DEL x2, with TAB
     assert raw(s, cy) == plain
-
-
-# ── random key sequences against a line model (editor_seq.py, shared
-# with the c64; testing.md Principle 22) ─────────────────────────────
-
-import editor_seq                                  # noqa: E402
-
-
-@pytest.mark.parametrize("name,rows,lines,seed", [("80x25", 22, 40, 100), ("40x25", 22, 40, 101),
-                                                  ("80x50", 47, 80, 102)])
-def test_key_sequences(s, name, rows, lines, seed):
-    editor_seq.run(M65Ed(s, name, MODES[name][1] - 1), seed, lines, 200, rows)
