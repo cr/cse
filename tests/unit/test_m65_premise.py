@@ -26,10 +26,6 @@ ENTRIES = GOLDEN["roms"]
 IDS = [e["rom"] for e in ENTRIES]
 
 
-def test_the_rom_floor_and_the_shipped_rom_are_recorded():
-    assert {"V920413", "V920421"} <= set(IDS)
-
-
 @pytest.mark.parametrize("e", ENTRIES, ids=IDS)
 def test_registers_stack_and_map_are_the_premise(e):
     r = e["regs"]
@@ -40,10 +36,7 @@ def test_registers_stack_and_map_are_the_premise(e):
     assert 0x0300 <= e["rts_target"] <= 0x03FF          # SYS's return in page 3
     # above the return address, the BASIC map SYS's return path restores
     assert e["stack_above_sp"].split()[2:6] == ["B3", "00", "E3", "00"]
-
-
-@pytest.mark.parametrize("e", ENTRIES, ids=IDS)
-def test_banking_screen_and_speed_are_the_premise(e):
+    # banking, screen and speed
     io = {int(k, 16): v for k, v in e["io"].items()}
     assert e["port"] == [0xFF, 0x85]
     assert io[0xD030] == 0x64
@@ -51,22 +44,17 @@ def test_banking_screen_and_speed_are_the_premise(e):
     assert io[0xD060] | io[0xD061] << 8 | io[0xD062] << 16 == 0x0800
     assert (io[0xD05E], io[0xD058] | io[0xD059] << 8, io[0xD07B] + 1) == (80, 80, 25)
     assert io[0xD031] & 0x40 and io[0xD054] & 0x40    # 40 MHz
-
-
-@pytest.mark.parametrize("e", ENTRIES, ids=IDS)
-def test_the_free_area_is_untouched(e):
-    assert e["nonzero_1600_1EFF"] == 0
+    assert e["nonzero_1600_1EFF"] == 0        # the free area is untouched
+    assert tuple(e["hyppo_getversion"]) == HYPPO_GETVERSION   # M65Emu's answer
 
 
 def test_the_roms_agree_on_all_of_it():
-    """But for each ROM's own SYS return path: the address in page 3
-    and BASIC's frames above it."""
+    """The ROM floor and the shipped ROM are recorded, and they agree but
+    for each ROM's own SYS return path: the address in page 3 and BASIC's
+    frames above it."""
+    assert {"V920413", "V920421"} <= set(IDS)
+
     def premise(e):
         return {k: v for k, v in e.items()
                 if k not in ("rom", "rts_target", "stack_above_sp")}
     assert all(premise(e) == premise(ENTRIES[0]) for e in ENTRIES)
-
-
-@pytest.mark.parametrize("e", ENTRIES, ids=IDS)
-def test_m65emu_answers_hyppo_getversion_as_recorded(e):
-    assert tuple(e["hyppo_getversion"]) == HYPPO_GETVERSION

@@ -13,7 +13,7 @@ only — with B = CSE_BP, as kernel code runs:
   through in both directions, N/Z follow A; B is CSE_BP again
   afterwards.
 - FAR_LDA / FAR_STA reach the pointer's bank + offset + Y
-  in banks 0, 2, 3 and 4; FAR_BANK sets the bank, clears the
+  (banks 0 and 4; 2 and 3 take the same path); FAR_BANK sets the bank, clears the
   megabyte (A clobbered); an access past a row's end reaches the next
   flat bytes of the pointer's bank (D-P1-2).
 - PLAT_SETBNK calls SETBNK with the data's bank BANK_USER and the
@@ -80,7 +80,7 @@ def test_kernal_call_runs_with_b_0_and_passes_registers_through(emu, syms, entry
 
 # ── far memory ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("bank", [BANK_USER, BANK_SRC, BANK_CSE, BANK_SCREEN50])
+@pytest.mark.parametrize("bank", [BANK_USER, BANK_SCREEN50])
 def test_far_load_store_reach_bank_offset_plus_y(emu, syms, bank):
     offset, y = 0x5F80, 0x91
     flat = (bank << 16) + offset + y

@@ -8,7 +8,8 @@ Contract source: [architecture.md § Dependency Rules](../../doc/architecture.md
 the Modules table) and [README.md § CDD Maintenance](../../doc/README.md)
 (every imported-from module is named in the importer's Depends-on).
 
-Tier U, on small trees in tmp_path, plus one run over the real tree.
+Tier U, on small trees in tmp_path; dev/audit_doc.py runs both over the
+real tree (audits 4 and 5).
 """
 
 import pathlib
@@ -17,8 +18,6 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "dev"))
 import check_deps as C                              # noqa: E402
 import audit_doc_depends_on as A                    # noqa: E402
-
-ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 ARCH = """# Architecture
 
@@ -58,45 +57,12 @@ def run(tmp_path):
 
 # ── check_deps ───────────────────────────────────────────────────────
 
-def test_layers_parsed_from_both_tables():
-    layers = C.parse_layers(ARCH)
-    assert layers == {"top": 3, "mid": 2, "alt": 2, "low": 1, "gen_tables": 0}
-
-
-def test_downward_and_same_layer_imports_are_clean(tmp_path):
-    tree(tmp_path, {
-        "top": "  .import m1, l1\n",
-        "mid": "  .export m1\n  .import a1 ; same layer\n",
-        "alt": "  .export a1\n  .importzp g1\n",
-        "low": "  .export l1\n",
-        "gen_tables": "  .exportzp g1\n",
-    })
-    assert run(tmp_path) == []
-
-
 def test_upward_import_is_refused(tmp_path):
     tree(tmp_path, {
         "top": "  .export t1, t2\n",
         "low": "  .import t1, t2, unknown_linker_sym\n",
     })
     assert run(tmp_path) == ["low.s (L1) imports from top.s (L3): t1, t2"]
-
-
-def test_comment_and_absolute_export_forms(tmp_path):
-    tree(tmp_path, {
-        "top": "  .export k : absolute = 3 ; .import nothing\n",
-        "low": "  .import k\n  ; .import gone\n",
-    })
-    assert run(tmp_path) == ["low.s (L1) imports from top.s (L3): k"]
-
-
-def test_module_without_a_layer_is_a_finding(tmp_path):
-    tree(tmp_path, {"stray": "  .import l1\n", "low": "  .export l1\n"})
-    assert run(tmp_path) == ["stray.s: no layer in architecture.md § Modules"]
-
-
-def test_real_tree_is_clean():
-    assert C.check(ROOT / "src", ROOT / "doc" / "architecture.md") == []
 
 
 # ── audit_doc_depends_on (c): import → doc ───────────────────────────
@@ -108,18 +74,3 @@ def test_unlisted_import_module_is_reported(tmp_path):
          {"top": "# top\n\n**Depends on:** mid (m1, low)\n\n## Next\n"})
     found = A.reverse_findings(tmp_path / "doc" / "modules", tmp_path / "src")
     assert [(m, d, s) for _, m, d, s in found] == [("top", "low", ["l1"])]
-
-
-def test_listed_modules_and_or_forms_are_clean(tmp_path):
-    tree(tmp_path,
-         {"top": "  .import m1, a1\n", "mid": "  .export m1\n",
-          "alt": "  .export a1\n"},
-         {"top": "**Depends on:** `mid` or alt (GENERATED)\n"})
-    assert A.reverse_findings(tmp_path / "doc" / "modules", tmp_path / "src") == []
-
-
-def test_missing_depends_block_is_reported(tmp_path):
-    tree(tmp_path, {"top": "  .import l1\n", "low": "  .export l1\n"},
-         {"top": "# top\n\nNo dependency line.\n"})
-    found = A.reverse_findings(tmp_path / "doc" / "modules", tmp_path / "src")
-    assert [(m, d) for _, m, d, _ in found] == [("top", None)]

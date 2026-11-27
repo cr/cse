@@ -64,11 +64,8 @@ def listing(image):
 
 def test_the_bundle_is_the_seven_release_files(bundle):
     assert sorted(p.name for p in bundle.iterdir()) == sorted([*PRGS, *DISKS])
-
-
-@pytest.mark.parametrize("name", list(PRGS))
-def test_each_prg_is_its_release_build(bundle, name):
-    assert (bundle / name).read_bytes() == PRGS[name].read_bytes()
+    for name, build in PRGS.items():
+        assert (bundle / name).read_bytes() == build.read_bytes(), name
 
 
 @pytest.mark.parametrize("image", list(DISKS))

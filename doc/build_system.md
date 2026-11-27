@@ -18,24 +18,21 @@
 | [`tests/c64emu.py`](../tests/c64emu.py) | implementation — C64 emulator class (C64Emu) |
 | [`tests/iec_drive.py`](../tests/iec_drive.py) | implementation — the virtual IEC drive C64Emu and M65Emu share (`Drive1541`, `IECBus`; `EmuBase.attach_drive()` puts one on a unit) |
 | [`tests/emu_base.py`](../tests/emu_base.py) | implementation — `EmuBase`, what C64Emu and M65Emu share: registers, run loops, word access, symbols, screen-code decoding, `run_steps()`, the interrupt scheduler and jiffy tick, `KeyMatrix` and the keyboard calls, `place_prg()` and `load_prg()` (placement with segment relocation), `screen_text()`, `set_cursor()`, `init_cse()`, `insert_text()` (the gap buffer seeded through `gb_insert`), PC traps (`add_trap()`), the virtual drives (`attach_drive()`, `detach_drive()`, `drive()`) |
-| [`tests/asm_dasm_runner.py`](../tests/asm_dasm_runner.py) | implementation — exhaustive asm_line / dasm_insn sweeps on py65, or M65Emu for the m65 set (output + cycles) |
-| [`dev/capture_golden.py`](../dev/capture_golden.py) | implementation — records the asm/dasm golden files from a known-good tree |
-| [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `asm_dasm_<cpu set>.json`, one per CPU set, by `dev/capture_golden.py`; `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
-| [`tests/unit/test_golden_asm_dasm.py`](../tests/unit/test_golden_asm_dasm.py) | test contract — behaviour and speed against the golden files (TODO § M65, gates 2–3) |
+| [`tests/asm_dasm_runner.py`](../tests/asm_dasm_runner.py) | implementation — the asm_line / dasm_insn runners on py65, or M65Emu for the m65 set, and the listing oracle the instruction-set sweeps use |
+| [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
 | [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within their budgets in 256-byte blocks (TODO § M65, gate 1); each C64 build's runtime start at or above its floor ([§ Size gate](#size-gate)) |
 | [`tests/unit/test_build_freshness.py`](../tests/unit/test_build_freshness.py) | test contract — no test runs on a stale binary: the PRG fixtures always run `make`, objects depend on their includes, bundles on `src/*.inc` |
-| [`tests/unit/test_clean_build.py`](../tests/unit/test_clean_build.py) | test contract — a fresh `git worktree` of `HEAD` builds with one `make release` (no re-run) |
-| [`tests/integration/test_release_bundle.py`](../tests/integration/test_release_bundle.py) | test contract — the release bundle as `make bundle` builds it: the seven files, each PRG its release build, each disk's name and files ([§ The release bundle](#the-release-bundle)) |
+| [`tests/unit/test_clean_build.py`](../tests/unit/test_clean_build.py) | test contract — no pattern rule's order-only directory ends in `/` (the cause of a second `make` on make 3.81; the fresh-worktree build is a [Release pre-flight](#release-pre-flight) item) |
+| [`tests/integration/test_release_bundle.py`](../tests/integration/test_release_bundle.py) | test contract — the release bundle as `make bundle` builds it: the seven files, each PRG its release build, each disk's name, id and files, `autoboot.c65` first on the D81 ([§ The release bundle](#the-release-bundle)) |
 | [`tests/integration/test_release_smoke.py`](../tests/integration/test_release_smoke.py) | test contract — the release 6510 PRG boots from `SYS 2061` to the main loop and shows its splash |
-| [`tests/unit/test_makefile_guards.py`](../tests/unit/test_makefile_guards.py) | test contract — `make release` / `debug PLATFORM=m65` build the m65-45gs02 PRG through `src/m65_cse.cfg`; `make release` / `disk PLATFORM=m65` write the D81 with `c1541`, the PRG as `autoboot.c65`; `make release` writes the D64 with the exomizer builds as `cse` and `cse-6502`; `make run PLATFORM=m65` (and `TARGET=m65`) starts `$(XMEGA65)` with the release PRG and the D81 on unit 8, not VICE; `make size PLATFORM=m65` reports the m65 PRG; an unknown platform is refused, and an unknown C64 CPU; each m65 region is bounded and an overflow fails the link; the C64 configs' KHIGH area (`$EF93`, to the vectors) with KDATA then KCODE, the KBSS blocks packed below it and `REPL_SCREEN` under the I/O; `-DINTROSPECT` only with `INTROSPECT=1` |
+| [`tests/unit/test_makefile_guards.py`](../tests/unit/test_makefile_guards.py) | test contract — `make release` / `debug PLATFORM=m65` build the m65-45gs02 PRG through `src/m65_cse.cfg` in one link, `CPU` ignored, the D81 with the release; `make run TARGET=m65` starts `$(XMEGA65)` with the release PRG and the D81 on unit 8, not VICE; an unknown platform is refused, and the 65C02 as a C64 CPU; each m65 region below what lies above it; the C64 config's KHIGH area (KDATA then KCODE, to the vectors) above the KBSS blocks, which do not overlap, and `REPL_SCREEN` under the I/O; `-DINTROSPECT` only with `INTROSPECT=1` |
 | [`tests/integration/test_m65_roms.py`](../tests/integration/test_m65_roms.py) | test contract — the verified MEGA65 ROMs (§ MEGA65 ROM): with any M65Emu snapshot present, each verified ROM has one, of the current snapshot format |
 | [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the m65 PRG boots to `_main` in xmega65 on each ROM, the installed machine M65Emu's `install_prg()` makes; `typed_run`, the typed-key loop most typed Tier X tests share |
 | [`tests/unit/test_build_parity.py`](../tests/unit/test_build_parity.py) | test contract — bundle `PROD_DEFS` equal the Makefile's `-D` sets (the CMOS mode has no Makefile build) |
-| [`tests/unit/test_mnemonic_tables.py`](../tests/unit/test_mnemonic_tables.py) | test contract — the profile-row model of `dev/mnemonic_tables.py` |
-| [`tests/unit/test_dasm_tables.py`](../tests/unit/test_dasm_tables.py) | test contract — the disassembler model of `dev/dasm_tables.py` |
+| [`tests/unit/test_mnemonic_tables.py`](../tests/unit/test_mnemonic_tables.py) | test contract — each CPU set's mnemonic keys, the 6502 PRG's `oplen_tbl`, the hash seed's independence |
 | [`tests/m65emu/`](../tests/m65emu/) | implementation — M65Emu, the m65 harness: `MPU45GS02` (`mpu45gs02.py`), its decode table from the compendium fixture (`isa.py`), the CPU golden-file format (`golden.py`), `M65Memory` (`memory.py`), the devices — DMA controller, keyboard queue, CIA1 matrix port, VIC interrupt latch, CIA2 interrupt control, the Hypervisor traps (`devices.py`) —, the `M65Emu` harness, its per-ROM snapshot loading, the run premise (`enter_premise`, `run_premise`) and the m65 PRG's installed machine (`install_prg`) (`harness.py`), the raw-byte macros as the CPU decodes them (`m45_ops.py`) ([testing.md § M65Emu](testing.md#m65emu--the-m65-integration-harness)) |
 | [`tests/xmega65.py`](../tests/xmega65.py) | implementation — the xmega65 driver (headless start on a cloned SD image, optionally with a given ROM on it and a PRG it runs or a D81 it autoloads; uartmon commands; typing through the `ADDKEY` driver, `addkeys()`, and one key until it is taken, `type_key()`; a breakpoint hit in a given base page, `run_to_page()`; the mounted D81 read back, `mounted_d81()`; why Tier X cannot run here, `missing()`) for Tier X and the M65Emu recordings |
-| [`tests/unit/test_xmega65.py`](../tests/unit/test_xmega65.py) | test contract — the driver's pure parts: the FAT partition's offset from the clone's MBR, the start arguments with a ROM, a PRG and a D81, `run_to`'s registers at the hit, the `ADDKEY` driver's code |
+| [`tests/unit/test_xmega65.py`](../tests/unit/test_xmega65.py) | test contract — the driver's `run_to`: the registers at the hit |
 | [`dev/capture_m65_golden.py`](../dev/capture_m65_golden.py) | implementation — records `m65_cpu.json` in xmega65 |
 | [`dev/capture_m65_state.py`](../dev/capture_m65_state.py) | implementation — records M65Emu's post-boot snapshot for a given ROM and its reference runs from xmega65 into `build/m65_state/<ROM>/`, refusing a booted ROM other than the one given (default `rom/mega65.rom`) (run by hand; holds the ROM, never committed) |
 | [`dev/capture_m65_dma.py`](../dev/capture_m65_dma.py) | implementation — records `m65_dma.json` (DMA jobs as xmega65 runs them) |
@@ -46,18 +43,16 @@
 | [`dev/capture_m65_mem.py`](../dev/capture_m65_mem.py) | implementation — records `m65_mem.json` (the CPU view's translation per banking state) in xmega65 |
 | [`tests/fixtures/m65_keys.json`](../tests/fixtures/m65_keys.json) | dependency — the PETSCII the MEGA65's typing queue presents for its keys and `$D60A`'s modifier bits, from xemu's hardware tables (the monitor cannot type a key, so no recording); the REPL and editor suites type with it; back-link-exempt (JSON) |
 | [`tests/fixtures/mega65_instruction_set.csv`](../tests/fixtures/mega65_instruction_set.csv) | dependency — the MEGA65 compendium's instruction tables (bbbc64's `dev/mega65_opcode_extract.py` output, copied unchanged); `MPU45GS02`'s decoder source; back-link-exempt (CSV) |
-| [`tests/unit/test_mpu45gs02.py`](../tests/unit/test_mpu45gs02.py) | test contract — `MPU45GS02` against the fixture, the 45GS02-specific behaviour and every case of `m65_cpu.json` |
+| [`tests/unit/test_mpu45gs02.py`](../tests/unit/test_mpu45gs02.py) | test contract — the decoder against the fixture, every case of `m65_cpu.json`, the MAP latch, refusals and clean mode |
 | [`tests/unit/test_m65emu_harness.py`](../tests/unit/test_m65emu_harness.py) | test contract — the M65Emu harness without a snapshot: `jsr`, `run_until`, registers, `load_prg` into bank 0, `screen_text`, the I/O log, `restore()`, `load_snapshot()` refusing a missing or outdated snapshot, the per-ROM snapshot directories |
 | [`tests/integration/test_m65_editor.py`](../tests/integration/test_m65_editor.py) | test contract — M65Emu against `m65_editor.json`: the recorder's own probes, run on M65Emu with each snapshot's ROM, answer as xmega65 recorded |
 | [`tests/integration/test_m65emu.py`](../tests/integration/test_m65emu.py) | test contract — M65Emu on the real MEGA65 KERNAL: the reference runs (`CHROUT`, the DMA scroll) match xmega65's, `GETIN` reads injected keys, and the parity calls reach the KERNAL — the jiffy tick's frame work, STOP through the matrix, RESTORE's NMI, `PLOT`; the virtual IEC drive behind the KERNAL's jump table — `OPEN` · `CHKIN` · `CHRIN`, `LOAD`, an absent unit failing without a hang (skipped without the snapshot) |
 | [`tests/unit/test_m65dma.py`](../tests/unit/test_m65dma.py) | test contract — the DMA controller against every job of `m65_dma.json`, plus snapshot restore and the modes that raise |
 | [`tests/unit/test_m65devices.py`](../tests/unit/test_m65devices.py) | test contract — the keyboard queue and `inject_key()`, the CIA1 matrix port, the VIC interrupt latch (`$D019`) and the CIA2 interrupt register (`$DD0D`) against `m65_latches.json`, the Hypervisor traps, device claims and the unmodelled-I/O log |
 | [`tests/unit/test_m65memory.py`](../tests/unit/test_m65memory.py) | test contract — `M65Memory` against every state of `m65_mem.json`, plus colour RAM, ROM protection, the CPU port, the page-table triggers and `MAP` run on `MPU45GS02` |
-| [`tests/integration/test_c64emu.py`](../tests/integration/test_c64emu.py) | test contract — exercises the C64Emu harness itself (construction, banking, `jsr`, the KERNAL buffer, `PLOT`, `GETIN`, screen access) |
-| [`tests/unit/test_c64emu_disk.py`](../tests/unit/test_c64emu_disk.py) | test contract — C64Emu's virtual IEC drive: the `Drive1541` model (channels, commands, status, directory, the D64 reader) and the drive under the real KERNAL (`OPEN`/`CHKIN`/`CHRIN`/`CHKOUT`/`CHROUT`/`CLOSE`/`LOAD`/`SAVE`), `add_trap()` |
+| [`tests/integration/test_c64emu.py`](../tests/integration/test_c64emu.py) | test contract — the harness's silent-failure guards: a user program's CHROUT on the screen, OPEN on the empty IEC bus fails at once; `VERSION_STR` |
+| [`tests/unit/test_c64emu_disk.py`](../tests/unit/test_c64emu_disk.py) | test contract — C64Emu's virtual IEC drive: the directory's bytes as a 1541 sends them, and the empty bus under the real KERNAL (device not present, `CHKIN` hangs); the rest of the model runs under CSE's disk tests |
 | [`tests/integration/test_c64emu_banking.py`](../tests/integration/test_c64emu_banking.py) | test contract — `$01` banking + KERNAL/BASIC ROM mapping, the I/O apart from the RAM under it |
-| [`tests/integration/test_c64emu_cia.py`](../tests/integration/test_c64emu_cia.py) | test contract — C64-only: the matrix hidden under the character ROM (CHAREN=0) |
-| [`tests/integration/test_c64emu_interrupts.py`](../tests/integration/test_c64emu_interrupts.py) | test contract — C64-only: the interrupt vector fetched through the banking |
 | [`tests/integration/test_c64emu_jiffy.py`](../tests/integration/test_c64emu_jiffy.py) | test contract — C64-only: the jiffy tick makes the C64 KERNAL count `$A0`–`$A2` |
 | [`tests/integration/test_emu_parity.py`](../tests/integration/test_emu_parity.py) | test contract — what `C64Emu` and `M65Emu` share (`emu_base.py`): interrupt scheduler, jiffy tick, keyboard matrix, RESTORE, key injection, `load_prg()` relocation, `set_cursor()`, `init_cse()` — parametrised over both |
 | `rom/kernal_cbm.bin` | dependency — stock C64 KERNAL ROM (not committed; see `.gitignore`) |
@@ -67,18 +62,18 @@
 | [`rom/kernal_mega.bin`](../rom/kernal_mega.bin) | dependency — Open ROMs KERNAL, C64 (generic) build, pinned (committed); back-link-exempt (binary) |
 | [`rom/basic_mega.bin`](../rom/basic_mega.bin) | dependency — Open ROMs BASIC, C64 (generic) build, pinned (committed); back-link-exempt (binary) |
 | [`rom/chargen_mega.bin`](../rom/chargen_mega.bin) | dependency — Open ROMs character ROM (PXL font 2.3), pinned (committed); back-link-exempt (binary) |
-| [`tests/unit/test_open_roms.py`](../tests/unit/test_open_roms.py) | test contract — the committed C64 Open ROMs are the pinned upstream files |
+| [`tests/unit/test_open_roms.py`](../tests/unit/test_open_roms.py) | test contract — the committed Open ROMs (the C64 set and the MEGA65 image) are the pinned upstream files |
 | `rom/mega65.rom` | dependency — the MEGA65 ROM xmega65 uses (not committed; copied by `make m65-rom`) |
 | [`rom/mega65_open.rom`](../rom/mega65_open.rom) | dependency — MEGA65 Open ROMs, MEGA65 build, pinned upstream commit (committed; C64 mode only, see [rom/README.md](../rom/README.md#mega65-roms)); back-link-exempt (binary) |
 | [`dev/find_m65_rom.py`](../dev/find_m65_rom.py) | implementation — finds the MEGA65 ROM in xmega65's data directory and copies it to `rom/mega65.rom` (`make m65-rom`) |
-| [`tests/unit/test_find_m65_rom.py`](../tests/unit/test_find_m65_rom.py) | test contract — the MEGA65 ROM discovery: search order, acceptance, copy; the committed Open ROM's pin |
+| [`tests/unit/test_find_m65_rom.py`](../tests/unit/test_find_m65_rom.py) | test contract — the MEGA65 ROM discovery: acceptance, the copy kept current, the booted ROM checked against it |
 | [`dev/instruction_set.py`](../dev/instruction_set.py) | implementation — authoritative opcode database; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/hashes.py`](../dev/hashes.py) | implementation — hash function definitions; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/size_report.py`](../dev/size_report.py) | implementation — binary size analysis |
 | [`dev/m65_autoboot.py`](../dev/m65_autoboot.py) | implementation — the m65 D81's boot stub: `autoboot.bas` (BASIC 65 text) for a theme code, the twelve colours by the palette's rules ([§ The m65 builds](#the-m65-builds), *Distribution*) |
 | [`dev/size_trend.py`](../dev/size_trend.py) | implementation — every release build, module by module, against the last CDD Code Review's baseline; its triggers ([§ Size gate](#size-gate), *Size trend*) |
 | [`dev/size_baseline.json`](../dev/size_baseline.json) | generated — the baseline, by `make size-baseline` at a Code Review round's close; back-link-exempt (JSON) |
-| [`tests/unit/test_size_trend.py`](../tests/unit/test_size_trend.py) | test contract — the size trend's thresholds and the baseline's builds |
+| [`tests/unit/test_size_trend.py`](../tests/unit/test_size_trend.py) | test contract — the size trend's thresholds |
 | [`dev/od65_syms.py`](../dev/od65_syms.py) | implementation — od65-based symbol extraction from .o files |
 | [`dev/scs_analysis.py`](../dev/scs_analysis.py) | implementation — SCS (shortest common superstring) analysis of CSE's string catalogue; standalone, not part of the build |
 | [`dev/scs_pack.py`](../dev/scs_pack.py) | implementation — SCS packer for CSE's string catalogue; standalone, not part of the build |
@@ -98,13 +93,12 @@
 | [`dev/audit_doc_numbers.py`](../dev/audit_doc_numbers.py) | implementation — doc audit: numerical claims against the code |
 | [`dev/audit_doc_owned_files.py`](../dev/audit_doc_owned_files.py) | implementation — the ownership audit (CDD Maintenance item 2, [README.md § Ownership](README.md#ownership)) |
 | [`dev/check_deps.py`](../dev/check_deps.py) | implementation — layer checker: every src import goes to the same or a lower layer of architecture.md's Modules table |
-| [`tests/unit/test_check_deps.py`](../tests/unit/test_check_deps.py) | test contract — the layer checker and the Depends-on audit's import → doc direction, on small trees and the real tree |
-| [`tests/unit/test_audit_owned_files.py`](../tests/unit/test_audit_owned_files.py) | test contract — the ownership audit on small trees: completeness, uniqueness, directory rows, back-links, exemptions, local-file rows |
+| [`tests/unit/test_check_deps.py`](../tests/unit/test_check_deps.py) | test contract — the layer checker and the Depends-on audit's import → doc direction each catch a violation, on small trees |
+| [`tests/unit/test_audit_owned_files.py`](../tests/unit/test_audit_owned_files.py) | test contract — the ownership audit on a clean tree and a planted one: an unclaimed file, two owners, a missing or wrong back-link |
 | [`dev/audit_doc_structure.py`](../dev/audit_doc_structure.py) | implementation — doc audit: tone and structure (CDD Maintenance item 1) |
 | [`dev/audit_doc_symbols.py`](../dev/audit_doc_symbols.py) | implementation — doc audit: code symbols named in docs exist |
 | [`dev/audit_phase_markers.py`](../dev/audit_phase_markers.py) | implementation — historical-marker sweep (CDD Maintenance item 9) |
-| [`dev/audit_test_only.py`](../dev/audit_test_only.py) | implementation — exported symbols no product source names, with the exemption list (CDD Maintenance item 7; [testing.md § Test-only surface](testing.md#test-only-surface)) |
-| [`tests/unit/test_audit_test_only.py`](../tests/unit/test_audit_test_only.py) | test contract — no test-only surface in `src/`; the audit sees past a definition and an export |
+| [`dev/audit_test_only.py`](../dev/audit_test_only.py) | implementation — exported symbols no product source names, with the exemption list (CDD Maintenance item 7; [testing.md § Test-only surface](testing.md#test-only-surface)); gating audit 7 of `dev/audit_doc.py` |
 | [`dev/probe_chrout_repeated.py`](../dev/probe_chrout_repeated.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): where CHROUT lands output rows after an `LDTB1` reset |
 | [`dev/probe_chrout_zp.py`](../dev/probe_chrout_zp.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): which KERNAL ZP bytes CHROUT mutates |
 | [`dev/probe_ldtb1_encoding.py`](../dev/probe_ldtb1_encoding.py) | implementation — investigation probe, run by hand against the real KERNAL (not a test): what the KERNAL puts in `LDTB1` after its init |
@@ -207,8 +201,9 @@ named without a trailing slash: with a trailing slash, GNU make 3.81
 (macOS's `/usr/bin/make`) stops matching the pattern rule once the
 first object's recipe has created the directory, and every later
 object fails with "No rule to make target".
-`tests/unit/test_clean_build.py` builds a fresh `git worktree` of
-`HEAD` once.
+`tests/unit/test_clean_build.py` reads the Makefile for a pattern
+rule whose order-only directory ends in `/`; the fresh `git worktree`
+build itself is a [Release pre-flight](#release-pre-flight) item.
 
 ### The ld65 load/run split
 
@@ -449,7 +444,7 @@ No target has a 65C02.  The assembler and the disassembler keep a
 {6502, 65C02}, its generated table blocks and its `CMOS_SUPPORT`
 paths, built only as test bundles (`asm_core`, `dasm`, `mn7`,
 `asm_src`; [testing.md § conftest bundles](testing.md#conftest-bundles))
-and held to its golden file like every set.  No PRG, budget or hash
+and held to the instruction-set sweep like every set.  No PRG, budget or hash
 belongs to it; the platform modules (the debugger, the REPL, the
 platform layer) have no 65C02 paths.
 
@@ -672,23 +667,12 @@ and, for the help text, [help.md](modules/help.md).
 
 ### Golden files
 
-`tests/fixtures/golden/asm_dasm_<cpu set>.json` record, per CPU set,
-what every instruction assembles to, how every opcode lists under
-every `asm_cpu`, and the cycles of each case (`dev/capture_golden.py`):
-py65's for the C64 sets, `MPU45GS02`'s — one per instruction — for the
-m65 set (`asm_dasm_45gs02.json`; M65Emu has no cycle model, so the
-m65 speed gate is an instruction-count gate; the
-45GS02's instructions include the prefixed forms, its listing every
-prefix sequence the peel accepts).  `test_golden_asm_dasm.py` holds the
-current source to them: identical output, total cycles no higher, no
-case more than 10 % slower.  They are re-recorded only by a commit
-that deliberately changes what a build assembles or lists, or what
-it costs — never to make a refactor pass; that commit states the
-reason and the measured cycle change.  A file is recorded on the
-working tree before that commit is made, so its `source_rev` names
-the HEAD it was recorded on, with `-dirty` marking the uncommitted
-changes the carrying commit then makes (a size-budget commit may land
-between the two; `dev/capture_golden.py`).
+The instruction set is held by sweeps, not golden files: for each CPU
+set `test_dasm` / `test_dasm_m65` list every opcode (every prefix
+sequence the 45GS02's peel accepts), check the listing against
+`dev/instruction_set.py` and assemble it back to the same bytes;
+`test_opcode_lookup` and `test_a_row_the_lower_cpu_lacks_is_refused_there`
+hold the refusals.  Cycle counts are not a contract and have no gate.
 
 The m65 harness has golden files of its own, recorded in xmega65
 (each recorder needs xmega65 and a configured MEGA65 SD image):
@@ -814,22 +798,30 @@ every pull request, every `v*` tag and on demand
 ## Release pre-flight
 
 Before a tag without an `-rc` suffix — a public release — every item
-holds; an `-rc` tag needs the first four.
+holds; an `-rc` tag needs the first five.
 
 1. `python3 dev/audit_doc.py --quiet` reports every gating audit
    clean (required, not recommended, for a release tag).
 2. The full suite passes (`pytest -q`, and `pytest tests/emulator` on
    both verified ROMs for a release with an m65 build).
-3. `LICENSE` is present (the GPL-3.0 text) and the README's
+3. A fresh tree builds in one make, on macOS's make 3.81: `git
+   worktree add --detach /tmp/cse-wt HEAD`, then `make release
+   PYTHON=<the virtualenv's python>` there succeeds on its first run
+   with no "No rule to make target" ([§ Main build
+   pipeline](#main-build-pipeline), *Clean builds*); `git worktree
+   remove --force /tmp/cse-wt` after.  The suite checks only the one
+   known cause (test_clean_build.py); CI's GNU make 4 would not show
+   a make-3.81-only failure.
+4. `LICENSE` is present (the GPL-3.0 text) and the README's
    § License names the right author and year; every
    committed binary has its provenance documented, as
    [`rom/README.md`](../rom/README.md) does for the ROMs.
-4. The user-facing examples (the root `README.md`,
+5. The user-facing examples (the root `README.md`,
    [assembler_syntax.md](assembler_syntax.md)) use only workspace or
    KERNAL addresses, never CSE's own runtime image
    ([memory_design.md](memory_design.md); CDD Maintenance item 8,
    *Semantic verification*).
-5. The release candidates' tags are pushed, and the release page
+6. The release candidates' tags are pushed, and the release page
    carries the release bundle ([§ The release bundle](#the-release-bundle)):
    the CI's draft release of the tag, checked and published by hand.
 

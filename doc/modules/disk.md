@@ -8,7 +8,7 @@
 |------|------|
 | [`src/disk.s`](../../src/disk.s) | implementation |
 | [`tests/integration/test_disk.py`](../../tests/integration/test_disk.py) | test contract — every export on the real PRG: with no drive (error codes, no file left open, no hang) and on a virtual 1541 (transfers, status, directory) |
-| [`tests/integration/test_m65_disk.py`](../../tests/integration/test_m65_disk.py) | test contract — the same on the m65 PRG, on IEC unit 10 (§ On m65): `$` into `DIR_BUF` with the program region untouched, the header in each mode's bank, PRG / SEQ load and save, `s` / `l` typed |
+| [`tests/integration/test_m65_disk.py`](../../tests/integration/test_m65_disk.py) | test contract — the same on the m65 PRG, on IEC unit 10 (§ On m65): `$` into `DIR_BUF` with the program region untouched and its info lines in the info colour, the header in the 80×50 screen's bank, PRG / SEQ load and save, `s` / `l` typed; what goes through the MEGA65 KERNAL's serial and file code on every ROM, the rest on the newest |
 | [`tests/emulator/test_m65_d81.py`](../../tests/emulator/test_m65_d81.py) | test contract (Tier X) — the D81 through CBDOS (unit 8) in xmega65: the prompt, `$` as `c1541 -list`, PRG `s` / `l`, the source `s`, the display's font kept (§ On m65) |
 
 **Test coverage** — Tier I on the real PRG (`test_disk.py`).  With no
@@ -22,7 +22,8 @@ every export runs its transfer through the KERNAL for real:
 `disk_save_prg` (header + payload, `@:` replace), `disk_load_seq` /
 `disk_save_seq` (bytes, line and byte counts, missing and empty
 files), `floppy_read_status`, `list_directory`
-(header, entries, blocks free, other devices, a D64 image).  The REPL
+(header, entries, blocks free, other devices, STOP, the workspace
+kept).  The REPL
 commands over them (`l`, `s`, `$`) are tested in
 `test_repl_disk.py`.  On m65 the same contract runs on M65Emu on an
 IEC unit (`test_m65_disk.py`), and CBDOS on a D81 in xmega65

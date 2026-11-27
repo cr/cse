@@ -272,12 +272,13 @@ The REPL screen save (1000 B) is not here but under the I/O,
 | Vector shadows | main.s | `setup_interrupts` |
 
 The KBSS blocks are packed from `SYM_HEAP_END` ($EF00) up
-(platform.inc's constants; test_makefile_guards.py checks the
-packing).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
+(platform.inc's constants; test_makefile_guards.py checks that the
+KBSS blocks do not overlap).  **KHIGH** is one linker area in `c64_cse.cfg.in` (and
 `c64_trial.cfg`), `start = $EF93`, `size = $1067`, holding KDATA and
 then KCODE: the cold code has whatever room KDATA leaves, and either
-growing into the vectors fails the link (test_makefile_guards.py pins
-the area in both configs).  The 6510's KDATA is 681 B and the 6502's
+growing into the vectors fails the link (test_makefile_guards.py checks
+KHIGH ends at or below the vectors and starts above the KBSS blocks,
+in `c64_cse.cfg.in`).  The 6510's KDATA is 681 B and the 6502's
 400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; it holds
 3 116 B, 402 / 683 B free.
 

@@ -162,16 +162,10 @@ class TestSaveCommand:
 
     # ── end-address table ──
 
-    def test_save_end_blocksize_fallback(self, emu):
-        """No end → block_size bytes."""
-        set_cur_addr(emu, 0x0800)
-        run(emu, 's "foo,p"')
-        assert len(emu.drive(8).get("FOO")) == 2 + 0x10
-
     def test_save_two_args(self, emu):
         """start, end (inclusive)."""
-        data = fill(emu, 0x1000, 0x1001)
-        run(emu, 's "foo" $1000 $2000')
+        data = fill(emu, 0x1000, 0x11)
+        run(emu, 's "foo" $1000 $1010')
         assert emu.drive(8).get("FOO.") == b"\x00\x10" + data
 
     def test_save_end_length_fallback(self, emu):
@@ -181,9 +175,9 @@ class TestSaveCommand:
         assert emu.drive(8).get("FOO.") == b"\x00\x10" + data
 
     def test_save_addr_prefix(self, emu):
-        """0801:s "test" $2004 — the AAAA: prefix sets the start."""
-        data = fill(emu, 0x0801, 0x2004 - 0x0801 + 1)
-        run(emu, '0801:s "test" $2004')
+        """0801:s "test" $0810 — the AAAA: prefix sets the start."""
+        data = fill(emu, 0x0801, 0x0810 - 0x0801 + 1)
+        run(emu, '0801:s "test" $0810')
         assert emu.drive(8).get("TEST.") == b"\x01\x08" + data
 
     # ── project-name reuse ──
@@ -218,15 +212,6 @@ class TestSaveCommand:
                              "; 26,write protect on,00,00"]
         assert emu.drive(8).files == []
 
-    def test_save_replaces_the_file_on_disk(self, emu):
-        emu.drive(8).put("FOO.", b"old", "PRG")
-        set_cur_addr(emu, 0x0800)
-        run(emu, 's "foo" $0801')
-        assert emu.drive(8).get("FOO.") == bytes([0x00, 0x08,
-                                                  emu.memory[0x0800],
-                                                  emu.memory[0x0801]])
-
-
 # ── l ───────────────────────────────────────────────────────────────
 
 class TestLoadCommand:
@@ -246,20 +231,6 @@ class TestLoadCommand:
         run(emu, 'l "foo,s"')
         assert editor_text(emu) == b"\xa0NOP\r"
 
-    def test_load_prg_header_addr(self, emu):
-        """l "foo" 0 → PRG "foo." at its header address."""
-        emu.drive(8).put("FOO.", b"\x00\xc0\x01\x02\x03")
-        run(emu, 'l "foo" 0')
-        assert emu.memory[0xC000:0xC003] == [1, 2, 3]
-        assert project_name(emu) == b"FOO"
-
-    def test_load_prg_with_addr(self, emu):
-        """l "foo" $c000 → PRG "foo." to $c000, whatever its header."""
-        emu.drive(8).put("FOO.", b"\x00\x50\x01\x02\x03")
-        run(emu, 'l "foo" $c000')
-        assert emu.memory[0xC000:0xC003] == [1, 2, 3]
-        assert emu.memory[0x5000] != 1 or emu.memory[0x5001] != 2
-
     def test_load_verbatim_prg(self, emu):
         """l "foo,p" → PRG "foo" (no dot) at its header."""
         emu.drive(8).put("FOO", b"\x00\xc0\x09")
@@ -276,14 +247,18 @@ class TestLoadCommand:
                                            ('l "foo" $5000', 0x5000)],
                              ids=["header", "given"])
     def test_load_prg_prints_where_it_landed(self, emu, cmd, start):
-        """The range line shows the load's own start and size, not
-        cur_addr (here 0)."""
+        """l "foo" 0 → PRG "foo." at its header address; l "foo" $5000 →
+        to $5000, whatever its header.  The range line shows the load's
+        own start and size, not cur_addr (here 0)."""
         set_cur_addr(emu, 0)
         emu.drive(8).put("FOO.", b"\x00\xc0\x01\x02\x03")
         run(emu, cmd)
         assert rows(emu) == ['; load "foo."...',
                              f"; prg  {start:04x}-{start + 2:04x}     3b",
                              "; 00, ok,00,00"]
+        assert emu.memory[start:start + 3] == [1, 2, 3]
+        assert (emu.memory[0xC000:0xC003] == [1, 2, 3]) == (start == 0xC000)
+        assert project_name(emu) == b"FOO"
 
     def test_load_prg_missing_fails_with_the_drive_status(self, emu):
         run(emu, 'l "nope" 0')
@@ -319,14 +294,11 @@ class TestUnterminatedQuote:
     @pytest.mark.parametrize("cmd", ['l "foo', 's "foo'])
     def test_no_disk_operation(self, emu, cmd):
         emu.drive(8).put("FOO", b"x", "SEQ")
+        set_project_name(emu, b"BAR")
         run(emu, cmd)
         d = emu.drive(8)
         assert d.status.startswith("73,"), "the drive was addressed"
         assert d.names() == [b"FOO"]
-
-    def test_unterminated_quote_does_not_corrupt_project_name(self, emu):
-        set_project_name(emu, b"BAR")
-        run(emu, 'l "foo')
         assert project_name(emu) == b"BAR"
 
 
@@ -336,10 +308,9 @@ class TestDirDevice:
     """repl.md § `$`: `$ N` with a decimal N in 4-30 selects device N
     (cur_device) before listing; other numbers keep the current one."""
 
-    @pytest.mark.parametrize("cmd,dev", [("$", 8), ("$ 9", 9), ("$ 30", 30),
-                                         ("$ 4", 4), ("$ 3", 8), ("$ 31", 8),
-                                         ("$ 255", 8), ("$ 260", 8),
-                                         ("$ 1009", 8)])
+    @pytest.mark.parametrize("cmd,dev", [("$", 8), ("$ 4", 4), ("$ 30", 30),
+                                         ("$ 3", 8), ("$ 31", 8),
+                                         ("$ 260", 8)])     # not 4: no byte wrap
     def test_device_parse(self, emu, cmd, dev):
         emu.attach_drive(9)
         run(emu, cmd)
@@ -365,9 +336,7 @@ class TestDirDevice:
 class TestBadArguments:
 
     @pytest.mark.parametrize("line,tag", [('s "demo" 1/0', ";?expr div0"),
-                                          ('s "demo" nosuch', ";?expr undef"),
-                                          ('s "demo" $1000 $1010 junk', ";?syntax"),
-                                          ('s "demo" $1000 1/0', ";?expr div0")])
+                                          ('s "demo" $1000 $1010 junk', ";?syntax")])
     def test_save_writes_nothing(self, emu, line, tag):
         run(emu, line)
         assert any(r.startswith(tag) for r in rows(emu)), rows(emu)

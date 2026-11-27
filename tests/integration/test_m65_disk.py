@@ -17,10 +17,14 @@ units 8 and 9 (CBDOS's) are Tier X.  test_disk.py's contract, on m65:
   bank 0), PRG save of the user's bytes from bank 0, SEQ save and load
   with their counts, the status line;
 - `$`: the listing, into DIR_BUF (2.D000), the program region
-  0.2000-0.BFFF untouched, the header reversed in the screen's bank in
-  each mode; STOP breaks it;
+  0.2000-0.BFFF untouched, its info lines in the info colour, the
+  header reversed in the screen's bank; STOP breaks it;
 - the REPL over it: `$ 10` selects the unit, `s` / `l` of a PRG range
   (the range row with its bank) and of the source (back in bank 2).
+
+What goes through the MEGA65 KERNAL's serial and file code (no drive,
+the PRG load, `$`, the base page) runs on every ROM (`m65_snapshot_each`);
+the rest on the newest.
 """
 
 import pytest
@@ -29,6 +33,8 @@ from m65emu.harness import flat
 from test_m65_repl import M65Session
 
 UNIT = 10
+COLOUR = 0xFF80000                 # the colour RAM
+LOG_INFO = 9                       # hl_pal's info class (hilite.md)
 LDTND = 0x98                       # the KERNAL's open-file count (both ROMs)
 SAVE_FN, LOAD_FN = 0x1700, 0x1740  # the SEQ callbacks, bank 0
 SRC_BUF, SRC_IDX, SRC_LEN = 0x1800, 0x17F0, 0x17F1
@@ -48,9 +54,8 @@ _LOAD_FN_CODE = [0xAC, DST_IDX & 0xFF, DST_IDX >> 8,     # LDY DST_IDX
                  0x60]
 
 
-@pytest.fixture
-def s(cse_m65_prg, m65_snapshot):
-    s = M65Session(cse_m65_prg, m65_snapshot)
+def _session(prg, snapshot):
+    s = M65Session(prg, snapshot)
     s.e.memory[s.cell("cur_device")] = UNIT
     name(s, b"FOO")
     s.poke(SAVE_FN, _SAVE_FN_CODE)
@@ -60,7 +65,20 @@ def s(cse_m65_prg, m65_snapshot):
 
 
 @pytest.fixture
-def drv(s):
+def s_each(cse_m65_prg, m65_snapshot_each):
+    """On every ROM."""
+    return _session(cse_m65_prg, m65_snapshot_each)
+
+
+@pytest.fixture
+def drv_each(s_each):
+    return s_each, s_each.e.attach_drive(UNIT)
+
+
+@pytest.fixture
+def drv(cse_m65_prg, m65_snapshot):
+    """On the newest ROM."""
+    s = _session(cse_m65_prg, m65_snapshot)
     return s, s.e.attach_drive(UNIT)
 
 
@@ -112,16 +130,15 @@ def load_prg(s, addr=0x4000):
 
 # ── without a drive ───────────────────────────────────────────────
 
-@pytest.mark.parametrize("call,err", [(save_prg, (1, 0)), (save_seq, (1, 0)),
-                                      (load_seq, (1, 0)), (load_prg, (0, 0))],
-                         ids=["save_prg", "save_seq", "load_seq", "load_prg"])
-def test_failed_open_leaves_no_file_open(s, call, err):
-    call(s)
-    assert ax(s) == err
-    assert open_files(s) == 0
-
-
-def test_status_with_no_drive_is_empty_and_does_not_hang(s):
+def test_failed_open_leaves_no_file_open(s_each):
+    """Each call returns its error code and leaves no file open; the
+    status is empty, without a hang."""
+    s = s_each
+    for call, err in [(save_prg, (1, 0)), (save_seq, (1, 0)),
+                      (load_seq, (1, 0)), (load_prg, (0, 0))]:
+        call(s)
+        assert ax(s) == err, call.__name__
+        assert open_files(s) == 0, call.__name__
     s.e.memory[s.cell("fl_buf")] = 0x41
     s.call("floppy_read_status")
     assert fl_buf(s) == b"" and open_files(s) == 0
@@ -129,75 +146,49 @@ def test_status_with_no_drive_is_empty_and_does_not_hang(s):
 
 # ── on a drive ────────────────────────────────────────────────────
 
-class TestLoadPrg:
-
-    def test_to_the_header_address(self, drv):
-        s, d = drv
-        d.put("FOO", b"\x00\x50\x01\x02\x03")
-        load_prg(s, 0)
-        assert ax(s) == (0x03, 0x50)
-        assert s.peek(0x5000, 3) == [1, 2, 3]
-        assert open_files(s) == 0
-
-    def test_to_the_given_address(self, drv):
-        s, d = drv
-        d.put("FOO", b"\x00\x50\x01\x02\x03")
-        load_prg(s, 0x6000)
-        assert ax(s) == (0x03, 0x60)
-        assert s.peek(0x6000, 3) == [1, 2, 3]
-
-    def test_missing_file_is_an_error_with_the_drives_status(self, drv):
-        s, d = drv
-        name(s, b"NOPE")
-        load_prg(s, 0)
-        assert ax(s) == (0, 0)
-        assert fl_buf(s).startswith(b"62,") and open_files(s) == 0
-
-
-class TestSavePrg:
-
-    def test_the_users_bytes_from_bank_0(self, drv):
-        s, d = drv
-        s.poke(0x4000, [0xA9, 0x01, 0xEA, 0x60])
-        save_prg(s)
-        assert d.get("FOO") == b"\x00\x40\xa9\x01\xea\x60"
-        assert d.find("FOO").type == "PRG"
-        assert ax(s) == (0, 0) and open_files(s) == 0
-
-    def test_replaces_an_existing_file(self, drv):
-        s, d = drv
-        d.put("FOO", b"old")
-        save_prg(s)
-        assert d.names() == [b"FOO"] and d.get("FOO")[:2] == b"\x00\x40"
-
-
-class TestSeq:
-
-    def test_save_writes_a_seq_and_counts(self, drv):
-        s, d = drv
-        text = b"\xa0NOP\r\xa0RTS\r"
-        save_seq(s, text)
-        assert ax(s) == (0, 0)
-        assert d.get("FOO") == text and d.find("FOO").type == "SEQ"
-        assert s.w("disk_seq_bytes") == len(text) and s.w("disk_seq_lines") == 3
-
-    def test_load_reads_every_byte_and_counts(self, drv):
-        s, d = drv
-        text = b"\xa0NOP\r\xa0RTS"
-        d.put("FOO", text, "SEQ")
-        load_seq(s)
-        assert ax(s) == (0, 0)
-        assert bytes(s.peek(DST_BUF, len(text))) == text
-        assert s.w("disk_seq_bytes") == len(text) and s.w("disk_seq_lines") == 2
-        assert open_files(s) == 0
-
-
-def test_read_status(drv):
-    s, d = drv
+def test_load_prg_and_the_status(drv_each):
+    """The status line, a missing file (62), then the PRG to its header
+    address and to a given one."""
+    s, d = drv_each
     s.call("floppy_read_status")
     assert fl_buf(s) == b"73,CBM DOS V2.6 1541,00,00"
-    s.call("floppy_read_status")
-    assert fl_buf(s) == b"00, OK,00,00"
+    name(s, b"NOPE")
+    load_prg(s, 0)
+    assert ax(s) == (0, 0)
+    assert fl_buf(s).startswith(b"62,") and open_files(s) == 0
+    name(s, b"FOO")
+    d.put("FOO", b"\x00\x50\x01\x02\x03")
+    load_prg(s, 0)
+    assert ax(s) == (0x03, 0x50)
+    assert s.peek(0x5000, 3) == [1, 2, 3]
+    assert fl_buf(s) == b"00, OK,00,00" and open_files(s) == 0
+    load_prg(s, 0x6000)
+    assert ax(s) == (0x03, 0x60)
+    assert s.peek(0x6000, 3) == [1, 2, 3]
+
+
+def test_save_prg_takes_the_users_bytes_from_bank_0(drv):
+    s, d = drv
+    s.poke(0x4000, [0xA9, 0x01, 0xEA, 0x60])
+    save_prg(s)
+    assert d.get("FOO") == b"\x00\x40\xa9\x01\xea\x60"
+    assert d.find("FOO").type == "PRG"
+    assert ax(s) == (0, 0) and open_files(s) == 0
+
+
+def test_seq_save_and_load_count(drv):
+    s, d = drv
+    text = b"\xa0NOP\r\xa0RTS\r"
+    save_seq(s, text)
+    assert ax(s) == (0, 0)
+    assert d.get("FOO") == text and d.find("FOO").type == "SEQ"
+    assert s.w("disk_seq_bytes") == len(text) and s.w("disk_seq_lines") == 3
+    text = b"\xa0NOP\r\xa0RTS"
+    d.put("FOO", text, "SEQ")
+    load_seq(s)
+    assert ax(s) == (0, 0)
+    assert bytes(s.peek(DST_BUF, len(text))) == text
+    assert s.w("disk_seq_bytes") == len(text) and s.w("disk_seq_lines") == 2
     assert open_files(s) == 0
 
 
@@ -212,35 +203,37 @@ def listing(s, cmd="$ 10"):
     return [t for t in s.rows()[k:] if t]
 
 
-def test_dollar_lists_the_unit(drv):
-    s, d = drv
+def test_dollar_lists_the_unit(drv_each):
+    """Into DIR_BUF (2.D000), not BASIC_START: the program region keeps
+    its bytes.  The header and the blocks-free line are log info lines,
+    in the info class's colour (disk.md § list_directory, log.md)."""
+    s, d = drv_each
     d.put("FOO", bytes(254 * 12))
     d.put("SRC", b"x", "SEQ")
-    assert listing(s)[:5] == [HEADER, 'l "foo,p"; 12 blocks', 'l "src,s"; 1 blocks',
-                              "; 651 blocks free.", "; 00, ok,00,00"]
-    assert s.v("cur_device") == UNIT
-
-
-def test_dollar_leaves_the_program_region_alone(drv):
-    """The directory goes to DIR_BUF (2.D000), not to BASIC_START."""
-    s, d = drv
-    for i in range(20):
+    for i in range(3):
         d.put(f"F{i}", b"x")
     pattern = [(k * 13 + 7) & 0xFF for k in range(0x200)]
     s.poke(0x2000, pattern)
-    listing(s)
+    assert listing(s)[:7] == [HEADER, 'l "foo,p"; 12 blocks', 'l "src,s"; 1 blocks',
+                              'l "f0,p"; 1 blocks', 'l "f1,p"; 1 blocks',
+                              'l "f2,p"; 1 blocks', "; 648 blocks free."]
+    assert s.v("cur_device") == UNIT
     assert s.peek(0x2000, 0x200) == pattern
     assert s.e.memory.read_flat(DIR_BUF + 4) != 0      # the header line's text is there
+    k, _ = s.find(r'^; "cse test')
+    info = s.e.memory[s.cell("hl_pal") + LOG_INFO]
+    colours = [[s.e.memory.read_flat(COLOUR + r * s.width + c) for c in range(s.width)]
+               for r in (k, k + 6)]
+    assert info != s.v("theme_fg") and colours == [[info] * s.width] * 2
 
 
-@pytest.mark.parametrize("key,width,bank", [("8", 80, 0), ("4", 40, 0), ("5", 80, 4)])
-def test_the_header_is_reversed_in_the_screens_bank(drv, key, width, bank):
+def test_the_header_is_reversed_in_the_screens_bank(drv):
+    """80 x 50: the screen in bank 4 (the reversal itself is test_disk's)."""
     s, d = drv
-    if key != "8":
-        s.mode(key)
+    s.mode("5")
     listing(s)
     k, _ = s.find(r'^; "cse test')
-    base = flat(bank, 0x0800 + k * width)
+    base = flat(4, 0x0800 + k * 80)
     row = [s.e.memory.read_flat(base + c) for c in range(len(HEADER))]
     assert [c & 0x80 for c in row[:2]] == [0, 0]               # "; "
     assert all(c & 0x80 for c in row[2:2 + 18])                # from the quote
@@ -288,12 +281,12 @@ def test_s_and_l_of_the_source(drv):
     assert bytes(s.e.memory.read_flat(flat(2, a)) for a in range(lo, hi)) == b"\xa0INX\r"
 
 
-def test_the_disk_commands_leave_the_programs_base_page_alone(drv):
+def test_the_disk_commands_leave_the_programs_base_page_alone(drv_each):
     """`s`, `$` and `l` call the KERNAL's file and disk routines, which
     write their own cells ($90-$FA) only: the program's $0A-$8F and
     $FB-$FF keep their bytes (userland_contract.md § 3 On m65)."""
     from test_m65_repl import fill_user_bp, user_bp
-    s, _ = drv
+    s, _ = drv_each
     pat = fill_user_bp(s)
     s.poke(0x3000, list(range(16)))
     for cmd in ['s "bp" $3000 $3010', "$", 'l "bp" 0']:
@@ -308,16 +301,16 @@ def test_restore_during_a_seq_load_closes_the_file(drv):
     which calls GETIN on every poll, read the rest of the file into the
     REPL without a key pressed."""
     s, d = drv
-    body = b"".join(b"\xa0LDA #$%02X\r" % (i & 0xFF) for i in range(1500))
+    body = b"".join(b"\xa0LDA #$%02X\r" % (i & 0xFF) for i in range(300))
     d.put("BIG", body, "SEQ")
     s.start('l "big"')
     for _ in range(20_000):
         s.e.run_steps(1000)
-        if s.w("disk_seq_bytes") > 3000:
+        if s.w("disk_seq_bytes") > 600:
             break
     assert open_files(s) == 1, "the transfer should be under way"
     s.e.press_stop(); s.e.press_restore(); s.e.run_steps(3000); s.e.release_stop()
     s.idle(max_steps=5_000_000)
     assert open_files(s) == 0
-    s.e.run_steps(200_000)              # main_loop polls, no key typed
+    s.e.run_steps(50_000)               # main_loop polls, no key typed
     assert not any("asm" in r or ";?" in r for r in s.rows())

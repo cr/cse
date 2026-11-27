@@ -25,11 +25,10 @@ states the seam's contract and points there.
 | [`dev/audit_platform_literals.py`](../dev/audit_platform_literals.py) | implementation — the literal audit (the address-literal classes, the per-file counts), the base-page, stack-top, raw-byte and KERNAL-call checks |
 | [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks; every m65 KERNAL-call thunk called |
 | [`dev/macro_cost.py`](../dev/macro_cost.py) | implementation — each macro's sites and expanded bytes per release build, from ca65 listings with the build's flags ([§ Gates](#gates), *Macro cost*) |
-| [`tests/integration/test_macro_cost.py`](../tests/integration/test_macro_cost.py) | test contract — `macro_cost.py` reads every byte of each module's listing (the sum equals the release map), a macro's continuation lines count to its invocation |
-| [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
+| [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0 and 4 (2 and 3 take the same path), `FAR_BANK`, `PLAT_SETBNK` |
 | [`dev/m65_macros_test.s`](../dev/m65_macros_test.s), [`dev/m65_test.cfg`](../dev/m65_test.cfg) | test helper — the m65 macro bundle, and the linker config of every m65 test bundle (base page at `0.1F00`, code and data at `$4000`; the m65-45gs02 `asm_core` and `dasm` bundles too) |
-| [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
-| [`tests/emulator/test_m65_base_page.py`](../tests/emulator/test_m65_base_page.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through a typed session in xmega65 and M65Emu, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
+| [`tests/emulator/test_m65_map_record.py`](../tests/emulator/test_m65_map_record.py) | test contract (Tier X) — `JSRFAR` writes its map into the KERNAL's map record for the call and restores the caller's; a CBDOS call from the far code returns into it (xmega65, each ROM, bank 4; [userland_contract.md § 5.5](userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)) |
+| [`tests/emulator/test_m65_boot.py`](../tests/emulator/test_m65_boot.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through the boot session's typed REPL script in xmega65, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
 | [`tests/unit/test_m45_ops.py`](../tests/unit/test_m45_ops.py) | test contract — each raw-byte macro is the compendium's encoding of its instruction |
 | [`tests/m65emu/m45_ops.py`](../tests/m65emu/m45_ops.py) | test helper — the macros assembled and decoded: clean mode's allowed keys |
 
@@ -747,9 +746,8 @@ body per platform: the C64's copy loop; the m65's gate and install
 
 ## Pending bodies
 
-No m65 body is pending: no source names `PLAT_PENDING`, which
-`test_platform_audit.py` holds.  The placeholder mechanism the m65
-bring-up used is recorded in
+No m65 body is pending.  The placeholder mechanism the m65 bring-up
+used (`PLAT_PENDING`, retired in P5, D-P5-3) is recorded in
 [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer).
 
 ## Raw-byte instructions
@@ -824,7 +822,8 @@ code.
 5. **Macro cost.**  A macro's bytes are spread over its sites, where
    `make size` does not see them.  `make macro-cost` lists each
    macro's sites and expanded bytes per release build
-   (`dev/macro_cost.py`, from ca65 listings made with the build's own
+   (`dev/macro_cost.py`, which first checks itself — the listing bytes
+   equal the release map, else it stops — from ca65 listings made with the build's own
    flags); a macro whose expansions total more than 128 B on a build,
    where a thunk would still save bytes and the expansion is not a
    call already (`puts`, `KCALL`), is marked a thunk candidate for the

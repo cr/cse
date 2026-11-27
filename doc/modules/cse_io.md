@@ -532,6 +532,16 @@ Therefore:
 IRQ would read/write screen RAM at $D1+$D3, conflicting with cse_io output.
 CSE keeps $CC=1 at all times and manages the cursor via cursor_show/hide.
 
+**What the unit tests cannot see.**  test_cse_io.py runs on py65,
+without ROMs or a SID: it checks that `io_init` sets `$CC` = 1 and the
+SID registers `io_blip` writes, nothing more.  That `$CC` stays 1 for
+the program's lifetime is a whole-program invariant: `$CC` is
+`BLNSW` (platform.inc), written only by `io_init` and `PLAT_HYGIENE`
+(back to 1 after user code), and code review keeps it so.  That the KERNAL
+IRQ touches none of cse_io's state is held indirectly by
+test_c64emu_jiffy.py, where the real KERNAL's jiffy IRQs run beside
+the REPL's screen output.  The blip's sound is a manual check in VICE.
+
 ## Caveats
 
 - `io_init` must run before any output (`$CC` = 1).  Never re-enable

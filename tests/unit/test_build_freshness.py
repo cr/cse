@@ -43,8 +43,9 @@ def test_makefile_rebuilds_the_includers_of_an_inc_file():
         cwd=ROOT, check=True, capture_output=True, text=True).stdout
     rebuilt = {pathlib.Path(w).stem for line in out.splitlines()
                if line.startswith("ca65") for w in line.split() if w.endswith(".o")}
-    assert {"repl", "disk", "log", "main", "asm_src"} <= rebuilt
-    assert "zp" not in rebuilt and "editor" not in rebuilt
+    includers = {s.stem for s in SRC.glob("*.s")
+                 if 'include "macros.inc"' in s.read_text()}
+    assert includers and rebuilt == includers
 
 
 def test_bundle_is_stale_when_an_inc_file_is_newer(tmp_path):

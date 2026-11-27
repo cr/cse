@@ -49,6 +49,8 @@ AUDITS = [
      "check_deps.py", True),
     ("6",  "tone/structure (heading skips, tables, etc.)",
      "audit_doc_structure.py", True),
+    ("7",  "test-only surface (exports no product source names)",
+     "audit_test_only.py", True),
 ]
 
 
