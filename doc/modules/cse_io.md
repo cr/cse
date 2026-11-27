@@ -55,8 +55,9 @@ of every mode starts at offset 0, as `restore_colors` fills it).
 row; its second entry `_io_row_x`, exported, takes the row in X —
 hilite.s's); `io_geometry` its upper bytes.  `io_colour` is the theme's
 foreground (`restore_colors` sets it); a caller may set another for a
-field and put it back (none does: the highlighting recolours a row
-after it is written, hilite.md).  The
+field and put it back: the log lines, by level (log.md § log_open;
+`log_close` and the prompt writer `io_addr` put the foreground back).
+The highlighting recolours a row after it is written (hilite.md).  The
 cursor and the range inversions flip bit 7 of the screen code and leave
 the colour; DEL and INS shift the screen codes of the REPL row and not
 its colours (a caveat: RETURN rewrites the row).  On c64 the colour RAM

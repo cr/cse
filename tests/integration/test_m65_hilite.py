@@ -20,7 +20,8 @@ from test_m65_source_editor import in_mode as _in_mode, edit, leave, load_source
 
 COLOUR = 0xFF80000
 DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT, SYMBOL = 0, 1, 2, 3, 4, 5, 6
-CLASSES = 7
+LOG_ERR, LOG_WARN, LOG_INFO = 7, 8, 9
+CLASSES = 10
 
 
 def is_letter(c):
@@ -265,3 +266,30 @@ def test_the_context_strip_keeps_the_repls_colours(s):
     assert any(c != fg(s) for c in want[0] + want[1]), "d's rows highlighted"
     edit(s)
     assert [colours(s, r) for r in (rows - 2, rows - 1)] == want
+
+
+def log_rows(s, head):
+    """The screen rows starting with `head` (screen codes, bit 7 masked)."""
+    return [r for r in range(s.height)
+            if bytes(c & 0x7F for c in row(s, r)[:len(head)]) == head]
+
+
+def test_the_log_lines_take_their_levels_colour(s):
+    """log.md § log_open: a `;?` row in the error class, `;!` in the
+    warning class, `;` in the info class, the whole row; the prompt
+    after each in the foreground (repl.md § show_prompt)."""
+    s.type("x")                                    # a clear screen (the splash's
+    spread(s)                                      #   rows were in the real palette)
+    pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
+    s.type("zz")                                   # ;?cmd
+    s.type("? 1")                                  # ; $01 ...
+    s.e.memory[s.cell("ed_dirty")] = 1             # k warns, then asks
+    s.start("k")                                   # ;!unsaved, ;!del src? y/n
+    s.keys(b"N")
+    for head, cls in ((b"\x3b\x3f", LOG_ERR), (b"\x3b\x21", LOG_WARN), (b"\x3b\x20", LOG_INFO)):
+        rows = log_rows(s, head)
+        assert rows, head
+        for r in rows:
+            assert colours(s, r) == [pal[cls]] * s.width, f"row {r}"
+    r = s.v("io_cy")
+    assert colours(s, r)[:5] == [fg(s)] * 5, "the prompt"

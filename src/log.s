@@ -51,6 +51,11 @@
         .importzp fk_chain
 .else
         .import fk_chain                ; zp.s's BSS (zp.md)
+        .import hl_pal, theme_fg        ; screen.s (§ The highlighting palette)
+        .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
+CL_LOG_ERR  = 7                         ; hl_pal's log classes
+CL_LOG_WARN = 8
+CL_LOG_INFO = 9
 .endif
         .import str_free_suf, str_tag_prg
 
@@ -124,7 +129,21 @@ log_open:
         lda IO_CX
         beq :+
         jsr newline
-:       lda #';'
+:
+.ifdef PLATFORM_M65
+        pla                         ; the row's colour by its level, after
+        pha                         ;   the advance (log.md § log_open)
+        ldx #CL_LOG_INFO
+        cmp #LOG_ERR
+        bne :+
+        ldx #CL_LOG_ERR
+:       cmp #LOG_WARN
+        bne :+
+        ldx #CL_LOG_WARN
+:       lda hl_pal,x
+        sta io_colour
+.endif
+        lda #';'
         jsr io_putc
         pla
         jmp io_putc
@@ -273,6 +292,10 @@ info_line_tail:
 ; Clears to end of line, then advances to next row.
 log_close:
         jsr io_clear_eol
+.ifdef PLATFORM_M65
+        lda theme_fg            ; the foreground again, before the advance
+        sta io_colour
+.endif
         jmp newline
 
 ; ── _range_core — info_line_head + right-aligned size + 'b' ──

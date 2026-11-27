@@ -57,6 +57,7 @@
         .import theme_border, theme_bg, theme_fg
 .ifdef PLATFORM_M65
         .import hl_row                  ; hilite.s
+        .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
 .endif
 
 ; _hex_val, _hex_val_to_char are local (below)
@@ -2014,6 +2015,8 @@ io_addr:
         lda #0
         sta IO_CX
 .ifdef PLATFORM_M65
+        lda theme_fg            ; the prompt in the foreground (an open
+        sta io_colour           ;   log line's colour ends here)
         ldx #SPC_RP
         jsr put_bank
 .endif

@@ -76,7 +76,7 @@ sj_mod:   .res 2
 sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
                                 ;   the saves' colour-buffer page, the
                                 ;   palette's background bit
-hl_pal:   .res 7                ; a colour per highlighting class (§ The
+hl_pal:   .res 10               ; a colour per highlighting class (§ The
                                 ;   highlighting palette); 0 the default
 
         .segment "RODATA"
@@ -84,13 +84,15 @@ hl_pal:   .res 7                ; a colour per highlighting class (§ The
 ; class its accent (colours 16-31 as bold + (the colour - 16); never 0),
 ; and the backgrounds it is taken on, a bit each: the RGB rule applied
 ; ahead of time (test_m65_display.py derives both).  0: the foreground.
-HL_CLASSES = 7
+HL_CLASSES = 10
 HL_BOLD    = $40
 hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 12, 14
+           .byte 10, HL_BOLD | 2, 12
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
-                                ;   comments 12, symbols 14 (light blue)
-hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $FF, $FF   ; bg 0-7
-           .byte $00, $3F, $FF, $FE, $FF, $EF, $3F   ; bg 8-15
+                                ;   comments 12, symbols 14 (light blue);
+                                ;   the log's ;? 10, ;! 18, ; 12 (log.md)
+hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $FF, $FF, $FF, $7F, $FF   ; bg 0-7
+           .byte $00, $3F, $FF, $FE, $FF, $EF, $3F, $FB, $FE, $EF   ; bg 8-15
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E

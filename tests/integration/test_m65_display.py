@@ -318,7 +318,7 @@ RGB = ["000", "FFF", "F00", "0FF", "F0F", "0F0", "00F", "FF0",
        "F60", "A40", "F77", "555", "888", "9F9", "99F", "BBB",
        "E00", "F50", "FB0", "EE0", "7F0", "6E6", "0E3", "0F9",
        "0DD", "09F", "03F", "00E", "70F", "C0F", "F0B", "F36"]
-ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 12, 6: 14}       # class: colour
+ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 12, 6: 14, 7: 10, 8: 18, 9: 12}       # class: colour
 
 
 def stored(c):
@@ -335,7 +335,7 @@ def palette_model(bg, fg):
     the background is more than 25, else (and for the other classes)
     the foreground."""
     return [stored(ACCENTS[k]) if k in ACCENTS and apart(ACCENTS[k], bg) else fg
-            for k in range(7)]
+            for k in range(10)]
 
 
 def test_the_default_theme_is_the_operators_palette(emu):
@@ -344,8 +344,8 @@ def test_the_default_theme_is_the_operators_palette(emu):
     call(emu, "theme_init")
     call(emu, "restore_colors")
     pal = emu.cell("hl_pal")
-    assert [emu.memory[pal + k] for k in range(7)] == \
-        [15, 14, 0x48, 0x42, 0x44, 12, 14]
+    assert [emu.memory[pal + k] for k in range(10)] == \
+        [15, 14, 0x48, 0x42, 0x44, 12, 14, 10, 0x42, 12]
 
 
 @pytest.mark.parametrize("bg", range(16))
@@ -355,4 +355,4 @@ def test_restore_colors_computes_the_palette(emu, bg):
     m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
     call(emu, "restore_colors")
     pal = emu.cell("hl_pal")
-    assert [m[pal + k] for k in range(7)] == palette_model(bg, fg)
+    assert [m[pal + k] for k in range(10)] == palette_model(bg, fg)

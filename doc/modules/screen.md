@@ -175,10 +175,11 @@ only handles the mode registers.
 
 ### The highlighting palette (m65)
 
-`hl_pal` (BSS, 7 bytes, exported) holds one colour per highlighting
+`hl_pal` (BSS, 10 bytes, exported) holds one colour per highlighting
 class, recomputed by `restore_colors` whenever the theme is applied
-(cold start, `C`, the warm starts, the return from a program).  Six
-classes have an accent, the default class is the foreground:
+(cold start, `C`, the warm starts, the return from a program).  Nine
+classes have an accent, the default class is the foreground; classes
+7–9 colour the log lines by level (log.md § log_open):
 
 | Index | Class | Colour |
 |---|---|---|
@@ -189,6 +190,9 @@ classes have an accent, the default class is the foreground:
 | 4 | string | 20 (`#70F000`, lime) |
 | 5 | comment | 12 (`#808080`, grey) |
 | 6 | symbol (an operand's word) | 14 (`#9090F0`, light blue) |
+| 7 | a log error line (`;?`) | 10 (`#F07070`, light red) |
+| 8 | a log warning line (`;!`) | 18 (`#F0B000`, amber) |
+| 9 | a log info line (`;`) | 12 (`#808080`, grey) |
 
 (The operator's palette, 2026-11-27.)  An accent is taken where it
 stands apart from the background, else the class is `theme_fg`: in the
@@ -198,7 +202,8 @@ m65's default (a dark grey background), every accent is taken — the
 comments' grey is the closest, at 27.  The accents give way on: a
 cyan background (mnemonics), light blue and light grey (labels,
 symbols), yellow and orange (numbers; BRUCELEE and ORANGE among the
-named themes), grey (comments; CLOUDY and ASPHALT).  The rule is applied ahead of time:
+named themes), grey (comments, info lines; CLOUDY and ASPHALT), light
+red (error lines).  The rule is applied ahead of time:
 `hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
 bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
 without an accent), `hl_colour` the accent itself; the tests derive
@@ -279,7 +284,7 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 29 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 32 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
@@ -290,10 +295,10 @@ both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background bit) and
-`hl_pal` (7, § The highlighting palette).
+`hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 121 bytes):** `hl_colour` (7) and `hl_reads` (14:
-seven low bytes, seven high — § The highlighting palette),
+**RODATA (m65 only, 130 bytes):** `hl_colour` (10) and `hl_reads` (20:
+ten low bytes, ten high — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
 × 20: `vic_reset`'s recorded register sets, held to

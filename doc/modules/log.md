@@ -29,11 +29,17 @@ Opens a log line.  The caller appends content via `io_puts` /
 may hold a pointer there across the `log_open` call).  An error row
 (Y = `LOG_ERR`) also ends a running key chain, `fk_chain = 0`
 ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)): F1 / F2
-stop at the first `;?` row, whichever command printed it.
+stop at the first `;?` row, whichever command printed it.  On m65 the
+row is coloured by its level ([screen.md § The highlighting
+palette](screen.md#the-highlighting-palette-m65)): `io_colour` :=
+`hl_pal`'s error (`;?`, 10 light red), warning (`;!`, 18 amber) or
+info (`;`, 12 grey) class, after the auto-advance (so a scroll's new
+row is not); `log_close` puts the foreground back.
 
 ### log_close
 **In:**  none
-**Out:** clears to end of line, then advances to the next row
+**Out:** clears to end of line, then advances to the next row; on
+m65 `io_colour` = `theme_fg` again (before the advance)
 **Clobbers:** A, X, Y, `_io_scr`, newline's clobbers
 
 ### log_open_puts
@@ -129,7 +135,7 @@ assembler's segment and PRG rows read `0.aaaa-bbbb` — except while
 
 **Depends on:** cse_io (`io_putc`, `io_puts`, `io_putdec_pd`,
 `io_puthex4`, `io_clear_eol`, `_io_scr_setup`, `_io_scr`), screen
-(`newline`), zp (`rp_tmp`, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
+(`newline`; m65 `hl_pal`, `theme_fg`), zp (`rp_tmp`, m65 `io_colour`, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
 `rp_save2`, `_info_mode`, `fk_chain`),
 strings (`str_free_suf`, `str_tag_prg`)
 
