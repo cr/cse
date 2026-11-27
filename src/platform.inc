@@ -208,6 +208,7 @@ ZP_SAVE_LEN     = 2                 ; the user-ZP view's image: the CPU
 MAP_MB          = $0F               ; MAP's X / Z for the megabyte form
 
 ; ── The KERNAL's vector table, through VECTOR (book I-79/80) ─────────
+VEC_TABLE       = $0314             ; the table itself (IIRQ first)
 VEC_SIZE        = 56
 VEC_IBRK        = 2                 ; offsets: IIRQ 0, IBRK 2, INMI 4
 VEC_INMI        = 4
@@ -361,10 +362,12 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         sta a:CPU_DDR
         lda userland_zp_buf + CPU_PORT
         sta a:CPU_PORT
-        ldx #3                      ; the KERNAL's map record: the
-:       lda um_kmap,x               ;   program's (held: a kernel NMI
-        sta KMAP_REC,x              ;   would refresh under it)
-        dex
+        ldx #3                      ; the KERNAL's map record and IIRQ,
+:       lda um_kmap,x               ;   IBRK: the program's (held: a
+        sta KMAP_REC,x              ;   kernel NMI would refresh the
+        lda um_vec,x                ;   record under it, an IRQ would
+        sta VEC_TABLE,x             ;   find the program's handler
+        dex                         ;   under the CSE map)
         bpl :-
         lda reg_a
         pha

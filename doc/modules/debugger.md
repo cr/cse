@@ -10,9 +10,9 @@
 | [`src/dbg_reason.inc`](../../src/dbg_reason.inc) | the `dbg_reason` enum (`DBG_NONE`…`DBG_NMI`), the one definition, included by main.s and repl.s |
 | [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py) | tier-I tests: cold init, kernel↔user transitions, step chains, the command matrix, the warm starts, the no-self-modifying-code guard ([main.md](main.md)) |
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
-| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one in the VIC-II personality) |
+| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one in the VIC-II personality) |
 | [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
 
 Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the banks session, the newest ROM: a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's.
 
@@ -97,7 +97,9 @@ its m65 tail, `bank_state_swap`, first knocks the I/O back to the
 VIC-IV personality (`$47`, `$53` to `$D02F`: everything after it
 lives above `$D02F`), captures the KERNAL's map record
 `0.011C–011F` (`um_kmap`) and writes the CSE map into it, then
-`$D030` (`um_d030`, the premise's `$64` in its place) and the
+`$D030` (`um_d030`, the premise's `$64` in its place), the
+vectors `IIRQ` and `IBRK` (`um_vec`, the cold start's from `vec_buf`
+in their place: the KERNAL's IRQ handler, CSE's BRK entry) and the
 program's `SYSFLAGS` (`um_sysflags`)
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 Every offset derives from `FRAME_DEPTH`.
@@ -132,6 +134,8 @@ start it begins: the bank of a flat start address, 0 for a CPU one
 `um_map` the user map, the port image `$FF` / `$85`, `um_d030` = `$64`,
 `um_kmap` the user map, `um_sysflags` 0 — and, when `run_bank` ≠ 0,
 the far start's `MAP` X in `um_map` and `um_kmap` (§ return_to_userland).
+`um_vec` keeps what `bank_state_swap` captured: the KERNAL's `IIRQ`
+(CSE has the machine) — what `RUN` would leave.
 **Clobbers:** A, X (and what the KERNAL's `SYSFLAGS` call clobbers)
 
 Callers: `dbg_init` (falls into it), `return_to_userland`, and
@@ -152,8 +156,10 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
 7. `PLAT_TO_USER`: on c64 X, Y, A from `reg_*` and `rti`; on m65
    `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` pushed and `jmp
    stub_user`, which installs the user's map and restores them;
-   before it, inside its `MAP` hold, `$D030`, the CPU port and the
-   KERNAL's map record (`um_kmap`) are the user's again
+   before it, inside its `MAP` hold, `$D030`, the CPU port, the
+   KERNAL's map record (`um_kmap`) and `IIRQ` and `IBRK` (`um_vec`)
+   are the user's again — the vectors inside the hold, so no IRQ finds
+   the program's handler under CSE's map
    ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 
 Step 2 is c64 only.  On m65, after step 1, the program's `SYSFLAGS`
@@ -219,8 +225,8 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes; 17 on m65):** the m65 adds `um_kmap`,
-`um_sysflags` and `run_bank`.
+**State** — **BSS (11 bytes; 21 on m65):** the m65 adds `um_kmap`,
+`um_sysflags`, `um_vec` and `run_bank`.
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -233,6 +239,7 @@ Callers: as `step_next_pc`.
 | `_rtu_need_sentinel` | 1 | no | per call: 1 from `return_to_userland`, 0 from `restore_userland_state`; read by `_rtu_body` |
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
+| `um_vec` | 4 (m65 only) | no (debug labels: tests) | the program's `IIRQ` and `IBRK` (`0.0314–0317`), captured with the bank state |
 | `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
 
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
@@ -249,7 +256,7 @@ breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
 on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
 `dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`,
 `in_userland`, `dbg_reason`; `asm_cpu` but on the 6502 build; on m65
-`userland_zp_buf`, `um_map`, `um_d030`); `.include`s `bp.inc`, and
+`userland_zp_buf`, `um_map`, `um_d030`, `vec_buf`); `.include`s `bp.inc`, and
 `cpu_set.inc` but on the 6502 build (`ASM_CPU_6510`, `ASM_CPU_45GS02`)
 
 ## Debug session

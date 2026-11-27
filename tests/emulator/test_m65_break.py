@@ -21,8 +21,11 @@ the first P2 body on the way back.
 - The machine state M65Emu does not model (userland_contract.md § 2
   On m65; a second boot, `machine`): each program breaks and CSE runs
   on to `main_loop_top` — a program in VIC bank 1 (`$DD00`) leaves
-  CSE's character pointer CSE's; one in the VIC-II personality
-  (`$D02F`) reaches the prompt (it hung in the KERNAL).
+  CSE's character pointer CSE's; one whose IRQ handler sits in its
+  region (`$3100`, CSE's code under the CSE map) keeps its session — the
+  handler stands still at the prompt, `c` ends the program; one in the
+  VIC-II personality (`$D02F`) reaches the prompt (it hung in the
+  KERNAL).
 
 Not collected by a plain `pytest` (testpaths); run it by path:
 
@@ -32,6 +35,7 @@ Not collected by a plain `pytest` (testpaths); run it by path:
 import pathlib
 import shutil
 import sys
+import time
 
 import pytest
 
@@ -177,6 +181,14 @@ IO = 0xFFD3000                   # the I/O as xmega65's monitor reads it
 # VIC bank 1 ($DD00 bits 1-0 = %10), then BRK
 VIC_BANK_1 = [0xAD, 0x00, 0xDD, 0x29, 0xFC, 0x09, 0x02, 0x8D, 0x00, 0xDD,
               0x00, 0x42, 0x60]
+# IIRQ -> a counting handler at $3100 (INC $1700, then the KERNAL's),
+# interrupts on, BRK
+IRQ_HANDLER = 0x3100
+IRQ_PROGRAM = [0x78, 0xAD, 0x14, 0x03, 0x8D, 0x04, 0x31,
+               0xAD, 0x15, 0x03, 0x8D, 0x05, 0x31,
+               0xA9, 0x00, 0x8D, 0x14, 0x03, 0xA9, 0x31, 0x8D, 0x15, 0x03,
+               0x58, 0x00, 0x42, 0x60]
+IRQ_CODE = [0xEE, 0x00, 0x17, 0x4C, 0x00, 0x00]
 # the VIC-II personality ($D02F = 0), then BRK
 VIC_II = [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60]
 
@@ -199,7 +211,9 @@ def machine(request, cse_m65_prg):
     out = {}
     try:
         with XMega65(work / "run", rom=rom, prg=prg) as xm:
-            xm.run_to_page(s("_main"), CSE_BP)
+            xm.run_to_page(s("_main"), CSE_BP)          # CSE's own start first:
+            xm.run_to_page(s("main_loop_top"), CSE_BP)  #   the REPL draws after
+            xm.run_to(s("main_loop"))                   #   each break
 
             def run(code, timeout=10):
                 xm.write(T.CODE, code)
@@ -217,6 +231,27 @@ def machine(request, cse_m65_prg):
             dd00 = xm.read(IO + 0xD00, 1)[0]
             xm.write(IO + 0xD00, [dd00 | 0x03])
 
+            # S6: an IRQ handler in the program region
+            xm.write(IRQ_HANDLER, IRQ_CODE)
+            xm.write(0x1700, [0])
+            run(IRQ_PROGRAM)
+            counter = xm.read(0x1700, 1)[0]
+            xm.cmd("b 0")                                # no breakpoint (PC never 0)
+            xm.cmd("t0")                                 # 1.5 s at the prompt
+            time.sleep(1.5)
+            xm.cmd("t1")
+            out["irq"] = dict(
+                vector=list(xm.read(0x0314, 2)),
+                still=xm.read(0x1700, 1)[0] == counter,
+                reason=xm.read(_flat_of(ref, "dbg_reason"), 1)[0])
+            pc = xm.read(_flat_of(ref, "brk_pc"), 2)
+            pc = (pc[0] | pc[1] << 8) + 2
+            xm.write(_flat_of(ref, "brk_pc"), [pc & 0xFF, pc >> 8])
+            xm.write(DRIVER, _resume_driver(ref))
+            xm.cmd(f"g {DRIVER:x}")
+            xm.run_to_page(s("main_loop_top"), CSE_BP)
+            out["irq"]["end"] = xm.read(_flat_of(ref, "dbg_reason"), 1)[0]
+
             # S5, last (a hang ends the session): the VIC-II personality
             try:
                 run(VIC_II, timeout=8)
@@ -232,6 +267,17 @@ def test_a_program_in_vic_bank_1_leaves_cses_charset(machine):
     """screen.md § vic_reset: the character pointer is written, not
     re-derived from $DD00 (bank 1 would put it at $5800)."""
     assert machine["vic bank 1"] == [0x00, 0x18, 0x00]
+
+
+def test_a_programs_irq_handler_stands_still_at_the_prompt(machine):
+    """userland_contract.md § 5.4: while CSE has the machine IIRQ is the
+    KERNAL's; a handler at $3100 ran CSE's bytes there and the session
+    was lost within seconds (recorded)."""
+    irq = machine["irq"]
+    assert irq["vector"] != [IRQ_HANDLER & 0xFF, IRQ_HANDLER >> 8]
+    assert irq["still"]
+    assert irq["reason"] == T.DBG_BRK
+    assert irq["end"] == T.DBG_RTS
 
 
 def test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt(machine):

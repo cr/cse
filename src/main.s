@@ -205,9 +205,7 @@ prog_fill_job:
 vec_new:
         .word stub_brk, stub_nmi
         .word cse_brk_handler, cse_nmi_handler
-
-.segment "BSS"
-vec_buf:           .res VEC_SIZE   ; the KERNAL's vector table, via VECTOR
+        .import vec_buf         ; zp.s's BSS (debugger.s reads it too)
 .endif
 
 ; The key chains (main.md § Layer 4): F1 and F2 type these keys, each

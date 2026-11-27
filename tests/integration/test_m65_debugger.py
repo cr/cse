@@ -808,3 +808,38 @@ def test_a_program_in_the_vic_ii_personality_breaks_into_cse(emu):
     emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
     resume(emu, stop="main_loop_top")
     assert m[emu.cell("dbg_reason")] == DBG_RTS
+
+
+HANDLER = 0x3100                     # a program's IRQ handler, in its region
+
+
+def iirq(emu):
+    return emu.memory[0x0314] | emu.memory[0x0315] << 8
+
+
+def test_a_programs_irq_vector_is_swapped_out_while_cse_runs(emu):
+    """userland_contract.md § 5.4: at a break IIRQ is the KERNAL's (the
+    table the cold start read, vec_buf), the program's comes back with
+    `c`; a fresh start gives the KERNAL's."""
+    ready(emu)
+    m = emu.memory
+    kernals = word(emu, "vec_buf")
+    #   SEI · IIRQ := HANDLER · BRK · copy IIRQ to $1700 · RTS
+    user_code(emu, [0x78, 0xA9, HANDLER & 0xFF, 0x8D, 0x14, 0x03,
+                    0xA9, HANDLER >> 8, 0x8D, 0x15, 0x03, 0x00, 0x42,
+                    0xAD, 0x14, 0x03, 0x8D, 0x00, 0x17,
+                    0xAD, 0x15, 0x03, 0x8D, 0x01, 0x17, 0x60], at=CODE)
+    run_user(emu, CODE)
+    assert m[emu.cell("dbg_reason")] == DBG_BRK
+    assert iirq(emu) == kernals != HANDLER
+    emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
+    resume(emu)
+    assert m[emu.cell("dbg_reason")] == DBG_RTS
+    assert m.read_flat(0x1700) | m.read_flat(0x1701) << 8 == HANDLER
+    assert iirq(emu) == kernals                    # the exit's break swapped it
+    #   a fresh start: copy IIRQ to $1700 · RTS
+    user_code(emu, [0xAD, 0x14, 0x03, 0x8D, 0x00, 0x17,
+                    0xAD, 0x15, 0x03, 0x8D, 0x01, 0x17, 0x60], at=CODE)
+    emu.cpu.sp = 0x100 | STACK_TOP
+    run_user(emu, CODE)
+    assert m.read_flat(0x1700) | m.read_flat(0x1701) << 8 == kernals

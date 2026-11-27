@@ -95,7 +95,10 @@ VECTOR` into the data window, `IBRK` (offset 2) → `stub_brk`, `INMI`
 (offset 4) → `stub_nmi`, the table written back with `KCALL VECTOR`;
 the stub's targets in CSE's base page, `stub_brk_target` →
 `cse_brk_handler`, `stub_nmi_target` → `cse_nmi_handler`.  `IIRQ`
-untouched; no RAM shadows (the KERNAL is mapped in every map).
+untouched; no RAM shadows (the KERNAL is mapped in every map).  The
+table stays in `vec_buf` (zp.s's BSS): its `IIRQ` is the KERNAL's
+handler, which every break puts in place of the program's
+([debugger.md § save_userland_state](debugger.md#save_userland_state)).
 **Clobbers:** A, X, Y ([platform_layer.md § Vectors](../platform_layer.md#vectors)).
 
 ### cse_brk_handler
@@ -293,8 +296,8 @@ break panel), `show_prompt`, and into `main_loop` — which leaves for
 Reached from `_main`, `handler_finalize`, `cse_recover`,
 `cse_end_debug` and (falling through) `cse_refresh`.
 
-**State** — **BSS (1 byte; 56 on m65):** the m65 build has no
-`_irq_saved_a` and adds `vec_buf` (main.s keeps no mutable byte in
+**State** — **BSS (1 byte; none on m65):** the m65 build has no
+`_irq_saved_a`; its `vec_buf` is zp.s's (main.s keeps no mutable byte in
 CODE — [memory_design.md](../memory_design.md): no self-modifying
 code).  The warmstart SP is the constant `STACK_TOP`, the SP cold
 init enters the REPL with.
@@ -302,7 +305,6 @@ init enters the REPL with.
 | Variable | Exported | Purpose |
 |---|---|---|
 | `_irq_saved_a` | no | (c64 only) A while `cse_brk_handler_early` / `bank_out_stub` work. |
-| `vec_buf` | no | (m65 only, `VEC_SIZE` = 56 bytes) the KERNAL's vector table, read and written through `VECTOR` by `setup_interrupts`. |
 
 main.s's other cells are zp.s's ([zp.md](zp.md)): on c64 ZP, in
 the holes the layout held for them (`$0F`, `$13`, `$2C`, `$36`), on

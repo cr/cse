@@ -164,7 +164,10 @@ The four tiers, for a program run under CSE on the MEGA65
   the program's own mapping resumes inside it; its `SYSFLAGS`
   (function-key macros and the keyboard locks) and the KERNAL's map
   record (`0.011C–011F`, the map the KERNAL's far calls return to),
-  likewise; base page 0 entirely, wherever `B` points — CSE never
+  likewise; the **IRQ vector** `IIRQ` (`$0314`), likewise: while CSE
+  has the machine the KERNAL's own IRQ handler is in place, so a
+  program's IRQ code does not run behind the debugger's back, and the
+  resume puts the program's back; base page 0 entirely, wherever `B` points — CSE never
   writes it, so there is no image to swap (the port aside); the user's
   stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the
   program region, bank 1 above the DOS buffers, banks 4 and 5, the
@@ -224,7 +227,7 @@ The four tiers, for a program run under CSE on the MEGA65
 A fresh start (`j`, `g`) does not take the last run's bank state: it
 installs the run premise's — the user map, the port `$FF` / `$85`,
 `$D030` = `$64`, `SYSFLAGS` = `$00`, the KERNAL's map record the user
-map — as `RUN` would.
+map, the KERNAL's `IIRQ` — as `RUN` would.
 
 ## 3. Memory regions
 
@@ -589,7 +592,12 @@ stated in its terms.
   writes the table) loses breakpoints, the clean exit and the
   RUN/STOP+RESTORE escape as in § 5.1 and § 5.2; a program that wants
   its own BRK handling chains to the vector it found there.  `IIRQ`
-  is the program's as it is BASIC's program's.  An NMI handler chains
+  is the program's while it runs, as it is BASIC's program's; at a
+  break CSE puts the KERNAL's handler (the one the cold start found)
+  in its place and the resume puts the program's back, so the
+  program's IRQ code never runs under CSE's map (where `$2000–$BFFF`
+  is CSE's own code: a handler there would run CSE's bytes —
+  recorded, the session lost).  A fresh start gives the KERNAL's.  An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.

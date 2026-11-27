@@ -177,7 +177,10 @@ stub (`$A8`).  In order:
     `_asm_saved_sp`, `ed_prompt`, `fk_chain`, `ed_quote`, `ed_undo`
     and main's four cells in the C64's old holes (`warm_guard`,
     `stop_cooldown`, `main_key`, `run_user_pending`) are zp.s's BSS
-    beside `cur_project_name`, imported with `.import`
+    beside `cur_project_name` and `vec_buf` (56 bytes: the KERNAL's
+    vector table as `setup_interrupts` reads it through `VECTOR`;
+    debugger.s's `bank_state_swap` puts its `IIRQ` and `IBRK` in place
+    at every break), imported with `.import`
     (`_asm_saved_sp` by asm_line and asm_err; `ed_prompt` and
     `ed_quote` by editor and main; `fk_chain` by main, log and repl;
     `ed_undo` by editor and gap_buffer; `stop_cooldown` and

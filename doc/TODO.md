@@ -1024,11 +1024,18 @@ budget raise goes first.  The C64 builds are unchanged.
   stayed VIC-II), Tier X test_m65_break.py
   `test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt` (the
   hang) — both failed before.
-- [ ] **S6 — `IIRQ` swapped at a break** (H2): the KERNAL's handler
+- [x] **S6 — `IIRQ` swapped at a break** (H2): the KERNAL's handler
   (`vec_buf`, the table the cold start read) while CSE has the machine, the
   program's back inside `PLAT_TO_USER`'s hold; today a program's IRQ
   handler runs on at the prompt under CSE's map, and one in
   `$2000–$BFFF` runs CSE's bytes: the session is lost within seconds.
+  **Done 2026-11-27.**  **Measured:** m65 29 608 → 29 626 B (+18, as
+  estimated); BSS +4 (`um_vec`).  `vec_buf` moved to zp.s's BSS (the
+  layer rule: debugger.s reads it).  Tests: test_m65_debugger.py
+  `test_a_programs_irq_vector_is_swapped_out_while_cse_runs`, Tier X
+  test_m65_break.py `test_a_programs_irq_handler_stands_still_at_the_prompt`
+  (failed before: the session lost) — `machine` now lets CSE start
+  first, so the REPL can draw after a break.
 - [ ] **S7 — the display's selection travels with the bank state**
   (R3): `$D020`, `$D021`, `$D070` captured at a break, put back at the
   resume; today `c` resumes the program in CSE's colours.

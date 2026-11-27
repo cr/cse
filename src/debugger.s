@@ -62,7 +62,7 @@
 .ifdef PLATFORM_C64
         .import kernel_zp_buf, userland_zp_buf
 .else
-        .import reg_z, reg_b, stub_user
+        .import reg_z, reg_b, stub_user, vec_buf
         .importzp userland_zp_buf, um_map, um_d030
 .endif
         .importzp in_userland     ; zp.s
@@ -136,6 +136,7 @@ STEP_STATE_SIZE = _step_state_end - brk_pc
 .ifdef PLATFORM_M65
 um_kmap:        .res 4          ; the program's KERNAL map record and
 um_sysflags:    .res 1          ;   its SYSFLAGS: its bank state
+um_vec:         .res 4          ; its IIRQ and IBRK (0.0314-0317)
 .endif
 
 ; ── CODE ───────────────────────────────────────────────────────────────
@@ -352,12 +353,16 @@ save_userland_state:
 
 ; ── bank_state_swap (m65) ───────────────────────────────────────────
 ; The bank state the kernel holds (platform_layer.md § User
-; transitions): the program's into um_kmap, um_d030 and um_sysflags,
+; transitions): the program's into um_kmap, um_vec, um_d030 and
+; um_sysflags,
 ; CSE's in place — the I/O knocked back to the VIC-IV personality first
 ; (a program may have left the VIC-II's or VIC-III's, which hide every
 ; register above $D02F: $D030, the VIC-IV set, the DMA), then the CSE
 ; map into the KERNAL's map record, so a KERNAL far call (CBDOS's disk
-; calls) MAPs back to CSE, then the premise's $D030 before the kernel
+; calls) MAPs back to CSE, with the vectors IIRQ and IBRK the cold
+; start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ code
+; does not run under the CSE map; CSE's BRK entry), then the premise's
+; $D030 before the kernel
 ; uses the interface ROM.  CSE's SYSFLAGS bits come with the hygiene.
 ; At every break, and first in seed_bank_state (the cold start's).
 ; Clobbers: A, X.
@@ -371,6 +376,10 @@ bank_state_swap:
         sta um_kmap,x
         lda kmap_cse_rec,x
         sta KMAP_REC,x
+        lda VEC_TABLE,x
+        sta um_vec,x
+        lda vec_buf,x
+        sta VEC_TABLE,x
         dex
         bpl @k
         lda D030_ROMBANK

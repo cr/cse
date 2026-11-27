@@ -244,10 +244,15 @@ cur_device:     .res 1          ; floppy device number (default 8)
         .exportzp cur_project_name
 cur_project_name:       .res 17         ; FILENAME_MAX + 1
 .else
-        .export cur_project_name, _asm_saved_sp
+        .export cur_project_name, _asm_saved_sp, vec_buf
 .segment "BSS"
 cur_project_name:       .res 17         ; FILENAME_MAX + 1
 _asm_saved_sp:          .res 1          ; saved SP for asm_error recovery
+; The KERNAL's vector table as main.s's setup_interrupts reads it through
+; VECTOR (cold and warm starts, while CSE has the machine): its IIRQ is
+; the KERNAL's handler, which debugger.s's bank_state_swap puts in place
+; of a program's at every break.
+vec_buf:                .res VEC_SIZE
 .segment "ZEROPAGE"
 .endif
 
