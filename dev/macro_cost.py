@@ -20,6 +20,11 @@ than THUNK_AT (128 B) on a build, where a thunk would still save bytes
 call already (a JSR or JMP first: `puts`, `KCALL`), is marked as a thunk
 candidate (platform_layer.md § Gates, *Macro cost*).
 
+It checks itself before it reports (derive-or-die): its reading of the
+listing must count an invocation's continuation lines to it
+(`self_check`), and the bytes it reads from each source's listing must
+equal that module's bytes in the release map — else it stops.
+
 Run after the release builds exist (`make macro-cost` builds them).
 """
 
@@ -38,6 +43,7 @@ BUILDS = {
     "c64-6502":   ["CPU=6502"],
     "m65-45gs02": ["PLATFORM=m65"],
 }
+MAP_DIR = {"c64-6510": "6510", "c64-6502": "6502", "m65-45gs02": "m65"}
 
 MACRO_DEF = re.compile(r"^\s*\.macro\s+(\w+)", re.IGNORECASE)
 LABEL = re.compile(r"^(?:[@\w]+:\s*)+")
@@ -110,9 +116,38 @@ def listing_costs(lst_text, names):
     return sites
 
 
-def measure(args, names):
-    aflags, srcs = build_flags(args)
-    per = {}
+def self_check():
+    """The listing reader on a known listing: an invocation's continuation
+    lines count to it, its first byte recorded; a .macro body is no site."""
+    lst = "\n".join([
+        "000000r 1               .macro TWO val",
+        "000000r 1                       lda #val",
+        "000000r 1               .endmacro",
+        "000000r 1  EA                   nop",
+        "000001r 1  A9 03 8D 20  @l:     TWO 3",
+        "000005r 1  D0           ",
+        "000006r 1  20 rr rr             TWO rr",
+        "000009r 1  60                   rts",
+    ])
+    got = listing_costs(lst, {"TWO"})
+    if got != [["TWO", 5, "A9"], ["TWO", 3, "20"]]:
+        raise SystemExit(f"macro_cost: the listing reader is broken: {got}")
+
+
+def _map_bytes(build):
+    """{source: bytes it puts in the image} from the build's release map."""
+    from size_report import read_modules
+    modules = read_modules(ROOT / "build/release" / MAP_DIR[build] / "cse.map")
+    return {mod[:-2]: sum(n for seg, n in segs.items() if seg not in ("BSS", "ZEROPAGE"))
+            for mod, segs in modules.items()}
+
+
+def measure(build, names):
+    """{macro: [(bytes, first byte)]} over the build's sources; stops when
+    a listing's bytes are not its module's bytes in the release map."""
+    aflags, srcs = build_flags(BUILDS[build])
+    in_map = _map_bytes(build)
+    per, wrong = {}, []
     with tempfile.TemporaryDirectory() as tmp:
         for src in srcs:
             lst = os.path.join(tmp, src + ".lst")
@@ -120,18 +155,27 @@ def measure(args, names):
                             "-o", os.path.join(tmp, src + ".o"),
                             str(ROOT / "src" / (src + ".s"))],
                            cwd=ROOT, check=True, capture_output=True)
+            text = open(lst).read()
+            listed = sum(listing_bytes(line) for line in text.splitlines()
+                         if re.match(r"[0-9A-F]{6}r", line))
+            if listed != in_map.get(src, 0):
+                wrong.append(f"{src}: listing {listed} B, map {in_map.get(src, 0)} B")
             # A site of 0 bytes is a line in a false conditional (ca65
             # lists it) or an expansion empty on this build: no cost.
-            for name, n, first in listing_costs(open(lst).read(), names):
+            for name, n, first in listing_costs(text, names):
                 if n:
                     per.setdefault(name, []).append((n, first))
+    if wrong:
+        raise SystemExit(f"macro_cost: {build}: the listings misread the build "
+                         "(rebuild the release first?):\n  " + "\n  ".join(wrong))
     return per
 
 
 def main():
+    self_check()
     names = macro_names()
-    for build, args in BUILDS.items():
-        per = measure(args, names)
+    for build in BUILDS:
+        per = measure(build, names)
         print(f"\n{build}:  macro            sites  bytes  min  max")
         for name, sites in sorted(per.items(),
                                   key=lambda kv: -sum(n for n, _ in kv[1])):

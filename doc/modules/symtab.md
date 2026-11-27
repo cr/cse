@@ -84,8 +84,8 @@ the expression's 32 bits ([expr.md § 32-bit
 values](expr.md#32-bit-values-m65)), a label `asm_pc`'s four bytes
 (the upper word is its segment's bank: 0, or a flat segment's), the
 workspace symbols their 16-bit address with a zero upper word.  Test contract:
-`tests/unit/test_expr_m65.py` (the round trip through all 256 slots,
-`sym_clear`'s extent).  The c64 layout below does not change.
+`tests/unit/test_expr_m65.py` (all 256 slots filled, the first, a middle
+and the last read back; `sym_clear`'s extent).  The c64 layout below does not change.
 
 ### Entry layout (6 bytes × 256 slots = 1536 bytes at $E000)
 
@@ -297,5 +297,5 @@ Direct callers:
   does not move, so the bytes at $EF00+ (the cold-init ZP snapshot)
   are never touched, and a shorter name may still fit afterwards.
   On m65 the end is $B000 (3.B000), where `REPL_SCREEN` begins; the
-  same refusal leaves it untouched (test_symtab.py `TestHeapOverflow`
-  on c64, test_m65_repl.py `test_name_heap_stops_below_the_repl_screen`).
+  same refusal leaves it untouched (test_symtab.py
+  `test_a_full_heap_refuses_before_writing` on c64, test_m65_repl.py `test_name_heap_stops_below_the_repl_screen`).

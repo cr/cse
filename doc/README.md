@@ -872,8 +872,7 @@ by a test first.
   raised by a won page at the round's close
   ([build_system.md § Size gate](build_system.md#size-gate)).
 - **A rewrite is proven by a differential run** against the round's
-  base (the same inputs through both builds, every output compared),
-  beside the goldens.
+  base (the same inputs through both builds, every output compared).
 - **Contract loosenings go tests-first**, each listed in the round's
   delta; a behaviour change is the operator's decision, deferred to
   the round's record until it is made.

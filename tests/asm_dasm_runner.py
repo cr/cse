@@ -1,24 +1,17 @@
-"""asm_dasm_runner.py — run asm_line / dasm_insn, singly or as sweeps.
+"""asm_dasm_runner.py — run asm_line / dasm_insn on a bundle; the row oracle.
 
 Owner: doc/build_system.md
 
 The one place that knows how to drive the two entry points: on py65
 for the C64 bundles, on M65Emu for the m65 ones (`M65Bundle`, which
 other m65 bundle tests use for their own entry points too).  Used by
-the unit tests (test_dasm, test_asm_line, test_asm_m65, test_dasm_m65), by
-`dev/capture_golden.py` (records the golden files) and by
-`tests/unit/test_golden_asm_dasm.py` (holds the current build to them).
+the unit tests (test_dasm, test_dasm_m65, test_asm_line, test_asm_m65,
+test_opcode_lookup, ...).
 
-Golden sweep cases are keyed by strings so the files stay diffable:
-
-    dasm  "<asm_cpu>:<opcode hex>"      → [text, length, cycles]
-    asm   "<asm_cpu>:<source>"          → [hex bytes | "E<code>", cycles]
-
-A set with the 45GS02 (m65) adds prefixed dasm cases, keyed by the
-prefix bytes before the opcode ("4:4242A5", "4:EAB2", "4:4242EAB2"),
-and the asm sources of its 4510 and 45GS02 rows (m65_sources).  On
-M65Emu a "cycle" is an instruction (MPU45GS02 counts one per
-instruction): the m65 speed gate counts instructions.
+`view_rows` and `operand_text` are the listing oracle, from
+dev/instruction_set.py alone (dasm.md § Design): test_dasm and
+test_dasm_m65 list every opcode of every view against it and assemble
+each listing again (the instruction-set sweep, TODO D-P5-4's round trip).
 """
 
 import pathlib
@@ -32,13 +25,11 @@ import instruction_set as I                     # noqa: E402
 import mnemonic_tables as MT                    # noqa: E402
 
 # CPU set → the asm_cpu values of its CPUs, from the generator's registry
-# (build_system.md § Builds and CPU sets).  Bundle configs, golden files
-# and the size budget are all keyed by the CPU-set name.
+# (build_system.md § Builds and CPU sets).  Bundle configs and the size
+# budget are keyed by the CPU-set name.
 CONFIG_CPUS = {c: tuple(MT.ASM_CPU[v] for v in views)
                for c, (_define, views, _cls) in MT.CPU_SETS.items()}
 CPU_VIEW = {n: v for v, n in MT.ASM_CPU.items()}       # asm_cpu → view name
-
-GOLDEN_DIR = ROOT / "tests" / "fixtures" / "golden"
 
 # ── dasm ─────────────────────────────────────────────────────────────────────
 DASM_INSN_ADDR = 0x0B00     # above the bundle's CODE+RODATA+BSS
@@ -77,8 +68,7 @@ class M65Bundle:
 
     def call(self, entry, ret=None, *, sp=0xFD, y=0):
         """Run from `entry` until PC = `ret` (the RTS of a frame whose return
-        address, ret - 1, sits at $01FE/$01FF; DASM_RETURN by default);
-        return the cycle count."""
+        address, ret - 1, sits at $01FE/$01FF; DASM_RETURN by default)."""
         from m65emu.harness import CSE_BP
         ret = DASM_RETURN if ret is None else ret
         cpu = self.emu.cpu
@@ -86,25 +76,23 @@ class M65Bundle:
         self.mem.write_flat(0x01FE, (ret - 1) & 0xFF)
         cpu.sp = (cpu.sp & 0xFF00) | sp
         cpu.b, cpu.y, cpu.pc = CSE_BP, y, entry
-        start = cpu.processorCycles
         self.emu.run_until(ret, max_cycles=200_000)
-        return cpu.processorCycles - start
 
 
-def _run_dasm_m65(syms, cpu, insn_bytes):
-    m = M65Bundle(syms)
+def _run_dasm_m65(syms, cpu, insn_bytes, m=None):
+    m = m or M65Bundle(syms)
     m.poke(DASM_INSN_ADDR, *insn_bytes)
     m.poke(syms.asm_cpu, cpu)
-    cyc = m.call(syms.dasm_test_entry, DASM_RETURN)
+    m.call(syms.dasm_test_entry, DASM_RETURN)
     buf = m.peek(syms.dasm_buf, 24)
-    return buf.split(b"\0")[0].decode("latin-1"), m.emu.a, cyc
+    return buf.split(b"\0")[0].decode("latin-1"), m.emu.a
 
 
-def run_dasm(syms, cpu, insn_bytes):
+def run_dasm(syms, cpu, insn_bytes, m=None):
     """Disassemble `insn_bytes` at DASM_INSN_ADDR with asm_cpu=`cpu`.
-    Returns (text, length, cycles)."""
+    Returns (text, length).  On m65, `m` reuses an M65Bundle of `syms`."""
     if getattr(syms, "platform", "c64") == "m65":
-        return _run_dasm_m65(syms, cpu, insn_bytes)
+        return _run_dasm_m65(syms, cpu, insn_bytes, m)
     mpu = MPU()
     mem = bytearray(0x10000)
     syms.load_into(mem)
@@ -117,7 +105,6 @@ def run_dasm(syms, cpu, insn_bytes):
     mem[0x01FF] = (DASM_RETURN - 1) >> 8
     mem[0x01FE] = (DASM_RETURN - 1) & 0xFF
     mpu.pc = syms.dasm_test_entry
-    start = mpu.processorCycles
     for _ in range(10000):
         if mpu.pc == DASM_RETURN:
             break
@@ -130,28 +117,7 @@ def run_dasm(syms, cpu, insn_bytes):
         if ch == 0:
             break
         text += chr(ch)
-    return text, mpu.a, mpu.processorCycles - start
-
-
-def dasm_cases(config):
-    """(key, asm_cpu, bytes): every opcode in every view of the set, and
-    with the 45GS02 each opcode behind each prefix (5 bytes at most)."""
-    for cpu in CONFIG_CPUS[config]:
-        for opc in range(256):
-            yield f"{cpu}:{opc:02X}", cpu, [opc, *DASM_OPERANDS]
-    if "45gs02" in MT.CPU_SETS[config][1]:
-        cpu = MT.ASM_CPU["45gs02"]
-        for pfx in (I.PREFIX_Q, I.PREFIX_FAR, I.PREFIX_Q + I.PREFIX_FAR):
-            for opc in range(256):
-                yield (f"{cpu}:{pfx.hex().upper()}{opc:02X}", cpu,
-                       (list(pfx) + [opc, *DASM_OPERANDS])[:5])
-
-
-def dasm_sweep(syms, config):
-    out = {}
-    for key, cpu, insn in dasm_cases(config):
-        out[key] = list(run_dasm(syms, cpu, insn))
-    return out
+    return text, mpu.a
 
 
 # ── asm ──────────────────────────────────────────────────────────────────────
@@ -161,38 +127,14 @@ ASM_IN_BUF   = 0x3000
 ASM_SENTINEL = 0xFFFF
 
 
-def examples():
-    """(mnemonic, mode, operand source, operand bytes) for every mode of
-    every C64 key, one per MODE_EXAMPLES spelling (uppercase ones only —
-    mode_parse takes register letters as PETSCII uppercase)."""
-    for mne, (profile, cmos_bit, _cat) in I.MNEMONICS.items():
-        modes = I.mne_modes(profile, cmos_bit)
-        for mode in I.ALL_MODES:
-            if mode not in modes:
-                continue
-            for operand_src, operand_bytes in I.MODE_EXAMPLES.get(mode, []):
-                if not any('a' <= c <= 'z' for c in operand_src):
-                    yield mne, mode, operand_src, operand_bytes
-
-
-def asm_sources():
-    """Every distinct source line of examples(), in order, then each
-    digit-zone key (`RMB` `SMB` `BBR` `BBS`) with each bit number — the
-    examples give those keys without the digit their row needs."""
-    lines = [f"{mne} {src}".strip() for mne, _, src, _ in examples()]
-    for mne, mode, src, _ in examples():
-        if I.OPCODES[mne].get(mode) is None:        # digit-encoded row
-            lines += [f"{mne}{bit} {src}" for bit in range(8)]
-    return list(dict.fromkeys(lines))
-
-
 def _run_asm_m65(syms, source, cpu, *, pc=ASM_PC, out=ASM_OUT_BUF, asm_pass=None,
-                 rel16=False, keep=False):
+                 rel16=False, keep=False, m=None):
     """As run_asm; `pc` / `out` place the instruction, `asm_pass` sets the
     pass, `rel16` the caller's width request (asm_rel16).  With `out` or
     `rel16` given, asm_line itself runs (its $FFFF refusal, the request's
-    clearing); else _asm_line_core.  `keep` also returns the machine."""
-    m = M65Bundle(syms)
+    clearing); else _asm_line_core.  `keep` also returns the machine; `m`
+    reuses one."""
+    m = m or M65Bundle(syms)
     m.poke(ASM_IN_BUF, *source.encode('ascii'), 0)
     m.poke(syms.asm_ptr, ASM_IN_BUF & 0xFF, ASM_IN_BUF >> 8)
     m.poke(syms.asm_pc, pc & 0xFF, pc >> 8, 0, 0)          # far pointers:
@@ -205,23 +147,24 @@ def _run_asm_m65(syms, source, cpu, *, pc=ASM_PC, out=ASM_OUT_BUF, asm_pass=None
         m.poke(syms.asm_rel16, 0x80)
     if out != ASM_OUT_BUF or rel16:
         m.emu.a, m.emu.x = ASM_IN_BUF & 0xFF, ASM_IN_BUF >> 8
-        cyc = m.call(syms.asm_line, ASM_SENTINEL)
+        m.call(syms.asm_line, ASM_SENTINEL)
     else:
         m.poke(syms._asm_saved_sp, 0xFD)        # asm_error unwinds to the frame
-        cyc = m.call(syms._asm_line_core, ASM_SENTINEL)
+        m.call(syms._asm_line_core, ASM_SENTINEL)
     n = m.peek(syms.asm_len)[0]
     err = m.peek(syms.asm_err_code)[0]
     got = None if (n == 0 or err) else bytes(m.mem.read_flat(out + k) for k in range(n))
-    return (got, err, cyc, m) if keep else (got, err, cyc)
+    return (got, err, m) if keep else (got, err)
 
 
 def run_asm(syms, source, cpu, pc=ASM_PC, **m65):
     """Assemble `source` at asm_pc `pc` with asm_cpu=`cpu` through
-    _asm_line_core.  Returns (bytes or None, asm_err_code, cycles); None
-    means asm_len = 0, i.e. an error exit.  The m65 path takes
-    _run_asm_m65's further options."""
+    _asm_line_core.  Returns (bytes or None, asm_err_code); None means
+    asm_len = 0, i.e. an error exit.  `asm_pass` sets the pass; the m65
+    path takes _run_asm_m65's further options."""
     if getattr(syms, "platform", "c64") == "m65":
         return _run_asm_m65(syms, source, cpu, pc=pc, **m65)
+    asm_pass = m65.pop("asm_pass", None)
     if m65:
         raise TypeError(f"run_asm: {sorted(m65)} are the m65 path's options")
     mpu = MPU()
@@ -237,6 +180,8 @@ def run_asm(syms, source, cpu, pc=ASM_PC, **m65):
     mem[syms.asm_out + 1] = ASM_OUT_BUF >> 8
     mem[syms.asm_cpu]     = cpu
     mem[syms.asm_err_code] = 0
+    if asm_pass is not None:
+        mem[syms.asm_pass] = asm_pass
     mem[0x01FF] = (ASM_SENTINEL - 1) >> 8
     mem[0x01FE] = (ASM_SENTINEL - 1) & 0xFF
     mpu.sp = 0xFD
@@ -244,7 +189,6 @@ def run_asm(syms, source, cpu, pc=ASM_PC, **m65):
     mem[syms._asm_saved_sp] = mpu.sp
     mpu.pc = syms._asm_line_core
     mpu.y = 0
-    start = mpu.processorCycles
     for _ in range(50_000):
         if mpu.pc == ASM_SENTINEL:
             break
@@ -253,35 +197,7 @@ def run_asm(syms, source, cpu, pc=ASM_PC, **m65):
         raise TimeoutError(f"asm_line did not return for {source!r}")
     n = mem[syms.asm_len]
     got = bytes(mem[ASM_OUT_BUF:ASM_OUT_BUF + n]) if n else None
-    return got, mem[syms.asm_err_code], mpu.processorCycles - start
-
-
-# The m65 modes' spellings (MODE_EXAMPLES holds the C64 ones), and the
-# far forms'.  REL16's targets: in reach of an 8-bit branch at asm_pc 0,
-# forward out of it, backward out of it.
-M65_EXAMPLES = {"IMM16": ["#$1234", "#$00FF"], "REL16": ["$0002", "$1234", "$FF00"],
-                "ISPY": ["($12,SP),Y", "($12,S),Y", "( $12 , SP ) , Y"],
-                "ZPIZ": ["($12),Z", "( $12 ) , Z"]}
-FAR_EXAMPLES = {"ZPI": ["[$12]", "[ $12 ]"], "ZPIZ": ["[$12],Z", "[ $12 ] , Z"]}
-
-
-def m65_sources(config):
-    """Every row of the set's 4510 and 45GS02 views with each spelling of
-    its mode (none for a C64 set): the Q names and suffixes, the far
-    forms, REL16 targets out of an 8-bit branch's reach."""
-    lines = []
-    for view in MT.CPU_SETS[config][1]:
-        if view not in ("4510", "45gs02"):
-            continue
-        for r in I.instructions(view):
-            if I.PREFIX_FAR in r.prefix:
-                srcs = FAR_EXAMPLES[r.mode]
-            else:
-                srcs = M65_EXAMPLES.get(r.mode) or [
-                    s for s, _ in I.MODE_EXAMPLES.get(r.mode, [])
-                    if not any("a" <= c <= "z" for c in s)]
-            lines += [f"{r.mnemonic} {s}".strip() for s in srcs]
-    return lines
+    return got, mem[syms.asm_err_code]
 
 
 # asm_err_code (asm_err.md): a refusal's category
@@ -290,15 +206,97 @@ SYNTAX, EXPR, CPU = 0, 1, 2
 
 def asm_result(syms, source, cpu, **kw):
     """run_asm's bytes, or ("E", asm_err_code) for a refusal."""
-    got, err, _ = run_asm(syms, source, cpu, **kw)
+    got, err = run_asm(syms, source, cpu, **kw)[:2]
     return got if got is not None else ("E", err)
 
 
-def asm_sweep(syms, config):
-    sources = list(dict.fromkeys(asm_sources() + m65_sources(config)))
-    out = {}
-    for cpu in CONFIG_CPUS[config]:
-        for src in sources:
-            got, err, cyc = run_asm(syms, src, cpu)
-            out[f"{cpu}:{src}"] = [got.hex() if got is not None else f"E{err}", cyc]
-    return out
+# ── the listing oracle and the instruction-set sweep (dasm.md § Design) ──────
+
+_RANK = {k: i for i, k in enumerate(list(I.OPCODES) + list(I.OPCODES_4510_ADDED))}
+
+
+def view_rows(view):
+    """opcode → the unprefixed row it lists as in `view`: where several rows
+    name one opcode (the 6510 aliases, NOP/EOM), the row whose key ranks
+    last in the listing-name order (`OPCODES`, then `OPCODES_4510_ADDED`)."""
+    best = {}
+    for r in I.instructions(view):
+        if not r.prefix and (r.opcode not in best
+                             or _RANK[r.key] >= _RANK[best[r.opcode].key]):
+            best[r.opcode] = r
+    return best
+
+
+def operand_text(mode, b, *, m65=False, far=False, at=DASM_INSN_ADDR):
+    """A row's operand as dasm_insn lists it at `at` (the C64 accumulator
+    as `A`, the m65's bare; a far form in `[ ]`)."""
+    o, c = ("[", "]") if far else ("(", ")")
+    b = list(b) + [0, 0]
+    w, z = f"${b[1]:02X}{b[0]:02X}", f"${b[0]:02X}"
+    sx = lambda v: v - 0x100 if v >= 0x80 else v           # noqa: E731
+    return {
+        "IMP": "", "ACC": "" if m65 else "A", "IMM": f"#{z}", "ZP": z, "ZPX": f"{z},X",
+        "ZPY": f"{z},Y", "ABS": w, "ABX": f"{w},X", "ABY": f"{w},Y", "IND": f"({w})",
+        "INX": f"({z},X)", "INY": f"({z}),Y", "ZPI": f"{o}{z}{c}", "AIX": f"({w},X)",
+        "REL": f"${(at + 2 + sx(b[0])) & 0xFFFF:04X}",
+        "ZPREL": f"{z},${(at + 3 + sx(b[1])) & 0xFFFF:04X}",
+        "IMM16": f"#{w}", "REL16": f"${(at + 2 + (b[0] | b[1] << 8)) & 0xFFFF:04X}",
+        "ISPY": f"({z},SP),Y", "ZPIZ": f"{o}{z}{c},Z",
+    }[mode]
+
+
+def _again(asyms, cpu, listed, want, ma):
+    """The listing assembled again at DASM_INSN_ADDR: None if it gives `want`."""
+    got = run_asm(asyms, listed, cpu, pc=DASM_INSN_ADDR, **({"m": ma} if ma else {}))[0]
+    return None if got == want else ("asm", listed, got and got.hex(), want.hex())
+
+
+def row_sweep(dsyms, asyms, view):
+    """Every opcode at `view`'s asm_cpu lists as the oracle (text, length;
+    `...` and 1 for none), and each listed row assembles from its
+    listing to its bytes.  Returns the failures.  (The m65 set lists
+    `$EA` as EOM in every view, D3; EOM is no word of the 6502 view, so
+    there it is assembled by the row's own name, NOP.)"""
+    m65 = getattr(dsyms, "platform", "c64") == "m65"
+    md, ma = (M65Bundle(dsyms), M65Bundle(asyms)) if m65 else (None, None)
+    cpu, rows, bad = MT.ASM_CPU[view], view_rows(view), []
+    words = {r.mnemonic for r in I.instructions(view)}
+    for op in range(256):
+        text, n = run_dasm(dsyms, cpu, [op, *DASM_OPERANDS, 0, 0], md)
+        r = rows.get(op)
+        if r is None:
+            want = ("...", 1)
+        else:
+            mne = "EOM" if m65 and op == 0xEA else r.mnemonic
+            want = (f"{mne} {operand_text(r.mode, DASM_OPERANDS, m65=m65)}".rstrip(),
+                    1 + I.MODE_OPERAND_BYTES[r.mode])
+        if (text.rstrip(), n) != want:
+            bad.append(("dasm", view, f"${op:02X}", text, n, want))
+        elif r is not None:
+            src = want[0] if mne in words else r.mnemonic + want[0][len(mne):]
+            fail = _again(asyms, cpu, src, bytes([op, *DASM_OPERANDS][:n]), ma)
+            if fail:
+                bad.append((view, f"${op:02X}") + fail)
+    return bad
+
+
+def prefixed_sweep(dsyms, asyms):
+    """Every prefixed row of the 45GS02 view (Q, far, both) lists at asm_cpu
+    4 by its own mnemonic and spelling, the prefixes in its length, and
+    its listing assembles to its bytes."""
+    md, ma, cpu, bad = M65Bundle(dsyms), M65Bundle(asyms), MT.ASM_CPU["45gs02"], []
+    for r in I.instructions("45gs02"):
+        if not r.prefix:
+            continue
+        b = list(DASM_OPERANDS)[:I.MODE_OPERAND_BYTES[r.mode]]
+        raw = list(r.prefix) + [r.opcode] + b
+        text, n = run_dasm(dsyms, cpu, raw + [0] * (5 - len(raw)), md)
+        want = (f"{r.mnemonic} {operand_text(r.mode, b, m65=True, far=I.PREFIX_FAR in r.prefix)}"
+                .rstrip(), len(raw))
+        if (text.rstrip(), n) != want:
+            bad.append(("dasm", bytes(raw).hex(), text, n, want))
+        else:
+            fail = _again(asyms, cpu, want[0], bytes(raw), ma)
+            if fail:
+                bad.append((r.key,) + fail)
+    return bad

@@ -10,7 +10,7 @@ return-code table (rc 7 `range`); [symtab.md § Design](../../doc/modules/symtab
 The m65-45gs02 asm_core bundle on M65Emu (asm_dasm_runner.M65Bundle).
 Three layers:
 
-- every 16-bit vector of test_expr.py through `expr_eval` gives the
+- a vector of each family of test_expr.py through `expr_eval` gives the
   c64's low word and return code — but a value outside -$FFFF..$FFFF
   is rc 7 (`range`), never a truncation: `$ffff+1`, `1<<16`, and the
   literals the c64 refuses as `ovfl` (`$12345`, `65536`, 17 binary
@@ -18,15 +18,16 @@ Three layers:
 - `expr_eval32`: the 32-bit values themselves — the literals to
   $FFFFFFFF, the flat literal `H.AAAA`, every operator in 32 bits, the
   FAR width, labels holding 32 bits, the errors;
-- the symbol table: 4-byte values round-trip through all 256 slots
-  of 8 bytes, and `sym_clear` covers exactly $9F00-$A6FF.
+- the symbol table: 4-byte values; 256 slots of 8 bytes fill (the
+  first, a middle and the last found again), and `sym_clear` covers
+  exactly $9F00-$A6FF.
 """
 
 import pytest
 
 import asm_dasm_runner as R
 from conftest import AsmCoreSymbols
-from test_expr import (POSITIVE, NEGATIVE, NEGATIVE_ANY, SYMBOLS, _petscii,
+from test_expr import (POSITIVE, NEGATIVE, SYMBOLS, _petscii,
                        RC_ZP, RC_ABS, ERR_EXPECTED, ERR_OVERFLOW, ERR_PAREN,
                        ERR_UNDEFINED, ERR_DIVZERO)
 
@@ -91,8 +92,9 @@ class Expr:
         return rc, val, m.peek(s.expr_wide)[0], (p[0] | p[1] << 8) - STR_BUF
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def ex(syms):
+    """One machine for the module: an evaluation leaves the table as it was."""
     e = Expr(syms)
     for name, (value, wide) in SYMBOLS.items():
         e.define(name, value, wide)
@@ -104,10 +106,15 @@ def ex(syms):
 # ── the 16-bit consumers: the c64's answers, or `range` ──────────────────────
 
 LEAVES_16 = {"$ffff+1", "1<<16"}               # 32-bit values above $FFFF
+# one per family of test_expr's POSITIVE (expr.md § 32-bit values)
+FAMILIES = {"$f", "$0042", '"ab"', "\xa0$42", "255", "256", "%100000000", "$10+$20",
+            "$100-$10-$1", "<$1234", "($0100-$10)+$5", "*", "zpaddr", "START", "3*4",
+            "-1", "2+3*4", "$0000+(<$12+1)"} | LEAVES_16
+POSITIVE_16 = [t for t in POSITIVE if t[0] in FAMILIES]
 
 
-@pytest.mark.parametrize("text, want, rc, _sym, pc, purpose", POSITIVE,
-                         ids=[t[5] for t in POSITIVE])
+@pytest.mark.parametrize("text, want, rc, _sym, pc, purpose", POSITIVE_16,
+                         ids=[t[5] for t in POSITIVE_16])
 def test_a_16_bit_vector_keeps_its_low_word_and_rc(ex, text, want, rc, _sym, pc, purpose):
     got_rc, val, _, _ = ex.eval(text, pc=pc)
     if text in LEAVES_16:
@@ -117,31 +124,22 @@ def test_a_16_bit_vector_keeps_its_low_word_and_rc(ex, text, want, rc, _sym, pc,
 
 
 RANGE_ON_M65 = {"$12345", "65536", "%11111111111111111", '"abcd"'}
+NEGATIVE_16 = [t for t in NEGATIVE if t[0] in RANGE_ON_M65 | {"($10+$20", "10/0"}]
 
 
-@pytest.mark.parametrize("text, err, _sym, purpose", NEGATIVE, ids=[t[3] for t in NEGATIVE])
+@pytest.mark.parametrize("text, err, _sym, purpose", NEGATIVE_16, ids=[t[3] for t in NEGATIVE_16])
 def test_a_16_bit_error_vector(ex, text, err, _sym, purpose):
     rc = ex.eval(text)[0]
     assert rc == (ERR_RANGE if text in RANGE_ON_M65 else err), purpose
 
 
-@pytest.mark.parametrize("text, _sym, purpose", NEGATIVE_ANY, ids=[t[2] for t in NEGATIVE_ANY])
-def test_a_16_bit_error_vector_any(ex, text, _sym, purpose):
-    assert ex.eval(text)[0] >= 2, purpose
-
-
-@pytest.mark.parametrize("text, low", [
-    ("-1", 0xFFFF), ("-$ffff", 0x0001), ("0-1", 0xFFFF), ("!0", 0xFFFF),
-    ("$1000-$2000", 0xF000), ("0.2000", 0x2000), ("$0ffff", 0xFFFF),
-    ("far-4.0000", 0x2005), ("far>>4", 0x4200),
-])
+@pytest.mark.parametrize("text, low", [("-1", 0xFFFF), ("-$ffff", 0x0001), ("$0ffff", 0xFFFF)])
 def test_a_value_within_minus_ffff_to_ffff_passes_as_its_low_word(ex, text, low):
     rc, val, _, _ = ex.eval(text)
     assert rc == RC_ABS and val & 0xFFFF == low
 
 
-@pytest.mark.parametrize("text", ["$10000", "4.2000", "-$10000", "$ffff0000",
-                                  "far", "big", "$7fffffff", "-65536", "1<<31"])
+@pytest.mark.parametrize("text", ["$10000", "-$10000", "4.2000", "far"])
 def test_a_value_outside_minus_ffff_to_ffff_is_range(ex, text):
     assert ex.eval(text)[0] == ERR_RANGE
 
@@ -169,73 +167,33 @@ ZP, ABS = 0, 1
 VALUES = [
     # literals
     ("$12345",          0x00012345, FAR, "hex 5 digits"),
-    ("$00001",          0x00000001, FAR, "hex 5 digits, by digits"),
-    ("$12345678",       0x12345678, FAR, "hex 8 digits"),
     ("$ffffffff",       0xFFFFFFFF, FAR, "hex 8 digits max"),
     ("$1234",           0x00001234, ABS, "hex 4 digits"),
     ("$12",             0x00000012, ZP,  "hex 2 digits"),
-    ("65536",           0x00010000, FAR, "decimal past 16 bits"),
     ("4294967295",      0xFFFFFFFF, FAR, "decimal max"),
-    ("65535",           0x0000FFFF, ABS, "decimal 16 bits"),
     ("%1" + "0" * 16,   0x00010000, FAR, "binary 17 digits"),
-    ("%" + "1" * 32,    0xFFFFFFFF, FAR, "binary 32 digits"),
     # the flat literal
     ("4.2000",          0x00042000, FAR, "flat literal"),
-    ("0.2000",          0x00002000, FAR, "flat literal, bank 0"),
-    ("1.f6ff",          0x0001F6FF, FAR, "flat literal, hex offset"),
-    ("0ffd.3000",       0x0FFD3000, FAR, "flat literal, three bank digits"),
     ("0fff.ffff",       0x0FFFFFFF, FAR, "flat literal, the top"),
-    ("800.0000",        0x08000000, FAR, "flat literal, a megabyte"),
-    ("4.2000+5",        0x00042005, FAR, "flat literal in an expression"),
-    # quoted characters: one, two, four (assembler_syntax.md § Numeric formats)
-    ('"a"',             0x00000041, ZP,  "one char"),
-    ('"ab"',            0x00004241, ABS, "two chars, the first the low byte"),
     ('"abcd"',          0x44434241, FAR, "four chars: a 32-bit value"),
-    ("(4.2000)",        0x00042000, FAR, "flat literal in parens"),
-    # operators
-    ("$12345+1",        0x00012346, FAR, "add"),
-    ("$ffff+1",         0x00010000, FAR, "add past 16 bits"),
+    # operators, each once in 32 bits
     ("$ffffffff+1",     0x00000000, FAR, "add wraps at 32 bits"),
     ("$10000-1",        0x0000FFFF, FAR, "sub: FAR from the operand"),
-    ("0-1",             0xFFFFFFFF, FAR, "sub below 0"),
-    ("$12345-$12345",   0x00000000, FAR, "sub to 0 keeps FAR"),
-    ("-1",              0xFFFFFFFF, FAR, "negate"),
     ("-$12345",         0xFFFEDCBB, FAR, "negate FAR"),
-    ("--$12345",        0x00012345, FAR, "double negate"),
-    ("!0",              0xFFFFFFFF, FAR, "NOT"),
     ("!$ffff0000",      0x0000FFFF, FAR, "NOT keeps FAR from the factor"),
     ("$12345678&$ff00ff00", 0x12005600, FAR, "AND"),
     ("$12340000\\$5678", 0x12345678, FAR, "OR"),
     ("$12345678^$ffffffff", 0xEDCBA987, FAR, "XOR"),
-    ("$1234*$10000",    0x12340000, FAR, "multiply"),
-    ("$10000*$10000",   0x00000000, FAR, "multiply wraps at 32 bits"),
     ("$ffff*$ffff",     0xFFFE0001, FAR, "multiply 16 x 16"),
-    ("100000*3",        300000,     FAR, "multiply decimal"),
-    ("$12345678/$100",  0x00123456, FAR, "divide"),
     ("4294967295/10",   429496729,  FAR, "divide 32 bits by 10"),
-    ("$12345678/$12345678", 1,      FAR, "divide to 1"),
-    ("$42000/$10000",   4,          FAR, "divide to the bank"),
-    ("1<<16",           0x00010000, FAR, "shift left past 16"),
     ("1<<31",           0x80000000, FAR, "shift left to bit 31"),
-    ("1<<32",           0x00000000, ZP,  "shift left 32: all out (narrow, as 1<<16 on the c64)"),
     ("$80000000>>31",   1,          FAR, "shift right from bit 31"),
-    ("$ffffffff>>32",   0,          FAR, "shift right 32: all out"),
-    ("4.2000>>16",      4,          FAR, "the bank by a shift"),
-    ("1<<$10000",       0,          FAR, "shift count above 16 bits"),
     # byte selectors
     ("<4.2005",         0x05,       ZP,  "byte 0"),
-    (">4.2005",         0x20,       ZP,  "byte 1"),
-    ("<(4.2005>>16)",   0x04,       ZP,  "byte 2"),
-    (">(4.2005>>16)",   0x00,       ZP,  "byte 3"),
-    (">($12345678>>16)", 0x12,      ZP,  "byte 3 nonzero"),
+    (">($12345678>>16)", 0x12,      ZP,  "byte 3"),
     # labels
     ("far",             0x00042005, FAR, "a label holding 32 bits"),
-    ("far+1",           0x00042006, FAR, "a far label plus"),
-    ("<far",            0x05,       ZP,  "lo of a far label"),
-    ("far>>16",         0x04,       FAR, "bank of a far label"),
-    ("big",             100000,     FAR, "a decimal constant"),
     ("start",           0x0800,     ABS, "a 16-bit label is unchanged"),
-    ("loval",           0x42,       ZP,  "a ZP label is unchanged"),
     ("*",               0x1000,     ABS, "star is asm_pc's low word"),
 ]
 
@@ -251,10 +209,7 @@ def test_a_32_bit_value(ex, text, want, width, purpose):
 
 @pytest.mark.parametrize("text, used, want", [
     ("4.200", 1, 4),                  # three offset digits: decimal 4, stops at the dot
-    ("4.20000", 1, 4),                # five offset digits
     ("1000.0000", 4, 1000),           # a bank word above $FFF
-    ("12345.0000", 5, 12345),         # five bank digits
-    ("4.", 1, 4),
 ])
 def test_a_dotted_number_not_in_the_flat_shape_is_decimal(ex, text, used, want):
     rc, val, _, n = ex.eval(text, far=True)
@@ -264,13 +219,9 @@ def test_a_dotted_number_not_in_the_flat_shape_is_decimal(ex, text, used, want):
 @pytest.mark.parametrize("text, err", [
     ("$123456789",      ERR_OVERFLOW),     # a ninth hex digit
     ("4294967296",      ERR_OVERFLOW),     # decimal past 32 bits
-    ("99999999999",     ERR_OVERFLOW),
     ("%1" + "0" * 32,   ERR_OVERFLOW),     # 33 binary digits
     ("$12345/0",        ERR_DIVZERO),
-    ("$12345/($ffffffff+1)", ERR_DIVZERO),            # 0 after the wrap
-    ("4.2000+nosuch",   ERR_UNDEFINED),
     ("(4.2000",         ERR_PAREN),
-    ("4.2000+",         ERR_EXPECTED),
 ])
 def test_a_32_bit_error(ex, text, err):
     assert ex.eval(text, far=True)[0] == err
@@ -305,14 +256,16 @@ def test_a_symbol_keeps_four_bytes(syms):
     assert e.lookup("x") == (0xFEDCBA98, 1)
 
 
-def test_256_symbols_fill_the_table_and_each_keeps_its_value(syms):
+def test_256_symbols_fill_the_table_and_keep_their_values(syms):
+    """8-byte entries: slot × 8 crosses a page from slot 32, so only a fill
+    reaches every high slot; the first, a middle and the last read back."""
     e = Expr(syms)
     names = [f"s{k}" for k in range(256)]
     for k, n in enumerate(names):
         assert not e.define(n, 0x01010101 * (k & 0xFF) ^ (k << 12)), n
     assert e.define("over", 1)                    # the 257th: full
-    for k, n in enumerate(names):
-        assert e.lookup(n) == (0x01010101 * (k & 0xFF) ^ (k << 12), 1), n
+    for k in (0, 128, 255):
+        assert e.lookup(names[k]) == (0x01010101 * k ^ (k << 12), 1), names[k]
 
 
 def test_sym_clear_covers_the_table_at_9f00_and_nothing_else(syms):

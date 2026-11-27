@@ -45,9 +45,9 @@ no-ops).  `sym_lookup` saves and restores the caller's `$01`, so it
 keeps this banking; inside an `asm_assemble` batch (`kernal_out` = 1)
 both helpers are no-ops.  Same wrapper structure as `asm_line`
 (`asm_line.s`) and `dasm_insn` (`dasm.s`).  Test contract:
-`tests/unit/test_expr.py::TestExprEvalBankContract` pins that every
-exit path (success ZP, success ABS, error, sym_lookup hit, undefined
-symbol) leaves `$01` bit 1 set and the I flag clear.
+`tests/unit/test_expr.py::TestExprEvalBankContract` pins that a plain
+value and an undefined symbol (a sym_lookup miss and the error exit)
+leave `$01` bit 1 set and the I flag clear.
 
 **Return codes:**
 

@@ -7,9 +7,8 @@
 | File | Role |
 |------|------|
 | [`src/asm_line.s`](../../src/asm_line.s) | implementation — line assembler core, KERNAL banking, error recovery |
-| [`tests/unit/test_asm_line.py`](../../tests/unit/test_asm_line.py) | test contract |
-| [`tests/unit/test_asm_m65.py`](../../tests/unit/test_asm_m65.py) | test contract — the m65 set on its bundle (M65Emu): every row of the three views at its CPU, the m65 gate matrix, the word, the Z rule, far, stack-relative, IMM16, branch width and the width request, the `$FFFF` edge |
-| [`tests/emulator/test_m65_asm_run.py`](../../tests/emulator/test_m65_asm_run.py) | tier-X tests (xmega65): a program typed with `.` (`PHW #`, Q, far, a 16-bit branch) and run with `j` stores the predicted bytes, each screen M65Emu's |
+| [`tests/unit/test_asm_line.py`](../../tests/unit/test_asm_line.py) | test contract — the C64 sets and the CMOS mode: the gate matrix cell by cell, every row a lower CPU lacks refused there, the word, immediate range, branch reach, ACC against a label `A`, the bit-op digit (every row's bytes: test_dasm's sweep) |
+| [`tests/unit/test_asm_m65.py`](../../tests/unit/test_asm_m65.py) | test contract — the m65 set on its bundle (M65Emu): a row the lower CPU lacks refused there, the m65 gate matrix, the word, the Z rule, far, stack-relative, IMM16, branch width and the width request, the `$FFFF` edge (every row of the views at its CPU: test_dasm_m65's sweep) |
 
 Its ZP definitions are in [`src/zp.s`](../../src/zp.s), owned by
 [zp.md](zp.md).
@@ -220,10 +219,10 @@ not.
 
 Bundle-test parity: each variant — the CMOS mode's too — has a matching
 unit-test bundle in [conftest.py](../../tests/conftest.py)
-(`AsmCoreSymbols(config=…)`) and a test class in
+(`AsmCoreSymbols(config=…)`), its cells in
 [test_asm_line.py](../../tests/unit/test_asm_line.py)
-(`TestCpuGateCmosBundle`, `TestCpuGate6510Bundle`,
-`TestAsmLine6502Bundle`); the m65 variant's tests are
+(`test_gate_matrix`, `test_a_row_the_lower_cpu_lacks_is_refused_there`)
+and its rows in test_dasm.py's sweep; the m65 variant's tests are
 [test_asm_m65.py](../../tests/unit/test_asm_m65.py).  See
 [testing.md § Principle 10](../testing.md).
 
@@ -260,9 +259,9 @@ profile lies in zone Q
 the Q profile is then effective + 1.  Otherwise `q` is `;?cpu` on
 `asm_cpu` 0/3 for a quad stem, `;?syntax` for any other key.
 
-Every cell of the C64 sets and the CMOS mode is tested per variant
-bundle in `TestCpuGateCmosBundle` and `TestCpuGate6510Bundle`
-(test_asm_line.py), the m65 cells in test_asm_m65.py.
+Every cell of the C64 sets and the CMOS mode is tested on its variant
+bundle in test_asm_line.py's `test_gate_matrix`, the m65 cells in
+test_asm_m65.py's.
 
 ## Design
 

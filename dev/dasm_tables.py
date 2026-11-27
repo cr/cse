@@ -127,9 +127,10 @@ def build_m65_model(cpu_set):
     if len(names) > 128:
         raise DasmModelError(f"{cpu_set}: {len(names)} names do not fit")
     lo = 1 + len(digit)
-    return DasmModel(cpu_set, define, [('4510', host)], [0] * n, MT.ASM_CPU['6502'], bitmap,
-                     names, (1, len(digit)), n_modes, qmap,
-                     (lo, lo + len(qsfx) - 1), (lo + len(qsfx), lo + len(qsfx) + len(qname) - 1))
+    return _checked(DasmModel(cpu_set, define, [('4510', host)], [0] * n, MT.ASM_CPU['6502'],
+                              bitmap, names, (1, len(digit)), n_modes, qmap,
+                              (lo, lo + len(qsfx) - 1),
+                              (lo + len(qsfx), lo + len(qsfx) + len(qname) - 1)))
 
 
 def build_dasm_model(cpu_set):
@@ -158,8 +159,25 @@ def build_dasm_model(cpu_set):
     n_modes = 1 + max(I.ALL_MODES.index(md) for _, m in maps for _, md in m.values())
     if len(names) > 128 or n_modes > 16:
         raise DasmModelError(f"{cpu_set}: {len(names)} names / {n_modes} modes do not fit")
-    return DasmModel(cpu_set, define, maps, pad_map, subset_cpu, bitmap, names,
-                     (1, len(digit)) if digit else None, n_modes)
+    return _checked(DasmModel(cpu_set, define, maps, pad_map, subset_cpu, bitmap, names,
+                              (1, len(digit)) if digit else None, n_modes))
+
+
+def _checked(model):
+    """Derive-or-die on the name index: dasm.s range-compares it, so
+    `...` is 0, the names are distinct, and the bit-digit keys
+    (MNE_DIGIT_LO..HI) are one contiguous run that digit_range names."""
+    names = model.names
+    digit = [i for i, n in enumerate(names) if n in I.BIT_DIGIT_MNEMONICS]
+    if names[0] != '...' or len(set(names)) != len(names):
+        raise DasmModelError(f"{model.cpu_set}: name 0 is not '...' or a name repeats")
+    if digit and (digit != list(range(digit[0], digit[-1] + 1))
+                  or model.digit_range != (digit[0], digit[-1])):
+        raise DasmModelError(f"{model.cpu_set}: bit-digit names {digit} are not "
+                             f"the run {model.digit_range}")
+    if not digit and model.digit_range not in (None, (1, 0)):
+        raise DasmModelError(f"{model.cpu_set}: digit_range without bit-digit names")
+    return model
 
 
 def pack_name(s):

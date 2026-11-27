@@ -92,8 +92,8 @@ cse/
 │   ├── iec_drive.py        the virtual IEC drive (Drive1541, IECBus), both harnesses
 │   ├── m65emu/             M65Emu: MPU45GS02, M65Memory, devices, harness
 │   ├── xmega65.py          xmega65 driver (recorders; Tier X)
-│   ├── asm_dasm_runner.py  Exhaustive asm_line / dasm_insn sweeps
-│   ├── fixtures/           Golden files (golden/*.json), MEGA65 compendium tables
+│   ├── asm_dasm_runner.py  asm_line / dasm_insn runners, the listing oracle
+│   ├── fixtures/           M65Emu's golden files (golden/*.json), MEGA65 compendium tables
 │   │                       (CSV), the MEGA65 key codes (m65_keys.json)
 │   ├── unit/test_*.py      Tier U — module bundles (bare py65 MPU), MPU45GS02 and
 │   │                       M65Memory, generator, audit and build-gate tests

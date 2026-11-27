@@ -48,11 +48,12 @@ clobber.
 (`io_is_blank`); A = the first other byte, N and Z from it.  X kept.
 **Partial-result state** (Principle 13): `asm_skip_ws` is itself a
 partial-result function (Y is the ancillary state); its contract is
-pinned transitively by every `test_parse_ok` case in
+pinned transitively by the `test_parse_ok` cases in
 `tests/unit/test_addr_mode.py` whose operand contains leading,
-trailing, or embedded whitespace (spaces, `$A0` and `$09`), and by
-`TestModeParseStopContract`'s offsets (`TestAsmSkipWs` is a vocal
-skip that says so).
+trailing, or embedded whitespace (spaces, `$A0` and `$09`; each
+spelling family once — the operand spellings live there, not in the
+assembler's per-mnemonic sweep), and by `TestModeParseStopContract`'s
+offsets.
 **Clobbers:** A
 
 ### _au_commit

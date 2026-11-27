@@ -19,9 +19,6 @@ asm_6510_syms   — asm_core bundle, 6510 PROD_DEFS (no CMOS_SUPPORT)
 asm_6502_syms   — asm_core bundle, 6502 PROD_DEFS (USE_MN6)
 dasm_bundle(c)  — dasm bundle per CPU set (c ∈ PROD_DEFS)
 dasm_syms       — dasm bundle, the CMOS mode (test_dasm.py)
-mn6_syms        — mn6 hash test binary  (test_mn_classify.py)
-mn7_syms        — mn7 hash test binary, the CMOS mode  (test_mn_classify.py)
-mn7_6510_syms   — mn7 hash test binary, the 6510 set  (test_mn_classify.py)
 as_syms         — asm_src bundle        (test_asm_src.py)
 mem_syms        — zp + mem bundle       (test_mem.py)
 log_syms        — log bundle            (test_log.py)
@@ -34,8 +31,7 @@ Test bundle architecture
 ------------------------
 Interdependent modules are linked into a single "bundle" test binary
 rather than per-module binaries with expanding stubs.  The asm_core
-bundle links the full assembler pipeline; the mn6/mn7 binaries are
-true leaf modules with zero cross-module imports.
+bundle links the full assembler pipeline.
 """
 
 import re
@@ -470,82 +466,6 @@ def asm_6502_syms():
     reached for them).  Used to exercise code paths guarded by
     `.ifdef USE_MN6`."""
     return AsmCoreSymbols(config="6502")
-
-
-# ── mn6 / mn7 hash test binaries ──────────────────────────────────────────────
-#
-# Each binary is built from:
-#   mn6:  zp, mn6, mn6_tables, mn_classify
-#   mn7:  zp, mn7, mn7_tables, mn_classify
-#
-# Linked with dev/test.cfg (ZP at $0000, CODE/RODATA at $4000); symbols
-# from the .lbl file through SymbolTable.
-
-_MN_SOURCES = {
-    'mn6': [SRC / "zp.s", SRC / "mn6.s", SRC / "mn6_tables.s",
-            SRC / "mn_classify.s"],
-    'mn7': [SRC / "zp.s", SRC / "mn7.s", SRC / "mn7_tables.s",
-            SRC / "mn_classify.s"],
-}
-
-# mn6 is the classifier of CPU set {6502}; mn7's of the 6510 set and of
-# the CMOS mode (one T, each block its set's keys) — a variant each, the
-# CMOS mode's un-suffixed.
-_MN = {(v, c): Bundle(f"{v}_test" if c in ('6502', '65c02') else f"{v}_{c}_test",
-                      _MN_SOURCES[v], PROD_DEFS[c], tag=f"{v}_{c}")
-       for v, c in (('mn6', '6502'), ('mn7', '65c02'), ('mn7', '6510'))}
-
-
-class MnHashBinary:
-    """Compiled mn6 or mn7 test binary with resolved symbol addresses."""
-
-    def __init__(self, variant, config=None):
-        config = config or {'mn6': '6502', 'mn7': '65c02'}[variant]
-        self.config = config
-        bundle = _MN[(variant, config)].ensure()
-
-        s = SymbolTable(bundle.lbl)
-
-        self.variant  = variant
-        self.mn_c1    = s['mn_c1']
-        self.mn_c2    = s['mn_c2']
-        self.mn_c3    = s['mn_c3']
-        self.classify    = s[f'{variant}_classify']
-        self.mn_classify = s['mn_classify']
-        # Table re-exports (mn_classify aliases them to the selected variant).
-        self.mn_base_op = s['mn_base_op']
-        self.mn_profile = s['mn_profile']
-        # Internal tables — documented in mn_classify.md, exposed via @local
-        # labels in the debug-build .lbl file.
-        self.fp_table   = s[f'{variant}_fp']
-        self.hash_t     = s[f'{variant}_hash_t']
-
-        raw = bundle.bin.read_bytes()
-        self._zp_blob   = raw[:_ZP_SIZE]
-        self._code_blob = raw[_ZP_SIZE:]
-
-    def load_into(self, memory):
-        """Write the test binary into a 64 KB memory bytearray."""
-        memory[_ZP_START   : _ZP_START   + _ZP_SIZE]              = self._zp_blob
-        memory[_CODE_START : _CODE_START + len(self._code_blob)]   = self._code_blob
-
-
-@pytest.fixture(scope="session")
-def mn6_syms():
-    """Session-scoped mn6 hash binary + symbol addresses."""
-    return MnHashBinary('mn6')
-
-
-@pytest.fixture(scope="session")
-def mn7_syms():
-    """Session-scoped mn7 hash binary + symbol addresses (the CMOS mode)."""
-    return MnHashBinary('mn7')
-
-
-@pytest.fixture(scope="session")
-def mn7_6510_syms():
-    """Session-scoped mn7 hash binary of the 6510 set."""
-    return MnHashBinary('mn7', '6510')
 
 
 # ── asm_src test binary ───────────────────────────────────────────────────────

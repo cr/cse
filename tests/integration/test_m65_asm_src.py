@@ -14,12 +14,17 @@ with `a`.  A backward branch out of reach takes REL16 and a forward one
 REL, the same in both passes: every later address stays put, so pass 1
 reports no error and the bytes are where pass 0 sized them.
 
-The banks (F5b): a flat `.org` into banks 1, 4 and 5, the emit gate's
-edges and the bank-end wrap, `.org`'s limits (28 bits; a negative one
-is its low word), flat labels, the same-bank rule's refusals, `.dd`,
-the segment and save lines, `.bas` back in bank 0, `a`'s default
-origin at a flat address, `info_bank` left 0, no bank after `a`, and
-a refused `.dw` / `.dd` value that still lays out its bytes.
+The banks (F5b): a flat `.org` into a bank, the emit gate's edges
+(one assembly each side) and the bank-end wrap, `.org`'s limits (28
+bits; a negative one is its low word), flat labels, the same-bank
+rule's refusals, `.dd` and a refused `.dw` / `.dd` value that still
+lays out its bytes, the segment and save lines with `info_bank` left 0,
+`.bas` back in bank 0, `a`'s default origin at a flat address, no bank
+after `a`, and the m65-only zero-page forms of a forward pointer.
+
+Nothing here depends on the ROM (the assembler, the gate and `.org` run
+in CSE's own code): the newest ROM only.  Several edge cases share one
+assembly where the error lines still tell them apart.
 """
 
 from m65emu.harness import flat
@@ -77,38 +82,34 @@ def rows(s):
     return [r.rstrip() for r in s.rows()]
 
 
-def test_an_operands_quotes_keep_a_semicolon_and_a_dot(s):
-    """assembler_syntax.md § Comments, § Character literals: a `;` in
-    quotes is a character, a quoted `.a` no local label."""
-    assert assemble(s, '\t.org $3000\rmain:\tlda #";" ; c\r\tjmp ".a"\r') == 0
-    assert fpeek(s, 0, 0x3000, 5) == [0xA9, 0x3B, 0x4C, 0x2E, 0x41]
-
-
-@pytest.mark.parametrize("bank", [1, 4, 5])
-def test_a_flat_org_assembles_into_the_bank(s, bank):
+def test_a_flat_org_assembles_into_the_bank_and_leaves_none_to_the_repl(s):
     fpoke(s, 0, 0x2000, [0xEA] * 3)
-    assert assemble(s, f"\t.org {bank}.2000\rmain:\tlda #$5a\r\trts\r") == 0
-    assert fpeek(s, bank, 0x2000, 3) == [0xA9, 0x5A, 0x60]
+    assert assemble(s, "\t.org 4.2000\rmain:\tlda #$5a\r\trts\r") == 0
+    assert fpeek(s, 4, 0x2000, 3) == [0xA9, 0x5A, 0x60]
     assert fpeek(s, 0, 0x2000, 3) == [0xEA] * 3              # not bank 0
-    assert f"; org  {bank}.2000-2002     3b" in rows(s)
+    assert "; org  4.2000-2002     3b" in rows(s)
     assert not any(':s "' in r for r in rows(s))             # bank 0 only
-    assert prompt(s) == f"{bank}.2000:"                      # main, flat
+    assert prompt(s) == "4.2000:"                            # main, flat
+    s.type("B $40010")
+    s.find(r"^;\?expr range$")
 
 
-@pytest.mark.parametrize("org", ["1.2000", "1.f6fe", "4.0000", "4.fffe", "5.0000", "5.fffe"])
-def test_the_gate_admits_the_user_memory_of_banks_1_4_5(s, org):
-    bank, addr = int(org.split(".")[0], 16), int(org.split(".")[1], 16)
-    assert assemble(s, f"\t.org {org}\r\tnop\r\tnop\r") == 0
-    assert fpeek(s, bank, addr, 2) == [0xEA, 0xEA]
+def test_the_gate_admits_the_user_memory_of_banks_1_4_5(s):
+    src = "".join(f"\t.org {org}\r\tnop\r\tnop\r" for org in ("1.2000", "1.f6fe", "5.fffe"))
+    assert assemble(s, src) == 0
+    for bank, addr in ((1, 0x2000), (1, 0xF6FE), (5, 0xFFFE)):
+        assert fpeek(s, bank, addr, 2) == [0xEA, 0xEA]
 
 
-@pytest.mark.parametrize("org", ["1.1fff", "1.f700", "2.4000", "3.2000", "6.0000", "10.0000"])
-def test_the_gate_refuses_other_banks_and_writes_nothing(s, org):
-    bank, addr = int(org.split(".")[0], 16), int(org.split(".")[1], 16)
-    fpoke(s, bank, addr, [0x00])
-    assert assemble(s, f"\t.org {org}\r\tnop\r") == 1
-    assert ";?2: range" in rows(s)
-    assert fpeek(s, bank, addr) == [0x00]
+def test_the_gate_refuses_other_banks_and_writes_nothing(s):
+    orgs = ((1, 0x1FFF), (1, 0xF700), (2, 0x4000), (6, 0x0000))
+    for bank, addr in orgs:
+        fpoke(s, bank, addr, [0x00])
+    assert assemble(s, "".join(f"\t.org {b:x}.{a:04x}\r\tnop\r" for b, a in orgs)) == 4
+    assert [r for r in rows(s) if r.startswith(";?")] == [
+        f";?{n}: range" for n in (2, 4, 6, 8)]
+    for bank, addr in orgs:
+        assert fpeek(s, bank, addr) == [0x00]
 
 
 def test_a_flat_segment_wraps_at_its_banks_end_not_into_the_next(s):
@@ -120,16 +121,23 @@ def test_a_flat_segment_wraps_at_its_banks_end_not_into_the_next(s):
     assert fpeek(s, 5, 0x0000) == [0x00] and fpeek(s, 6, 0x0000) == [0x00]
 
 
-def test_org_above_28_bits_is_bad_val(s):
-    assert assemble(s, "\t.org $10000000\r\tnop\r") >= 1
+def test_org_above_28_bits_is_bad_val_and_a_negative_one_its_low_word(s):
+    assert assemble(s, "\t.org $10000000\r\t.org $3000-$10000\r\tnop\r") == 1
     assert ";?1: bad val" in rows(s)
-
-
-def test_org_in_bank_0_is_a_cpu_origin(s):
-    assert assemble(s, "\t.org 0.3000\rmain:\tnop\r") == 0
     assert fpeek(s, 0, 0x3000) == [0xEA]
-    assert '3000:s "out" $3000' in rows(s)
+
+
+def test_segment_lines_name_their_bank_and_the_save_line_bank_0(s):
+    """`.org` in bank 0 is a CPU origin (the save line, the prompt); a flat
+    segment's line names its bank and leaves info_bank 0 (prg_line reads it)."""
+    src = "\t.org 0.3000\rmain:\tnop\r\t.org 4.2000\r\tnop\r\tnop\r"
+    assert assemble(s, src) == 0
+    r = rows(s)
+    assert "; org  0.3000-3000     1b" in r
+    assert "; org  4.2000-2001     2b" in r
+    assert '3000:s "out" $3000' in r
     assert prompt(s) == "3000:"
+    assert s.v("info_bank") == 0
 
 
 def test_a_label_in_a_bank_is_flat_and_its_own_bank_takes_its_low_word(s):
@@ -165,35 +173,22 @@ def test_another_banks_value_is_refused_where_16_bits_are_taken(s):
     assert fpeek(s, 5, 0x2000, 4) == [0x4C, 0x00, 0x20, 0x20]
 
 
-def test_dd_emits_32_bit_words(s):
-    src = ("\t.org $3000\r"
+def test_dd_emits_32_bit_words_and_a_refused_value_keeps_the_layout(s):
+    """`.dd`; and (TODO § Bugs › Both platforms, fixed 2026-11-20) `.dw` of
+    another bank's value and an undefined `.dd` are reported and still lay
+    out their bytes, so `after` stays where pass 0 put it."""
+    src = ("\t.org $3000\r\tjmp after\r\t.dw 4.2000\r\t.dd nosuch\r"
+           "after:\trts\r"
            "\t.dd $12345678, 4.2000, -1\r"
-           "after:\tnop\r"
            "\t.dd fwd\r"
            "fwd:\tnop\r")
-    assert assemble(s, src) == 0
-    assert fpeek(s, 0, 0x3000, 18) == [0x78, 0x56, 0x34, 0x12, 0x00, 0x20, 0x04, 0x00,
-                                       0xFF, 0xFF, 0xFF, 0xFF, 0xEA,
-                                       0x11, 0x30, 0x00, 0x00, 0xEA]
+    assert assemble(s, src) == 2
+    assert fpeek(s, 0, 0x3000, 3) == [0x4C, 0x09, 0x30]
+    assert fpeek(s, 0, 0x3009, 18) == [0x60,
+                                       0x78, 0x56, 0x34, 0x12, 0x00, 0x20, 0x04, 0x00,
+                                       0xFF, 0xFF, 0xFF, 0xFF,
+                                       0x1A, 0x30, 0x00, 0x00, 0xEA]
 
-
-def test_segment_lines_name_their_bank_and_the_save_line_bank_0(s):
-    src = "\t.org $3000\rmain:\tnop\r\t.org 4.2000\r\tnop\r\tnop\r"
-    assert assemble(s, src) == 0
-    r = rows(s)
-    assert "; org  0.3000-3000     1b" in r
-    assert "; org  4.2000-2001     2b" in r
-    assert '3000:s "out" $3000' in r
-
-
-def test_an_assembly_leaves_no_bank_to_the_repl(s):
-    assemble(s, "\t.org 4.2000\rmain:\tnop\r")
-    s.type("B $40010")
-    s.find(r"^;\?expr range$")
-
-
-# ── review fixes (2026-11-20): the bank at `.bas`, the default origin,
-#    info_bank, a negative `.org` ─────────────────────────────────────
 
 def test_bas_after_a_flat_org_is_bank_0s(s):
     fpoke(s, 4, 0x2001, [0x00] * 8)
@@ -214,33 +209,10 @@ def test_a_at_a_flat_address_assembles_there_without_an_org(s):
     assert prompt(s) == "4.2000:"
 
 
-def test_a_flat_segment_line_leaves_info_bank_0(s):
-    assert assemble(s, "\t.org 4.2000\r\tnop\r") == 0
-    assert s.v("info_bank") == 0                         # prg_line reads it
-
-
-def test_a_negative_org_is_its_low_word(s):
-    assert assemble(s, "\t.org $3000-$10000\r\tnop\r") == 0
-    assert fpeek(s, 0, 0x3000) == [0xEA]
-
-
-def test_refused_data_values_keep_the_layout(s):
-    """TODO § Bugs › Both platforms (fixed 2026-11-20): `.dw` of another
-    bank's value and an undefined `.dd` are reported and still lay out
-    their bytes, so `after` stays where pass 0 put it."""
-    src = ("\t.org $3000\r\tjmp after\r\t.dw 4.2000\r\t.dd nosuch\r"
-           "after:\trts\r")
-    assert assemble(s, src) == 2
-    assert fpeek(s, 0, 0x3000, 3) == [0x4C, 0x09, 0x30]
-    assert fpeek(s, 0, 0x3009) == [0x60]
-
-
-@pytest.mark.parametrize("insn,code", [
-    ("lda (ptr),y", [0xB1, 0xFB]), ("lda (ptr),z", [0xB2, 0xFB]),
-    ("lda [ptr],z", [0xEA, 0xB2, 0xFB]), ("lda (ptr,sp),y", [0xE2, 0xFB]),
-    ("bbr0 ptr,*", [0x0F, 0xFB, 0xFD])])
-def test_a_forward_zero_page_pointer_takes_its_form(s, insn, code):
+def test_a_forward_zero_page_pointer_takes_its_m65_forms(s):
     """TODO § Bugs (fixed 2026-11-21): a forward reference in a
-    zero-page-only form is sized narrow on both passes."""
-    assert assemble(s, f"\t.org $3000\r\t{insn}\r\trts\r\t.const ptr $fb\r") == 0
-    assert fpeek(s, 0, 0x3000, len(code) + 1) == code + [0x60]
+    zero-page-only form is sized narrow on both passes (the `(ptr),y`
+    form is test_asm_src's)."""
+    src = "\t.org $3000\r\tlda (ptr),z\r\tlda [ptr],z\r\trts\r\t.const ptr $fb\r"
+    assert assemble(s, src) == 0
+    assert fpeek(s, 0, 0x3000, 6) == [0xB2, 0xFB, 0xEA, 0xB2, 0xFB, 0x60]

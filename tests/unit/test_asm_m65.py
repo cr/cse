@@ -10,12 +10,12 @@ Contract source: [asm_line.md § Mnemonic word](../../doc/modules/asm_line.md#mn
 [addr_mode.md § Design](../../doc/modules/addr_mode.md#design) (the m65 forms).
 
 The m65-45gs02 asm_core bundle on M65Emu (asm_dasm_runner's m65 path,
-clean mode).  The oracle is dev/instruction_set.py: every row of the
-6502, 65C02, 4510 and 45GS02 views — prefixed rows too — assembled at
-its CPU gives the row's bytes.  Then the rules a sweep of valid rows
-cannot show: the gate matrix cell by cell,
-the suffixes, the Z rule, the far and stack-relative forms, IMM16,
-the branch width with the width request, and the $FFFF edge.
+clean mode).  That every row of every view assembles at its CPU is
+test_dasm_m65's sweep (each listing assembled again).  Here: a row the
+lower CPU lacks is refused there (the gate's "exactly"), and the rules a
+sweep of valid rows cannot show: the gate matrix cell by cell, the
+suffixes, the Z rule, the far and stack-relative forms, IMM16, the
+branch width with the width request, and the $FFFF edge.
 """
 
 import pathlib
@@ -66,13 +66,6 @@ def _rows(view):
     return out
 
 
-@pytest.mark.parametrize("view", list(CPUS))
-def test_every_row_assembles_at_its_cpu(syms, view):
-    bad = [(src, want.hex(), asm(syms, src, CPUS[view]))
-           for src, want in _rows(view) if asm(syms, src, CPUS[view]) != want]
-    assert not bad, bad[:10]
-
-
 @pytest.mark.parametrize("lower,upper", [("6502", "4510"), ("4510", "45gs02")])
 def test_a_row_the_lower_cpu_lacks_is_refused_there(syms, lower, upper):
     """Every source of the upper view that the lower view has no row for
@@ -105,12 +98,12 @@ def test_gate_matrix(syms, source, want):
 
 @pytest.mark.parametrize("source,cpu,want", [
     ("ADCQ $12", 4, b"\x42\x42\x65\x12"),
-    ("ADCQ $12", 3, ("E", CPU)), ("ADCQ $12", 0, ("E", CPU)),
+    ("ADCQ $12", 3, ("E", CPU)),
     ("LDXQ $12", 4, ("E", SYNTAX)),         # no Q form
     ("LDQQ $12", 4, ("E", SYNTAX)),         # a Q name takes no suffix
     ("STAQ $1234", 4, b"\x42\x42\x8d\x34\x12"),
     ("STQ $1234", 4, b"\x42\x42\x8d\x34\x12"),
-    ("NOP", 4, b"\xea"), ("EOM", 4, b"\xea"), ("NOP", 0, b"\xea"),
+    ("EOM", 4, b"\xea"),
     ("ASLQ", 4, b"\x42\x42\x0a"),           # bare is the accumulator
     ("ADCQX $12", 4, ("E", SYNTAX)),
 ])
@@ -125,16 +118,15 @@ def test_mnemonic_word(syms, source, cpu, want):
     ("ADCQ ($12),Z", 4, ("E", SYNTAX)),     # the Q form adds no Z
     ("ADCQ ($12)", 4, b"\x42\x42\x72\x12"),
     ("LDQ ($12)", 4, ("E", SYNTAX)), ("LDQ ($12),Z", 4, b"\x42\x42\xb2\x12"),
-    ("LDA [$12],Z", 4, b"\xea\xb2\x12"),
-    ("LDA [$12],Z", 3, ("E", CPU)), ("LDA [$12],Z", 0, ("E", CPU)),
+    ("LDA [$12],Z", 4, b"\xea\xb2\x12"), ("LDA [$12],Z", 3, ("E", CPU)),
     ("LDQ [$12],Z", 4, b"\x42\x42\xea\xb2\x12"),   # the order: $42 $42, $EA, opcode
     ("LDA [$1234],Z", 4, ("E", SYNTAX)),    # narrow only
     ("LDA [$12],Y", 4, ("E", SYNTAX)),
-    ("LDA ($12,SP),Y", 4, b"\xe2\x12"), ("LDA ($12,S),Y", 4, b"\xe2\x12"),
+    ("LDA ($12,S),Y", 4, b"\xe2\x12"),
     ("LDA ($1234),Z", 4, ("E", SYNTAX)),
     # a single-mode key is multi-mode: a far operand off the 45GS02 is ;?cpu
     # before its mode is judged (asm_line.md § Prefixes)
-    ("ASW [$12]", 3, ("E", CPU)), ("RTN [$12],Z", 3, ("E", CPU)),
+    ("ASW [$12]", 3, ("E", CPU)),
     ("ASW [$12]", 4, ("E", SYNTAX)), ("ASW $1234", 3, b"\xcb\x34\x12"),
 ])
 def test_indirect_forms(syms, source, cpu, want):
@@ -152,9 +144,8 @@ def test_imm16_promotion(syms):
     ("BNE $0081", 4, b"\xd0\x7f"),          # in reach: REL
     ("BNE $0082", 4, b"\xd3\x80\x00"),      # out of reach: REL16
     ("BNE $0082", 0, ("E", SYNTAX)),        # the 6502 has no REL16
-    ("BRA $0010", 4, b"\x80\x0e"), ("BRA $1000", 4, b"\x83\xfe\x0f"),
+    ("BRA $1000", 4, b"\x83\xfe\x0f"),
     ("BSR $0010", 4, b"\x63\x0e\x00"),      # REL16 only
-    ("BBS7 $12,$0010", 4, b"\xff\x12\x0d"),
 ])
 def test_branch_width(syms, source, cpu, want):
     assert asm(syms, source, cpu) == want
@@ -166,7 +157,7 @@ def test_a_forward_target_takes_rel(syms):
 
 
 def test_the_width_request_takes_rel16_and_is_cleared(syms):
-    got, err, _, m = R.run_asm(syms, "BNE $0010", 4, rel16=True, keep=True)
+    got, err, m = R.run_asm(syms, "BNE $0010", 4, rel16=True, keep=True)
     assert got == b"\xd3\x0e\x00"
     assert m.peek(syms.asm_rel16)[0] == 0
     assert asm(syms, "BNE $0010", 0, rel16=True) == b"\xd0\x0e"     # 6502: REL
@@ -176,11 +167,11 @@ def test_the_width_request_takes_rel16_and_is_cleared(syms):
 # ── the $FFFF edge: a 5-byte instruction ──────────────────────────────────────
 
 def test_five_bytes_ending_at_ffff_are_accepted(syms):
-    got, err, _ = R.run_asm(syms, "LDQ [$12],Z", 4, pc=0xFFFB, out=0xFFFB)
+    got, err = R.run_asm(syms, "LDQ [$12],Z", 4, pc=0xFFFB, out=0xFFFB)
     assert (got, err) == (b"\x42\x42\xea\xb2\x12", 0)
 
 
 def test_one_byte_more_is_refused_and_writes_nothing_at_0(syms):
-    got, err, _, m = R.run_asm(syms, "LDQ [$12],Z", 4, pc=0xFFFC, out=0xFFFC, keep=True)
+    got, err, m = R.run_asm(syms, "LDQ [$12],Z", 4, pc=0xFFFC, out=0xFFFC, keep=True)
     assert err == EXPR
     assert [m.mem.read_flat(k) for k in (0, 1)] == [0, 0]

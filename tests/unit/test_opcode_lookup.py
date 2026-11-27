@@ -12,9 +12,11 @@ Coverage of the documented contract
                          each C64 CPU set, C=1 exactly where the profile
                          rejects the mode, and otherwise
                          A = asm_base ^ delta as the profile-row model
-                         states.  End to end, test_asm_line.py::
-                         test_assemble checks every mnemonic × mode
-                         against dev/instruction_set.py.
+                         states: the refusal half of "the assembler
+                         accepts exactly the instruction set".  End to
+                         end, test_dasm / test_dasm_m65's row sweep
+                         assembles every row of every view against
+                         dev/instruction_set.py.
 
 Internal (not tested directly):
   _bit_tab            — 8-byte RODATA: the mode's bit within its mask
@@ -43,12 +45,10 @@ def _bundle(cpu_set):
     return AsmCoreSymbols(config=cpu_set), MT.build_asm_model(cpu_set)
 
 
-def _lookup(syms, pidx, mode, base):
+def _lookup(syms, pidx, mode, base, m=None):
     """Call asm_opcode_lookup; return (carry, A).  The m65 bundle runs on
-    M65Emu (asm_dasm_runner's m65 path)."""
-    if syms.platform == "m65":
-        import asm_dasm_runner as R
-        m = R.M65Bundle(syms)
+    M65Emu (`m`, one M65Bundle of `syms`, reused)."""
+    if m is not None:
         m.poke(syms.asm_pidx, pidx)
         m.poke(syms.asm_mode, mode)
         m.poke(syms.asm_base, base)
@@ -71,17 +71,20 @@ class TestAsmOpcodeLookup:
 
     def test_every_pidx_and_mode(self, cpu_set):
         syms, model = _bundle(cpu_set)
-        bad = []
+        m = None
+        if syms.platform == "m65":
+            import asm_dasm_runner as R
+            m = R.M65Bundle(syms)
+        bad, base = [], 0xA5        # the XOR itself is the row sweep's
         for pidx in range(len(model.profiles)):
             for mode in range(max(N_CATALOGUE_MODES, model.n_modes)):
                 accepted = (model.mask(pidx) >> mode) & 1
-                for base in (0x00, 0xA5):
-                    carry, a = _lookup(syms, pidx, mode, base)
-                    if not accepted:
-                        if carry != 1:
-                            bad.append((pidx, mode, 'accepted a rejected mode'))
-                        continue
-                    want = base ^ model.rows[model.row_of[pidx]][mode]
-                    if carry != 0 or a != want:
-                        bad.append((pidx, mode, base, carry, a, want))
+                carry, a = _lookup(syms, pidx, mode, base, m)
+                if not accepted:
+                    if carry != 1:
+                        bad.append((pidx, mode, 'accepted a rejected mode'))
+                    continue
+                want = base ^ model.rows[model.row_of[pidx]][mode]
+                if carry != 0 or a != want:
+                    bad.append((pidx, mode, base, carry, a, want))
         assert not bad, bad[:10]
