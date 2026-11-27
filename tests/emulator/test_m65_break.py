@@ -5,7 +5,8 @@ Owner: doc/modules/debugger.md
 Contract source: [doc/testing.md § The m65 PRG on M65Emu](../../doc/testing.md#the-m65-prg-on-m65emu)
 (*Tier X, a break in user code*); T10 of TODO § M65 slice 2, P1.
 
-On each ROM that has an M65Emu snapshot, xmega65 RUNs the debug m65
+On the newest ROM (CSE's handler and the Hypervisor's
+`hyppo_get_mapping`, neither the ROM's), xmega65 RUNs the debug m65
 PRG and stops at `_main` (as test_m65_boot.py does).  A driver planted
 in bank 0 (visible in the CSE map) then does what `_main` and
 `main_loop` would — setup_interrupts, dbg_init, the globals — and
@@ -31,7 +32,7 @@ import pytest
 
 from m65emu import M65Emu
 from m65emu.harness import BANK_CSE, CSE_BP, CSE_MAP, flat, load_snapshot
-from xmega65 import CHIP_ROM, DRIVER, PER_ROM, XMega65, missing, snapshot_dir
+from xmega65 import CHIP_ROM, DRIVER, NEWEST, XMega65, missing, snapshot_dir
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "integration"))
 import test_m65_debugger as T                                   # noqa: E402
@@ -39,8 +40,6 @@ import test_m65_debugger as T                                   # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORK = ROOT / "build" / "m65_break"
 WINDOW = 0x44000                 # what the program maps at $4000
-
-
 
 _MISSING = missing()
 pytestmark = pytest.mark.skipif(_MISSING is not None, reason=str(_MISSING))
@@ -94,9 +93,9 @@ def _snapshot(read, ref):
     return out
 
 
-@pytest.fixture(scope="module", **PER_ROM)
+@pytest.fixture(scope="module", **NEWEST)
 def runs(request, cse_m65_prg):
-    """xmega65's two runs on one ROM, and M65Emu's for the first."""
+    """xmega65's two runs, and M65Emu's for the first."""
     d = snapshot_dir(request)
     snap = load_snapshot(d)
     prg, map_path = cse_m65_prg

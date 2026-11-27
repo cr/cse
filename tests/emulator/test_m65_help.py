@@ -3,9 +3,10 @@ test_m65_help.py — the HELP popup in xmega65 (Tier X)
 
 Owner: doc/modules/help.md
 
-Contract source: help.md § The window.  HELP typed into CSE in xmega65
-draws the window M65Emu draws (the screens compared as text), and HELP
-again gives the screen back.  The border's six screen codes are line
+Contract source: help.md § The window.  On the newest ROM (the window
+is CSE's, the font the VIC-IV's): HELP typed into CSE in xmega65 draws
+the window M65Emu draws (the screens compared as text), and HELP again
+gives the screen back.  The border's six screen codes are line
 graphics in the font the VIC-IV shows: the lower/upper half of the
 character ROM at $FF7E000 (M65Emu models no character ROM).
 """
@@ -17,7 +18,7 @@ import sys
 import pytest
 
 from m65emu.harness import CSE_BP, load_snapshot
-from xmega65 import CHIP_ROM, PER_ROM, XMega65, missing, snapshot_dir
+from xmega65 import CHIP_ROM, NEWEST, XMega65, missing, snapshot_dir
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "integration"))
@@ -34,7 +35,7 @@ _MISSING = missing()
 pytestmark = pytest.mark.skipif(_MISSING is not None, reason=str(_MISSING))
 
 
-@pytest.fixture(scope="module", **PER_ROM)
+@pytest.fixture(scope="module", **NEWEST)
 def helped(request, cse_m65_prg):
     d = snapshot_dir(request)
     snap = load_snapshot(d)
@@ -75,19 +76,14 @@ def test_help_draws_the_window_m65emu_draws(helped):
     assert helped["before"] == helped["want_before"]
     assert helped["opened"] == helped["want_open"]
     assert "cse help" in helped["opened"][0]
-
-
-def test_help_again_gives_the_screen_back(helped):
-    assert helped["after"] == helped["before"]
-
-
-def test_cse_shows_the_lower_upper_set(helped):
-    assert helped["d018"] & 0x02, "the character pointer's lower/upper half"
+    assert helped["after"] == helped["before"], "HELP again gives the screen back"
 
 
 def test_the_border_codes_are_line_graphics(helped):
-    """─ is a centred row band, │ a centred column band, the corners
-    their halves joined — each glyph checked by its pixels."""
+    """CSE shows the lower/upper set, in which ─ is a centred row band,
+    │ a centred column band, the corners their halves joined — each
+    glyph checked by its pixels."""
+    assert helped["d018"] & 0x02, "the character pointer's lower/upper half"
     font = helped["font"]
     glyph = {name: font[code * 8:code * 8 + 8] for code, name in ROWS.items()}
     band = glyph["h"]

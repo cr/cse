@@ -918,6 +918,36 @@ has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
 Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of
 lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 
+### The test suite (operator, 2026-11-27)
+
+"The test suite is out of control": 480 s for the suite, 226 s for
+Tier X, 36 500 lines of tests against 23 100 of assembly.  The
+operator's ruling: tests check the contract's guarantees, promised
+limits and corner cases, not the implementation; a fixed-bug test stays
+only if the bug is exceptionally easy to make again; the checksum tests
+go; the size ratchets relax to 256-byte blocks; the full suite runs in
+under a minute.  An evaluation of every test function against a
+criterion catalog (six read-only agents, one per group) was approved
+and carried out (six agents, the lead integrating).
+
+- [x] The PRG checksum test and `c64_prg_sha256.json` (c1e85bd).
+- [x] Size budgets in whole 256-byte blocks; a won block is taken at a
+  Code Review round's close (8758f5c).
+- [x] testing.md § What earns a test (K1–K5, C1–C8) and § The suite's
+  budget; Principles 7, 8, 11, 14, 21, 22 amended (c191beb).
+- [x] The harness: `m65_snapshot` the newest ROM, `m65_snapshot_each`
+  the opt-in; `M65Emu.__deepcopy__` and booted sessions copied; the
+  xmega65 read by `M` (dfcb274).
+- [x] The six groups' cuts (the commits after dfcb274): the editor,
+  the REPL and display, the runtime and debugger, the assembler, the
+  build and disk, Tier X.  The asm/dasm golden files, their recorder
+  and the speed gate go (cycles are no contract); `macro_cost`'s test
+  folds into the tool's self-check; one no-self-modifying-code guard
+  (`test_no_self_modifying_code`) replaces three.
+  **Measured:** the suite 480 s → 47.6 s (7 873 → 1 453 tests), Tier X
+  226 s → 15.7 s (274 → 35); about 15 000 lines of tests and 58 678 of
+  golden JSON removed.
+
 ### Status
 
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -992,7 +1022,14 @@ marked.
 
 ### m65
 
-(None open.)
+- [ ] **`eom` listed where it is refused.**  The m65 CPU set lists `$EA`
+  as `eom` in every view (dasm.md § Listing name), but at `asm_cpu` 0
+  (the 6502 view) the assembler refuses `eom` with `;?cpu`: a `d` row
+  of `$EA` in that view cannot be re-entered as listed.  Confirmed in
+  the Tier U bundles (asm_core and dasm, 45gs02): the instruction-set
+  row sweep assembles that one case by its row name, `nop`
+  (`tests/asm_dasm_runner.py`).  The fix is the operator's call: list
+  `nop` in the 6502 view, or accept `eom` there.
 
 ### Both platforms
 

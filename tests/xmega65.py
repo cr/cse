@@ -6,9 +6,9 @@ Contract source: [doc/testing.md § Tier X](../doc/testing.md#tier-x--xmega65-m6
 
 Starts xmega65 headless at full speed on a fresh copy-on-write clone
 of the user's configured SD image and talks to its `-uartmon` monitor
-socket: `r` registers, `m` / `s` read and write linear (28-bit)
-memory (`777xxxx` addresses the CPU's mapped view), `g` set PC, `t1`
-trace mode, an empty line one step.
+socket: `r` registers, `m` / `M` (16 / 256 bytes) and `s` read and
+write linear (28-bit) memory (`777xxxx` addresses the CPU's mapped
+view), `g` set PC, `t1` trace mode, an empty line one step.
 
 Use it as a context manager, so xmega65 never outlives the caller:
 
@@ -115,9 +115,14 @@ def _snapshots():
 
 # A Tier X module fixture per ROM that has an M65Emu snapshot (the
 # snapshot holds the ROM): @pytest.fixture(scope="module", **PER_ROM),
-# its first line `d = snapshot_dir(request)`.
+# its first line `d = snapshot_dir(request)`.  PER_ROM where the ROM's
+# code is the subject (boot and quit, the KERNAL, CBDOS, JSRFAR);
+# NEWEST, the newest ROM alone, where it is the 45GS02, the hardware
+# or CSE (testing.md § Tier X).
 PER_ROM = dict(params=_snapshots() or [None],
                ids=[d.name for d in _snapshots()] or ["no-snapshot"])
+NEWEST = dict(params=_snapshots()[-1:] or [None],
+              ids=[d.name for d in _snapshots()[-1:]] or ["no-snapshot"])
 
 
 def snapshot_dir(request):

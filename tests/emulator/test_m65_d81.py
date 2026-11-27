@@ -5,7 +5,9 @@ Owner: doc/modules/disk.md
 Contract source: [disk.md § On m65](../../doc/modules/disk.md#on-m65),
 [build_system.md § The m65 builds](../../doc/build_system.md#the-m65-builds)
 (the D81), [testing.md § The m65 PRG on M65Emu](../../doc/testing.md#the-m65-prg-on-m65emu)
-(*The disk on m65*).
+(*The disk on m65*), [repl.md § Far starts](../../doc/modules/repl.md#far-starts),
+[userland_contract.md § 5.5](../../doc/userland_contract.md#55-on-m65-memory-maps-and-kernal-calls)
+(rule 2).
 
 On each ROM that has an M65Emu snapshot, a D81 written by c1541 as
 `make disk PLATFORM=m65` writes it — the debug PRG as "cse", the boot
@@ -24,7 +26,14 @@ main_loop until it is taken):
   in DIR_BUF (2.D000, the ROM's font C) does not reach the display;
 - `s` of a PRG range and `l` back: the bytes equal, the file ("t1.",
   the REPL's PRG name) the header and the bytes; the source saved from
-  the editor reads back from the D81 (c1541) as typed.
+  the editor reads back from the D81 (c1541) as typed;
+- `j 4.2000` starts a program poked into bank 4 as JSRFAR would: its
+  first instructions copy the KERNAL's map record to 0.1600 — the far
+  map (`00 e4 00 83`); it opens and closes command channel 15 on unit 8
+  (a CBDOS call, whose return path reinstates the record's map), sets a
+  marker and returns: back from the disk call into bank 4, run to its
+  RTS, `r` showing `ml:e400`.  M65Emu models no floppy controller, so
+  xmega65 alone.
 
 Not collected by a plain `pytest` (testpaths); run it by path:
 
@@ -55,6 +64,15 @@ WORK = ROOT / "build" / "m65_disk"
 STOP = 0x03
 OK = "; 00,ok,00,00"             # CBDOS's status: no space after the code (a 1541's has one)
 DATA = bytes((k * 11 + 3) & 0xFF for k in range(32))
+OUT = 0x1600                     # the far program's record copy, +4 its marker
+FAR = 0x42000
+FAR_CODE = [0xA2, 0x03, 0xBD, 0x1C, 0x01, 0x9D, 0x00, 0x16,   # LDX #3 · LDA $011C,X · STA $1600,X
+            0xCA, 0x10, 0xF7,                                 # DEX · BPL $2002
+            0xA9, 0x00, 0x20, 0xBD, 0xFF,                     # SETNAM "" (length 0)
+            0xA9, 0x0F, 0xA2, 0x08, 0xA0, 0x0F, 0x20, 0xBA, 0xFF,  # SETLFS 15,8,15
+            0x20, 0xC0, 0xFF,                                 # OPEN
+            0xA9, 0x0F, 0x20, 0xC3, 0xFF,                     # CLOSE 15
+            0xA9, 0x5A, 0x8D, 0x04, 0x16, 0x60]               # the marker · RTS
 
 
 
@@ -106,9 +124,6 @@ def run(request, cse_m65_prg):
                 return screen(xm)
 
             out["dir"] = typed(b"$\r")
-            out["dir_colour"] = xm.read(0xFF80000, 80 * 25)       # the colour RAM
-            pal = xm.read(flat(BANK_CSE, s("hl_pal")), 10)
-            out["info"], out["fg"] = pal[9], pal[0]
             out["charptr"] = list(xm.read_cpu(0xD068, 3))
             xm.write(0x3000, DATA)
             typed(b"@ $3000\r")
@@ -118,6 +133,10 @@ def run(request, cse_m65_prg):
             out["loaded"] = xm.read(0x3000, len(DATA))
             typed(bytes([STOP]) + b"NOP\r" + bytes([STOP]))
             out["src"] = typed(b'S "SRC"\r')
+            xm.write(OUT, bytes(5))
+            xm.write(FAR, FAR_CODE)
+            out["far"] = typed(b"J 4.2000\r")
+            out["far_out"] = list(xm.read(OUT, 5))
             disk = xm.mounted_d81()
         out["after"] = c1541("-attach", str(disk), "-list")
         c1541("-attach", str(disk), "-read", "t1.", str(work / "t1.prg"))   # the PRG: "name."
@@ -159,19 +178,6 @@ def test_dollar_lists_the_disk_as_c1541_does(run):
     assert rows[k + 4] == OK
 
 
-def test_the_listings_log_lines_take_the_info_colour(run):
-    """disk.md § list_directory: the header and the blocks-free line are
-    log info lines (the info class's colour); a file line keeps the
-    foreground."""
-    rows, colour = run["dir"], run["dir_colour"]
-    k = next(i for i, r in enumerate(rows) if r.startswith('; "'))
-    row = lambda r: list(colour[r * 80:(r + 1) * 80])          # noqa: E731
-    assert run["info"] != run["fg"]
-    assert row(k) == [run["info"]] * 80, "the header"
-    assert row(k + 1)[:2] == [run["fg"]] * 2, "a file line"
-    assert row(k + 3) == [run["info"]] * 80, "blocks free"
-
-
 def test_the_display_keeps_the_vic_ivs_own_font(run):
     """CHARPTR $001800: the internal set, not the ROM's font C at 2.D000,
     which DIR_BUF overwrites."""
@@ -188,3 +194,14 @@ def test_a_prg_saved_and_loaded_back(run):
 def test_the_source_saved_from_the_editor(run):
     assert run["src_file"] == b"\xa0NOP\r\xa0"
     assert OK in run["src"]
+
+
+def test_a_far_start_runs_through_a_cbdos_call_in_its_far_map(run):
+    """The record held the far map from the first instruction, the disk
+    call returned into bank 4, and the program ran to its RTS in the far
+    map (userland_contract.md § 5.5 rule 2: CSE has done what JSRFAR does)."""
+    assert run["far_out"][:4] == [0x00, 0xE4, 0x00, 0x83]
+    assert run["far_out"][4] == 0x5A, "back from the disk call"
+    rows = run["far"]
+    k = next(i for i, r in enumerate(rows) if r.rstrip() == "; rts")
+    assert rows[k + 1].rstrip().endswith("ml:e400 mh:8300")

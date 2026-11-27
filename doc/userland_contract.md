@@ -296,7 +296,7 @@ M65Emu (ROMs 920413 and 920421) and in xmega65 — output, `i`, `m`,
 `d`, `.`, a program run that calls `BSOUT`, steps, the disk commands,
 the 80 × 50 switch and the editor — no cell of `$0A–$8F` or `$FB–$FF`
 changed (`test_m65_repl.py`, `test_m65_disk.py`,
-`test_m65_base_page.py`).  `m` and `.` on `$00–$FF` show and edit
+`tests/emulator/test_m65_boot.py`).  `m` and `.` on `$00–$FF` show and edit
 base page 0 itself, live, because CSE never writes it — except `$00`
 and `$01`, the CPU port, which CSE swaps like the rest of the bank
 state: there `m` and `.` show and edit the program's port, as on c64.

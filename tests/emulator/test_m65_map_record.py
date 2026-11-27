@@ -6,12 +6,13 @@ Contract source: [userland_contract.md § 5.5](../../doc/userland_contract.md#55
 (rule 2); [platform_layer.md § User transitions](../../doc/platform_layer.md#user-transitions)
 (the map record).
 
-In xmega65 at the BASIC 65 prompt, on each ROM and for each bank a far
-start uses (1, 4, 5): code in bank 0 calls `JSRFAR` for `B.2000`.  The code there copies the map record
-`0.011C–011F`, opens and closes command channel 15 on unit 8 — a CBDOS
-call, which leaves the map and reinstates the record's at `2.CBF6` —
-sets a marker and copies the record again; back in bank 0 the caller
-copies it a third time.  The record holds JSRFAR's map during the
+In xmega65 at the BASIC 65 prompt, on each ROM (JSRFAR and CBDOS are
+the ROM's): code in bank 0 calls `JSRFAR` for `4.2000` (the far starts'
+bank; JSRFAR's map differs from bank to bank only in the bank nibble).
+The code there copies the map record `0.011C–011F`, opens and closes
+command channel 15 on unit 8 — a CBDOS call, which leaves the map and
+reinstates the record's at `2.CBF6` — sets a marker and copies the
+record again; back in bank 0 the caller copies it a third time.  The record holds JSRFAR's map during the
 call, the disk call returns into the far code, and the caller's map is
 back afterwards.
 
@@ -35,7 +36,7 @@ pytestmark = pytest.mark.skipif(_MISSING is not None, reason=str(_MISSING))
 
 OUT = 0x1600                    # the copies: +0 in far code, +4 marker,
 CALLER = 0x1700                 #   +8 after the disk call, +$10 after return
-BANKS = [1, 4, 5]               # the far starts' banks (repl.md § Far starts)
+BANK = 4                        # a far start's bank (repl.md § Far starts)
 
 
 def copy_record(dst):
@@ -68,24 +69,19 @@ def jsrfar_map(bank):
 BASIC_MAP = [0x00, 0xE3, 0x00, 0xB3]      # the prompt's: the caller's map
 
 
-@pytest.fixture(scope="module", params=BANKS, ids=[f"bank{b}" for b in BANKS])
-def bank(request):
-    return request.param
-
-
 @pytest.fixture(scope="module", **PER_ROM)
-def ran(request, bank):
+def ran(request):
     d = snapshot_dir(request)
-    work = WORK / f"{d.name}-{bank}"
+    work = WORK / d.name
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     rom = work / "rom.bin"
     rom.write_bytes(load_snapshot(d)["chip"][CHIP_ROM])
     try:
         with recording(work / "run", rom=rom) as xm:
-            call, park = call_code(bank)
+            call, park = call_code(BANK)
             xm.write(OUT, bytes(0x14))
-            xm.write(bank << 16 | 0x2000, bytes(FAR_CODE))
+            xm.write(BANK << 16 | 0x2000, bytes(FAR_CODE))
             xm.write(CALLER, bytes(call))
             xm.cmd(f"g {CALLER:x}")
             restore = xm.run_to(0xCBF6, timeout=30, at_hit=True)
@@ -96,14 +92,11 @@ def ran(request, bank):
     return dict(restore=restore, out=out)
 
 
-def test_jsrfar_writes_its_map_into_the_record(ran, bank):
-    assert ran["out"][0:4] == jsrfar_map(bank)
-
-
-def test_a_cbdos_call_returns_into_the_far_code(ran, bank):
-    assert ran["out"][4] == 0x5A                       # the marker: back in the bank
-    assert ran["out"][8:12] == jsrfar_map(bank)       # the record unchanged by it
-
-
-def test_jsrfar_restores_the_callers_map(ran):
-    assert ran["out"][0x10:0x14] == BASIC_MAP
+def test_jsrfar_keeps_the_record_in_step(ran):
+    """JSRFAR writes its map into the record, a CBDOS call returns into
+    the far code with the record unchanged, and the caller's map is back
+    after the return (userland_contract.md § 5.5 rule 2)."""
+    assert ran["out"][0:4] == jsrfar_map(BANK), "JSRFAR's map in the record"
+    assert ran["out"][4] == 0x5A, "the disk call returned into the bank"
+    assert ran["out"][8:12] == jsrfar_map(BANK), "the record unchanged by it"
+    assert ran["out"][0x10:0x14] == BASIC_MAP, "the caller's map restored"
