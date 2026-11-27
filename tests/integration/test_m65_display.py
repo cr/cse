@@ -318,7 +318,9 @@ RGB = ["000", "FFF", "F00", "0FF", "F0F", "0F0", "00F", "FF0",
        "F60", "A40", "F77", "555", "888", "9F9", "99F", "BBB",
        "E00", "F50", "FB0", "EE0", "7F0", "6E6", "0E3", "0F9",
        "0DD", "09F", "03F", "00E", "70F", "C0F", "F0B", "F36"]
-ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 12, 6: 14, 7: 10, 8: 18, 9: 12}       # class: colour
+ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 6: 14, 7: 10, 8: 18}   # class: colour
+GREYS = (5, 9)                                  # comments, info lines
+LUMA = [0, 32, 10, 22, 13, 19, 4, 28, 17, 11, 20, 11, 17, 27, 21, 23]
 
 
 def stored(c):
@@ -330,11 +332,25 @@ def apart(a, b):
     return sum((int(x, 16) - int(y, 16)) ** 2 for x, y in zip(RGB[a], RGB[b])) > 25
 
 
+def grey_model(bg, fg):
+    """screen.md § The highlighting palette, the comments' grey: by the
+    foreground's brightness against the background's, the first grey
+    that is not the foreground and stands apart from the background."""
+    order = (15, 12, 11) if LUMA[fg] >= LUMA[bg] else (11, 12, 15)
+    return next((g for g in order if g != fg and apart(g, bg)), fg)
+
+
+def test_the_luma_table_is_rec601_of_the_rgb():
+    assert LUMA == [round(sum(w * int(x, 16) for w, x in zip((299, 587, 114), RGB[c]))
+                          / 1000 / 15 * 32) for c in range(16)]
+
+
 def palette_model(bg, fg):
     """The documented rule: an accent where its squared RGB distance to
-    the background is more than 25, else (and for the other classes)
-    the foreground."""
-    return [stored(ACCENTS[k]) if k in ACCENTS and apart(ACCENTS[k], bg) else fg
+    the background is more than 25, else the foreground; the greys by
+    grey_model."""
+    return [grey_model(bg, fg) if k in GREYS else
+            stored(ACCENTS[k]) if k in ACCENTS and apart(ACCENTS[k], bg) else fg
             for k in range(10)]
 
 
@@ -350,9 +366,10 @@ def test_the_default_theme_is_the_operators_palette(emu):
 
 @pytest.mark.parametrize("bg", range(16))
 def test_restore_colors_computes_the_palette(emu, bg):
+    """Every foreground on this background (the greys depend on both)."""
     m = emu.memory
-    fg = 1 if bg != 1 else 0
-    m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
-    call(emu, "restore_colors")
-    pal = emu.cell("hl_pal")
-    assert [m[pal + k] for k in range(10)] == palette_model(bg, fg)
+    for fg in range(16):
+        m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
+        call(emu, "restore_colors")
+        pal = emu.cell("hl_pal")
+        assert [m[pal + k] for k in range(10)] == palette_model(bg, fg), fg

@@ -86,13 +86,20 @@ hl_pal:   .res 10               ; a colour per highlighting class (§ The
 ; ahead of time (test_m65_display.py derives both).  0: the foreground.
 HL_CLASSES = 10
 HL_BOLD    = $40
-hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 12, 14
-           .byte 10, HL_BOLD | 2, 12
+hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 0, 14
+           .byte 10, HL_BOLD | 2, 0
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
                                 ;   comments 12, symbols 14 (light blue);
                                 ;   the log's ;? 10, ;! 18, ; 12 (log.md)
-hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $FF, $FF, $FF, $7F, $FF   ; bg 0-7
-           .byte $00, $3F, $FF, $FE, $FF, $EF, $3F, $FB, $FE, $EF   ; bg 8-15
+hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $00, $FF, $FF, $7F, $00   ; bg 0-7
+           .byte $00, $3F, $FF, $FE, $FF, $00, $3F, $FB, $FE, $00   ; bg 8-15
+; the comments' and info lines' grey (classes 5, 9): a foreground at
+; least as bright as the background tries 15, 12, 11 (from 0), a darker
+; one 11, 12, 15 (from 2); the first that is not the foreground and does
+; not clash with the background.  hl_luma: each colour's brightness, 0-32
+; (Rec. 601 of the MEGA65 palette's RGB)
+hl_greys:  .byte 15, 12, 11, 12, 15
+hl_luma:   .byte 0, 32, 10, 22, 13, 19, 4, 28, 17, 11, 20, 11, 17, 27, 21, 23
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -202,6 +209,27 @@ KSR_LEN = * - ksr_seq
         dey
         dex
         bpl @cls
+        ldx theme_fg            ; the comments' and info lines' grey
+        lda hl_luma,x
+        ldx theme_bg
+        ldy #0                  ; at least as bright: 15, 12, 11
+        cmp hl_luma,x
+        bcs :+
+        ldy #2                  ; darker: 11, 12, 15
+:       lda #3
+        sta sj_count            ; (the fill below sets it again)
+@gr:    lda hl_greys,y
+        cmp theme_fg
+        beq @gnext              ; the foreground itself
+        ldx theme_bg
+        jsr gclash
+        bcc @gset
+@gnext: iny
+        dec sj_count
+        bne @gr
+        lda theme_fg            ; none fits: the foreground
+@gset:  sta hl_pal+5
+        sta hl_pal+9
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the
@@ -219,6 +247,23 @@ fill:   sta sj_src
         ldx #DMA_FILL
         ldy #COLOUR_RAM_MB
         jmp scr_dma
+; gclash — C = 1 when grey A (11, 12 or 15) clashes with background X: the
+; same colour, or 15 against 13 or 14 (squared RGB distance 25 or less;
+; the other greys clash with themselves only).  A, X, Y kept.
+gclash:
+        sta sj_tmp
+        cpx sj_tmp
+        beq @yes
+        cmp #15
+        bne @no
+        cpx #13
+        beq @yes
+        cpx #14
+        beq @yes
+@no:    clc
+        rts
+@yes:   sec
+        rts
 .endif
 .endproc
 .ifdef PLATFORM_M65

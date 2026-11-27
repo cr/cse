@@ -33,7 +33,7 @@ stop at the first `;?` row, whichever command printed it.  On m65 the
 row is coloured by its level ([screen.md § The highlighting
 palette](screen.md#the-highlighting-palette-m65)): `io_colour` :=
 `hl_pal`'s error (`;?`, 10 light red), warning (`;!`, 18 amber) or
-info (`;`, 12 grey) class, after the auto-advance (so a scroll's new
+info (`;`, the comments' grey) class, after the auto-advance (so a scroll's new
 row is not); `log_close` puts the foreground back.
 
 ### log_close

@@ -177,9 +177,11 @@ only handles the mode registers.
 
 `hl_pal` (BSS, 10 bytes, exported) holds one colour per highlighting
 class, recomputed by `restore_colors` whenever the theme is applied
-(cold start, `C`, the warm starts, the return from a program).  Nine
-classes have an accent, the default class is the foreground; classes
-7–9 colour the log lines by level (log.md § log_open):
+(cold start, `C`, the warm starts, the return from a program), from the
+current `theme_bg` and `theme_fg` — nothing is kept per named theme, so
+a `C` colour gets the same rules.  Seven classes have an accent, two a
+grey, the default class is the foreground; classes 7–9 colour the log
+lines by level (log.md § log_open):
 
 | Index | Class | Colour |
 |---|---|---|
@@ -188,26 +190,37 @@ classes have an accent, the default class is the foreground; classes
 | 2 | mnemonic, directive | 24 (`#00D0D0`, turquoise) |
 | 3 | number | 18 (`#F0B000`, amber) |
 | 4 | string | 20 (`#70F000`, lime) |
-| 5 | comment | 12 (`#808080`, grey) |
+| 5 | comment | a grey (below) |
 | 6 | symbol (an operand's word) | 14 (`#9090F0`, light blue) |
 | 7 | a log error line (`;?`) | 10 (`#F07070`, light red) |
 | 8 | a log warning line (`;!`) | 18 (`#F0B000`, amber) |
-| 9 | a log info line (`;`) | 12 (`#808080`, grey) |
+| 9 | a log info line (`;`) | the comments' grey |
 
 (The operator's palette, 2026-11-27.)  An accent is taken where it
 stands apart from the background, else the class is `theme_fg`: in the
 MEGA65 default palette's RGB (four bits a channel), the squared
 distance between the two colours is more than 25.  On CONCRETE, the
-m65's default (a dark grey background), every accent is taken — the
-comments' grey is the closest, at 27.  The accents give way on: a
-cyan background (mnemonics), light blue and light grey (labels,
-symbols), yellow and orange (numbers; BRUCELEE and ORANGE among the
-named themes), grey (comments, info lines; CLOUDY and ASPHALT), light
-red (error lines).  The rule is applied ahead of time:
+m65's default (a dark grey background), every accent is taken.  The
+accents give way on: a cyan background (mnemonics), light blue and
+light grey (labels, symbols), yellow and orange (numbers; BRUCELEE and
+ORANGE among the named themes), light red (error lines).  The rule is
+applied ahead of time, per background colour:
 `hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
 bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
 without an accent), `hl_colour` the accent itself; the tests derive
 both from the RGB.
+
+**The comments' and info lines' grey** (classes 5 and 9; the
+operator's rule, 2026-11-27) depends on the foreground too, so it is
+chosen at run time: a foreground at least as bright as the background
+tries 15 (light grey), 12 (grey), 11 (dark grey) in that order, a
+darker one 11, 12, 15; the first that is not the foreground itself and
+stands apart from the background (the distance rule above) is taken;
+if none, the foreground.  Brightness is `hl_luma` (0–32, Rec. 601 of
+the palette's RGB); `hl_greys` holds the two orders.  On the named
+themes: 12 on CONCRETE (its foreground is 15), 11 on the four with a
+black foreground (ASPHALT, BRUCELEE, ORANGE, MUDDY), 15 on the other
+thirteen.
 
 Colours 16–31 are the palette's upper half: in CSE's modes the colour
 RAM's top four bits are the VIC-III attributes (`$D031` bit 5), and
@@ -297,8 +310,8 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
 saves' colour-buffer page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 130 bytes):** `hl_colour` (10) and `hl_reads` (20:
-ten low bytes, ten high — § The highlighting palette),
+**RODATA (m65 only, 151 bytes):** `hl_colour` (10), `hl_reads` (20:
+ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
 × 20: `vic_reset`'s recorded register sets, held to
