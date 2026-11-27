@@ -238,28 +238,68 @@ def test_the_dot_echo_is_coloured(s):
     assert colours(s, r)[MNEMONIC_COL] != fg(s)      # the mnemonic, coloured
 
 
-def test_the_break_panel_stays_plain(s):
-    """repl.md § emit_dot_hl: the break and step panels print through
-    emit_dot, in the foreground."""
+def rows_below(s, text):
+    """The `AAAA:.` rows below the last row that reads `text`."""
+    rows = [r.rstrip() for r in s.rows()]
+    k = max(i for i, r in enumerate(rows) if r.endswith(text))
+    return [i for i in range(k + 1, s.height)
+            if rows[i][4:6] == ":." and rows[i][:4].isalnum()]
+
+
+def test_the_break_panel_is_coloured(s):
+    """repl.md § emit_dot: every disassembly row is highlighted — the
+    break panel's too."""
+    s.call("theme_apply")                          # the palette a run returns to
     s.type("@ $3000")
     s.type(". inx")
     s.type(". brk")
-    echoes = dot_rows(s, b"\x33\x30\x30")             # the two echo rows
     s.type("j $3000")
     assert s.v("dbg_reason") == 2                  # DBG_BRK: the panel is up
-    panel = [r for r in dot_rows(s, b"\x33\x30\x30") if r not in echoes]
+    panel = rows_below(s, "j $3000")
     assert panel
     for r in panel:
-        assert colours(s, r) == [fg(s)] * s.width, f"row {r}"
+        check_dot_row(s, r)
+
+
+def test_the_trace_is_coloured(s):
+    """repl.md § emit_dot, § hygiene_after_userland: the step panel's
+    rows are highlighted, and keep it across the next steps (the return
+    from the program does not refill the colour RAM)."""
+    s.call("theme_apply")                          # the palette a run returns to
+    s.type("@ $3000")
+    s.type(". ldx #$01")
+    s.type(". inx")
+    s.type(". inx")
+    s.type(". rts")
+    s.type("@ $3000")
+    for _ in range(4):
+        s.type("t")
+    trace = rows_below(s, "3000:t")
+    assert len(trace) >= 3
+    for r in trace:
+        check_dot_row(s, r)
+
+
+def test_the_echo_rows_keep_their_colours_across_a_run(s):
+    """screen.md `theme_apply`: a return from a program leaves the rows'
+    colours."""
+    s.call("theme_apply")                          # the palette a run returns to
+    s.type("@ $3000")
+    s.type(". ldx #$01")
+    s.type(". rts")
+    s.type("j $3000")
+    echoes = [r for r in range(s.height) if s.row(r).startswith("3000:.  a2")]
+    assert echoes
+    check_dot_row(s, echoes[-1])
 
 
 def test_a_flat_rows_instruction_is_coloured_from_its_column(s):
     from test_m65_asm_src import assemble
     assert assemble(s, "\t.org 4.2000\rmain:\tlda main\r\trts\r") == 0
     s.type("d")
-    col = s.v("dot_col")
-    assert col > MNEMONIC_COL                      # `4.2000:.` is wider
+    col = MNEMONIC_COL + len("4.2000:.") - len("2000:.")   # `4.2000:.` is wider
     rows = dot_rows(s, b"\x34\x2e\x32\x30\x30\x30\x3a\x2e")   # 4.2000:.
+    assert row(s, rows[-1])[col] & 0x7F == 0x0C            # the mnemonic's `l`
     check_dot_row(s, rows[-1], col)
 
 

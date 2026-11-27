@@ -886,6 +886,32 @@ commit, the feature commit); estimates are the m65 PRG's:
   written first); Tier X test_m65_d81.py
   `test_the_stub_hands_its_colours_to_cse` (a MATRIX stub through the
   loader; failed before) and the listing's two files.
+- **H15 — every disassembly row highlighted (operator, 2026-11-27;
+  ~−20 B).**  "The trace doesn't color the disassembly output.  Why
+  don't all disassembly outputs go through the same routine that does
+  the coloring?  Smells like code duplication."  Every row already
+  printed through `emit_dot`; the colouring was a wrapper,
+  `emit_dot_hl`, that only `d` and the `.` echo called (H8, H11).  The
+  wrapper folds into `emit_dot`: it highlights its own row from the
+  instruction's column (on the stack; `dot_col` goes), so the break
+  and step panels — the trace — are highlighted too.  That alone kept
+  only the last panel row coloured: every return from a program (each
+  `t` is one) ran `restore_colors`, whose fill repainted the whole
+  colour RAM in the foreground.  On m65 the return now applies the
+  theme without the fill (`theme_apply`, screen.s): the rows keep
+  their colours, and CSE writes a colour with every cell it prints.
+  Docs: repl.md § `emit_dot`, § `d`, BSS, § hygiene_after_userland;
+  hilite.md; screen.md `theme_apply`; userland_contract.md § 2 On m65;
+  README.
+  **H15 done 2026-11-27.**  **Measured:** m65 29 496 → 29 494 B (−2:
+  the wrapper, `dot_col` and the column's store out, the hygiene's
+  `theme_apply` entry in — a call and a return); estimate ~−20 B, made
+  before the colour RAM's refill was found: missed by 18 B, within the
+  64 B bound.  C64 PRGs byte-identical.  Tests: test_m65_hilite.py
+  `test_the_break_panel_is_coloured`, `test_the_trace_is_coloured`
+  (four steps, every row), `test_the_echo_rows_keep_their_colours_across_a_run`
+  (failed before); the flat row's column from its prefix, `dot_col`
+  gone.
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
@@ -898,7 +924,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 376 B, 6502 20 108 B,
-m65 29 496 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 494 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`

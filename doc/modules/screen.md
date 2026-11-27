@@ -48,6 +48,16 @@ palette); the mode's
 **Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
 clobbers)
 
+**`theme_apply`** (m65): `restore_colors` without the colour RAM's
+fill — border, background, the KERNAL's text colour, `hl_pal`,
+`io_colour`.  `restore_colors` is `theme_apply`, then `colour_fill`
+with `theme_fg`.  The return from a program applies only this
+([repl.md § hygiene_after_userland](repl.md#hygiene_after_userland)):
+the rows on the screen keep their colours — a trace's rows, `d`'s —
+and what CSE prints afterwards carries its own (every cell CSE writes
+gets a colour, [cse_io.md § Colour on m65](cse_io.md#colour-on-m65)).
+**Clobbers:** as `restore_colors`, but for the DMA job.
+
 **`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
 screen address of another row.  **Out:** row X's `scr_width` cells
 copied to the other row, then their colour cells likewise, one DMA job

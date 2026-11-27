@@ -159,9 +159,10 @@ Called by main.s's `handler_finalize` on every return from user code.
 and `$0291` = $80 (SHIFT+C= charset toggle locked), on m65
 `io_cse_keys` (CSE's SYSFLAGS bits; the program's are in its bank
 state), on both the three SID voice control registers
-($D404/$D40B/$D412) = 0; then `vic_reset`, `restore_colors`,
-`stop_cooldown` = 1 after an NMI break, `kernal_screen_reset`, then
-`io_sync`.
+($D404/$D40B/$D412) = 0; then `vic_reset`, `restore_colors` (m65:
+`theme_apply`, the theme without refilling the colour RAM, so the rows
+on the screen keep their highlighting — screen.md), `stop_cooldown` =
+1 after an NMI break, `kernal_screen_reset`, then `io_sync`.
 **Clobbers:** A, X, Y.
 
 **State** (BSS, read by main.s):
@@ -199,8 +200,8 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 
 ### Memory
 
-**BSS (93 bytes; 179 on m65):** on m65 the rows below marked m65
-(30 bytes) and the wider `line_buf`,
+**BSS (93 bytes; 178 on m65):** on m65 the rows below marked m65
+(29 bytes) and the wider `line_buf`,
 `rp_hexbuf`, `zp_stage_buf` and `hft_rec`.
 
 | Variable | Size | Purpose |
@@ -217,7 +218,6 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 | `cur_save` | 2 | `j` / `g`: `cur_addr` before the start, restored on a cancel or refusal (`cur_stash`) |
 | `cur_save_spc` (m65) | 3 | … and its space (`cur_flat`, `cur_bank`) |
 | `c_pass`, `c_val`, `c_k` (m65) | 1 + 1 + 1 | `cmd_color` (§ `C`): the pass (0 check, 1 set), the byte read, the position shown |
-| `dot_col` (m65) | 1 | `emit_dot`: the column its instruction starts at — `emit_dot_hl` highlights the row from there ([hilite.md](hilite.md)) |
 | `block_size` | 2 | Block size |
 | `disk_name_buf` | 18 | Composed disk filename (FILENAME_MAX + 2) |
 | `_verbatim_type` | 1 | 0 / 's' / 'p' from `strip_and_classify` |
@@ -445,10 +445,9 @@ data in bulk.  It has two phases: **dump** and **edit**.
 - `d` prints `AAAA:.  HH HH HH  mne opr` rows (`emit_dot`); on m65
   five byte columns, `AAAA:.  HH HH HH HH HH  mne opr`
   ([§ Line format and address handling](#line-format-and-address-handling)),
-  and each row's instruction highlighted (`emit_dot_hl`: `hl_row` from
-  `dot_col`, [hilite.md](hilite.md)) — the mnemonic, its operand's
-  numbers and symbols; the address and the bytes stay in the
-  foreground.
+  and each row's instruction highlighted (`emit_dot`, [hilite.md](hilite.md))
+  — the mnemonic, its operand's numbers and symbols; the address and
+  the bytes stay in the foreground.
 - `m` prints `AAAA:m HH HH HH HH HH HH HH HH;cccccccc` rows
   (`emit_mem`).  The `;` before the character column makes the row
   re-executable: `_require_eoi_or_err` accepts `;` as the end of
@@ -1418,14 +1417,11 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   instruction length in A.  On m65 five byte columns, in every screen
   mode: the mnemonic at
   column 24, a row 38 columns at most (`lda ($12,sp),y`), so it fits
-  40 columns.  The row is in the foreground; on m65 `dot_col` keeps
-  the instruction's column.
-  `d`, the `.` echo and the break and step panels all print through it.
-- `emit_dot_hl(rp_addr)` — `emit_dot`, then on m65 the row's
-  instruction highlighted from `dot_col` (`hl_row`, [hilite.md](hilite.md));
-  returns the instruction length in A (on c64 it is `emit_dot`).  `d`'s
-  rows and the `.` echo print through it; the break and step panels
-  stay in the foreground.
+  40 columns.  On m65 the row's instruction is highlighted
+  (`hl_row` from the column it starts at, held on the stack;
+  [hilite.md](hilite.md)), the address and the bytes in the
+  foreground.  Every disassembly row prints through it: `d`, the `.`
+  echo, the break and step panels.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full
   row; A is capped at the row: 8 on c64, on m65 the width's 8 or 16

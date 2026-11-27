@@ -17,7 +17,7 @@
 .ifdef PLATFORM_M65
         .export screen_mode_set, screen_save, screen_restore
         .export screen_stash, screen_unstash
-        .export colour_fill, hl_pal, row_copy, strip_copy
+        .export colour_fill, hl_pal, row_copy, strip_copy, theme_apply
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
         .import io_geometry, io_kbd_flush
 .endif
@@ -202,6 +202,26 @@ KSR_LEN = * - ksr_seq
         bne @fill
         rts
 .else
+        jsr apply               ; the theme (theme_apply), then
+        lda theme_fg            ;   the colour RAM in the foreground
+; colour_fill — the colour RAM's width x height cells from offset 0 (the
+; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y.
+fill:   sta sj_src
+        lda #0
+        sta sj_dst
+        sta sj_dst+1
+        lda #COLOUR_RAM_BANK
+        sta sj_dst+2
+        lda scr_size
+        sta sj_count
+        lda scr_size+1
+        sta sj_count+1
+        ldx #DMA_FILL
+        ldy #COLOUR_RAM_MB
+        jmp scr_dma
+; theme_apply — the theme without the colour RAM's fill (screen.md): the
+; border, the background, the KERNAL's text colour, hl_pal, io_colour.
+apply:
         lda theme_border
         sta VIC_BRD
         lda theme_bg
@@ -269,21 +289,7 @@ KSR_LEN = * - ksr_seq
         bpl @usr
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
-; colour_fill — the colour RAM's width x height cells from offset 0 (the
-; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y.
-fill:   sta sj_src
-        lda #0
-        sta sj_dst
-        sta sj_dst+1
-        lda #COLOUR_RAM_BANK
-        sta sj_dst+2
-        lda scr_size
-        sta sj_count
-        lda scr_size+1
-        sta sj_count+1
-        ldx #DMA_FILL
-        ldy #COLOUR_RAM_MB
-        jmp scr_dma
+        rts
 ; gclash — C = 1 when grey A (11, 12 or 15) clashes with background X: the
 ; same colour, or 15 against 13 or 14 (squared RGB distance 25 or less;
 ; the other greys clash with themselves only).  A, X, Y kept.
@@ -305,6 +311,7 @@ gclash:
 .endproc
 .ifdef PLATFORM_M65
 colour_fill = restore_colors::fill      ; (exported: the editor's, help's)
+theme_apply = restore_colors::apply     ; (exported: the return from a program)
 .endif
 
 .ifdef PLATFORM_M65

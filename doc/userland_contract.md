@@ -171,7 +171,9 @@ The four tiers, for a program run under CSE on the MEGA65
   Attic RAM.
 - **Clobbered:** the screen and the colour RAM of the current mode
   (`0.0800` and its colour RAM, `4.0800` in 80 × 50) — CSE writes the
-  REPL there, and a program's `BSOUT` output stays visible as on c64;
+  REPL there, a colour with every cell, and a program's `BSOUT`
+  output stays visible as on c64; the colour RAM is not refilled on
+  the way back, so cells CSE does not rewrite keep what they held;
   the VIC-IV text-mode registers CSE writes back on every return (the
   register set the KERNAL leaves for the current mode — a program's
   bitmap, sprite or raster setup does not survive a break); the border

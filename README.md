@@ -1175,9 +1175,9 @@ colours.
   type: mnemonics and directives turquoise, labels and the symbols in
   operands light blue, numbers amber (`#<$2233` whole), strings lime,
   comments a grey that suits the theme, everything else the text
-  colour.  So do `d` and the line `.`
-  rewrites, from the mnemonic on; the prompt, the addresses and the
-  bytes stay plain.  The log lines take their level's colour:
+  colour.  So does every disassembled row — `d`, the line `.`
+  rewrites, the trace and the break panels — from the mnemonic on;
+  the prompt, the addresses and the bytes stay plain.  The log lines take their level's colour:
   `;?` errors light red, `;!` warnings amber, `;` info in the comments'
   grey.  The
   colours follow

@@ -58,6 +58,7 @@
 .ifdef PLATFORM_M65
         .import hl_row                  ; hilite.s
         .import hl_pal                  ; screen.s (§ The highlighting palette)
+        .import theme_apply             ; screen.s
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
 .endif
 
@@ -247,7 +248,6 @@ last_cmd:       .res 1          ; last command byte
 cur_save:       .res 2          ; `j` / `g`: cur_addr before the start
 .ifdef PLATFORM_M65
 cur_save_spc:   .res 3          ;   and its space (cur_flat, cur_bank)
-dot_col:        .res 1          ; emit_dot's instruction column (d's hl_row)
 .endif
 block_size:     .res 2          ; block size for I/O (init by main.s)
 disk_name_buf:     .res FILENAME_MAX + 2   ; composed disk name (stem + optional ".")
@@ -2424,35 +2424,22 @@ zp_stage_prep_addr:                     ; convenience entry: load
 
         puts str_2sp
 .ifdef PLATFORM_M65
-        lda IO_CX               ; the instruction's column (d highlights
-        sta dot_col             ;   from it, hilite.md)
+        lda IO_CX               ; the instruction's column: the row is
+        pha                     ;   highlighted from it (hilite.md)
 .endif
         puts dasm_buf
         jsr io_clear_eol
+.ifdef PLATFORM_M65
+        pla
+        tay
+        ldx IO_CY
+        lda WIDTH
+        jsr hl_row
+.endif
 
         pla                     ; return olen
         rts
 .endproc
-
-; ═══════════════════════════════════════════════════════════
-; emit_dot_hl — emit_dot, then (m65) the row's instruction highlighted
-;   from dot_col (hilite.md): `d`'s rows and the `.` echo.  Returns
-;   olen in A.
-; ═══════════════════════════════════════════════════════════
-.ifdef PLATFORM_M65
-.proc emit_dot_hl
-        jsr emit_dot
-        pha
-        ldy dot_col
-        ldx IO_CY
-        lda WIDTH
-        jsr hl_row
-        pla
-        rts
-.endproc
-.else
-emit_dot_hl = emit_dot
-.endif
 
 ; ═══════════════════════════════════════════════════════════
 ; emit_mem — print memory dump line
@@ -2865,9 +2852,9 @@ brk_at_cur:
         iny
         bne @write
 
-@show:  ; emit_dot_hl, advance cur_addr, newline
+@show:  ; emit_dot, advance cur_addr, newline
         ; if rp_cnt (nbytes) > 0, skip clear_eol
-        jsr emit_dot_hl
+        jsr emit_dot
         clc
         adc rp_addr
         sta cur_addr
@@ -2972,7 +2959,7 @@ brk_at_cur:
 @loop:  lda rp_cnt
         ora rp_cnt+1
         beq @done
-        jsr emit_dot_hl         ; returns olen in A
+        jsr emit_dot            ; returns olen in A
         sta rp_tmp2
         clc                     ; addr += olen
         adc rp_addr
@@ -3656,7 +3643,11 @@ hygiene_after_userland:
         ; — write-only registers, so no read-modify-write of bit 0).
         PLAT_HYGIENE
         jsr vic_reset           ; $D011/$D015/$D016/$D018/$D019/$D01A
+.ifdef PLATFORM_C64
         jsr restore_colors      ; border/bg/fg + color RAM + CHROUT colour
+.else
+        jsr theme_apply         ; the theme; the rows keep their colours
+.endif
 
         ; If the break was an NMI (canonical trigger: RUN/STOP+
         ; RESTORE), arm stop_cooldown so main_loop's edge-filter
