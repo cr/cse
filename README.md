@@ -478,7 +478,7 @@ display, or type `x` to clear it.  An active debug session is kept.
 | RETURN | Execute the row the cursor is on |
 | Cursor keys | Move anywhere on the screen (no wrap) |
 | Printable keys | Type over the character at the cursor, up to the column before the last |
-| DEL | Delete left; never deletes into an `AAAA:` prompt |
+| DEL | Delete left; never deletes into an `AAAA:` prompt (on the MEGA65 a `4.2000:` one too) |
 | INS | Open a space at the cursor |
 | HOME | Cursor to column 0 |
 | SHIFT+CLR/HOME | Redraw the CSE display |

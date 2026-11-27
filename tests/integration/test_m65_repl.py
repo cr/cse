@@ -750,6 +750,18 @@ def prompt(s):
     return s.row(s.v("io_cy")).rstrip()
 
 
+@pytest.mark.parametrize("at,want", [("@ 4.2000", "4.2000:"), ("@ $2000", "2000:")])
+def test_del_keeps_a_flat_prompt(s, at, want):
+    """main.md § REPL mode keys: DEL deletes the command character after
+    the prompt, never the prompt — a flat one (`:` in column 6) too."""
+    s.type(at)
+    assert prompt(s) == want and s.v("io_cx") == len(want)
+    s.keys(b"M")                                # PETSCII m
+    assert prompt(s) == want + "m"
+    s.keys(bytes([0x14] * 3))                   # the m, then two refused
+    assert prompt(s) == want and s.v("io_cx") == len(want)
+
+
 def test_at_a_flat_literal_makes_the_prompt_flat(s):
     s.type("@ 4.2000")
     assert prompt(s) == "4.2000:"

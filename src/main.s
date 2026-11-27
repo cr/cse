@@ -681,13 +681,47 @@ main_loop:
         cmp #CH_DEL
         bne @not_del
         jsr _io_scr_setup       ; _io_scr = the cursor's row
+.ifdef PLATFORM_C64
         ldx #0                  ; DEL needs IO_CX > 0, or > 5 on a line
         ldy #4                  ;   with ':' in column 4 (the `.`
         FAR_LDA _io_scr         ;   command's address prompt)
         cmp #$3A
         bne :+
         ldx #5
-:       cpx IO_CX
+:
+.else
+        ; DEL needs IO_CX > 0, or past the column after an address
+        ; prompt's ':' — the prompt found by its shape, hex digits and
+        ; '.' from column 0, then ':' in columns 4-8 (`AAAA:`, `H.AAAA:`
+        ; up to `HHH.AAAA:`; main.md § REPL mode keys)
+        ldy #$FF
+@pr:    iny
+        cpy #9
+        bcs @no_pr
+        FAR_LDA _io_scr
+        and #$7F                ; (the cursor's reverse bit)
+        beq @no_pr              ; '@'
+        cmp #$2E                ; '.'
+        beq @pr
+        cmp #$3A
+        beq @colon
+        cmp #$07                ; 'a'-'f' ($01-$06)
+        bcc @pr
+        cmp #$30                ; '0'-'9'
+        bcc @no_pr
+        cmp #$3A
+        bcc @pr
+@no_pr: ldy #0
+@colon: cpy #4
+        bcs :+
+        ldy #0                  ; ':' before column 4: no prompt
+:       tya
+        tax                     ; X = the colon's column (or 0)
+        beq :+
+        inx
+:
+.endif
+        cpx IO_CX
         bcs @reject
         dec IO_CX
         ldy IO_CX

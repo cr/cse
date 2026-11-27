@@ -717,7 +717,7 @@ editor ignores them.  The codes are the same on both platforms
 | Printable characters | Written at the cursor (overwrite, `io_putc`).  Refused (audible blip) at the last column (col 39; m65 `LAST_COL`). |
 | Cursor keys | Move within the screen, no wrap.  Refused (blip) at the screen edges. |
 | RETURN | `read_line` the cursor row, `exec_line`, then the userland dispatch or `show_prompt` (§ Layer 4). |
-| DEL | Backspace, shifting the rest of the row left.  Refused at col 0, or below col 6 on an `AAAA:cmd` row (`:` in col 4). |
+| DEL | Backspace, shifting the rest of the row left.  Refused at col 0, or on an address prompt's row up to the column after the command character's: below col 6 on an `AAAA:cmd` row (`:` in col 4).  On m65 the prompt is found by its shape — hex digits and `.` from col 0, then `:` in cols 4–8 — so a flat `H.AAAA:cmd` row (`:` in col 6, up to col 8 for a three-digit bank) is kept whole too. |
 | INS | Right-shift the row from the cursor, opening a space there (any column, 0 included); the character pushed into the last column (39; m65 `LAST_COL`) is dropped, that column stays blank.  Only the cursor row changes. |
 | HOME | Cursor to col 0 of the current row. |
 | TAB (m65) | Nothing: `$09` reaches the REPL untranslated and is not a printable character (in the editor it is a tab, [editor.md § Tab character](editor.md#tab-character)).  SHIFT+SPACE types `$A0`, a printable. |

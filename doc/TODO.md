@@ -572,7 +572,7 @@ where listed under *Behaviour* below.
 code review after them (§ Code review) and its cold-init ZP fix, the
 CDD amendments it motivated, the Maintenance round that landed them and
 the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B, m65
-28 390 B; workspace 33 792 B on both C64 builds); open: A3
+28 424 B; workspace 33 792 B on both C64 builds); open: A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`
 into `main` and the
@@ -5067,6 +5067,21 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-27, operator) **m65: DEL deletes into a flat
+  address prompt.**  `main_loop`'s DEL found the prompt by a `:` in
+  column 4, `AAAA:`'s; a flat prompt (`4.2000:`, after `@ 4.2000` or
+  an assembly into a bank) has it in column 6, so DEL from column 7
+  took the colon and the address.  The m65 body finds the prompt by its
+  shape (hex digits and `.`, then `:` in columns 4–8); the C64 body
+  keeps its column-4 test (its prompt is always `AAAA:`).  The sweep
+  for other fixed prompt columns found none (`exec_line` reads both
+  prefixes; the other `:` tests are register fields and labels).
+  Test: test_m65_repl.py `test_del_keeps_a_flat_prompt` (failed
+  before).  Cost line: m65 28 390 → 28 424 B (+34, the shape scan); no
+  estimate was written before the code (a miss of the method, not of
+  the bytes); C64 PRGs byte-identical.  *Escape:* the DEL guard predates flat addresses (slice 3,
+  F5b), and their tests drove commands, not the prompt row's keys.
 
 - [x] (fixed 2026-11-26, the sweep's bug round) **C64: the assembler's
   deep-nesting stack use exceeded its stated 160 B ceiling.**  The code
