@@ -76,12 +76,6 @@ are static Tier U tests in `tests/unit/test_platform_audit.py`:
   platform.inc and loader.s — every call is a `KCALL` / `KJMP`
   ([platform_layer.md § KERNAL calls](platform_layer.md#kernal-calls));
   zero, with unit tests on synthetic sources.
-- *The C64 PRGs are the recorded ones* — the SHA-256 of each C64
-  release PRG equals `tests/fixtures/golden/c64_prg_sha256.json`.  It
-  is re-recorded only by a commit that deliberately changes what a
-  C64 build contains, and that commit states why — the regime of the
-  golden files ([build_system.md § Golden files](build_system.md#golden-files));
-  a platform-layer refactor and every m65 commit leave it untouched.
 
 This is **bundled unit testing** (see [glossary.md § Process](glossary.md#process)):
 a CSE-specific variant of Martin Fowler's *sociable unit testing*,

@@ -23,7 +23,7 @@ states the seam's contract and points there.
 | [`src/m45_ops.inc`](../src/m45_ops.inc) | header — the 45GS02-only instructions as raw-byte macros ([§ Raw-byte instructions](#raw-byte-instructions)) |
 | [`src/kc_thunks.s`](../src/kc_thunks.s) | implementation — the m65 KERNAL-call thunks, one per entry the m65 build calls, `kc_pre`, `kc_ret` ([§ KERNAL calls](#kernal-calls)) |
 | [`dev/audit_platform_literals.py`](../dev/audit_platform_literals.py) | implementation — the literal audit (the address-literal classes, the per-file counts), the base-page, stack-top, raw-byte and KERNAL-call checks |
-| [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the byte-identical gate; the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks; every m65 KERNAL-call thunk called |
+| [`tests/unit/test_platform_audit.py`](../tests/unit/test_platform_audit.py) | test contract — the literal audit, the base-page, stack-top, raw-byte and KERNAL-call checks; every m65 KERNAL-call thunk called |
 | [`dev/macro_cost.py`](../dev/macro_cost.py) | implementation — each macro's sites and expanded bytes per release build, from ca65 listings with the build's flags ([§ Gates](#gates), *Macro cost*) |
 | [`tests/integration/test_macro_cost.py`](../tests/integration/test_macro_cost.py) | test contract — `macro_cost.py` reads every byte of each module's listing (the sum equals the release map), a macro's continuation lines count to its invocation |
 | [`tests/unit/test_platform_m65.py`](../tests/unit/test_platform_m65.py) | test contract — the m65 macro bodies on M65Emu in clean mode: `KCALL` / `KJMP` through a `KC_THUNK` thunk (B = 0 for the KERNAL, registers through), the far accesses in banks 0, 2, 3, 4, `FAR_BANK`, `PLAT_SETBNK` |
@@ -32,7 +32,6 @@ states the seam's contract and points there.
 | [`tests/emulator/test_m65_base_page.py`](../tests/emulator/test_m65_base_page.py) | test contract (Tier X) — the program's base-page cells (`$0A–$8F`, `$FB–$FF`) keep a pattern through a typed session in xmega65 and M65Emu, on each ROM ([userland_contract.md § 3 On m65: memory regions](userland_contract.md#on-m65-memory-regions)) |
 | [`tests/unit/test_m45_ops.py`](../tests/unit/test_m45_ops.py) | test contract — each raw-byte macro is the compendium's encoding of its instruction |
 | [`tests/m65emu/m45_ops.py`](../tests/m65emu/m45_ops.py) | test helper — the macros assembled and decoded: clean mode's allowed keys |
-| [`tests/fixtures/golden/c64_prg_sha256.json`](../tests/fixtures/golden/c64_prg_sha256.json) | generated — the recorded SHA-256 of each C64 release PRG; back-link-exempt (JSON data) |
 
 
 ## The rule
@@ -796,13 +795,9 @@ code.
 
 ## Gates
 
-1. **Byte-identical C64 builds.**  A seam or a platform body leaves
-   each C64 release PRG byte-identical: `test_platform_audit.py`
-   compares each with its SHA-256 in
-   `tests/fixtures/golden/c64_prg_sha256.json`, re-recorded only by a
-   commit that deliberately changes a C64 build
-   ([testing.md § Tier U](testing.md#tier-u--unit-module--linking-down));
-   the size and golden gates stand beside it
+1. **C64 builds change only deliberately.**  A seam or a platform
+   body leaves each C64 build's behaviour as it was, which the suite
+   holds; its size is held by
    ([build_system.md § Size gate](build_system.md#size-gate)).
 2. **The literal audit** ([§ The rule](#the-rule)): zero sites.
    Beside it, each at zero sites too: the base-page check

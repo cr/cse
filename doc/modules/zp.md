@@ -196,9 +196,8 @@ stub (`$A8`).  In order:
 - **10 bytes are free** below the stub: the segment ends below `$A8`,
   and the linker bounds it (`m65_cse.cfg`).
 
-The C64 layout (the table above) does not change, and the C64 PRGs
-stay byte-identical: the differences are under `.ifdef PLATFORM_M65`
-in zp.s.
+The C64 layout (the table above) does not change: the differences
+are under `.ifdef PLATFORM_M65` in zp.s.
 
 ### Cross-module flags
 

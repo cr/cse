@@ -7,8 +7,7 @@
 ; PLATFORM_M65), or code inside a `.ifdef PLATFORM_*` block in the
 ; module that hosts a seam.  The contract of every name is
 ; doc/platform_layer.md § Seam contracts; each c64 expansion is the
-; instruction sequence the C64 code has at that site, so the C64
-; builds stay byte-identical (tests/fixtures/golden/c64_prg_sha256.json).
+; instruction sequence the C64 code has at that site.
 
 .ifndef PLATFORM_INC
 PLATFORM_INC = 1

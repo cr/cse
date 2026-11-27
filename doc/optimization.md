@@ -175,7 +175,7 @@ module.
 5. **Land one candidate per commit** with its three sizes; prove a
    rewrite by a differential run against the round's base (the same
    inputs through both builds, every output compared) beside the
-   goldens and the PRG hashes; keep the hot paths within their speed
+   goldens; keep the hot paths within their speed
    gate (a moved branch can cross a page).
 6. **Close the round:** the record in `TODO.md`, the baseline
    re-recorded (`make size-baseline`), a CDD Log entry, and a size
