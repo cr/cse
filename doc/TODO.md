@@ -738,7 +738,8 @@ Planned and Ideas › Done — Architecture).
   the CPU port, `$D030`) is captured and the rest is tiered in
   [userland_contract.md § 2 On m65](userland_contract.md#on-m65):
   the VIC-IV is set back to text mode at every return (a program's
-  bitmap, sprite, raster and palette setup is lost), the SID's gates
+  bitmap, sprite and raster setup is lost; its palette is not touched
+  — next item), the SID's gates
   are cleared, the CIAs and the interrupt timing are compromised.  To
   answer: which VIC-IV, SID, CIA, DMA and CPU-speed registers can be
   read back at all (the VIC-IV's are mostly readable, the VIC-II's
@@ -750,6 +751,33 @@ Planned and Ideas › Done — Architecture).
   The C64 side for comparison, where room decides.  Output: a delta
   to the state tiers of [userland_contract.md](userland_contract.md)
   and, if anything is captured, to [debugger.md](modules/debugger.md).
+
+- [ ] **The display's state at the userland boundary, m65** (border,
+  background, VIC-IV registers, palette; operator, 2026-11-27).  Revisit
+  the whole border/colour save and restore for the MEGA65, the
+  display part of the item above.  Today (read from the source,
+  2026-11-27): nothing of the program's display is saved — on every
+  return to CSE `restore_colors` writes the theme's border and
+  background over the program's, and `vic_reset` writes back the
+  KERNAL's text-mode set (`$D011 $D016 $D018 $D031 $D054 $D058–$D065
+  $D07B $D01A`), so `c` resumes the program with CSE's colours and
+  modes; the palette RAM (`$D100–$D3FF`) and the palette bank select
+  (`$D070`) are neither saved nor reset — a program that redefines a
+  colour or switches the text's palette bank leaves CSE's screen (its
+  theme, and on the syntax-highlighting branch the colours 16–31 the
+  highlighting uses) in that palette after a break, while the
+  program's palette does survive the break and `c`.  The contract
+  ([userland_contract.md § 2 On m65](userland_contract.md#on-m65)) says
+  nothing of the palette.  To decide: per register group — border and
+  background, the VIC-IV mode set, `$D070`, the palette RAM (768 B,
+  one DMA job each way to a bank buffer) — saved at the break and put
+  back at the resume, reset on the way in, or left as is; what CSE's
+  own screen needs (at least `$D070`'s text bank, a cheap addition to
+  `vic_reset`); the cost in bytes, cycles and bank memory; the C64's
+  border and background for comparison.  Output: a delta to
+  userland_contract.md § 2's tiers and, if anything is captured, to
+  screen.md (`vic_reset`, `restore_colors`) and
+  [debugger.md](modules/debugger.md).
 
 - [ ] **P-Q5.** Whether the source region's base (`2.4000–2.BFFF`,
   32 K, settled as P-Q1; slice 2's open design items under § Records)
