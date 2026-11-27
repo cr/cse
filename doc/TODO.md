@@ -971,18 +971,22 @@ and carried out (six agents, the lead integrating).
 
 ### Status
 
-**Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G, H done, and
+**Status (2026-11-27):** A1, A2, B1–B9, C, D, E, F, G, H done, and
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
-and the seven bugs its sweep found (PRGs 6510 20 376 B, 6502 20 108 B,
-m65 29 494 B; workspace 33 792 B on both C64 builds); open: the Code
-Review round of Phase H's colour code (§ Next), A3
-(further landings, a routine at a time), a VICE / hardware walk of the
-v1.1 keys and commands (B9 seen on the device), the merge of `dev`
-into `main` and the
-v1.1 tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review
-found (an instruction operand's quoted `;`) is fixed (§ Records ›
-Fixed bugs).
+and the seven bugs its sweep found.  Done since 2026-11-26: Phase H on
+`dev` with H14–H16 (fcc9296, a59dc1a, 3e6d4bd); the test-suite round
+(§ The test suite: 7 873 → 1 453 tests, the suite under 60 s, Tier X
+16 s, the size budgets in 256-byte blocks); two m65 fixes — `Q` from
+the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
+`nop` (ff8082f).  PRGs 6510 20 376 B, 6502 20 108 B, m65 29 582 B;
+workspace 33 792 B on both C64 builds.  Open: the Code Review round of
+Phase H's colour code (§ Next), A3 (further landings, a routine at a
+time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
+on the device; on a real MEGA65 the walk of § M65 › The first
+release), the merge of `dev` into `main` and the v1.1 tag (§ Next,
+*v1.1 release*).  The bug the v1.1 doc review found (an instruction
+operand's quoted `;`) is fixed (§ Records › Fixed bugs).
 
 The gates still apply to every later phase and landing: each is its
 own CDD cycle with its doc delta, tests and budget commit; its C64
@@ -994,39 +998,31 @@ would cost workspace beyond its estimate comes back for a decision.
 The queue, in order.
 
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
-  trend's trigger, README § CDD Code Review): hilite.s (new, 269 B) and
-  screen.s's colour plumbing (540 → 853 B) — the lexer's per-cell
+  trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
+  screen.s's colour plumbing (540 → 1 047 B; `make size-trend` after
+  H16, 2026-11-27) — the lexer's per-cell
   path, the save and scroll DMA helpers, `scr_dma`'s option list.  Then
-  `make size-baseline`.  Part of the v1.1 milestone gate.
+  `make size-baseline`; a won 256-byte block is taken at the round's
+  close (8758f5c).  Part of the v1.1 milestone gate.
 
 - [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
-  and commands (§ v1.1 — plan › Status) — on a real MEGA65 it can
-  answer O1 and O3 too (§ M65 › The first release); the milestone's
+  and commands (§ v1.1 — plan › Status) — on a real MEGA65 it is the
+  walk of § M65 › The first release; the milestone's
   CDD Maintenance round and Quality Sweep ran 2026-11-26 and their
   bugs are fixed ([CDD Log](cdd_log.md)): the merge of `dev` into
   `main`,
   the tag `v1.1`, `make bundle`.
 
-- [ ] **README theme gallery: equal tiles.**  The eighteen screenshots
-  (`img/theme-*.png`) are all 384 × 272, yet the gallery table in the
-  root README.md (§ Themes) renders them at different sizes: each
-  `<img>` sets only its width, and the column widths follow the
-  captions and the last row's `colspan` note.  The caption "MEGA *(the
-  MEGA65's own)*" is the longest and widens its column, which breaks
-  the grid.
-
-  Done when every tile renders at the same size on GitHub, light and
-  dark: width and height on every `<img>`; one short caption per tile
-  — "MEGA" without the aside (the theme's origin goes into the text
-  above the table); the hex-code note moved out of the table, below
-  it.
-
-- [x] **Full code review.**  Done 2026-11-26 as the v1.1 code review
-  (§ v1.1 — plan › Code review): every module on both platforms, the
-  generators and the harnesses, in eight rounds; the TODO pass's
-  sightings were closed by the fixes cycle before it.  Its deferred
-  items are listed there; the cold-init zero-page bug it turned up is
-  fixed (§ Records › Fixed bugs).
+- [ ] **README theme gallery: equal tiles.**  f0c44e1 (2026-11-27)
+  did most of it in the root README.md (§ Themes): three
+  `width="33%"` columns, every `<img>` 240 wide, the `colspan` note
+  gone, the hex-code note (`make THEME=cb5`) in the prose above the
+  table, and every caption the same shape (name and code, then a
+  second line).  Left: a height on every `<img>` (`height="170"`:
+  384 × 272 scaled to 240), checked on GitHub, light and dark; and
+  the MEGA tile's second caption line, *the MEGA65's own* — dropped
+  as this item first asked, or kept as the uniform shape f0c44e1
+  chose (the operator's call).
 
 ## Bugs
 
@@ -1068,16 +1064,37 @@ Real in the code but unreachable today, or theoretical.
   got in P3.  Bound it, or close it with a reopen condition, when a
   caller can reach the last column.
 
-- [ ] **Close the `cse_refresh` micro-race on `run_user_pending`.**
-  When kernel-mode NMI fires in the ~5–10 cycle window
-  between a command setting `run_user_pending` (e.g.
-  `cmd_jmp.@run`'s `sta run_user_pending`) and `main_loop
-  @not_enter`'s post-exec dispatch reading it, `cse_refresh`
-  runs while the flag is set.  Falls through to
-  `main_loop_top @check_post_run` which interprets the flag
-  as a "just returned from userland" signal and runs
-  `post_run_cleanup` against `brk_pc=cur_addr` — phantom
-  break display.
+- [ ] **Close the `cse_refresh` micro-race on `run_user_pending`, and
+  split the flag.**  (*Split `run_user_pending` into pre-dispatch and
+  post-return flags*, § Planned › Architecture, merged here
+  2026-11-27.)  The byte (ZP `$36` on the C64) serves two purposes:
+
+  - (A) "Command set MODE; needs userland dispatch" — written
+    by `cmd_jmp` / `cmd_step` / `cmd_continue`, consumed by
+    `run_line` (main.s), which clears it before `exec_line` and
+    dispatches after it (`jmp return_to_userland` / `jmp
+    restore_userland_state`); RETURN and a gate's `warm_cont`
+    replay both run through `run_line`.
+  - (B) "User code returned; needs cleanup" — same byte
+    survives the RTI/userland round-trip; consumed by
+    `main_loop_top @check_post_run` to fire `post_run_cleanup`.
+
+  The A → B transition relies on the dispatch *not* clearing the
+  flag.  Any caller that runs `exec_line` and then re-enters
+  `main_loop_top` without dispatching conflates A as B — the rc4 bug
+  shape (a+g+NMI+g produced a phantom brk because the warm-cont
+  replay set A but no dispatch fired), fixed in 5bd916b by adding the
+  dispatch ([§ Records](#records) › Fixed bugs, "BUG a+g+NMI+g
+  phantom brk", for the audit chain).
+
+  The race that remains: when kernel-mode NMI fires in the ~5–10
+  cycle window between a command setting `run_user_pending` (e.g.
+  `cmd_jmp.@run`'s `sta run_user_pending`) and `run_line`'s dispatch
+  reading it, `cse_refresh` runs while the flag is set.  It falls
+  through to `main_loop_top @check_post_run`, which interprets the
+  flag as a "just returned from userland" signal and runs
+  `post_run_cleanup` against `brk_pc=cur_addr` — phantom break
+  display.
 
   Not exploitable in practice: the window is microseconds in
   idle code paths and the user can recover by typing the
@@ -1092,19 +1109,21 @@ Real in the code but unreachable today, or theoretical.
     Side effect: also clears the flag on legitimate RESTORE-
     after-userland-return cycles, suppressing any redisplay
     of break/regs that depended on the dual-purpose flag.
-    **Verify** the existing "show break info on RESTORE"
-    behaviour against
-    `tests/integration/test_kernel_transition.py::TestNmiKernelMode::test_refresh_preserves_run_user_pending`
-    — that test pins the current preserve-the-flag contract;
-    landing this fix means flipping the test's assertion.
-  - **Comprehensive:** Land the `run_user_pending` split
-    (§ Planned › Architecture); `cse_refresh` clears
-    `run_pending_mode` but not `run_returned`.  Race window closes
-    cleanly without affecting the redisplay behaviour.
+    The test that pinned the preserve-the-flag contract
+    (`test_refresh_preserves_run_user_pending`) went in 675d795;
+    add a test for the chosen contract.
+  - **Comprehensive:** split the flag into `run_pending_mode` (A)
+    and `run_returned` (B), each with a single writer-set, single
+    reader-consume contract.  The dispatch (return_to_userland or
+    restore_userland_state's prologue) sets `run_returned` and
+    clears `run_pending_mode`; the handler/userland-return path
+    leaves `run_returned` set; `@check_post_run` consumes it;
+    `cse_refresh` clears `run_pending_mode` but not `run_returned`.
+    Cost: +1 B (ZP on the C64), ~+10 B code.  The race window
+    closes cleanly without affecting the redisplay behaviour.
 
-  Recommendation: bundle with the dual-purpose split (the
-  comprehensive option) rather than landing the cheap fix
-  in isolation.
+  Recommendation: the comprehensive option rather than the cheap
+  fix in isolation.
 
 ## M65 — open work (R7)
 
@@ -1163,7 +1182,9 @@ Planned and Ideas › Done — Architecture).
   and, if anything is captured, to [debugger.md](modules/debugger.md).
 
 - [ ] **The display's state at the userland boundary, m65** (border,
-  background, VIC-IV registers, palette; operator, 2026-11-27).  Revisit
+  background, VIC-IV registers, palette; operator, 2026-11-27).  This
+  is the operator's follow-up "revisit the entire border save/restore
+  for the new platform" (2026-11-27).  Revisit
   the whole border/colour save and restore for the MEGA65, the
   display part of the item above.  Today (read from the source,
   2026-11-27): nothing of the program's display is saved — on every
@@ -1174,8 +1195,8 @@ Planned and Ideas › Done — Architecture).
   modes; the palette RAM (`$D100–$D3FF`) and the palette bank select
   (`$D070`) are neither saved nor reset — a program that redefines a
   colour or switches the text's palette bank leaves CSE's screen (its
-  theme, and on the syntax-highlighting branch the colours 16–31 the
-  highlighting uses) in that palette after a break, while the
+  theme, and the highlighting's colours 16–31) in that palette after
+  a break, while the
   program's palette does survive the break and `c`.  The contract
   ([userland_contract.md § 2 On m65](userland_contract.md#on-m65)) says
   nothing of the palette.  To decide: per register group — border and
@@ -1220,8 +1241,9 @@ Planned and Ideas › Done — Architecture).
   `dev/mnemonic_tables.py` is cse's own (per-CPU-set blocks, ca65
   only; the `--syntax acme` paths went with the old writers), and
   bbbc64's golden copies of cse's tables (pinned at cse 910d96d) no
-  longer describe cse's output.  `instruction_set.py`, `hashes.py` and
-  `dasm_tables.py` are still identical in both repositories.  bbbc64
+  longer describe cse's output.  `hashes.py` is still identical in
+  both repositories; `instruction_set.py` and `dasm_tables.py` have
+  diverged since 2026-11-26 (89d987a, 72e4864, ff8082f).  bbbc64
   adopts the model in its own CDD cycle; its `asm_tables.py` holds the
   same profile-row logic for ACME.
 
@@ -1308,25 +1330,17 @@ Defined scope, needs work.
   2026-11-20 and reopened the same day: the `try_expr_or_err` call
   read as `m`'s was `@`'s.)
 
-- [ ] New `S` command for scratching files. Requires confirmation.
-  (One design question with *Disk command channel* below: a command of
-  its own, or `$ s:file`.)
-
 - [ ] SID silence command.  Every return from user code already
   silences voices 1–3 (`hygiene_after_userland` → `PLAT_HYGIENE`:
   their control registers zeroed, both platforms).  Still open: a REPL
   command, or a key chord, that zeroes every SID register
   (`$D400–$D418`, filter and volume too) on demand.
 
-- [ ] Disk command channel: unified under `$` (`$ s:file`, `$9`, etc.).
-  (The scratch half is the `S` item above's question.)
-
-- [ ] Floppy status consistency: `$` reads the status after the
-  listing and prints its `; ` row by hand (`io_putc`, `puts fl_buf`;
-  always shown), `l`/`s` print the status their transfer read through
-  `disk_done` (`log_info`).  Verify both paths produce identical
-  output on stock KERNAL.  (`floppy_status`, disk.s's own read-and-
-  print, is used by neither.)
+- [ ] Disk command channel: unified under `$`.  `$9` / `$ 9` already
+  select the device (`@h_dir`, 4–30 into `cur_device`); left is
+  sending a DOS command string (`$ s:file`, `$ i`, …).  Scratching
+  files is one design question with it: a command of its own (`S`,
+  with a confirmation) or `$ s:file`.
 
 - [ ] SHIFT+RETURN in REPL: clear the repeat buffer (so the next
   RETURN starts empty instead of re-executing the last command) and
@@ -1356,8 +1370,10 @@ Defined scope, needs work.
 
 - [ ] Fast turnaround in the BRK handler for long trace loops.
   Today every step iteration runs the full save/restore_userland_zp
-  + save/restore_kernel_zp pair — two 128-byte ZP copies (one
-  user→buf, one buf→live) per break/resume cycle.  For `t 100`-class
+  + save/restore_kernel_zp pair — four 128-byte ZP copies per
+  break/resume cycle (`save_userland_zp` + `restore_kernel_zp` at the
+  break, `save_kernel_zp` + `restore_userland_zp` at the resume; 14
+  cycles a byte).  For `t 100`-class
   stepping the ZP churn dwarfs the actual user instruction cost.
   Opportunity: detect "we're mid-chain, no REPL code will run
   between break and resume, kernel ZP state hasn't been consumed"
@@ -1368,7 +1384,7 @@ Defined scope, needs work.
   longjmp so post_run_cleanup sees a consistent ZP view.  Consider
   a flag (`step_fast_chain` or similar) that save_userland_state
   tests to skip the ZP swap when set, armed by cmd_step's seed +
-  the handler's chain path.  Expected saving: ~2 * 128 = 256
+  the handler's chain path.  Expected saving: ~4 × 128 × 14 ≈ 7 K
   cycles per step iteration.  C64 only: the m65 swaps 2 bytes
   (`ZP_SAVE_LEN`; CSE has its own base page).
 
@@ -1389,9 +1405,10 @@ Defined scope, needs work.
     - Jiffy clock wraps after ~4.7 days (24-bit counter at
       60 Hz) — fine for typical debug sessions; longer runs
       get `>4d` clamp.
-    - PAL/NTSC detection: no build flag knows it; sample $02A6
-      at startup (KERNAL sets 0=NTSC, 1=PAL) — one job with the
-      Idea *Detect PAL/NTSC at startup* (§ Ideas › Features).
+    - PAL/NTSC detection, part of this item (the Idea *Detect
+      PAL/NTSC at startup* merged here 2026-11-27): no build flag
+      knows it; sample `$02A6` at startup (KERNAL sets 0=NTSC,
+      1=PAL).  Today `$02A6` appears only as an `i` map row.
     - Jiffy clock pauses while the kernel runs (IRQ disabled
       during handler), so the delta excludes our overhead —
       only user code time is reported.  Good.
@@ -1407,9 +1424,9 @@ Defined scope, needs work.
   into `src/help_text.s` by `dev/help_text.py`, its viewer in KCODE.
   On the C64 the text would live under the KERNAL (KDATA / KCODE in
   KHIGH, `$EF93–$FFF9`), not in the relocatable runtime; but the m65
-  text alone is 2 086 B (its `HELP` segment) and KCODE's room there
-  has 402 B free on the 6510, 683 B on the 6502 (after v1.1 Phase
-  F), so it needs a
+  text alone is 2 088 B (its `HELP` segment) and KHIGH's room after
+  KCODE is 541 B on the 6510, 822 B on the 6502 (2026-11-27), so it
+  needs a
   shorter text, a text loaded from disk or more room (v1.1 A3).
   Paging output (§ Output) would pair naturally.
 
@@ -1417,10 +1434,9 @@ Defined scope, needs work.
 
 - [ ] Paging for commands that produce more than ~23 lines of
   output (`d`, `m`, `$`, assembler messages).  Pause with
-  "more" prompt, any key continues, RUN/STOP aborts.  The
-  `log_line` output wrappers already funnel all command output
-  through a single path — hooking a line counter there should
-  be straightforward.
+  "more" prompt, any key continues, RUN/STOP aborts.  The rows of
+  `d`, `m` and `$` end in `newline` (screen.s), not `log_line`;
+  the line counter belongs in `newline`.
 
 ### Assembler
 
@@ -1439,113 +1455,35 @@ Defined scope, needs work.
 
 ### Tests and harness
 
-- [ ] README cross-reference tests: parse command tables in
-  `README.md`, verify each command key is dispatched.  The handlers
-  are `exec_line`'s cheap locals (`@h_*`), absent from the `.lbl`;
-  the key list to check against is its dispatch table, `@cmd_chars`
-  (repl.s).  test_help_text.py already holds the m65 help text to
-  repl.md's command tables.  See CDD Maintenance item 8; one net with
-  *Doc-audit Step 5 — examples-as-tests* below, to be done together.
-
-- [ ] **Doc-audit Step 5 — examples-as-tests.**  The nine
-  audits `dev/audit_doc.py` drives
-  catch structural drift mechanically — broken cross-refs,
-  numerical claims, BSS counts, owned-files coverage,
-  depends-on accuracy.  What they don't catch is *executable*
-  drift: code fences that no longer assemble, REPL command
-  examples that no longer parse, or build-command snippets
-  whose targets have been renamed.
-
-  Step 5 of the doc-audit plan proposed a permanent regression
-  net: a pytest fixture that, for each fenced code block in
-  README.md / `doc/assembler_syntax.md` / `doc/modules/*.md`:
-
-  1. Classifies the block by language hint (asm / repl /
-     shell / output-sample).
-  2. For asm blocks: feeds them through asm_assemble + checks
-     for clean assembly (zero `;?<line>` errors).
-  3. For repl blocks: parses the `AAAA:CMD` shape and
-     dispatches via the test harness's `set_line_buf` +
-     `exec_line`, asserting no error logs.
-  4. For shell blocks: extracts `make TARGET` invocations and
-     verifies the targets exist in the current Makefile.
-  5. Output-samples (lines starting with `;` or matching the
-     `; org AAAA-BBBB Nb` shape) are inert — skip with a
-     comment.
-
-  A *semantic* dimension beyond "it assembles" (CDD Log Phase 26,
-  A8): every `$XXXX` in user-facing prose that names a memory location
-  is classified safe or unsafe against the runtime memory map (CSE's
-  image, BSS, ROM under RAM are unsafe) and the unsafe ones flagged.
-
-  Estimated effort: ~1 full session (the harness already has
-  most pieces — `cse_prg` fixture, `set_line_buf`, `exec_line`,
-  `asm_assemble` test stubs).  Build-block extraction is the
-  novel part.
-
-  Why it waited (v0.1 to v1.1): the structural audits already cover
-  ~95% of documented drift.  Code-block drift is rare and
-  self-flagging (a maintainer trying the example sees it fail); the
-  v1.1 Phase E delta's `h 0800 7fff` examples (decimal, not hex, as
-  expressions) were such a case.
-
-- [ ] **VIC raster counter auto-increment** — `$D012` derived from
-  cycle counter (~63 cycles/line).  Unlocks raster-synced user
-  programs.  Not needed for CSE itself (no raster tricks); low
-  priority.  ~30 LOC.
-
-- [ ] **REU / cartridge emulation** — out of scope until R5 (CRT
-  build target).  Placeholder for the roadmap.
+(None open.)
 
 ### Size optimization
 
-- [ ] **Promote hot state out of BSS into ZP, and out of the hardware
-  stack into ZP scratch** (the post-Phase-18 size sweep's Phase C,
-  not v1.1's).  Blocked on the C64 by room: CSE's zero page is full
-  since v1.1 Phase F (`ed_undo` at `$7F`), five held one-byte holes
-  aside ([zp.md](modules/zp.md); § Architecture, *ZP compaction*).
-  Three sub-items:
-  1. [screen.s scroll_up] Replace the `pha/pla` pairs for `n` /
-     `src_row` / `dst_row` with ZP temps.  Saves ~6 stack bytes per
-     scroll + cycles per row.
-  2. [asm_src.s .const handling] Similar `pha/pla` dance around
-     name-folding.  Move to ZP scratch.  ~4 stack bytes, ~15 B code.
-  3. Promote hot BSS flags to ZP: `stop_cooldown` and
-     `run_user_pending` (`dbg_reason` is in ZP already) — each read
-     at multiple hot sites.  Each ZP promotion saves ~1 B code per
-     access and a cycle per read.  `in_userland` is in ZP already
-     (Phase 21's Move 4).
-  Total estimate: ~20 B code, ~6 B kernel stack headroom, plus
-  hot-path cycle wins in main_loop's `@wait` and scroll_up's row
-  loop.
-
 - [ ] [main.s setup_interrupts] Four vector-write pairs (c64: IBRK,
   INMI, the NMI and IRQ RAM vectors; three handlers) could use a
-  small helper or indexed loop.  ~10 B.
-
-- [ ] [debugger.s _rtu_body sentinel push] Branch pattern could be
-  slightly tighter.  ~2 B.
+  small helper or indexed loop.  ~0–4 B, not ~10: the NMI pair
+  already shares its loads and the targets are not contiguous
+  (`$0316–$0319`, `$FFFA`, `$FFFE`), so a loop pays for its tables.
+  Re-estimate or drop.
 
 - [ ] **CSE exit cleanup via KERNAL TIMB ($FE66)** (c64; the m65's
   `Q` is a Hypervisor reset).  Instead of `cse_exit_to_basic`
   hand-rolling `RESTOR`, the `$01–$7F` restore from `COLD_ZP`, `CINT`
-  and `jmp (BASIC_WARM)`, do only what's ours to undo (e.g. restore
-  the editor-specific ZP state we disturbed), then `jmp $FE66`
+  and `jmp (BASIC_WARM)`, do only what's ours to undo (the zero
+  page, from `COLD_ZP`), then `jmp $FE66`
   (KERNAL's TIMB — "warm-restart" entry used by BASIC's
   STOP+RESTORE path).  $FE66 reinitialises I/O, resets vectors,
-  redraws screen, and drops into BASIC READY.  Eliminates our manual
-  teardown (~30 B code plus the COLD_ZP KBSS area we reserve just for
-  the restore).  Verify that
+  redraws screen, and drops into BASIC READY.  CSE owns all of
+  `$02–$7F` (BASIC's zero page), so the `COLD_ZP` restore stays;
+  `$FE66` replaces only `RESTOR`, `CINT` and `jmp (BASIC_WARM)`
+  (~8 B) and adds `IOINIT`.  Verify that
   the KERNAL routine's prerequisites (banking, stack shape) are met
   from our exit context.
 
-- [ ] PRG/SEQ save dedup: `cmd_write` and `cmd_load` have shared
-  patterns in filename parsing and stats display (~30-50 B).
-
 - [ ] `exec_line` handler code sharing: inline `@h_*` handlers
   share common tail code (log_close, nl_clear, error paths).
-  Factor into shared exit points.  `exec_line` is v1.1 A3's largest
-  routine (1 092 B).
+  Factor into shared exit points.  `exec_line` was v1.1 A3's largest
+  routine; 904 B now (6510).
 
 - [ ] **Gate shape consolidation** (from Phase 20's follow-ups, moved
   from § Records 2026-11-25).  Two gates are the same code: `j` / `g`
@@ -1558,31 +1496,26 @@ Defined scope, needs work.
   for the three-gate form (~20–30 B, `cmd_asm` / `cmd_load` /
   `cmd_reset`) predates the current shapes.
 
-- [ ] Disassembler `format_operand`: investigate table-driven
-  formatting (packed format byte per mode, like Woz's Apple II
-  disassembler) instead of procedural per-mode branches.
-  Currently 220 B, could save ~80-100 B.
-  The figures predate slice 1's A4 decoder; re-measure first.
-
 ### Architecture
 
 - [ ] **ZP compaction (c64).**  *(From slice 1's A3b, 2026-11-20.)*
-  CSE's C64 zero page is full since v1.1 Phase F (`$02–$7F`,
-  `ed_undo` the last byte; the top went to `disk_local_ptr` `$7A–$7B`,
-  `ed_prompt` `$7C`, `fk_chain` / `ed_quote` `$7D–$7E`) except five
-  one-byte holes left by retired cells — `$0F` (`asm_slot`), `$13`,
-  `$2C` (`_asm_ok_tmp`), `$36`, `$43` (`_dasm_opc`) — held so later
-  addresses stay put.  Compacting moves every later cell down and
-  gives CSE one 5-byte block at the top for its next ZP needs.  It
+  CSE's C64 zero page is allocated up to `$7F` since v1.1 Phase F
+  (`$02–$7F`, `ed_undo` the last byte) except seven bytes in holes
+  left by retired cells — `$21–$22`, `$3F–$40`, `$43` and `$7A–$7B`
+  (disk.s's old filename pointer) — held so later addresses stay put
+  ([zp.md](modules/zp.md)); main.s's four one-byte cells took the
+  holes at `$0F`, `$13`, `$2C` and `$36` (31d097e).  Compacting moves
+  every later cell down and gives CSE one 7-byte block at the top for
+  its next ZP needs.  It
   changes **nothing for user code**: the kernel swaps the whole of
   `$00–$7F` around every user run (`ZP_SAVE_LEN` = 128, fixed by the
   userland contract, not by CSE's footprint), so neither the swap
   buffers nor its cost shrink.  Cost: every moved address in
   [zp.md](modules/zp.md) and the module docs, both C64 PRGs' recorded
   hashes (a deliberate change), and the m65 base-page layout checked
-  for any shared offset.  Until it runs, a new one-byte cell takes a
-  hole; a pointer (two adjacent bytes) has no room without it, and a
-  sixth byte none either way.  The other lever is
+  for any shared offset.  Until it runs, a new cell takes a hole (two
+  of them hold a pointer); an eighth byte has no room either way.
+  The other lever is
   `cur_project_name`'s 17 bytes at `$5E–$6E` (Phase 21.1's revisit
   item, moved here from § Records 2026-11-25): in disk.s BSS it
   costs ~8 B of code and frees 17 ZP bytes; about 40% of its
@@ -1625,47 +1558,13 @@ Defined scope, needs work.
   See § Records › Fixed bugs, *RESTORE-during-CHROUT*, for the full
   three-way A/B/C analysis that produced this entry.
 
-- [ ] **Split `run_user_pending` into pre-dispatch and
-  post-return flags.**  Today the byte serves two purposes:
-
-  - (A) "Command set MODE; needs userland dispatch" — written
-    by `cmd_jmp` / `cmd_step` / `cmd_continue`, consumed by
-    `main_loop @not_enter` and (since the rc4 fix) by
-    `main_loop_top @live` warm-cont path.  Drives `jmp
-    return_to_userland` / `jmp restore_userland_state`.
-  - (B) "User code returned; needs cleanup" — same byte
-    survives the RTI/userland round-trip; consumed by
-    `main_loop_top @check_post_run` to fire `post_run_cleanup`.
-
-  Phase A → B transition relies on the dispatch *not* clearing
-  the flag.  Any caller that runs `exec_line` and then
-  re-enters `main_loop_top` without dispatching falsely
-  conflates A as B — exactly the rc4 bug shape (a+g+NMI+g
-  produced a phantom brk because the warm-cont replay set A
-  but no dispatch fired, then `@check_post_run` consumed it
-  as B).  Fixed in `main.s` commit `5bd916b` by adding the
-  dispatch.
-
-  Proposed split: `run_pending_mode` (A) and `run_returned`
-  (B).  Each has a single writer-set, single reader-consume
-  contract.  The dispatch (return_to_userland or
-  restore_userland_state's prologue) sets `run_returned` and
-  clears `run_pending_mode`.  The handler/userland-return
-  path leaves `run_returned` set; `@check_post_run` consumes
-  it.  Cost: +1 B BSS, ~+10 B code (extra clearing logic),
-  removes the dual-purpose ambiguity entirely.
-
-  Not blocking: rc4's fix closes the only known manifestation; the
-  remaining path is § Bugs › Latent, the `cse_refresh` micro-race.
-  See [§ Records](#records) › Fixed bugs, "BUG a+g+NMI+g phantom
-  brk", for the rc4 audit chain.
-
 - [ ] BSS optimization: collapse `disk_seq_bytes`/`disk_seq_lines`
   with `ed_save_bytes`/`ed_save_lines` (saves 4 B).
 
-- [ ] BSS optimization: overlap `rp_next_hi` (repl.s, 2 B) with
-  `rp_hexbuf` and editor.s's `@new_col` (saves 2–3 B; `rp_next_lo`
-  is in ZP since Phase 21.1).
+- [ ] BSS optimization: overlap `rp_next_hi` (repl.s, 2 B;
+  `cmd_write`'s size) with `rp_hexbuf` (`cmd_dot`) (saves 2 B;
+  `rp_next_lo` is in ZP since Phase 21.1; editor.s's `@new_col` is
+  gone, ad5235d).
 
 ## Roadmap
 
@@ -1681,13 +1580,17 @@ runtime checks.
 CSE runtime relocated to high memory (floating start, page-aligned,
 ending at $CFFF).  Discardable loader at $080D copies CODE+RODATA
 at boot.  Two-pass link auto-computes runtime start address.
-Workspace at $0800, ~30 KB free.  Exomizer SFX compression for
+Workspace at $0800, ~33 KB free.  Exomizer SFX compression for
 D64 distribution (~38% smaller).
 
 ### R3 — Universal C64/C128 binary
 
-Single PRG runs on both machines.  Machine differences isolated to
-three leaf functions (banking, NMI trampoline, keyboard).
+Single PRG runs on both machines.  Machine differences are the
+platform layer's seams ([platform_layer.md § The
+seams](platform_layer.md#the-seams)); the C128 is a reserved third
+column (`PLATFORM_C128`), added as bodies, not a refactor.  A
+per-platform define means a separate build, not a single PRG: the
+analysis picks one.
 
 ### R4 — 80-column VDC mode (C128 only)
 
@@ -1700,13 +1603,14 @@ Build target for at least one CRT layout.  Candidates: Ocean Type 1
 writable, real-hardware friendly).  Dual linker configs — one for
 PRG, one for CRT.  Instant boot, no loader needed.  R2 (relocating
 startup) provides the foundation: CODE+RODATA already position-
-independent relative to their link address.
+independent relative to their link address.  The harness side
+(C64Emu's REU and cartridge emulation) comes with it.
 
 ### R6 — Port C to asm (done)
 
 All C ported to assembly.  cc65 C compiler eliminated.
 
-### R7 — MEGA65 native support (in progress)
+### R7 — MEGA65 native support (first release done; CRT and hardware walk open)
 
 Native MEGA65 platform target, separate from C64-compatible mode.
 The MEGA65 is a much more capable machine (32-bit address space,
@@ -1760,16 +1664,16 @@ Exploratory, not yet scoped.
   on the C64 it would need RAM the userland contract gives to the
   user (`$D3E8–$DFFF`) or KHIGH room.
 - [ ] **Fuller (less abbreviated) messages on the m65** — declined
-  for now (operator, 2026-11-25): the ~0.5 K of headroom in CSE's
-  window (`3.2000–3.9EFF`, ~497 B free after v1.1 Phase G) is kept
-  for new features.
+  for now (operator, 2026-11-25): the ~4 K of headroom in CSE's
+  window (`3.2000–3.9EFF`, ~4.1 K free after the v1.1 code review and
+  Phase H) is kept for new features.
 - [ ] `$` command: filter directory listing by filename glob.
 - [ ] `d` command: show ASCII alongside disassembly (like `m`).
 - [ ] `.` command: show help when mnemonic given without operand.
 - [ ] Color command `C`: show color preview swatches.
 - [ ] Disk I/O: timeout handling for unresponsive drives.
-- [ ] REU support for large source files (C64Emu has no REU: § Planned
-  › Tests and harness).
+- [ ] REU support for large source files (C64Emu has no REU: § Roadmap
+  › R5).
 - [ ] Macro support: .macro/.endmacro.
 - [ ] Conditional assembly: .if/.else/.endif.
 - [ ] Include files: .inc.
@@ -1794,9 +1698,6 @@ Exploratory, not yet scoped.
   relevant — the current `;?LINE: message` row (`;?12: undef`,
   asm_src.md) carries the line number; the source-context preview
   is a polish item.)*
-
-- [ ] Detect PAL/NTSC at startup (the KERNAL's `$02A6` on the C64;
-  the wall-clock item, § Planned › Debugger, needs it).
 
 - [ ] CDD back-reference tracking: CDD Maintenance verifies code
   changes trigger doc updates for all covering documents.  The index
@@ -2042,6 +1943,8 @@ disassembler (A4) followed: see A4 below.
 
 #### Known issues filed by the Step-2 handoff audit (not this slice)
 
+*All settled: the m65 single step landed in P4 step (9), 60c2c1c (2026-11-27 clean-up).*
+
 - [x] **Debugger single-step on m65.**  (Done in P4 step (9), 60c2c1c.)  `debugger.s::step_next_pc`
   takes `brk_pc + oplen_tbl[opcode]`; on a Q or far instruction that
   is the prefix's length, so the step BRK would land inside the
@@ -2072,6 +1975,8 @@ disassembler (A4) followed: see A4 below.
   after the operator's pending README edits are committed.
 
 #### Open questions (hardware)
+
+*Still open: tracked at § M65 › The first release.*
 
 - **O1. `REL16` offset base.**  Contract states `target − (PC + 2)`
   (the address of the instruction's last byte).  Verify against the
@@ -3987,6 +3892,8 @@ mechanism retired; (4) the gate record, the CDD Report, the close.
 
 #### Analysis tasks (own cycles; their results are doc deltas)
 
+*All settled: A1 and A3 done in place; A2 moved live to § M65 › Analysis and design (2026-11-27 clean-up).*
+
 - [x] **A1. KERNAL API survey** (before P1 and P2).  For every KERNAL
   call, ROM internal and KERNAL cell the C64 build uses, the MEGA65
   jump-table replacement, its prerequisites (bank, `B`, interrupts)
@@ -4088,6 +3995,8 @@ mechanism retired; (4) the gate record, the CDD Report, the close.
   states the first release has none, with these facts.
 
 #### Open design items (settled by a milestone's analysis)
+
+*All settled: P-Q1–P-Q4 in place; P-Q5 moved live to § M65 › Analysis and design (2026-11-27 clean-up).*
 
 - ~~**P-Q3.** The `"m65"` magic's last byte (A3).~~  Settled by A3:
   `$35` — the magic is `$4D $36 $35`, "M65".
@@ -4194,6 +4103,8 @@ release does.
 
 #### Proposed, for the Step-2 analysis to confirm
 
+*All confirmed by the milestones: P-F-1, P-F-5 and P-F-7 at F1, P-F-3 at F2, P-F-2 at F3, P-F-4 at F4, P-F-6 at F5 (2026-11-27 clean-up).*
+
 The operator saw these in the design discussion and built on them
 without ruling on each:
 
@@ -4225,6 +4136,8 @@ without ruling on each:
   the prefix at a line's start needs no such rule.
 
 #### Open points for the analysis
+
+*All settled: O-F-1 at F1, O-F-2 at F0, O-F-3 and O-F-4 at F5a, O-F-5 at F4 (2026-11-27 clean-up).*
 
 - **O-F-1** 40 columns: a flat `m` row with 8 bytes and the ASCII
   column is 41 columns, a `d` row with more than one digit before the
@@ -4893,7 +4806,8 @@ here before; landed 2026-11-20.*
   (Phase 26).~~  The rule is CDD Maintenance item 8 (*Semantic
   verification*) and § Release pre-flight item 4; the mechanical
   memory-map-aware scanner it asks for belongs to *Doc-audit Step 5 —
-  examples-as-tests* (§ Architecture), still open.
+  examples-as-tests* (retired 2026-11-27, § Done from Planned and
+  Ideas › Retired).
 
 ### CDD Maintenance + Quality Sweep findings (2026-11-17/18)
 
@@ -5341,6 +5255,8 @@ documentation round that follows this filing.
 
 #### Test gaps
 
+*All settled (2026-11-27 clean-up); some tests cited below were removed or renamed by that day's catalog pass (675d795, 4b31374, 72e4864).*
+
 - [x] The loader never runs in a test (`load_prg` relocates in
   Python); add one Tier I test running `loader_entry`.
   Fixed 2026-11-18: `loader_entry` runs on each unrelocated C64 PRG and is compared with `_relocate_segments()`, test test_loader.py.
@@ -5478,6 +5394,8 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   symbols.
 
 #### Duplication and layering (systemic; a scoped arc each)
+
+*All settled: each arc landed, its commits in place (2026-11-27 clean-up).*
 
 - [x] Facts restated in many docs, several already contradicting each
   other: the ZP allocation table, the KERNAL-RAM banked layout, the
@@ -7574,6 +7492,11 @@ discussion).  Each block is independent; do in any order.
   Phase E (38bdb29) — `h` hunt, `f` fill (a pattern, not only a
   byte) and `T` transfer (repl.md § `h`, `f`, `T`).
 
+- [x] Floppy status consistency between `$` and `l`/`s`: `$` ends in
+  `floppy_read_status` and `disk_done`, the same `log_info` row as
+  `l`/`s` (74b5445); disk.s's unused `floppy_status` deleted
+  (3fdd737).  (From § Planned › REPL; closed 2026-11-27.)
+
 #### Done — Debugger
 
 - [x] ~~BRK tracer rewrite: use BRK's signature byte ($00 XX)~~
@@ -7961,6 +7884,12 @@ discussion).  Each block is independent; do in any order.
   ([build_system.md § The release
   bundle](build_system.md#the-release-bundle)).
 
+- [x] **Full code review.**  Done 2026-11-26 as the v1.1 code review
+  (§ v1.1 — plan › Code review; recorded in 55e1c32): every module on
+  both platforms, the generators and the harnesses, in eight rounds;
+  its cold-init zero-page bug fixed (§ Records › Fixed bugs).  (Moved
+  from § Next, 2026-11-27.)
+
 #### Done — Keyboard & input
 
 - [x] Revise RUN/STOP+RESTORE and NMI handling.  (Phase 14, done)
@@ -8080,6 +8009,25 @@ Net so far: ~−80 B across all builds.
   (38515f9) moved the body and the tables into KCODE behind a 9-byte
   resident `cmd_info`.
 
+- [x] Promote hot state out of BSS into ZP and out of the hardware
+  stack into ZP scratch: `stop_cooldown` and `run_user_pending` in
+  the C64 ZP holes (31d097e), `scroll_up` without `pha`/`pla`
+  (9af54ce), `.const`'s name in `asm_tmp`/`asm_tmp2` (c3060e2).
+  (From § Planned › Size optimization; closed 2026-11-27.)
+
+- [x] `_rtu_body`'s sentinel push tighter: `return_to_userland`'s
+  `sta` + `jmp _rtu_body` folded into a `.byte $2C` skip (558a88e).
+  (From § Planned › Size optimization; closed 2026-11-27.)
+
+- [x] PRG/SEQ save dedup in `cmd_write` / `cmd_load`: shared
+  `parse_ls_args`, `print_op_name`, `compose_disk_name` and the
+  `seq_ok_done` / `prg_ok_done` / `disk_done` tails (15752b3).
+  (From § Planned › Size optimization; closed 2026-11-27.)
+
+- [x] Disassembler `format_operand` table-driven: a format byte per
+  mode and the `_sfx_str` table, 220 → 132 B on the 6510 (2b802a9).
+  (From § Planned › Size optimization; closed 2026-11-27.)
+
 *Evaluated and declined:*
 
 - ~~Phase A: cse_exit_to_basic `and #$FD` removal — **false
@@ -8109,3 +8057,23 @@ Net so far: ~−80 B across all builds.
   win**.  ~10-key cmp/bne chain is ~40 B; table + scan loop +
   indirect-jump glue would be ~56 B.  Could be a clarity win paired
   with handler-tail consolidation, but that's a separate refactor.~~
+
+#### Retired 2026-11-27 (TODO clean-up)
+
+Wishes for the test suite that the criterion catalog
+([testing.md § What earns a test](testing.md#what-earns-a-test))
+retires; a net among them, if still wanted, comes back as an audit in
+`dev/audit_doc.py`, not a test.
+
+- ~~**README cross-reference tests**~~ (from § Planned › Tests and
+  harness): a doc-vs-repo check as a test (C8); test_help_text.py
+  already holds the help text to repl.md's command tables (C5), and
+  README-vs-dispatch is CDD Maintenance item 8.
+- ~~**Doc-audit Step 5 — examples-as-tests**~~ (from § Planned › Tests
+  and harness): a pytest fixture over every fenced block is a sweep
+  (C3) and a doc audit as a test (C8), paid against the suite's 60 s
+  budget; A8's memory-map scanner would go with it into
+  `dev/audit_doc.py` if re-filed.
+- ~~**VIC raster counter auto-increment**~~ (from § Planned › Tests and
+  harness): harness work for its own sake (C7); CSE needs no raster
+  and no test asks for one.
