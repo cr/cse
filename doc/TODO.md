@@ -571,7 +571,10 @@ where listed under *Behaviour* below.
 **Done 2026-11-26** (H6–H11, the operator's palette and scope,
 2026-11-27): m65 28 390 → 29 043 B (+653 over eleven phases and the
 palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
-throughout; the records per phase below.
+throughout; the records per phase below.  Rebased 2026-11-27 onto
+dev's flat-prompt DEL fix (+34 B, § Fixed bugs): the records' sizes
+and the budget commits' messages are as measured before the rebase;
+the branch's head measures 29 077 B.
 
 Colour in the m65 editor's source and in the disassembler's rows; the
 C64 builds unchanged (byte-identical: everything under `.ifdef
