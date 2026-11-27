@@ -1075,6 +1075,13 @@ budget raise goes first.  The C64 builds are unchanged.
 vector-table image `vec_buf` moves from main.s's BSS to zp.s's (0 B).
 Cycles: < 300 per round trip (a break and its resume), < 8 µs at 40 MHz, per `t`
 step as well.  C64 0.
+**Phase S done 2026-11-27** (27c35c1..a14efc8, one commit an item).
+**Measured:** m65 29 582 → 29 707 B (+125, the estimate exactly; block
+117), BSS +7; the C64 builds +2 B each (S9's shared `stk_warn`), inside
+their blocks.  Tests: 11 new or widened in test_m65_debugger.py and
+test_m65_display.py, 3 Tier X in test_m65_break.py (a second boot,
+`machine`); the suite 1 465 tests in ~51 s, Tier X 40 in ~18 s.  Not
+covered here: real hardware (HOTREG, `$D02F`'s readback, the SIDs).
 
 ### Status
 
@@ -1086,7 +1093,9 @@ and the seven bugs its sweep found.  Done since 2026-11-26: Phase H on
 (§ The test suite: 7 873 → 1 453 tests, the suite under 60 s, Tier X
 16 s, the size budgets in 256-byte blocks); two m65 fixes — `Q` from
 the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
-`nop` (ff8082f).  PRGs 6510 20 376 B, 6502 20 108 B, m65 29 582 B;
+`nop` (ff8082f); Phase S, the machine state across a break on m65
+(S0–S10, 27c35c1..a14efc8; the analyses A2 and the hardware and
+display state closed).  PRGs 6510 20 378 B, 6502 20 110 B, m65 29 707 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
