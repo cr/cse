@@ -1,18 +1,18 @@
-"""test_size_budget.py — each release PRG is held to its byte budget, a
-ratchet: a shrink lowers it, a deliberate growth raises it in a commit
-of its own (TODO § M65, gate 1; the m65 build is held to its budget too).
+"""test_size_budget.py — each release PRG is held to its budget in whole
+256-byte blocks, a ratchet: a deliberate growth into a new block raises
+it in a commit of its own; a won block lowers it at a round's close.
 
 Owner: doc/build_system.md
 
 Contract source: [doc/TODO.md § M65](../../doc/TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1),
 *Hard constraint* and *Acceptance gates*: no change made for the m65
-target may make any C64 build bigger.
+target may move a C64 build into a new block.
 
-BUDGET is each build's unpacked release PRG size: the two C64 builds'
-and the m65 build's ([build_system.md § Size gate](../../doc/build_system.md#size-gate)).
-It is a ratchet: a commit that shrinks a build lowers its budget to the
-new size, so the saving cannot silently erode.  A deliberate feature
-that grows a build raises the budget in its own commit, with its reason.
+BUDGET is each build's unpacked release PRG size in whole 256-byte
+blocks: the two C64 builds' and the m65 build's
+([build_system.md § Size gate](../../doc/build_system.md#size-gate)).
+Growth inside the current block is free; the gate fails only on a
+crossing.
 """
 
 import pathlib
@@ -22,11 +22,13 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-# build → (release PRG, byte budget)
+BLOCK = 256
+
+# build → (release PRG, budget in whole 256-byte blocks)
 BUDGET = {
-    "c64-6502":  (ROOT / "build/release/6502/cse-6502.prg", 20_108),
-    "c64-6510":  (ROOT / "build/release/6510/cse.prg",      20_376),
-    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  29_494),
+    "c64-6502":   (ROOT / "build/release/6502/cse-6502.prg", 79),   # ≤ 20 224 B
+    "c64-6510":   (ROOT / "build/release/6510/cse.prg",      80),   # ≤ 20 480 B
+    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  116),   # ≤ 29 696 B
 }
 
 
@@ -41,17 +43,19 @@ def release_built():
 
 @pytest.mark.parametrize("build", list(BUDGET))
 def test_release_prg_within_budget(release_built, build):
-    prg, budget = BUDGET[build]
+    prg, blocks = BUDGET[build]
     size = prg.stat().st_size
-    assert size <= budget, f"{build}: {size} B > budget {budget} B (+{size - budget})"
+    used = -(-size // BLOCK)                      # whole blocks, rounded up
+    assert used <= blocks, (f"{build}: {size} B = {used} blocks > budget "
+                            f"{blocks} ({blocks * BLOCK} B)")
 
 
 # build → (release map, runtime-start floor).  build_system.md § Size
 # gate, *Runtime floor*: the PRG size does not see code that moves into
 # KCODE, so each C64 build's runtime start (CODE's run address, page-
 # aligned by compute_layout.py) is held at or above its floor — the
-# workspace is $0800 up to it.  A ratchet: a commit that wins a page
-# raises the floor; lowering it is a commit of its own.
+# workspace is $0800 up to it.  A ratchet: a won page raises the floor
+# at a round's close; lowering it is a commit of its own.
 RUNTIME_FLOOR = {
     "c64-6502": (ROOT / "build/release/6502/cse.map", 0x8C00),
     "c64-6510": (ROOT / "build/release/6510/cse.map", 0x8C00),

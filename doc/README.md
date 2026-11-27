@@ -868,8 +868,9 @@ by a test first.
   estimate is a hypothesis, and so is an agent's finding
   ([§ The CDD Method](#the-cdd-method), *Agent-finding verification*).
 - **One commit per item**, its three sizes (6510 / 6502 / m65) in the
-  message; the budget lowered and the runtime floor raised with the
-  landings ([build_system.md § Size gate](build_system.md#size-gate)).
+  message; a budget lowered by a won block and the runtime floor
+  raised by a won page at the round's close
+  ([build_system.md § Size gate](build_system.md#size-gate)).
 - **A rewrite is proven by a differential run** against the round's
   base (the same inputs through both builds, every output compared),
   beside the goldens.

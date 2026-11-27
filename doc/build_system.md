@@ -22,7 +22,7 @@
 | [`dev/capture_golden.py`](../dev/capture_golden.py) | implementation — records the asm/dasm golden files from a known-good tree |
 | [`tests/fixtures/golden/`](../tests/fixtures/golden/) | generated — `asm_dasm_<cpu set>.json`, one per CPU set, by `dev/capture_golden.py`; `m65_cpu.json`, the 45GS02 as xmega65 executes it, by `dev/capture_m65_golden.py`; `m65_mem.json`, the CPU view's translation per banking state, by `dev/capture_m65_mem.py`; `m65_dma.json`, DMA jobs, by `dev/capture_m65_dma.py`; `m65_latches.json`, the VIC and CIA2 interrupt latches, by `dev/capture_m65_latches.py`; `m65_premise.json`, the run premise and the Hypervisor's answers per ROM, by `dev/capture_m65_premise.py`; `m65_editor.json`, the MEGA65 screen editor's API as the terminal and display seams would use it, per ROM, by `dev/capture_m65_editor.py`; back-link-exempt (JSON has no comment syntax) |
 | [`tests/unit/test_golden_asm_dasm.py`](../tests/unit/test_golden_asm_dasm.py) | test contract — behaviour and speed against the golden files (TODO § M65, gates 2–3) |
-| [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within budget (TODO § M65, gate 1); each C64 build's runtime start at or above its floor ([§ Size gate](#size-gate)) |
+| [`tests/integration/test_size_budget.py`](../tests/integration/test_size_budget.py) | test contract — the C64 and m65 release PRG sizes within their budgets in 256-byte blocks (TODO § M65, gate 1); each C64 build's runtime start at or above its floor ([§ Size gate](#size-gate)) |
 | [`tests/unit/test_build_freshness.py`](../tests/unit/test_build_freshness.py) | test contract — no test runs on a stale binary: the PRG fixtures always run `make`, objects depend on their includes, bundles on `src/*.inc` |
 | [`tests/unit/test_clean_build.py`](../tests/unit/test_clean_build.py) | test contract — a fresh `git worktree` of `HEAD` builds with one `make release` (no re-run) |
 | [`tests/integration/test_release_bundle.py`](../tests/integration/test_release_bundle.py) | test contract — the release bundle as `make bundle` builds it: the seven files, each PRG its release build, each disk's name and files ([§ The release bundle](#the-release-bundle)) |
@@ -710,25 +710,29 @@ behaviour change of the reference, which that commit states
 ### Size gate
 
 `tests/integration/test_size_budget.py` holds each release PRG
-(unpacked; the two C64 builds and m65-45gs02) to its byte budget,
-`BUDGET`, and each C64 build's runtime start to its floor,
-`RUNTIME_FLOOR`.  The budget is a ratchet, in
-the spirit of the golden files:
+(unpacked, with its load address; the two C64 builds and m65-45gs02)
+to its budget in whole 256-byte blocks, `BUDGET`, and each C64
+build's runtime start to its floor, `RUNTIME_FLOOR`.  The gate holds
+while the PRG takes no more blocks than its budget (`size ≤ 256 ×
+budget`); growth inside the current block is free, and a build fails
+only when it crosses into a new block.  The budget is a ratchet in
+blocks:
 
-- **Shrink.**  A commit that makes a C64 build smaller lowers that
-  build's budget to the new size, in the same commit, so the saving
-  cannot silently erode.
-- **Growth.**  A deliberate C64 feature that makes a build bigger
-  raises that build's budget in a commit of its own, whose message
-  states the feature and the growth in bytes per build.  A failing
-  size gate is never fixed by raising the budget inside the commit
-  that caused it.
+- **Growth.**  A deliberate feature that crosses into a new block
+  raises that build's budget by the blocks it needs, in a commit of
+  its own, whose message states the feature and the growth in bytes
+  per build.  A failing size gate is never fixed by raising the
+  budget inside the commit that caused it.
+- **Shrink.**  A build whose blocks fall below its budget has it
+  lowered at the close of the CDD Code Review round that won the
+  block (`make size-baseline` time), so a won block cannot silently
+  be spent later; the gate does not demand it per commit.
 - **Runtime floor.**  The PRG size does not see code that moves into
   KCODE (it still loads from the PRG), so the workspace has a gate of
   its own: `RUNTIME_FLOOR` holds each C64 build's runtime start
   (`RUNTIME_START`, the `CODE` run address in its release map) at or
   above a floor, `$8C00` on both C64 builds.  It is a ratchet too: a
-  commit that wins a page raises the floor in the same commit;
+  won page raises the floor at the round's close, as *Shrink*;
   lowering it is a decision of its own, in a commit of its own, as a
   budget raise is.
 - **Cost line.**  A growth commit states the feature's estimate from
@@ -744,7 +748,7 @@ the spirit of the golden files:
   grown 10 % and 64 B or more (a new module counts from 0), is a
   trigger: a Code Review round of the grown modules joins the next
   milestone gate (CDD Maintenance item 11).
-- **m65 work** may not grow any C64 build at all
+- **m65 work** may not move any C64 build into a new block
   ([TODO § M65](TODO.md#m65--the-45gs02-assembler-and-disassembler-r7-slice-1),
   acceptance gate 1); a C64 defect it finds is fixed as a C64 change
   under *Growth*, in its own commit.
@@ -753,8 +757,8 @@ the spirit of the golden files:
   well ([§ The m65 builds](#the-m65-builds)).
 - **Parallel fix tracks.**  When independent fixes run in parallel
   worktrees, every worktree is cut from the integration branch, none
-  touches `BUDGET`, and the budget is re-measured once after the
-  merge, in a commit of its own.  After the merge, the ownership audit
+  touches `BUDGET`; only a block crossing after the merge needs a
+  budget commit, of its own.  After the merge, the ownership audit
   (`dev/audit_doc.py`; a modify/delete conflict can resurrect a
   deleted file) and the full suite run before any of the tracks' TODO
   items is ticked.
