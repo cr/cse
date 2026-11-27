@@ -259,15 +259,20 @@ def test_return_on_the_bottom_row_draws_both_halves(s, name, rows, col):
 @pytest.mark.parametrize("name", list(MODES))
 def test_the_editor_keeps_the_repls_colour(s, name):
     """editor.md § Caveats: the screen save carries the colour RAM; the
-    editor's screen starts in the foreground colour; leaving restores
-    every REPL cell's colour."""
+    editor's screen starts in the foreground colour, but for the context
+    strip's two rows, the REPL rows' colours; leaving restores every
+    REPL cell's colour."""
     width, height = in_mode(s, name)
     m, n = s.e.memory, width * height
     for k in range(n):
         m.write_flat(0xFF80000 + k, k % 15)
     edit(s)
     fg = s.v("theme_fg")
-    assert all(m.read_flat(0xFF80000 + k) == fg for k in range(n))
+    strip = (height - 2) * width
+    assert all(m.read_flat(0xFF80000 + k) == fg for k in range(strip))
+    top = max(0, s.v("repl_cur_y") - 2) * width          # the REPL rows shown
+    assert [m.read_flat(0xFF80000 + strip + k) for k in range(2 * width)] == \
+        [(top + k) % 15 for k in range(2 * width)]
     leave(s)
     assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]
 

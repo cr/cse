@@ -54,8 +54,9 @@ of every mode starts at offset 0, as `restore_colors` fills it).
 `_io_scr_setup` sets `_io_col`'s offset with `_io_scr` (the cursor's
 row; its second entry `_io_row_x`, exported, takes the row in X —
 hilite.s's); `io_geometry` its upper bytes.  `io_colour` is the theme's
-foreground (`restore_colors` sets it) unless a caller sets another for
-a field and puts it back (the disassembler's rows, Phase H4).  The
+foreground (`restore_colors` sets it); a caller may set another for a
+field and put it back (none does: the highlighting recolours a row
+after it is written, hilite.md).  The
 cursor and the range inversions flip bit 7 of the screen code and leave
 the colour; DEL and INS shift the screen codes of the REPL row and not
 its colours (a caveat: RETURN rewrites the row).  On c64 the colour RAM

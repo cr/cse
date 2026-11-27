@@ -54,6 +54,13 @@ each.  **Clobbers:** A, X, Y, the DMA job.  The editor's row scrolls
 move with it.  `scroll_up` shares its second half (`_col_copy`: two
 screen addresses to their colour cells, the same copy there).
 
+**`strip_copy`** (m65): **In:** X = a row of the saved REPL screen.
+**Out:** the screen's last two rows = the saved rows X and X + 1, their
+screen codes from `REPL_SCREEN` and their colours from `REPL_COLOUR`,
+one DMA job each.  **Clobbers:** A, X, Y, the DMA job.  The editor's
+context strip ([editor.md § Screen layout](editor.md#screen-layout)):
+the REPL rows keep their colours, `d`'s highlighting included.
+
 **`colour_fill`** (m65): **In:** A = a colour.  **Out:** the mode's
 `scr_size` bytes of colour RAM = A, one DMA job.  **Clobbers:** A, X,
 Y, the DMA job.  `restore_colors`' tail; entering the editor and
@@ -168,42 +175,40 @@ only handles the mode registers.
 
 ### The highlighting palette (m65)
 
-`hl_pal` (BSS, 9 bytes, exported) holds one colour per highlighting
+`hl_pal` (BSS, 7 bytes, exported) holds one colour per highlighting
 class, recomputed by `restore_colors` whenever the theme is applied
-(cold start, `C`, the warm starts, the return from a program).  Less
-colour is more: three classes have an accent, the other six are the
-foreground.
+(cold start, `C`, the warm starts, the return from a program).  Six
+classes have an accent, the default class is the foreground:
 
 | Index | Class | Colour |
 |---|---|---|
 | 0 | the rest (default) | `theme_fg` |
-| 1 | label | `theme_fg` |
-| 2 | mnemonic, directive | 23 (spring green) |
-| 3 | number | `theme_fg` |
-| 4 | string | `theme_fg` |
-| 5 | comment | `theme_border` |
-| 6 | an address (the disassembler's rows) | `theme_fg` |
-| 7 | instruction bytes (the disassembler's rows) | `theme_fg` |
-| 8 | symbol (an operand's word) | 18 (amber) |
+| 1 | label | 14 (`#9090F0`, light blue), as the symbols |
+| 2 | mnemonic, directive | 24 (`#00D0D0`, turquoise) |
+| 3 | number | 18 (`#F0B000`, amber) |
+| 4 | string | 20 (`#70F000`, lime) |
+| 5 | comment | 15 (`#B0B0B0`, light grey) |
+| 6 | symbol (an operand's word) | 14 (`#9090F0`, light blue) |
 
-An accent is taken where its luma differs from the background's by 4
-or more, else the class is `theme_fg`.  On CLOUDY, the default (border
-light grey, background grey, foreground white), every accent is taken:
-mnemonics spring green, symbols amber, comments the border's light
-grey, the rest white (the operator's palette, 2026-11-27).  The luma
-(`hl_luma`, 0–32) is the MEGA65 default palette's (Rec. 601 of its
-RGB): black 0; blue 3; red 9; dark grey 10; brown 11; purple 12;
-orange, grey 16; green 18; light red, light blue 19; spring green
-(23) 20; cyan 21; light grey, amber (18) 22; light green 25; yellow
-27; white 30.  Over the 18 named themes: on the eight whose border is
-the background (MATRIX, MEGA, …) comments are the foreground; on the
-two green backgrounds (GREENLAND, MOSS) mnemonics are.
+(The operator's palette, 2026-11-27.)  An accent is taken where it
+stands apart from the background, else the class is `theme_fg`: in the
+MEGA65 default palette's RGB (four bits a channel), the squared
+distance between the two colours is more than 25.  On CLOUDY, the
+default (a grey background), every accent is taken — the comments'
+light grey is the closest, at 27.  The accents give way on: a cyan
+background (mnemonics), light blue and light grey (labels, symbols),
+yellow and orange (numbers; BRUCELEE and ORANGE among the named
+themes), light green, light blue and light grey (comments).  The rule is applied ahead of time:
+`hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
+bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
+without an accent), `hl_colour` the accent itself; the tests derive
+both from the RGB.
 
 Colours 16–31 are the palette's upper half: in CSE's modes the colour
 RAM's top four bits are the VIC-III attributes (`$D031` bit 5), and
-the bold attribute (bit 6) adds 16 to the foreground's index, so the
-palette stores 18 as `$42` and 23 as `$47`.  No other attribute bit is
-ever set.
+the bold attribute (bit 6) adds 16 to the foreground's index, so
+`hl_colour` stores 18 as `$42`, 20 as `$44` and 24 as `$48`.  No
+other attribute bit is ever set.
 
 ### scroll_up
 **In:** none
@@ -274,7 +279,7 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
 destination row pointer is cse_io's transient `_io_scr`.
 
-**BSS (3 bytes; 31 on m65):** `theme_border` (1), `theme_bg` (1),
+**BSS (3 bytes; 29 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
 asserts it) — runtime color theme, set by `theme_init`, rewritten
 by the REPL's `C` command, read by `restore_colors` and the REPL's
@@ -284,11 +289,11 @@ display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
 both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
-saves' colour-buffer page and the palette's background luma) and
-`hl_pal` (9, § The highlighting palette).
+saves' colour-buffer page and the palette's background bit) and
+`hl_pal` (7, § The highlighting palette).
 
-**RODATA (m65 only, 116 bytes):** `hl_luma` (16, § The highlighting
-palette),
+**RODATA (m65 only, 121 bytes):** `hl_colour` (7) and `hl_reads` (14:
+seven low bytes, seven high — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (20) and `vic_sets` (60, three modes
 × 20: `vic_reset`'s recorded register sets, held to

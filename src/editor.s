@@ -40,7 +40,7 @@
 .ifdef PLATFORM_M65
         .import screen_save, screen_restore, colour_fill, theme_fg
         .import hl_row                                  ; hilite.s
-        .import row_copy                                ; screen.s
+        .import row_copy, strip_copy                    ; screen.s
 .endif
 .ifdef PLATFORM_C64
         .import cold_enter, cold_leave  ; CCALL (mem.s)
@@ -2615,40 +2615,14 @@ _goto:  lda cb_sl
 .ifndef PLATFORM_C64
         ; ed_render draws every source row and the bar; the context rows
         ; (height − 2, − 1) are the REPL rows max(0, cy − 2) and the next,
-        ; from the saved screen
+        ; from the saved screen, with their colours
         lda repl_cur_y
         sec
         sbc #2
         bcs :+
         lda #0
 :       tax
-        lda scr_lo,x            ; the row's offset in the save
-        sec
-        sbc scr_lo
-        sta save_ptr
-        lda scr_hi,x
-        sbc scr_hi
-        sta save_ptr+1
-        lda save_ptr
-        clc
-        adc #<REPL_SCREEN
-        sta save_ptr
-        lda save_ptr+1
-        adc #>REPL_SCREEN
-        sta save_ptr+1
-        FAR_BANK save_ptr, BANK_CSE
-        ldx LAST_ROW
-        dex
-        jsr _ed_scr_row         ; ed_scr = row height − 2
-        lda scr_width
-        asl
-        sta ed_tmp              ; two rows: the count
-        ldy #0
-@ctx:   FAR_LDA save_ptr
-        FAR_STA ed_scr
-        iny
-        cpy ed_tmp
-        bne @ctx
+        jsr strip_copy
 .endif
 
         ; Full render

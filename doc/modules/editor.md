@@ -238,7 +238,8 @@ by its syntax: `ed_render_range` runs hilite.s's `hl_row` on each row
 after `ed_render_line` has drawn it, and `_copy_row`, the scrolls'
 row copy, copies the row's colours with it (screen.s's `row_copy`, one
 DMA job for the row and one for its colours; [hilite.md](hilite.md)).  The status row stays in
-the foreground colour.
+the foreground colour; the context strip shows the REPL rows in their
+own colours (`strip_copy`).
 
 ```
 Rows 0–21   Source text (ED_ROWS = 22 visible lines)
@@ -549,7 +550,9 @@ The source is not changed.
 **The m65 bodies.**  The screen save is screen.s's `screen_save` /
 `screen_restore` (one DMA copy of the mode's width × height, and one of
 its colour RAM), then `colour_fill` with `theme_fg` on entry; the
-context rows are copied from the save by the far byte loop; the
+context rows are copied from the save with their colours (screen.s's
+`strip_copy`, one DMA job for the rows and one for their colours, so
+`d`'s highlighted rows stay highlighted there); the
 source rows are not cleared first (`ed_render` writes every one).
 The row scrolls (`ed_scroll_up` / `ed_scroll_down`) copy row by row,
 `ED_LAST` rows: on c64 a byte loop, on m65 `row_copy`'s two DMA jobs a
@@ -837,7 +840,8 @@ REPL's business (`l` / `s`), not the editor's.
   what is left.
 - Screen save/restore copies screen RAM (c64 1000 B; m65 the mode's
   width × height); on m65 the colour RAM too, and the editor's screen
-  starts in the foreground colour (`colour_fill`) — on c64 the colour
+  starts in the foreground colour (`colour_fill`), but for the context
+  strip's two rows, the REPL's colours — on c64 the colour
   RAM is never touched by the editor.
 - `BUF_END` is a constant, not a variable: the link-time
   `__CODE_RUN__` on c64, `$C000` in the source bank on m65.

@@ -25,10 +25,13 @@ CL_KEYWORD = 2
 CL_NUMBER  = 3
 CL_STRING  = 4
 CL_COMMENT = 5
-CL_SYMBOL  = 8
+CL_SYMBOL  = 6
 
 ; screen codes
 SC_SPACE  = $20
+SC_HASH   = $23
+SC_LT     = $3C
+SC_GT     = $3E
 SC_QUOTE  = $22
 SC_DOLLAR = $24
 SC_PCT    = $25
@@ -65,8 +68,18 @@ hl_row:
         ldx hl_x
         rts
 @go:    sty hl_beg
-        jsr _hl_peek
-        cmp #SC_SPACE           ; a run of blanks, painted at once (most
+@peek:  jsr _hl_peek
+        cmp #SC_HASH            ; a run of # < > joins the token after it
+        beq @pre
+        cmp #SC_LT
+        beq @pre
+        cmp #SC_GT
+        bne @npre
+@pre:   iny
+        cpy hl_lim
+        bcc @peek
+        bcs @one_at             ; always: a prefix at the text's end
+@npre:  cmp #SC_SPACE           ; a run of blanks, painted at once (most
         bne @nsp                ;   of a row is the padding after its text)
 @sp:    iny
         cpy hl_lim

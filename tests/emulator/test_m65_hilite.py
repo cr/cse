@@ -8,9 +8,9 @@ typed into xmega65 and into M65Emu — `d` in the REPL, then a source
 line in the editor — leave the same colour RAM, cell for cell: the
 colour stores through `_io_col` (a 32-bit pointer to $FF80000) and the
 colour-RAM DMA jobs land in xmega65's colour RAM as M65Emu models them.
-The accents 18 and 23 are colours 16–31: the bold attribute (bit 6) on
-colours 2 and 7 (screen.md § The highlighting palette); no other
-attribute bit is ever set.
+The accents 18, 20 and 24 are colours 16–31: the bold attribute (bit
+6) on colours 2, 4 and 8 (screen.md § The highlighting
+palette); no other attribute bit is ever set.
 """
 
 import pathlib
@@ -59,5 +59,5 @@ def test_the_colour_ram_is_m65emus(coloured):
 
 def test_the_accents_are_bold_and_no_other_attribute_is_set(coloured):
     want, got = coloured
-    assert {0x47, 0x42, 15} <= set(got)        # mnemonic, symbol, comment (CLOUDY)
+    assert {0x48, 14, 15} <= set(got)          # mnemonic, symbol, comment (CLOUDY)
     assert all(c & 0xB0 == 0 for c in got)

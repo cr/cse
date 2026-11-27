@@ -568,9 +568,9 @@ where listed under *Behaviour* below.
 
 ### Phase H — syntax highlighting (m65; operator, 2026-11-26)
 
-**Done 2026-11-26** (H6, the operator's palette, 2026-11-27): m65
-28 390 → 29 024 B (+634 over six phases and the palette's tuning;
-estimate 450–600 B), C64 PRGs byte-identical
+**Done 2026-11-26** (H6–H9, the operator's palette and scope,
+2026-11-27): m65 28 390 → 29 039 B (+649 over nine phases and the
+palette's tuning; estimate 450–600 B), C64 PRGs byte-identical
 throughout; the records per phase below.
 
 Colour in the m65 editor's source and in the disassembler's rows; the
@@ -589,12 +589,13 @@ any before its phase lands):
   page-aligned buffers in the directory buffer's bank (2.E000 the help
   popup's, 2.F000 the REPL's under the editor).  (Not: recolour from
   the text on a restore.)
-- **D-H-3 a palette computed from the theme:** nine classes, most in
-  the foreground; three accents (mnemonics 23, symbols 18, comments the
-  border), each falling back to the foreground where the background
-  would wash it out; recomputed when the theme changes (cold start,
-  `C`).  (Not: a table per named theme.)  Revised by H6: H2's palette,
-  a distinct colour per class, was "too in your face".
+- **D-H-3 a palette computed from the theme:** nine classes; five
+  accents (mnemonics 24, numbers 18, strings 20, comments 15, symbols
+  29), each falling back to the foreground where it stands too close to
+  the background (RGB distance); recomputed when the theme changes
+  (cold start, `C`).  (Not: a table per named theme.)  Revised by H6
+  (H2's palette was "too in your face") and H7 (the operator's
+  colours).
 - **D-H-4 always on:** no toggle.  DEL and INS on a coloured REPL row
   shift the text, not its colour, until RETURN rewrites the row (a
   documented caveat; ~20 B to close).
@@ -708,6 +709,68 @@ commit, the feature commit); estimates are the m65 PRG's:
   accents land in xmega65's colour RAM as `$47` / `$42`, no other
   attribute bit (all failed before).  Seen in xmega65's screenshots,
   the editor and `d` on CLOUDY.
+- **H7 — the operator's colours (operator, 2026-11-27; ~+15 B).**  After
+  dev was reset to before Phase H (the feature parked on this branch,
+  "needs a lot more detail work") and taken up again: keywords 24,
+  symbols 29, numbers 18, strings 20, comments 15; labels and the rest
+  the foreground.  24's luma is the grey background's (18 against 16),
+  so H6's luma rule would drop it on CLOUDY: an accent is now taken
+  where its squared RGB distance to the background (four bits a
+  channel) is more than 25 — applied ahead of time, a bit per
+  background in `hl_reads`; `hl_luma` goes.  Docs: screen.md § The
+  highlighting palette, README § On the MEGA65.
+  **H7 done 2026-11-27.**  **Measured:** m65 29 024 → 29 017 B (−7:
+  the tables 27 B for `hl_luma`'s 16, a table loop for the three
+  accents' calls and their routine); estimate ~+15 B: **missed beyond
+  the bound, downwards** — the estimate counted the new tables and
+  loop but not what they replace; the shape reviewed, kept.  C64 PRGs
+  byte-identical.  Tests: test_m65_display.py
+  `test_the_default_theme_is_the_operators_palette`,
+  `test_restore_colors_computes_the_palette` (all sixteen backgrounds
+  against the RGB rule, the MEGA65 palette in the test); Tier X: the
+  accents in xmega65's colour RAM (`$48`, `$4D`, 15), no attribute
+  bit but bold (all failed before).
+- **H8 — only the editor and `d` (operator, 2026-11-27; ~−30 B).**
+  "Only highlight editor and output of d for now.  No highlighting for
+  prompt and hex bytes."  `emit_dot` colours nothing (the `.` echo and
+  the break and step panels stay in the foreground); it keeps its
+  instruction's column in `dot_col` (m65 BSS, 1 B), from which `d`'s
+  loop runs `hl_row` on each row.  The address and bytes classes go:
+  seven classes, the symbol class 6.  `io_colour` is now always the
+  foreground — kept as the terminal's colour cell (cse_io.md); a
+  Code Review round may fold it into `theme_fg`.  Docs: repl.md § `d`,
+  `emit_dot`, BSS; hilite.md; screen.md § The highlighting palette;
+  cse_io.md § Colour on m65; README.
+  **H8 done 2026-11-27.**  **Measured:** m65 29 017 → 29 001 B (−16:
+  `emit_dot`'s colour switches and its `hl_row` call out, `d`'s loop's
+  call in, the tables 4 B shorter); estimate ~−30 B, within the bound
+  (the call moved rather than went).  C64 PRGs byte-identical.  Tests:
+  test_m65_hilite.py — `d`'s address and bytes in the foreground,
+  `test_the_dot_echo_and_the_break_panel_stay_plain`,
+  `test_a_flat_rows_instruction_is_coloured_from_its_column` (all
+  failed before).
+- **H9 — labels and symbols 14, the prefixes, the context strip
+  (operator, 2026-11-27; ~0 B).**  Symbols 14 (light blue), labels
+  coloured as the symbols; a run of `#`, `<`, `>` takes the class of
+  the token it prefixes (`#<$2233` a number, `#>foo` a symbol); the
+  editor's two REPL context rows keep their colours: screen.s's
+  `strip_copy` (two DMA jobs) replaces the editor's far byte loop
+  (screen codes only).  Docs: screen.md § The highlighting palette,
+  `strip_copy`; hilite.md § The grammar; editor.md, the m65 bodies;
+  README.
+  **H9 done 2026-11-27.**  **Measured:** m65 29 001 → 29 039 B (+38:
+  `strip_copy` ~60 B over the far byte loop's ~50 it replaces, the
+  lexer's prefix run +20, the tables unchanged); estimate ~0 B:
+  **missed beyond the bound** (the estimate took the DMA copy as no
+  dearer than the loop; it carries a second job, the colours').  The
+  shape was reviewed: `rows_from` gives the strip's destination and
+  count (−17 B against the first cut); kept.  C64 PRGs
+  byte-identical.  Tests: test_m65_display.py (labels and symbols 14);
+  test_m65_hilite.py — the model's prefix rule,
+  `test_the_model_joins_a_prefix_to_its_token`, a `#<$2233 + #>msg`
+  source row, `test_the_context_strip_keeps_the_repls_colours`;
+  test_m65_source_editor.py `test_the_editor_keeps_the_repls_colour`
+  (the strip's rows the REPL's) — all failed before.
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
@@ -720,7 +783,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 404 B, 6502 20 136 B,
-m65 29 058 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 073 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`

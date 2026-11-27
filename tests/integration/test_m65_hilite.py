@@ -16,11 +16,11 @@ import pytest
 
 from m65emu.harness import TEXT_MODES as MODES, flat
 from test_m65_repl import M65Session
-from test_m65_source_editor import in_mode as _in_mode, edit, load_source
+from test_m65_source_editor import in_mode as _in_mode, edit, leave, load_source
 
 COLOUR = 0xFF80000
-DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT, SYMBOL = 0, 1, 2, 3, 4, 5, 8
-CLASSES = 9
+DEFAULT, LABEL, KEYWORD, NUMBER, STRING, COMMENT, SYMBOL = 0, 1, 2, 3, 4, 5, 6
+CLASSES = 7
 
 
 def is_letter(c):
@@ -43,21 +43,27 @@ def classes(row, start=0):
         n -= 1
     out, y, kw = [], start, False
     while y < n:
+        s = y                                     # a run of # < > joins the
+        while y < n and row[y] in (0x23, 0x3C, 0x3E):   # token after it
+            y += 1
+        if y == n:
+            out += [DEFAULT] * (y - s)
+            break
         c = row[y]
         if c == 0x3B or (c == 0x2F and y + 1 < n and row[y + 1] == 0x2F):
-            out += [COMMENT] * (n - y)
+            out += [COMMENT] * (n - s)
             break
         if c == 0x22:
             e = y + 1
             while e < n and row[e] != 0x22:
                 e += 1
             e = min(e + 1, n)
-            out += [STRING] * (e - y)
+            cls = STRING
         elif c in (0x24, 0x25) or is_digit(c):
             e = y + 1
             while e < n and (is_letter(row[e]) or is_digit(row[e])):
                 e += 1
-            out += [NUMBER] * (e - y)
+            cls = NUMBER
         elif is_letter(c) or c == 0x2E:
             e = y + 1
             while e < n and (is_letter(row[e]) or is_digit(row[e]) or row[e] == 0x2E):
@@ -68,11 +74,10 @@ def classes(row, start=0):
             elif not kw:
                 cls, kw = KEYWORD, True
             else:
-                cls = SYMBOL if e - y > 1 else DEFAULT     # one cell: a register
-            out += [cls] * (e - y)
+                cls = SYMBOL if e - s > 1 else DEFAULT     # one cell: a register
         else:
-            e = y + 1
-            out.append(DEFAULT)
+            e, cls = y + 1, DEFAULT
+        out += [cls] * (e - s)
         y = e
     return out + [DEFAULT] * (width - max(n, start))
 
@@ -119,6 +124,7 @@ SOURCE = (b"main:\xa0lda #$01\xa0; a comment\r"
           b"msg:\xa0.str \"hi; there\"\xa0// two\r"
           b"\xa0jmp main.loop\r"
           b"\xa0lda msg,y\xa0; sym, reg\r"
+          b"\xa0lda #<$2233\xa0+ #>msg\r"
           b"\xa0lda #%1010+3*(4)\r"
           b"\xa0\"unclosed\r")
 
@@ -135,8 +141,16 @@ def test_the_model_reads_the_example_as_documented():
     """hilite.md's example: `main: lda #$01 ; go`."""
     text = [0x0D, 0x01, 0x09, 0x0E, 0x3A, 0x20, 0x0C, 0x04, 0x01, 0x20,
             0x23, 0x24, 0x30, 0x31, 0x20, 0x3B, 0x20, 0x07, 0x0F]
-    assert classes(text) == ([LABEL] * 5 + [DEFAULT] + [KEYWORD] * 3 + [DEFAULT] * 2
-                             + [NUMBER] * 3 + [DEFAULT] + [COMMENT] * 4)
+    assert classes(text) == ([LABEL] * 5 + [DEFAULT] + [KEYWORD] * 3 + [DEFAULT]
+                             + [NUMBER] * 4 + [DEFAULT] + [COMMENT] * 4)
+
+
+def test_the_model_joins_a_prefix_to_its_token():
+    """hilite.md: `#<$2233` a number, `#>foo` a symbol, whole."""
+    num = [0x0C, 0x04, 0x01, 0x20, 0x23, 0x3C, 0x24, 0x32, 0x32, 0x33, 0x33]
+    assert classes(num) == [KEYWORD] * 3 + [DEFAULT] + [NUMBER] * 7
+    sym = [0x0C, 0x04, 0x01, 0x20, 0x23, 0x3E, 0x06, 0x0F, 0x0F]
+    assert classes(sym) == [KEYWORD] * 3 + [DEFAULT] + [SYMBOL] * 5
 
 
 def test_the_model_reads_symbols_and_registers():
@@ -151,7 +165,7 @@ def test_the_model_reads_symbols_and_registers():
 def test_typing_recolours_the_row(s):
     load_source(s, SOURCE)
     edit(s)
-    s.keys(b"\x11" * 8)                            # to the last line
+    s.keys(b"\x11" * 9)                            # to the last line
     s.keys(b"\xa0rts ;x")
     check_rows(s, range(s.v("scr_ed_rows")))
 
@@ -167,20 +181,26 @@ def test_the_scrolls_keep_the_colours_with_the_rows(s):
     check_rows(s, range(rows))
 
 
-ADDR, BYTES = 6, 7
 MNEMONIC_COL = 24                              # repl.md § emit_dot (m65)
 
 
-def check_dot_row(s, r):
-    """repl.md § emit_dot: `AAAA:.` in the address class, the byte
-    columns in the bytes class, the instruction by the grammar from the
-    mnemonic's column."""
+def fg(s):
+    return s.v("theme_fg")
+
+
+def check_dot_row(s, r, col=MNEMONIC_COL):
+    """repl.md § `d`: the address and the byte columns in the
+    foreground, the instruction by the grammar from its column."""
     pal = [s.e.memory[s.cell("hl_pal") + k] for k in range(CLASSES)]
     got = colours(s, r)
-    assert got[:6] == [pal[ADDR]] * 6, f"row {r}: the address"
-    assert got[6:MNEMONIC_COL] == [pal[BYTES]] * (MNEMONIC_COL - 6), f"row {r}: the bytes"
-    want = [pal[c] for c in classes(row(s, r), MNEMONIC_COL)]
-    assert got[MNEMONIC_COL:] == want, f"row {r}: the instruction"
+    assert got[:col] == [fg(s)] * col, f"row {r}: the address and the bytes"
+    want = [pal[c] for c in classes(row(s, r), col)]
+    assert got[col:] == want, f"row {r}: the instruction"
+
+
+def dot_rows(s, prefix):
+    return [r for r in range(s.height)
+            if bytes(c & 0x7F for c in row(s, r)[:len(prefix)]) == prefix]
 
 
 @pytest.mark.parametrize("name", list(MODES))
@@ -191,10 +211,44 @@ def test_the_disassemblers_rows_are_coloured(s, name):
     s.type(". jmp ($2000)")
     s.type("@ $2000")
     s.type("d")
-    rows = [r for r in range(s.height)
-            if bytes(c & 0x7F for c in row(s, r)[:6]) == b"\x32\x30\x30\x30\x3a\x2e"]
-    assert rows, "no 2000:. row"
-    first = rows[-1]
-    for r in range(first, first + 3):
+    rows = dot_rows(s, b"\x32\x30\x30\x30\x3a\x2e")         # 2000:.
+    assert len(rows) == 2, "the . echo's 2000:. row and d's"
+    for r in range(rows[-1], rows[-1] + 3):
         check_dot_row(s, r)
-    assert s.v("io_colour") == s.v("theme_fg")
+    assert s.v("io_colour") == fg(s)
+
+
+def test_the_dot_echo_and_the_break_panel_stay_plain(s):
+    """repl.md § emit_dot: only `d` highlights."""
+    s.type("@ $3000")
+    s.type(". inx")
+    s.type(". brk")
+    s.type("j $3000")
+    assert s.v("dbg_reason") == 2                  # DBG_BRK: the panel is up
+    for r in dot_rows(s, b"\x33\x30\x30"):          # 300x:. rows
+        assert colours(s, r) == [fg(s)] * s.width, f"row {r}"
+
+
+def test_a_flat_rows_instruction_is_coloured_from_its_column(s):
+    from test_m65_asm_src import assemble
+    assert assemble(s, "\t.org 4.2000\rmain:\tlda main\r\trts\r") == 0
+    s.type("d")
+    col = s.v("dot_col")
+    assert col > MNEMONIC_COL                      # `4.2000:.` is wider
+    rows = dot_rows(s, b"\x34\x2e\x32\x30\x30\x30\x3a\x2e")   # 4.2000:.
+    check_dot_row(s, rows[-1], col)
+
+
+def test_the_context_strip_keeps_the_repls_colours(s):
+    """editor.md, the m65 bodies: the two REPL rows above the prompt,
+    shown under the editor, with their colours (d's highlighting)."""
+    s.type("@ $2000")
+    s.type("d")
+    rows = s.height
+    edit(s)
+    top = max(0, s.v("repl_cur_y") - 2)           # the REPL rows shown
+    leave(s)
+    want = [colours(s, r) for r in (top, top + 1)]
+    assert any(c != fg(s) for c in want[0] + want[1]), "d's rows highlighted"
+    edit(s)
+    assert [colours(s, r) for r in (rows - 2, rows - 1)] == want

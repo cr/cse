@@ -56,11 +56,7 @@
         .import kernal_screen_reset
         .import theme_border, theme_bg, theme_fg
 .ifdef PLATFORM_M65
-        .import hl_pal                  ; screen.s (§ The highlighting palette)
         .import hl_row                  ; hilite.s
-        .importzp io_colour             ; zp.s
-HL_ADDR  = 6                    ; the palette's address and bytes classes
-HL_BYTES = 7
 .endif
 
 ; _hex_val, _hex_val_to_char are local (below)
@@ -249,6 +245,7 @@ last_cmd:       .res 1          ; last command byte
 cur_save:       .res 2          ; `j` / `g`: cur_addr before the start
 .ifdef PLATFORM_M65
 cur_save_spc:   .res 3          ;   and its space (cur_flat, cur_bank)
+dot_col:        .res 1          ; emit_dot's instruction column (d's hl_row)
 .endif
 block_size:     .res 2          ; block size for I/O (init by main.s)
 disk_name_buf:     .res FILENAME_MAX + 2   ; composed disk name (stem + optional ".")
@@ -2267,16 +2264,8 @@ zp_stage_prep_addr:                     ; convenience entry: load
 .endif
         pha                     ; save olen for later use
 
-.ifdef PLATFORM_M65
-        lda hl_pal + HL_ADDR    ; the row's colours (hilite.md): the address
-        sta io_colour
-.endif
         lda #'.'
         jsr io_addr_cmd
-.ifdef PLATFORM_M65
-        lda hl_pal + HL_BYTES   ;   the byte columns
-        sta io_colour
-.endif
         lda #' '
         jsr io_putc
 
@@ -2290,20 +2279,11 @@ zp_stage_prep_addr:                     ; convenience entry: load
 
         puts str_2sp
 .ifdef PLATFORM_M65
-        lda theme_fg            ;   then the instruction, by the grammar
-        sta io_colour           ;   from the mnemonic's column
-        lda IO_CX
-        pha
+        lda IO_CX               ; the instruction's column (d highlights
+        sta dot_col             ;   from it, hilite.md)
 .endif
         puts dasm_buf
         jsr io_clear_eol
-.ifdef PLATFORM_M65
-        pla
-        tay
-        ldx IO_CY
-        lda WIDTH
-        jsr hl_row
-.endif
 
         pla                     ; return olen
         rts
@@ -2829,6 +2809,13 @@ brk_at_cur:
         beq @done
         jsr emit_dot            ; returns olen in A
         sta rp_tmp2
+.ifdef PLATFORM_M65
+        ldy dot_col             ; the row's instruction, highlighted
+        ldx IO_CY               ;   (hilite.md)
+        lda WIDTH
+        jsr hl_row
+        lda rp_tmp2
+.endif
         clc                     ; addr += olen
         adc rp_addr
         sta rp_addr

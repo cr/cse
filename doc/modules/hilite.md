@@ -36,8 +36,9 @@ below costs about 1.8× the drawing, not 3×.
 **Clobbers:** A, Y, `_io_scr`, `_io_col`, the module's BSS.  X kept.
 
 The editor runs it on every source row it draws (from column 0); the
-disassembler's rows from the mnemonic's column ([repl.md](repl.md),
-`emit_dot`), so the first word there is the mnemonic.  A row the
+disassembler's rows — `d`'s, not the `.` echo's or the break and
+step panels' — from the mnemonic's column ([repl.md](repl.md),
+`dot_col`), so the first word there is the mnemonic.  A row the
 editor's scroll copies keeps its colours by a copy, not a second lex
 (screen.s's `row_copy`): re-lexing every row on each scroll cost twice
 the scroll in 80 × 50.
@@ -61,13 +62,14 @@ ignored.  The classes are the palette's indices:
 | number | `$`, `%` or a digit | the last letter or digit | 3 number |
 | word followed by `:` | a letter or `.` | the colon, inclusive | 1 label |
 | the statement's first other word | a letter or `.` | the last letter, digit or `.` | 2 mnemonic, directive |
-| any later word of two or more cells | a letter or `.` | as above | 8 symbol |
+| any later word of two or more cells | a letter or `.` | as above | 6 symbol |
 | any later word of one cell (a register: `,x`, `asl a`) | a letter or `.` | itself | 0 the rest |
-| anything else (blanks, `#`, `,`, `(`, operators) | — | one cell | 0 the rest |
+| a run of `#`, `<` and `>` | `#`, `<` or `>` | the token that follows it, in that token's class (`#<$2233` a number, `#>foo` a symbol); before a blank or other punctuation, the rest | — |
+| anything else (blanks, `,`, `(`, operators) | — | one cell | 0 the rest |
 
 Letters are the screen codes `$01–$1A` and `$41–$5A`, digits
 `$30–$39`.  So `main: lda #$01 ; go` is a label (`main:`), a mnemonic
-(`lda`), the rest (` #`), a number (`$01`) and a comment; `.org`
+(`lda`), the rest (a blank), a number (`#$01`) and a comment; `.org`
 first on a line is a directive, `.loop:` a label, `jmp main.loop`'s
 operand a symbol, `sta $d020,x`'s `x` the rest.  A one-letter symbol
 (`ldx i`) reads as a register: the rest.

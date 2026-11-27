@@ -196,8 +196,8 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 
 ### Memory
 
-**BSS (93 bytes; 175 on m65):** on m65 the rows below marked m65
-(26 bytes) and the wider `line_buf`,
+**BSS (93 bytes; 176 on m65):** on m65 the rows below marked m65
+(27 bytes) and the wider `line_buf`,
 `rp_hexbuf`, `zp_stage_buf` and `hft_rec`.
 
 | Variable | Size | Purpose |
@@ -213,6 +213,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 | `last_cmd` | 1 | Repeatable command byte |
 | `cur_save` | 2 | `j` / `g`: `cur_addr` before the start, restored on a cancel or refusal (`cur_stash`) |
 | `cur_save_spc` (m65) | 3 | … and its space (`cur_flat`, `cur_bank`) |
+| `dot_col` (m65) | 1 | `emit_dot`: the column its instruction starts at — `d` highlights its row from there ([hilite.md](hilite.md)) |
 | `block_size` | 2 | Block size |
 | `disk_name_buf` | 18 | Composed disk filename (FILENAME_MAX + 2) |
 | `_verbatim_type` | 1 | 0 / 's' / 'p' from `strip_and_classify` |
@@ -439,7 +440,10 @@ data in bulk.  It has two phases: **dump** and **edit**.
 
 - `d` prints `AAAA:.  HH HH HH  mne opr` rows (`emit_dot`); on m65
   five byte columns, `AAAA:.  HH HH HH HH HH  mne opr`
-  ([§ Line format and address handling](#line-format-and-address-handling)).
+  ([§ Line format and address handling](#line-format-and-address-handling)),
+  and each row's instruction highlighted: `hl_row` from `dot_col`
+  ([hilite.md](hilite.md)) — the mnemonic, its operand's numbers and
+  symbols; the address and the bytes stay in the foreground.
 - `m` prints `AAAA:m HH HH HH HH HH HH HH HH;cccccccc` rows
   (`emit_mem`).  The `;` before the character column makes the row
   re-executable: `_require_eoi_or_err` accepts `;` as the end of
@@ -1373,14 +1377,9 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   instruction length in A.  On m65 five byte columns, in every screen
   mode: the mnemonic at
   column 24, a row 38 columns at most (`lda ($12,sp),y`), so it fits
-  40 columns.  On m65 the row is coloured
-  ([hilite.md](hilite.md)): `AAAA:.` in the palette's address class,
-  the byte columns in its bytes class (both through `io_colour`, put
-  back to `theme_fg` before the instruction; both classes are the
-  foreground, [screen.md § The highlighting
-  palette](screen.md#the-highlighting-palette-m65)), then `hl_row` from
-  the mnemonic's column — the mnemonic, its operand's symbols and the
-  rest.
+  40 columns.  The row is in the foreground; on m65 `dot_col` keeps
+  the instruction's column, from which `d` (and only `d`) highlights
+  the row.
   `d`, the `.` echo and the break and step panels all print through it.
 - `emit_mem(rp_addr, A = columns)` — `AAAA:m HH … HH;cccccccc`
   (characters $20–$7E as themselves, others `.`).  A = 0 is a full

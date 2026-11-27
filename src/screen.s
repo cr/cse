@@ -14,7 +14,7 @@
 .ifdef PLATFORM_M65
         .export screen_mode_set, screen_save, screen_restore
         .export screen_stash, screen_unstash
-        .export colour_fill, hl_pal, row_copy
+        .export colour_fill, hl_pal, row_copy, strip_copy
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
         .import io_geometry, io_kbd_flush
 .endif
@@ -75,20 +75,22 @@ sj_sub:   .res 1
 sj_mod:   .res 2
 sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
                                 ;   the saves' colour-buffer page, the
-                                ;   palette's background luma
-hl_pal:   .res 9                ; a colour per highlighting class (§ The
+                                ;   palette's background bit
+hl_pal:   .res 7                ; a colour per highlighting class (§ The
                                 ;   highlighting palette); 0 the default
 
         .segment "RODATA"
-; the highlighting palette (screen.md § The highlighting palette): each
-; colour's luma, 0-32 (Rec. 601 of the MEGA65 default palette's RGB)
-hl_luma:  .byte 0, 30, 9, 21, 12, 18, 3, 27, 16, 11, 19, 10, 16, 25, 19, 22
-HL_CONTRAST = 4                 ; the least luma difference to the background
-HL_CLASSES  = 9
-CL_MNEMONIC = 2                 ; the accents' classes (hilite.s's CL_*)
-CL_COMMENT  = 5
-CL_SYMBOL   = 8
-HL_BOLD     = $40               ; colours 16-31: bold + (the colour - 16)
+; the highlighting palette (screen.md § The highlighting palette): per
+; class its accent (colours 16-31 as bold + (the colour - 16); never 0),
+; and the backgrounds it is taken on, a bit each: the RGB rule applied
+; ahead of time (test_m65_display.py derives both).  0: the foreground.
+HL_CLASSES = 7
+HL_BOLD    = $40
+hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 15, 14
+                                ; labels 14, 24 turquoise, 18 amber, 20 lime,
+                                ;   comments 15, symbols 14 (light blue)
+hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $FF, $FF   ; bg 0-7
+           .byte $00, $3F, $FF, $FE, $FF, $1F, $3F   ; bg 8-15
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -172,28 +174,32 @@ KSR_LEN = * - ksr_seq
         ldx theme_fg
         lda pet_colour,x        ; the KERNAL's text colour: a colour code
         KCALL CHROUT            ;   through BSOUT (A1)
-        ; the highlighting palette: every class the foreground, then the
-        ; three accents where they read on the background
-        ldx theme_bg
-        lda hl_luma,x
-        sta sj_tmp              ; the background's luma
-        lda theme_fg
+        ; the highlighting palette: each class its accent where the
+        ; background's bit is set in hl_reads, else the foreground
+        lda theme_bg
+        ldy #HL_CLASSES - 1     ; the low bytes (backgrounds 0-7)
+        cmp #8
+        bcc :+
+        ldy #2 * HL_CLASSES - 1 ; the high bytes (8-15)
+:       and #7
+        tax
+        lda #1
+@bit:   dex
+        bmi :+
+        asl
+        bne @bit                ; always
+:       sta sj_tmp              ; the background's bit
         ldx #HL_CLASSES - 1
-@pfg:   sta hl_pal,x
+@cls:   lda hl_reads,y
+        and sj_tmp
+        beq @fg
+        lda hl_colour,x
+        bne @set                ; always (an accent is never 0)
+@fg:    lda theme_fg
+@set:   sta hl_pal,x
+        dey
         dex
-        bpl @pfg
-        ldy theme_border        ; comments: the border
-        lda hl_luma,y
-        ldx #CL_COMMENT
-        jsr accent
-        ldy #HL_BOLD | (23 - 16) ; mnemonics: spring green (luma 20)
-        lda #20
-        ldx #CL_MNEMONIC
-        jsr accent
-        ldy #HL_BOLD | (18 - 16) ; symbols: amber (luma 22)
-        lda #22
-        ldx #CL_SYMBOL
-        jsr accent
+        bpl @cls
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the
@@ -211,18 +217,6 @@ fill:   sta sj_src
         ldx #DMA_FILL
         ldy #COLOUR_RAM_MB
         jmp scr_dma
-; hl_pal[X] := Y when A (a luma) is HL_CONTRAST or more from sj_tmp's.
-accent:
-        sec
-        sbc sj_tmp
-        bcs :+
-        eor #$FF                ; |the difference| (C = 0: +1 below)
-        adc #1
-:       cmp #HL_CONTRAST
-        bcc :+
-        tya
-        sta hl_pal,x
-:       rts
 .endif
 .endproc
 .ifdef PLATFORM_M65
@@ -338,6 +332,46 @@ _scr_copy:
         ldx #DMA_COPY
         ldy #0
         jmp scr_dma
+
+; ── strip_copy — the saved REPL rows X and X + 1 (REPL_SCREEN and
+; REPL_COLOUR) to the screen's last two rows, with their colours: one
+; DMA job each (m65: the editor's context strip).  Clobbers A, X, Y.
+strip_copy:
+        lda scr_lo,x            ; the row's offset in a save
+        sec
+        sbc scr_lo
+        sta sj_src
+        lda scr_hi,x
+        sbc scr_hi
+        pha                     ;   (its high byte again for the colours)
+        clc
+        adc #>REPL_SCREEN       ; (page-aligned, asserted above)
+        sta sj_src+1
+        lda #BANK_CSE
+        sta sj_src+2
+        ldx scr_height
+        dex
+        dex
+        jsr rows_from           ; sj_dst = row height - 2, sj_count = the
+        jsr _scr_copy           ;   two rows to the end; the screen codes
+        pla
+        clc
+        adc #>REPL_COLOUR
+        sta sj_src+1
+        lda #DIR_BANK
+        sta sj_src+2
+        lda sj_dst              ; the destination's colour RAM cells
+        sec
+        sbc scr_lo
+        sta sj_dst
+        lda sj_dst+1
+        sbc scr_hi
+        sta sj_dst+1
+        lda #COLOUR_RAM_BANK
+        sta sj_dst+2
+        lda #0                  ; the source's megabyte
+        ldy #COLOUR_RAM_MB      ;   and the destination's
+        jmp _dma_copy
 
 ; ── row_copy — screen row X to the row whose screen address is A/Y
 ; (lo/hi), the width, with its colours: one DMA job each (m65: the

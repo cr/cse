@@ -312,37 +312,47 @@ def test_the_screen_saves_carry_the_colour(emu, name, save, restore):
 
 # ── the highlighting palette (screen.md § The highlighting palette; H2) ──
 
-LUMA = [0, 30, 9, 21, 12, 18, 3, 27, 16, 11, 19, 10, 16, 25, 19, 22]
-SPRING_GREEN, AMBER = (0x47, 20), (0x42, 22)       # 23 and 18: bold + 7, + 2
-MNEMONIC, COMMENT, SYMBOL = 2, 5, 8
+# the MEGA65 default palette (xmega65, 920413 and 920421), four bits a
+# channel
+RGB = ["000", "FFF", "F00", "0FF", "F0F", "0F0", "00F", "FF0",
+       "F60", "A40", "F77", "555", "888", "9F9", "99F", "BBB",
+       "E00", "F50", "FB0", "EE0", "7F0", "6E6", "0E3", "0F9",
+       "0DD", "09F", "03F", "00E", "70F", "C0F", "F0B", "F36"]
+ACCENTS = {1: 14, 2: 24, 3: 18, 4: 20, 5: 15, 6: 14}       # class: colour
 
 
-def palette_model(border, bg, fg):
-    """The documented rule: every class the foreground, but the three
-    accents where their luma is 4 or more from the background's."""
-    out = [fg] * 9
-    for cls, (colour, luma) in ((MNEMONIC, SPRING_GREEN), (SYMBOL, AMBER),
-                                (COMMENT, (border, LUMA[border]))):
-        if abs(luma - LUMA[bg]) >= 4:
-            out[cls] = colour
-    return out
+def stored(c):
+    """A colour as the colour RAM holds it: 16-31 bold + (c - 16)."""
+    return c if c < 16 else 0x40 | (c - 16)
+
+
+def apart(a, b):
+    return sum((int(x, 16) - int(y, 16)) ** 2 for x, y in zip(RGB[a], RGB[b])) > 25
+
+
+def palette_model(bg, fg):
+    """The documented rule: an accent where its squared RGB distance to
+    the background is more than 25, else (and for the other classes)
+    the foreground."""
+    return [stored(ACCENTS[k]) if k in ACCENTS and apart(ACCENTS[k], bg) else fg
+            for k in range(7)]
 
 
 def test_the_default_theme_is_the_operators_palette(emu):
-    """screen.md § The highlighting palette: on CLOUDY (fc1) mnemonics
-    spring green, symbols amber, comments the border, the rest white."""
+    """screen.md § The highlighting palette: on CLOUDY (fc1) every
+    accent is taken."""
     call(emu, "theme_init")
     call(emu, "restore_colors")
     pal = emu.cell("hl_pal")
-    assert [emu.memory[pal + k] for k in range(9)] == [1, 1, 0x47, 1, 1, 15, 1, 1, 0x42]
+    assert [emu.memory[pal + k] for k in range(7)] == \
+        [1, 14, 0x48, 0x42, 0x44, 15, 14]
 
 
 @pytest.mark.parametrize("bg", range(16))
-@pytest.mark.parametrize("border", [0, 15])
-def test_restore_colors_computes_the_palette(emu, bg, border):
+def test_restore_colors_computes_the_palette(emu, bg):
     m = emu.memory
     fg = 1 if bg != 1 else 0
-    m[emu.cell("theme_border")], m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = border, bg, fg
+    m[emu.cell("theme_bg")], m[emu.cell("theme_fg")] = bg, fg
     call(emu, "restore_colors")
     pal = emu.cell("hl_pal")
-    assert [m[pal + k] for k in range(9)] == palette_model(border, bg, fg)
+    assert [m[pal + k] for k in range(7)] == palette_model(bg, fg)
