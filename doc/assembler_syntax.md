@@ -9,7 +9,12 @@
 ```
 
 Blank lines and comment-only lines are ignored.  Everything after a
-`;` outside quotes is a comment.
+`;` outside quotes is a comment.  `//` is a comment too, but only
+after a statement — after an instruction and its operand, or after a
+directive and its arguments (`lda #1 // one`, `.org $c000 // here`),
+where the operand's parser ends at it; at the start of a statement (a
+line of its own, or after a label) it is not one: `// note` and
+`main: // note` are `;?N: bad insn`.
 
 White space between the parts is any run of spaces
 (`$20`) and tabs — `$A0`, which SHIFT+SPACE types, and `$09`, the

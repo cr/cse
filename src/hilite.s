@@ -92,7 +92,9 @@ hl_row:
         beq @comment
         cmp #SC_SLASH
         bne @nsl
-        iny                     ; `//`: a comment; a lone `/` one cell
+        iny                     ; a lone `/` one cell; `//` a comment, but
+        lda hl_kw               ;   only after the statement's first word,
+        beq @one_at             ;   as the assembler takes it (hilite.md)
         cpy hl_lim
         bcs @one_at
         jsr _hl_peek

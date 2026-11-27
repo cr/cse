@@ -898,7 +898,7 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found (PRGs 6510 20 409 B, 6502 20 141 B,
-m65 29 548 B; workspace 33 792 B on both C64 builds); open: the Code
+m65 29 553 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`
@@ -5428,6 +5428,25 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-27, operator) **m65: `//` coloured as a comment
+  where the assembler does not take it.**  The lexer's comment rule took
+  `//` anywhere; the assembler ends an operand at `//` (after an
+  instruction or a directive's arguments) but rejects it at the start of
+  a statement (`// note`, `main: // note`: `;?N: bad insn`).  The lexer
+  now takes `//` as a comment only after the statement's first word;
+  assembler_syntax.md says where `//` works (it said so for directives
+  only).  Test: test_m65_hilite.py — the model's rule,
+  `test_the_model_colours_slashes_as_the_assembler_reads_them`, a
+  `// note` source row (failed before).  Cost line: m65 +5 B; no
+  estimate was written before the code; C64 PRGs byte-identical.
+  The fix's 5 bytes exposed a Tier X race: on ROM 920421, after the
+  ESC 5 mode switch, `typed_run` stopped at `main_loop` before the
+  KERNAL had handed over the RETURN (its buffer count `$D0` still 1;
+  let run on, CSE showed exactly M65Emu's screen).  Fixed in the
+  harness: `XMega65.type_key()` runs on until the key is taken
+  (testing.md § Tier X, *Input and state*); test_m65_boot.py and
+  test_m65_d81.py type through it.
 
 - [x] (fixed 2026-11-27, operator) **The `$` listing wrote its `;`
   lines by hand.**  `list_directory` printed the header's and the

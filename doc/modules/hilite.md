@@ -57,7 +57,7 @@ ignored.  The classes are the palette's indices:
 
 | Token | Starts with | Runs to | Class |
 |---|---|---|---|
-| comment | `;`, or `//` | the text's end | 5 comment |
+| comment | `;`; or `//` after the statement's first word (where the assembler takes it, [assembler_syntax.md](../assembler_syntax.md)) | the text's end | 5 comment |
 | string | `"` | the next `"`, inclusive, or the end | 4 string |
 | number | `$`, `%` or a digit | the last letter or digit | 3 number |
 | word followed by `:` | a letter or `.` | the colon, inclusive | 1 label |
@@ -72,7 +72,9 @@ Letters are the screen codes `$01–$1A` and `$41–$5A`, digits
 (`lda`), the rest (a blank), a number (`#$01`) and a comment; `.org`
 first on a line is a directive, `.loop:` a label, `jmp main.loop`'s
 operand a symbol, `sta $d020,x`'s `x` the rest.  A one-letter symbol
-(`ldx i`) reads as a register: the rest.
+(`ldx i`) reads as a register: the rest.  `lda #1 // one` ends in a
+comment; `// note` and `main: // note`, which the assembler rejects,
+do not — their `//` is the rest, `note` the line's first word.
 
 ## Test contract
 

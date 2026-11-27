@@ -51,7 +51,7 @@ def classes(row, start=0):
             out += [DEFAULT] * (y - s)
             break
         c = row[y]
-        if c == 0x3B or (c == 0x2F and y + 1 < n and row[y + 1] == 0x2F):
+        if c == 0x3B or (c == 0x2F and kw and y + 1 < n and row[y + 1] == 0x2F):
             out += [COMMENT] * (n - s)
             break
         if c == 0x22:
@@ -126,6 +126,7 @@ SOURCE = (b"main:\xa0lda #$01\xa0; a comment\r"
           b"\xa0jmp main.loop\r"
           b"\xa0lda msg,y\xa0; sym, reg\r"
           b"\xa0lda #<$2233\xa0+ #>msg\r"
+          b"\xa0// note\r"
           b"\xa0lda #%1010+3*(4)\r"
           b"\xa0\"unclosed\r")
 
@@ -144,6 +145,18 @@ def test_the_model_reads_the_example_as_documented():
             0x23, 0x24, 0x30, 0x31, 0x20, 0x3B, 0x20, 0x07, 0x0F]
     assert classes(text) == ([LABEL] * 5 + [DEFAULT] + [KEYWORD] * 3 + [DEFAULT]
                              + [NUMBER] * 4 + [DEFAULT] + [COMMENT] * 4)
+
+
+def test_the_model_colours_slashes_as_the_assembler_reads_them():
+    """assembler_syntax.md: `//` is a comment after the statement's
+    first word only; `// note` at a statement's start is two `/` and
+    a first word."""
+    after = [0x0C, 0x04, 0x01, 0x20, 0x2F, 0x2F, 0x20, 0x0F]         # lda // o
+    assert classes(after) == [KEYWORD] * 3 + [DEFAULT] + [COMMENT] * 4
+    alone = [0x2F, 0x2F, 0x20, 0x0E, 0x0F]                           # // no
+    assert classes(alone) == [DEFAULT] * 3 + [KEYWORD] * 2
+    label = [0x01, 0x3A, 0x20, 0x2F, 0x2F, 0x20, 0x0E, 0x0F]         # a: // no
+    assert classes(label) == [LABEL] * 2 + [DEFAULT] * 4 + [KEYWORD] * 2
 
 
 def test_the_model_joins_a_prefix_to_its_token():
@@ -166,7 +179,7 @@ def test_the_model_reads_symbols_and_registers():
 def test_typing_recolours_the_row(s):
     load_source(s, SOURCE)
     edit(s)
-    s.keys(b"\x11" * 9)                            # to the last line
+    s.keys(b"\x11" * 10)                           # to the last line
     s.keys(b"\xa0rts ;x")
     check_rows(s, range(s.v("scr_ed_rows")))
 
