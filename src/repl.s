@@ -2736,8 +2736,8 @@ brk_at_cur:
 
 ; ═══════════════════════════════════════════════════════════
 ; dot_assemble — assemble the instruction at rp_ptr (its mnemonic) to
-; rp_addr.  asm_line reads it where it stands in line_buf, to the end,
-; a `;` or `//`, and evaluates the operand itself — as the source
+; rp_addr.  asm_line reads it where it stands in line_buf, to the end
+; or a `;`, and evaluates the operand itself — as the source
 ; assembler's lines are read — so `*` is this address, `asl a` the
 ; accumulator form (an `a` label warned of), an expression error its
 ; own tag (repl.md § Error tag dispatch).  asm_pass = 1: one pass, an

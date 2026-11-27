@@ -75,7 +75,6 @@ CASES = [
     ("",               IMP,   0x00, 0x00),  # empty
     ("   ",            IMP,   0x00, 0x00),  # whitespace only
     ("; comment",      IMP,   0x00, 0x00),  # semicolon comment
-    ("// comment",     IMP,   0x00, 0x00),  # double-slash comment
     ("#",              IMP,   0x00, 0x00),  # bare '#' → IMP (not IMM)
     # "# $FF" has '#' then space then '$FF': asm_skip_ws after '#'
     # brings us to '$FF', so this IS IMM — tested below.
@@ -83,7 +82,6 @@ CASES = [
     # ── ACC ──────────────────────────────────────────────────────────────────
     ("A",              ACC,   0x00, 0x00),
     ("A ; comment",    ACC,   0x00, 0x00),
-    ("A // end",       ACC,   0x00, 0x00),
     ("A #ann",         ACC,   0x00, 0x00),  # trailing '#' = end
     # $A0 (SHIFT+SPACE, the tab) is whitespace everywhere a space is
     ("\xa0A",          ACC,   0x00, 0x00),
@@ -189,6 +187,8 @@ ERROR_CASES = [
     "$42,Z",       # unknown register
     "$1234,Z",     # unknown register
     "$GG",         # bad hex digit
+    "// comment",  # // is no comment (assembler_syntax.md): no operand
+    "A // end",    #   after A neither
 ]
 
 

@@ -522,8 +522,8 @@ Symbols from the last `a` are available: the symbol table persists
 after an assembly until the next `a` clears it.
 
 `dot_assemble` hands `asm_line` the instruction where it stands in
-`line_buf` — from the mnemonic to the end of the line, a `;` or a
-`//` — with `asm_pc` = `asm_out` = `cur_addr` and `asm_pass` = 1 (one
+`line_buf` — from the mnemonic to the end of the line or a `;` — with
+`asm_pc` = `asm_out` = `cur_addr` and `asm_pass` = 1 (one
 pass: an undefined symbol is an error, never pass 0's stand-in).
 `asm_line` reads it as it reads a source line
 ([asm_line.md § Mnemonic word](asm_line.md#mnemonic-word), the

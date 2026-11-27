@@ -1768,12 +1768,20 @@ class TestDirectiveEnd:
         assert errors == 1
 
     @pytest.mark.parametrize("src", [
-        ".org $c000 ; origin\n.db 1, 2 ; bytes\n.db 3 // c\n.dw 4  \n rts",
+        ".org $c000 ; origin\n.db 1, 2 ; bytes\n.db 3 ;c\n.dw 4  \n rts",
         ".cpu 6502 ; set\n.const k 5 ; k\n.org $c000\n.res 2 ; gap\n"
-        '.align 2 // a\n.str "ab" ; s\n.bas ; stub\n rts'])
+        '.align 2 ; a\n.str "ab" ; s\n.bas ; stub\n rts'])
     def test_comments_after_a_directive_are_fine(self, as_syms, src):
         errors, _, _ = _run_mem(as_syms, src)
         assert errors == 0
+
+    @pytest.mark.parametrize("src", [".org $c000 // c\n rts", ".align 2 // a\n rts",
+                                     ".cpu 6502 // c\n rts", "// note\n rts",
+                                     "main: // note\n rts", " lda #1 // c\n rts"])
+    def test_double_slash_is_no_comment(self, as_syms, src):
+        """assembler_syntax.md: `;` is the only comment marker."""
+        errors, _, _ = _run_mem(as_syms, src)
+        assert errors == 1
 
 
 @pytest.mark.parametrize("src", [".org $c000\n.res nosuch", ".org $c000\n.align nosuch",

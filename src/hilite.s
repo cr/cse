@@ -36,7 +36,6 @@ SC_QUOTE  = $22
 SC_DOLLAR = $24
 SC_PCT    = $25
 SC_DOT    = $2E
-SC_SLASH  = $2F
 SC_COLON  = $3A
 SC_SEMI   = $3B
 
@@ -90,18 +89,7 @@ hl_row:
         bne @one_at             ; always
 @nsp:   cmp #SC_SEMI
         beq @comment
-        cmp #SC_SLASH
-        bne @nsl
-        iny                     ; a lone `/` one cell; `//` a comment, but
-        lda hl_kw               ;   only after the statement's first word,
-        beq @one_at             ;   as the assembler takes it (hilite.md)
-        cpy hl_lim
-        bcs @one_at
-        jsr _hl_peek
-        cmp #SC_SLASH
-        beq @comment
-        bne @one_at             ; always
-@nsl:   cmp #SC_QUOTE
+        cmp #SC_QUOTE
         beq @string
         cmp #SC_DOLLAR
         beq @number

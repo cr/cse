@@ -828,14 +828,14 @@ class TestImpliedAndWordEnd:
 
     @pytest.mark.parametrize("source", [
         "RTS GARBAGE", "NOP $1234", "NOP 1", "INX #1", "CLC (", "BRK X",
-        "INXY", "LDA4 #1", "NOPX", "RTS1", "LDA#1", "DEX,"])
+        "INXY", "LDA4 #1", "NOPX", "RTS1", "LDA#1", "DEX,", "RTS // done"])
     def test_refused(self, asm_syms, source):
         got, err, _ = R.run_asm(asm_syms, source, 2)
         assert got is None and err == 0, f"{source!r} → {got!r}"
 
     @pytest.mark.parametrize("source,expected", [
         ("NOP", b"\xea"), ("NOP ", b"\xea"), ("NOP ;c", b"\xea"),
-        ("NOP;c", b"\xea"), ("RTS // done", b"\x60"),
+        ("NOP;c", b"\xea"),
         # a tab ends the word as a space does: $A0, and the MEGA65's TAB $09
         ("NOP\xa0", b"\xea"), ("NOP\x09", b"\xea"), ("LDA\xa0#1", b"\xa9\x01"),
         ("LDA\x09#1", b"\xa9\x01"), ("LDA\x09\xa0 #\x091", b"\xa9\x01"),
@@ -889,16 +889,12 @@ class TestImmediateRange:
         assert got is None and err == 1, f"{source!r} → {got!r}"
 
 
-# ── `//` comment after an operand (addr_mode.md § Caveats) ──────────────────
+# ── `//` is no comment (assembler_syntax.md): after an operand an error ─────
 
-@pytest.mark.parametrize("source,expected", [
-    ("LDA #1 // C", bytes([0xA9, 0x01])),
-    ("STA $D020 // BORDER", bytes([0x8D, 0x20, 0xD0])),
-    ("LDA $10,X//X", bytes([0xB5, 0x10])),
-])
-def test_double_slash_comment(asm_syms, source, expected):
-    got, _, _ = R.run_asm(asm_syms, source, 2)
-    assert got == expected
+@pytest.mark.parametrize("source", ["LDA #1 // C", "STA $D020 // BORDER", "LDA $10,X//X"])
+def test_double_slash_is_no_comment(asm_syms, source):
+    got, err, _ = R.run_asm(asm_syms, source, 2)
+    assert got is None, f"{source!r} -> {got!r}"
 
 
 # ─── Bit-op mnemonics: the digit suffix (asm_line.md § Mnemonic word) ────────

@@ -349,9 +349,7 @@ OP_SHR = 8
         bne @done_clc
         ldy #OP_SHL
         bne @bin
-@div:   cmp (expr_ptr),y        ; '//' starts a comment: not a divide
-        beq @done_clc
-        ldy #OP_DIV
+@div:   ldy #OP_DIV
         bne @bin
 @mul:   ldy #OP_MUL
 @bin:   jsr _ex_binop

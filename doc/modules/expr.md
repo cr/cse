@@ -328,8 +328,7 @@ caller's contract tier.
 | `1 + 1` | 2 | NUL (offset 5, fully consumed) |
 | `1 x` | 1 | `'x'` (offset 2 — space consumed by `parse_mul::skip_sp`) |
 | `1,2` | 1 | `','` (offset 1 — `,` is not a recognised operator) |
-| `42;cmt` | 42 | `';'` (offset 2) |
-| `1 // c` | 1 | the first `'/'` (offset 2 — `//` starts a comment, it is not a divide) |
+| `42;cmt` | 42 | `';'` (offset 2) — `;` is the comment; `1 // c` is no stop but an error, the second `/` a divisor that is not one |
 
 **Greediness.**  The parser is greedy within each grammar production:
 `parse_expr`, `parse_add`, and `parse_mul` each call `skip_sp`

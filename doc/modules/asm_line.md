@@ -279,7 +279,7 @@ multi-mode:
 
 | Zone | Mode | Examples |
 |------|------|---------|
-| A | Implied — the operand must be empty (end of line, `;` or `//` comment), else `;?syntax` | BRK, CLC, DEX, NOP, RTS; on m65 also TAZ, MAP, EOM, … |
+| A | Implied — the operand must be empty (end of line or a `;` comment), else `;?syntax` | BRK, CLC, DEX, NOP, RTS; on m65 also TAZ, MAP, EOM, … |
 | B | Branch (REL; REL16 on `MEGA_SUPPORT`, where zone B is a range of profiles: `REL`, `REL` + `REL16`, `REL16` only) | BCC, BEQ, BNE, BPL, …; on m65 also BRA, BSR |
 | D | Bit-op ZP (RMB/SMB): the digit suffix is the bit | RMB0–7, SMB0–7 |
 | E | Bit-op ZP,REL (BBR/BBS): the digit is the bit, then a branch target as zone B (`REL` only) | BBR0–7, BBS0–7 |

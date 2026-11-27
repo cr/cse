@@ -51,7 +51,7 @@ def classes(row, start=0):
             out += [DEFAULT] * (y - s)
             break
         c = row[y]
-        if c == 0x3B or (c == 0x2F and kw and y + 1 < n and row[y + 1] == 0x2F):
+        if c == 0x3B:
             out += [COMMENT] * (n - s)
             break
         if c == 0x22:
@@ -148,15 +148,12 @@ def test_the_model_reads_the_example_as_documented():
 
 
 def test_the_model_colours_slashes_as_the_assembler_reads_them():
-    """assembler_syntax.md: `//` is a comment after the statement's
-    first word only; `// note` at a statement's start is two `/` and
-    a first word."""
-    after = [0x0C, 0x04, 0x01, 0x20, 0x2F, 0x2F, 0x20, 0x0F]         # lda // o
-    assert classes(after) == [KEYWORD] * 3 + [DEFAULT] + [COMMENT] * 4
+    """assembler_syntax.md: `;` is the only comment; `//` is two `/`,
+    the rest, wherever it stands."""
+    after = [0x0C, 0x04, 0x01, 0x20, 0x2F, 0x2F, 0x20, 0x0F, 0x0E]   # lda // on
+    assert classes(after) == [KEYWORD] * 3 + [DEFAULT] * 4 + [SYMBOL] * 2
     alone = [0x2F, 0x2F, 0x20, 0x0E, 0x0F]                           # // no
     assert classes(alone) == [DEFAULT] * 3 + [KEYWORD] * 2
-    label = [0x01, 0x3A, 0x20, 0x2F, 0x2F, 0x20, 0x0E, 0x0F]         # a: // no
-    assert classes(label) == [LABEL] * 2 + [DEFAULT] * 4 + [KEYWORD] * 2
 
 
 def test_the_model_joins_a_prefix_to_its_token():

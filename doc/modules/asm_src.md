@@ -353,7 +353,7 @@ same index of `_dir_lo`/`_dir_hi` is entered by the RTS trick; it
 returns to `process_line`.  An unknown word is `bad insn`
 (`_bad_insn_err`).  On pass 1, when the handler reported nothing
 (`asm_errors` unchanged, `_dir_errs`), `process_line` checks the line's
-end at `expr_ptr`: whitespace, then NUL, CR, LF, `;` or `//`, else
+end at `expr_ptr`: whitespace, then NUL, CR, LF or `;`, else
 `bad val` — so a handler leaves `expr_ptr` just past what it read
 (`set_cpu` past the name, `emit_bas` past the string and its quote).
 Adding a directive means adding its name to `_dir_names` and its handler

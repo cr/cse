@@ -897,8 +897,8 @@ lexing at 40 MHz; `dasm_insn` and the asm/dasm speed goldens untouched.
 **Status (2026-11-26):** A1, A2, B1–B9, C, D, E, F, G, H done, and
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
-and the seven bugs its sweep found (PRGs 6510 20 409 B, 6502 20 141 B,
-m65 29 553 B; workspace 33 792 B on both C64 builds); open: the Code
+and the seven bugs its sweep found (PRGs 6510 20 376 B, 6502 20 108 B,
+m65 29 496 B; workspace 33 792 B on both C64 builds); open: the Code
 Review round of Phase H's colour code (§ Next), A3
 (further landings, a routine at a time), a VICE / hardware walk of the
 v1.1 keys and commands (B9 seen on the device), the merge of `dev`
@@ -5428,6 +5428,24 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (2026-11-27, operator) **`//` dropped as a comment, everywhere.**
+  "Drop // support everywhere … `;` is the standard in all of assembly
+  world."  `//` had worked only where the operand's parser ended at it
+  (after an instruction or a directive's arguments), never at a
+  statement's start — confusing, and no source relies on it.  Gone
+  from `parse_mul` (the `//` stop), `_au_is_end` (with its lookahead
+  and the A save it needed), `asm_line`'s zone A, `process_line`'s
+  directive end, and the highlighter's comment rule: `//` is now two
+  `/` — in an operand an expression error, at a statement's start
+  `bad insn`, in the highlighter the rest.  Docs: assembler_syntax.md,
+  addr_mode.md, asm_line.md, asm_src.md, expr.md, hilite.md, repl.md,
+  optimization.md § 31.  Tests: the `//` cases of test_expr.py,
+  test_addr_mode.py, test_asm_line.py, test_asm_src.py and
+  test_m65_hilite.py turned into errors and plain `/` (failed before).
+  Cost line: 6510 20 409 → 20 376 B, 6502 20 141 → 20 108 B (−33
+  each), m65 29 553 → 29 496 B (−57, the highlighter's rule too);
+  no estimate was written before the code.  C64 hashes re-recorded.
 
 - [x] (fixed 2026-11-27, operator) **m65: `//` coloured as a comment
   where the assembler does not take it.**  The lexer's comment rule took

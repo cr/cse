@@ -873,8 +873,9 @@ predicate returns C=0.
 ; Net: -6 bytes
 ```
 
-Used in: `addr_mode.s` — `_au_is_end` preserves A when returning C=0,
-eliminating 4 reload instructions.
+Used in: `addr_mode.s` — `_au_is_end` preserved A when returning C=0,
+eliminating 4 reload instructions; since `//` was dropped (2026-11-27)
+it has no lookahead, and keeps A on every path.
 
 ### 32. Chain 16-bit adds to skip intermediate store
 

@@ -637,15 +637,10 @@ _asm_line_core:
         bne @not_a
 
 ; ── Zone A: implied — the operand must be empty ──────────────────────────────
-; End of line, ';' or '//' comment (whitespace already skipped, Y=0).
+; End of line or a ';' comment (whitespace already skipped, Y=0).
         lda (asm_ptr),y
         beq @a_ok
         cmp #';'
-        beq @a_ok
-        cmp #'/'
-        bne @err
-        iny
-        cmp (asm_ptr),y         ; '//'?
         bne @err
 @a_ok:  lda asm_base
         jmp _asm_emit           ; tail call: C = 0

@@ -9,12 +9,11 @@
 ```
 
 Blank lines and comment-only lines are ignored.  Everything after a
-`;` outside quotes is a comment.  `//` is a comment too, but only
-after a statement — after an instruction and its operand, or after a
-directive and its arguments (`lda #1 // one`, `.org $c000 // here`),
-where the operand's parser ends at it; at the start of a statement (a
-line of its own, or after a label) it is not one: `// note` and
-`main: // note` are `;?N: bad insn`.
+`;` outside quotes is a comment — the only comment marker, anywhere
+on a line.  `//` is not one: in an operand the second `/` is a divide
+without its divisor (`lda #1 // one` is an expression error), at the
+start of a statement it is no mnemonic (`// note`: `;?N: bad insn`).
+(Dropped 2026-11-27: `//` had worked after an operand only.)
 
 White space between the parts is any run of spaces
 (`$20`) and tabs — `$A0`, which SHIFT+SPACE types, and `$09`, the
@@ -234,7 +233,7 @@ A directive is the whole word after the dot and must be one of the
 names below exactly, followed by whitespace, a `;` comment or the end
 of the line; anything else (`.oops`, `.co`, `.dbx`) is
 `;?N: bad insn`.  Its arguments end the line: after them only
-whitespace, a `;` or `//` comment may follow — `.db 1 2`, `.org $c000
+whitespace and a `;` comment may follow — `.db 1 2`, `.org $c000
 junk`, `.cpu 6502 x` are `;?N: bad val`, the line laid out as far as
 it was read.  A string (`.db`, `.str`, `.scr`, `.bas`) without its
 closing quote is `;?N: exp "`.

@@ -7,7 +7,7 @@
 ; labels, * (PC), and arithmetic expressions.
 ;
 ; Whitespace (space $20, tab $A0) is tolerated between tokens.
-; End-of-expression: null ($00), CR ($0D), LF ($0A), ';', '//'.
+; End-of-expression: null ($00), CR ($0D), LF ($0A), ';'.
 ; '#' terminates when it appears after the operand; at the start of the
 ; argument it is the IMM prefix ('#$nn', '# 5') – a '#' followed only by
 ; whitespace and an end mark is a comment → IMP.
@@ -66,7 +66,6 @@ SC_HASH = $23   ; '#'  (IMM prefix / trailing comment start)
 SC_LPAR = $28   ; '('
 SC_RPAR = $29   ; ')'
 SC_COMM = $2C   ; ','
-SC_SLASH= $2F   ; '/'
 SC_SEMI = $3B   ; ';'
 
 ; The mode indices are cpu_set.inc's MODE_* (ALL_MODES order).  MODE_REL
@@ -123,7 +122,7 @@ asm_skip_ws:
 
 ; ─── _au_ws_end / _au_is_end ─────────────────────────────────────────────────
 ; _au_is_end: is A (N/Z from it) an end of the expression — NUL, LF, CR,
-; ';', '//'?  C=1 yes, C=0 no (A kept).  Y, X kept.
+; ';'?  C=1 yes, C=0 no.  A, X, Y kept.
 ; '#' is NOT tested here; it is handled separately in _au_check_end and
 ; at the start of mode_parse (where it is the IMM prefix).
 _au_next_end:
@@ -138,20 +137,13 @@ _au_is_end:
         beq @yes
         cmp #SC_SEMI            ; ';'
         beq @yes
-        cmp #SC_SLASH           ; '/' – a comment if '/' follows
-        bne @no
-        iny
-        cmp (asm_ptr),y
-        beq @yes_d              ; '//'
-        dey
-@no:    clc
+        clc
         rts
-@yes_d: dey
 @yes:   sec
         rts
 
 ; ─── _au_check_end ───────────────────────────────────────────────────────────
-; Skip whitespace, then require end-of-expression (null, LF, CR, ';', '//', '#').
+; Skip whitespace, then require end-of-expression (null, LF, CR, ';', '#').
 ; Jumps to asm_syntax_error if any other (non-comment) character follows.
 ; Ends every successfully-parsed operand: X (the mode) kept.
 _au_rpar_end:
@@ -316,7 +308,7 @@ mode_parse:
         jsr _au_commit          ; 'A' at (asm_ptr),0
         iny
         lda (asm_ptr),y         ; Y=1: char after 'A' (Z set for NUL)
-        jsr _au_is_end          ; NUL, CR, LF, ';', '//' (A kept if not)
+        jsr _au_is_end          ; NUL, CR, LF, ';' (A kept)
         bcs @is_acc
         jsr io_is_blank         ; space, $A0, $09
         beq @is_acc

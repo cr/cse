@@ -1111,7 +1111,7 @@ BASIC_REM = $8F
         sta _dir_errs
         jsr process_directive
         ; The directive's arguments end the line (pass 1, when it said
-        ; nothing itself): whitespace, then the end, `;` or `//` —
+        ; nothing itself): whitespace, then the end or `;` —
         ; else `bad val` (assembler_syntax.md § Directives).
         lda asm_pass
         beq @rts
@@ -1127,12 +1127,6 @@ BASIC_REM = $8F
         beq @rts
         cmp #';'
         beq @rts
-        cmp #'/'
-        bne @dir_bad
-        iny                     ; (Y = 0)
-        cmp (expr_ptr),y
-        beq @rts                ; `//`
-@dir_bad:
         jmp _bad_val_err
 
 ; ── 3. Instruction ─────────────────────────────────────────────────────────

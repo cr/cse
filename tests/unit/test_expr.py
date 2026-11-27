@@ -314,6 +314,8 @@ NEGATIVE = [
 ]
 
 NEGATIVE_ANY = [
+    ("1 // c",  False, "// is no comment: the second / a divisor that is not one (assembler_syntax.md)"),
+    ("8//2",    False, "// right after a value: a divide by nothing"),
     ("$10++$20",        False, "double operator"),
     ("()",              False, "empty parens"),
 ]
@@ -625,8 +627,6 @@ class TestStopContract:
         ("$10 ",        0x0010, 4,  "hex + trailing space → consumed to NUL"),
         ("42)",         42,     2,  "unmatched ')' stops parsing"),
         ("1 1",         0x0001, 2,  "second operand without operator stops there"),
-        ("1 // c",      0x0001, 2,  "// is a comment, not a divide"),
-        ("8//2",        0x0008, 1,  "// right after a value"),
         ("8/2",         0x0004, 3,  "single / still divides"),
     ]
 
