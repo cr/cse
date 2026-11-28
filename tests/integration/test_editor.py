@@ -686,7 +686,7 @@ class C64Ed(Ed):
         test_gap_buffer.py's; read_back stops at 10 000 bytes)."""
         e, m = self.emu, self.emu.memory
         w = lambda name: m[e.sym(name)] | m[e.sym(name) + 1] << 8     # noqa: E731
-        return bytes(m[w("buf_base"):w("gap_lo")]) + bytes(m[w("gap_hi"):e.sym("__CODE_RUN__")])
+        return bytes(m[w("buf_base"):w("gap_lo")]) + bytes(m[w("gap_hi"):e.sym("__BORDER_RUN__")])
 
     def cell(self, name):
         return self.emu.memory[self.emu.sym(name)]
@@ -753,7 +753,7 @@ class TestClipboardFullBuffer:
         ed = C64Ed(cse_prg)
         e, m = ed.emu, ed.emu.memory
         ed.load(b"AA")
-        floor, end = e.sym("__BUF_FLOOR__"), e.sym("__CODE_RUN__")
+        floor, end = e.sym("__BUF_FLOOR__"), e.sym("__BORDER_RUN__")
         base = floor + 0x100
         post = b"EF"
         lo = end - len(post)
@@ -827,7 +827,7 @@ class TestUndoAcrossTheRepl:
     def text(s):
         e, m = s.e, s.e.memory
         return bytes(m[s.w("buf_base"):s.w("gap_lo")]) + \
-            bytes(m[s.w("gap_hi"):e.sym("__CODE_RUN__")])
+            bytes(m[s.w("gap_hi"):e.sym("__BORDER_RUN__")])
 
     def test_leaving_the_editor_keeps_the_undo(self, session):
         s = session

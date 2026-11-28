@@ -52,8 +52,8 @@ Hypervisor's
 ([platform_layer.md § Constants](../platform_layer.md#constants)),
 zp (`stub_cold_target`, the cold target's cell), the KERNAL's
 `CHROUT`, and `src/m45_ops.inc`; plus the
-linker-supplied symbols — c64: `__CODE_LOAD__`, `__CODE_RUN__`,
-`__CODE_SIZE__`, `__RODATA_SIZE__`, `__BSS_RUN__`, `__BSS_SIZE__`,
+linker-supplied symbols — c64: `__BORDER_LOAD__`, `__BORDER_RUN__`,
+`__BORDER_SIZE__`, `__CODE_SIZE__`, `__RODATA_SIZE__`, `__BSS_RUN__`, `__BSS_SIZE__`,
 `__KDATA_LOAD__`, `__KDATA_RUN__`, `__KDATA_SIZE__`,
 `__KCODE_LOAD__`, `__KCODE_RUN__`, `__KCODE_SIZE__`; m65:
 `__CODE_LOAD__`, `__CODE_RUN__`, `__CODE_SIZE__`, `__RODATA_SIZE__`,

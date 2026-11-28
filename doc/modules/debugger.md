@@ -110,6 +110,10 @@ write CSE's; last the program's `SYSFLAGS` (`um_sysflags`)
 Every offset derives from `FRAME_DEPTH`.
 
 ### return_to_userland
+On c64 `return_to_userland`, `restore_userland_state` (`_rtu_body`),
+`save_userland_state` and `brk_stub` are in the `BORDER` segment
+below `$A000`: they run while the program's `$01` is live
+([build_system.md § Main build pipeline](../build_system.md#main-build-pipeline)).
 **In:** `brk_pc`, `reg_a/x/y/p`, `reg_sp` = the state to install;
 live ZP is the kernel's.
 **Out:** does not return — as `restore_userland_state`, but first

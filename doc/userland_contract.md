@@ -635,6 +635,16 @@ then an IRQ in that window will execute random ROM bytes (or RAM
 bytes from the user's handler that doesn't know to bank).  This is
 not recoverable by CSE; warm start or hardware reset required.
 
+**BASIC ROM may be banked in.**  A program may set `$01` to `$37`
+(the C64's stock value — `lda #$37 / sta $01 / rts` is a common way
+to end) or any value with LORAM and HIRAM set: the code CSE runs
+while the program's `$01` is live — the break's entry and capture,
+the resume's last steps, `brk_stub` — lies below `$A000` (the
+`BORDER` segment, [build_system.md § Main build pipeline](build_system.md#main-build-pipeline)),
+where no ROM can cover it.  A break, a clean exit and a resume work
+under BASIC ROM as under RAM; the rest of CSE runs once
+`restore_kernel_zp` has put `$36` back.
+
 The rule of thumb: **changes to the IRQ/NMI vectors and to kernal
 banking are individually safe but combined dangerously**.  The
 kernel's invariant is "vectors at $FFFE/$FFFA always point at code

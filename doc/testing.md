@@ -20,7 +20,7 @@ closure contains only strictly lower-layer modules (plus acyclic
 forward intra-layer edges — see
 [architecture.md § Dependency Rules](architecture.md#dependency-rules)).
 Link a bundle of [module + closure] with a minimal stub for
-linker scaffolding (`__CODE_RUN__`, test entry point, BSS buffers),
+linker scaffolding (`__BORDER_RUN__`, test entry point, BSS buffers),
 and exercise via bare `py65.MPU` — no KERNAL ROM, no BASIC header,
 no loader, no interrupt vectors.
 
@@ -2198,8 +2198,8 @@ get their own small binary.
 | `asm_src` (`as_syms`) | asm_core's modules (mn7 set) + asm_src; cse_io's own output (`io_putc`, `io_utoa`, …) writes the bundle's screen | `asm_src_test_stub.s` (source reader, `newline` and `log_*` mocks); `dev/asm_src_test.cfg` | test_asm_src |
 | `dasm` (`dasm_syms`, `dasm_bundle(config)`) | zp, dasm, dasm_tables, mem | `dasm_test_stub.s` (linker scaffolding only); the `45gs02` variant links with `dev/m65_test.cfg` | test_dasm, test_dasm_m65 |
 | `log` (`log_syms`) | zp, strings, cse_io, screen, log | `cse_io_test_stub.s` (shared `kplot_stub`) | test_log |
-| `mem` (`mem_syms`) | zp, mem | (none; `__CODE_RUN__` via `ld65 -D`) | test_mem |
-| `gap_buffer` (`gb_syms`) | zp, strings, mem, symtab, gap_buffer | (none; `__CODE_RUN__`, `__BUF_FLOOR__` via `ld65 -D`) | test_gap_buffer |
+| `mem` (`mem_syms`) | zp, mem | (none; `__BORDER_RUN__` via `ld65 -D`) | test_mem |
+| `gap_buffer` (`gb_syms`) | zp, strings, mem, symtab, gap_buffer | (none; `__BORDER_RUN__`, `__BUF_FLOOR__` via `ld65 -D`) | test_gap_buffer |
 
 Every bundle links with `dev/test.cfg` (ZP at `$0000`, the rest at
 `$4000`) unless the table names another config, is assembled with
@@ -2239,7 +2239,7 @@ genuinely separate subsystem.
 #### Shared slim mocks
 
 The stubs listed in the tables above are almost all pure linker
-scaffolding (`__CODE_RUN__`, BSS buffers, test entry points) — no
+scaffolding (`__BORDER_RUN__`, BSS buffers, test entry points) — no
 behavioural substitution for real modules.  One exception is
 sanctioned: **`cse_io_test_stub.s` exposes `kplot_stub`, a short
 functional replacement for KERNAL `$FFF0` (PLOT)** using cse_io's

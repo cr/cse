@@ -4,7 +4,7 @@
 ; ZP variables provided by zp.s (linked into the test binary).
 
         .export test_define, test_lookup, test_clear
-        .export __CODE_RUN__    : absolute = $4000
+        .export __BORDER_RUN__    : absolute = $4000
 
         .import sym_define, sym_lookup, sym_clear
 

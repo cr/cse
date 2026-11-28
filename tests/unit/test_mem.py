@@ -22,7 +22,7 @@ All 9 entry points + the 2 BSS buffers + the 2 exported constants:
 
     cse_start / cse_end / cse_zp_end
         Segment-query accessors; A/X cross-checked against the
-        linker-exported `__CODE_RUN__` / `__ZP_LAST__` values and the
+        linker-exported `__BORDER_RUN__` / `__ZP_LAST__` values and the
         hardcoded $D000 HIMEM.
 
     userland_zp_buf / kernel_zp_buf      (BSS, verified via save/restore)
@@ -39,9 +39,9 @@ on C64Emu, which models the port (TestHardwareOnlyContract, Tier I).
 Bundle
 ------
 `zp.s + mem.s` (see conftest._MEM_SOURCES).  No stub — mem.s is a
-zp-only leaf and needs only the linker-provided `__CODE_RUN__` and
-`__ZP_LAST__` symbols (test.cfg doesn't auto-define `__CODE_RUN__`,
-so conftest passes `-D __CODE_RUN__=$4000` to ld65).
+zp-only leaf and needs only the linker-provided `__BORDER_RUN__` and
+`__ZP_LAST__` symbols (test.cfg doesn't auto-define `__BORDER_RUN__`,
+so conftest passes `-D __BORDER_RUN__=$4000` to ld65).
 """
 
 import pytest

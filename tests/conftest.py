@@ -610,7 +610,7 @@ def dasm_syms():
 # ── mem test binary ──────────────────────────────────────────────────────────
 #
 # Links: zp.s + mem.s.  No stub needed — mem.s has no external code
-# dependencies (just the linker-provided __ZP_LAST__ and __CODE_RUN__
+# dependencies (just the linker-provided __ZP_LAST__ and __BORDER_RUN__
 # symbols plus the `kernal_out` ZP byte from zp.s).
 
 _MEM_SOURCES = [
@@ -618,10 +618,10 @@ _MEM_SOURCES = [
     SRC / "mem.s",
 ]
 
-# mem.s imports __CODE_RUN__ from the production link config; test.cfg
+# mem.s imports __BORDER_RUN__ from the production link config; test.cfg
 # doesn't generate it, so a placeholder is defined for cse_start.
 _MEM = Bundle("mem_test", _MEM_SOURCES, PROD_DEFS["6510"], tag="mem",
-              ca65=["-t", "c64"], ld65=["-D", "__CODE_RUN__=$4000"])
+              ca65=["-t", "c64"], ld65=["-D", "__BORDER_RUN__=$4000"])
 
 
 class MemSymbols:
@@ -651,7 +651,7 @@ class MemSymbols:
         self.kernal_out = s["kernal_out"]
 
         # Linker-defined segments (for assertions about cse_start/end)
-        self.code_run = s["__CODE_RUN__"]
+        self.code_run = s["__BORDER_RUN__"]
         self.zp_last  = s["__ZP_LAST__"]
 
         # _zp_end_val is a local RODATA byte but we can read it via the
@@ -749,7 +749,7 @@ def log_syms():
 # ── gap_buffer test bundle ──────────────────────────────────────────────────
 #
 # Links: zp + strings + mem + symtab + gap_buffer.  No stub file —
-# the bundle is pure source + linker-provided __CODE_RUN__ /
+# the bundle is pure source + linker-provided __BORDER_RUN__ /
 # __BUF_FLOOR__ (passed via ld65 -D).  gap_buffer.s is a pure
 # L3 data-structure module (no KERNAL calls, no screen RAM, no
 # BRK vectors); the mem + symtab modules come along because
@@ -766,13 +766,13 @@ _GB_SOURCES = [
     SRC / "gap_buffer.s",
 ]
 
-# gap_buffer.s defines BUF_END := __CODE_RUN__ and BUF_FLOOR :=
+# gap_buffer.s defines BUF_END := __BORDER_RUN__ and BUF_FLOOR :=
 # __BUF_FLOOR__.  Production-representative values: CODE_RUN at the
 # $4000 test code area (leaving $1500..$3FFF as workspace), BUF_FLOOR
 # at $1500.
 _GB = Bundle("gap_buffer_test", _GB_SOURCES, PROD_DEFS["6510"], tag="gb",
              ca65=["-t", "c64"],
-             ld65=["-D", "__CODE_RUN__=$4000", "-D", "__BUF_FLOOR__=$1500"])
+             ld65=["-D", "__BORDER_RUN__=$4000", "-D", "__BUF_FLOOR__=$1500"])
 
 
 class GapBufferSymbols:
@@ -818,7 +818,7 @@ class GapBufferSymbols:
         self.ed_top_ptr         = s["ed_top_ptr"]
 
         # Linker-provided workspace bounds
-        self.BUF_END   = s["__CODE_RUN__"]
+        self.BUF_END   = s["__BORDER_RUN__"]
         self.BUF_FLOOR = s["__BUF_FLOOR__"]
 
         # From symtab.s — needed to verify define_ws_syms /

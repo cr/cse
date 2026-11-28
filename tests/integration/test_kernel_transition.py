@@ -262,7 +262,7 @@ def test_cold_init_terminal_state(session):
     assert lookup("s_workstart") == 0x0800
     assert lookup("s_workend") == (s.w("buf_base") - 1) & 0xFFFF
     s.call("cse_start")
-    end = (e.a | e.x << 8) & 0xFF00                     # __CODE_RUN__'s page
+    end = (e.a | e.x << 8) & 0xFF00                     # __BORDER_RUN__'s page
     nonzero = [hex(a) for a in range(0x0800, end) if e.memory.ram[a]]
     assert nonzero == [], f"free workspace not cleared: {nonzero[:8]}"
 
@@ -326,6 +326,42 @@ def test_the_users_zero_page_survives_a_break_and_a_resume(session):
     assert s.v("dbg_reason") == DBG_RTS
     got = {a: e.memory[0x3100 + a] for a in range(0x02, 0x80) if e.memory[0x3100 + a] != a ^ 0x57}
     assert not got, f"the program's ZP changed: {got}"
+
+
+class TestBasicRomBankedIn:
+    """userland_contract.md § 5.3: a program may set $01 = $37 (BASIC ROM
+    in); the border's code lies below $A000 (build_system.md § Main
+    build), so a break, a clean exit and a resume work under it."""
+
+    def _prog(self, s, tail):
+        for i, b in enumerate((0xA9, 0x37, 0x85, 0x01) + tail):     # LDA #$37; STA $01; ...
+            s.e.memory[0x3000 + i] = b
+
+    def test_the_top_level_rts_is_a_clean_exit(self, session):
+        s = session
+        self._prog(s, (0x60,))
+        s.type("j $3000")
+        assert s.v("dbg_reason") == DBG_RTS and s.e.memory[1] == 0x36
+
+    def test_a_brk_breaks_and_c_resumes(self, session):
+        s = session
+        self._prog(s, (0x00, 0x42, 0xA5, 0x01, 0x8D, 0x00, 0x31, 0x60))   # BRK $42; LDA $01; STA $3100; RTS
+        s.type("j $3000")
+        assert s.v("dbg_reason") == DBG_BRK and s.w("brk_pc") == 0x3004
+        s.type("c")
+        assert s.v("dbg_reason") == DBG_RTS and s.e.memory[0x3100] == 0x37
+
+    def test_stop_restore_breaks_in(self, session):
+        s, e = session, session.e
+        self._prog(s, (0x4C, 0x04, 0x30))                           # JMP *
+        s.start("j $3000")
+        e.run_steps(20_000)
+        e.press_stop()
+        e.press_restore()
+        e.run_steps(200)
+        e.release_stop()
+        s.idle()
+        assert s.v("dbg_reason") == DBG_NMI and s.w("brk_pc") == 0x3004
 
 
 class TestNmiDuringATransition:

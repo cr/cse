@@ -31,7 +31,7 @@ KERNAL machinery because that lives at L4.
 ## Buffer layout
 
 ```
-    buf_base ─── gap_lo         gap_hi ─── BUF_END (= __CODE_RUN__)
+    buf_base ─── gap_lo         gap_hi ─── BUF_END (= __BORDER_RUN__)
          │         │                │              │
          ▼         ▼                ▼              ▼
    ┌──────────┬──────────────┬─────────────────┐
@@ -48,8 +48,9 @@ KERNAL machinery because that lives at L4.
   [§ The clipboard below the text](#the-clipboard-below-the-text)).
 - **`gap_hi`** — first byte after the gap.  Bytes `[gap_hi, BUF_END)`
   are post-cursor content.
-- **`BUF_END`** (c64: `__CODE_RUN__`) — ceiling, exclusive.  Fixed at
-  link time as the start of runtime code, page-aligned by
+- **`BUF_END`** (c64: `__BORDER_RUN__`) — ceiling, exclusive.  Fixed at
+  link time as the start of runtime code (the `BORDER` segment, which
+  leads it), page-aligned by
   `dev/compute_layout.py`.  Defined once, in
   platform.inc, with `BUF_FLOOR`; editor.s and gap_buffer.s both use
   it ([platform_layer.md § Constants](../platform_layer.md#constants)).
@@ -371,7 +372,7 @@ every full editor reset.  It is **not** called by `gb_init` (see
 `s_workend`), `symtab` (`sym_define` + sym_name/val/wide ZP),
 `platform.inc` (`FAR_BANK`, `FAR_LDA`, `FAR_STA`, `BUF_END`,
 `BUF_FLOOR`, `WORKSTART`; m65 `PROG_HI`): linker-provided
-`__CODE_RUN__` (= BUF_END) and `__BUF_FLOOR__` on c64, platform
+`__BORDER_RUN__` (= BUF_END) and `__BUF_FLOOR__` on c64, platform
 constants on m65.
 
 ## Test contract
@@ -401,7 +402,7 @@ and asserts the reconstructed content in every insert case.
 
 The bundle links `zp + strings + mem + symtab + gap_buffer` — no
 behavioural mocks.  `sym_table` at `$E000` is writable RAM in py65
-so the real symtab code runs.  Linker-provided `__CODE_RUN__=$4000`
+so the real symtab code runs.  Linker-provided `__BORDER_RUN__=$4000`
 and `__BUF_FLOOR__=$1500` via `ld65 -D` flags.
 
 ## Design

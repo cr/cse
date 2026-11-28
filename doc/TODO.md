@@ -1493,7 +1493,22 @@ V5–V9 small; V10 the probes; V11 the docs.  Review agents in this
 project run on Opus (`model: "opus"`): Fable 5.1's filter stops the
 interrupt-handler vocabulary.
 
-- [ ] **V1 — the border's code out from under BASIC ROM (c64).**
+- [x] ~~**V1 — the border's code out from under BASIC ROM (c64).**~~
+  **Done 2026-11-28.**  `BORDER` leads the runtime (`$8C00–$8DF6`,
+  503 B on the 6510) through platform.inc's `SEG_BORDER` (CODE on
+  m65); main.s asserts `__BORDER_RUN__ + __BORDER_SIZE__ <= $A000`.
+  Step 2 found the plan's "0 B, placement" hid one consequence: the
+  runtime's anchor `__CODE_RUN__` (BUF_END, `cse_start`, the loader's
+  copy, compute_layout.py, the test stubs' `-D`) is the *first*
+  segment's run address and moved with it → `__BORDER_RUN__`
+  everywhere it meant the runtime start; the trial cfg's page `align`
+  moved to BORDER.  **Measured:** 6510 20 376 B, 6502 20 108 B, m65
+  29 864 B — all unchanged (0 B, as estimated).  Tests:
+  test_kernel_transition.py `TestBasicRomBankedIn` (3; all failed
+  before: a runaway into ROM), test_platform_audit.py
+  `test_c64_border_code_lies_below_basic_rom` (both builds; failed
+  before at `$A9BE`–`$AA2E`).
+  The item as planned:
   *Finding (severe, reproduced):* `CODE` runs at `$8C00–$C7D1`, so
   `save_userland_state` (`$A9BE`; `take_break` is the same label),
   `brk_stub` (`$AA2E`), `_rtu_body` (`$A9F8`) and `restore_userland_zp`'s
@@ -1871,10 +1886,11 @@ marked.
 
 ### C64
 
-- [ ] **A program with `$01` = `$37` cannot break, exit or resume:**
+- [x] ~~**A program with `$01` = `$37` cannot break, exit or resume:**
   CSE's border code lies under BASIC ROM (`save_userland_state`
   `$A9BE`, `brk_stub` `$AA2E`, `_rtu_body` `$A9F8`).  Reproduced in
-  C64Emu 2026-11-28 (the re-review).  Phase V, V1.
+  C64Emu 2026-11-28 (the re-review).~~  Phase V, V1: fixed 2026-11-28
+  (§ Records › Fixed bugs).
 - [ ] **A resume runs with interrupts on;** an IRQ handler's
   breakpoint during the swap reaches `cse_recover` on the user's zero
   page (a cold start, or `buf_base` lost).  Reproduced 2026-11-28.
@@ -6411,6 +6427,18 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **c64: the border's code lay under BASIC
+  ROM.**  CODE ran to `$C7D1`, so a program with `$01` = `$37` (the
+  stock value) could not break (`save_userland_state` at `$A9BE` read
+  as ROM), exit (`brk_stub` `$AA2E`: a runaway) or resume.  Now the
+  code that runs with the user's `$01` live is the `BORDER` segment,
+  first in the runtime and asserted below `$A000`; `__BORDER_RUN__` is
+  the runtime's anchor.  Docs: build_system.md § Main build pipeline,
+  userland_contract.md § 5.3, memory_design.md, main.md, debugger.md,
+  mem.md, loader.md, gap_buffer.md, editor.md, platform_layer.md,
+  testing.md.  Tests: `TestBasicRomBankedIn`,
+  `test_c64_border_code_lies_below_basic_rom`.  Cost: 0 B.  Phase V, V1.
 
 - [x] (fixed 2026-11-28) **m65: a kernel NMI before the resume's hold
   left the program's `SYSFLAGS` at the prompt** (the function keys

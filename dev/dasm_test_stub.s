@@ -12,11 +12,11 @@
 ;
 ; The dasm bundle links real mem.s, so dasm.s's kernal_bank_out /
 ; kernal_bank_in imports resolve against production code — no mock.
-; This stub provides only linker scaffolding (the __CODE_RUN__ symbol
+; This stub provides only linker scaffolding (the __BORDER_RUN__ symbol
 ; required by mem.s) and the thin JSR-dasm_insn wrapper.
 
         .export dasm_test_entry
-        .export __CODE_RUN__    : absolute = $4000
+        .export __BORDER_RUN__    : absolute = $4000
 
         .import dasm_insn
 

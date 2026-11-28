@@ -17,7 +17,7 @@ Layers are read from doc/architecture.md, never hard-coded:
     are pure data, so they take layer 0 (the diagram's "L0 ... pure
     data" row lists `*_tables`, `oplen_tbl`, `dasm_mne_idx`).
 
-Symbols no src file exports (linker-defined `__CODE_RUN__` and
+Symbols no src file exports (linker-defined `__CODE_RUN__`, `__BORDER_RUN__` and
 friends) are ignored.  A module with imports but no layer is a
 finding too (the table must cover every module).
 

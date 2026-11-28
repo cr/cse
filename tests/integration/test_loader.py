@@ -20,7 +20,8 @@ from c64emu import C64Emu
 def _segments(emu):
     """(name, run, size) of every segment the loader copies."""
     s = emu.sym
-    return [("CODE+RODATA", s("__CODE_RUN__"), s("__CODE_SIZE__") + s("__RODATA_SIZE__")),
+    return [("BORDER+CODE+RODATA", s("__BORDER_RUN__"),
+             s("__BORDER_SIZE__") + s("__CODE_SIZE__") + s("__RODATA_SIZE__")),
             ("KDATA", s("__KDATA_RUN__"), s("__KDATA_SIZE__"))]
 
 

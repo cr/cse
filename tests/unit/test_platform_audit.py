@@ -196,3 +196,34 @@ def test_m65_base_page_has_3_free_bytes(cse_m65_release_prg):
     _, map_path = cse_m65_release_prg
     last = _m65_exports(map_path)["__ZP_LAST__"][0]
     assert _stub_page_offset() - last >= 3, f"__ZP_LAST__ = ${last:02X}"
+
+
+# ── the border's code below $A000 (build_system.md § Main build) ─────
+
+BORDER_SYMBOLS = ("cse_brk_handler", "cse_nmi_handler", "handler_finalize",
+                  "cse_brk_handler_early", "bank_out_stub", "save_userland_state",
+                  "return_to_userland", "restore_userland_state", "brk_stub",
+                  "save_userland_zp", "restore_kernel_zp", "save_kernel_zp",
+                  "restore_userland_zp")
+
+
+def test_c64_border_code_lies_below_basic_rom(cse_prg_per_cpu):
+    """userland_contract.md § 5.3: every routine that runs while the
+    program's $01 is live is in the BORDER segment, which the linker
+    places first in the runtime and asserts below $A000; here each one
+    is checked against the map on both C64 builds."""
+    _, map_path = cse_prg_per_cpu
+    exports = {}
+    for line in pathlib.Path(map_path).read_text().splitlines():
+        parts = line.split()
+        for k in range(0, len(parts) - 2, 3):
+            if parts[k + 2] in ("RLA", "RLZ"):
+                exports.setdefault(parts[k], int(parts[k + 1], 16))
+    lbl = {}
+    for line in pathlib.Path(map_path).with_suffix(".lbl").read_text().splitlines():
+        p = line.split()
+        if len(p) == 3:
+            lbl.setdefault(p[2][1:], int(p[1], 16))
+    high = {n: a for n in BORDER_SYMBOLS
+            if (a := lbl.get(n, exports.get(n))) is None or not 0x8000 <= a < 0xA000}
+    assert not high, {n: (f"${a:04X}" if a else None) for n, a in high.items()}

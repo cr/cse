@@ -43,7 +43,7 @@ def main():
     map_path, template_path = sys.argv[1], sys.argv[2]
 
     sizes = parse_segment_sizes(map_path)
-    code_size = sizes.get("CODE", 0)
+    code_size = sizes.get("BORDER", 0) + sizes.get("CODE", 0)
     rodata_size = sizes.get("RODATA", 0)
     bss_size = sizes.get("BSS", 0)
 
@@ -53,7 +53,7 @@ def main():
     runtime_total = code_size + rodata_size + pad + bss_size
     runtime_start_raw = 0xD000 - runtime_total
     # Page-align downward: editor.s has hi-byte-only BUF_END checks
-    # that assume BUF_END (= __CODE_RUN__) is page-aligned.
+    # that assume BUF_END (= __BORDER_RUN__, the first segment) is page-aligned.
     runtime_start = runtime_start_raw & 0xFF00
 
     # Sanity checks

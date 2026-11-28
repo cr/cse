@@ -303,6 +303,7 @@ vic_sel:                        ; the display's selection, um_vic's order
 _SUS_RET  = 2                           ; jsr return address
 _SUS_P    = $0100 + 1 + _SUS_RET + FRAME_DEPTH  ; stacked P, indexed by SP
 
+        SEG_BORDER              ; to the step-chain helpers: the user's $01 is live
 save_userland_state:
         ; 1. Extract CPU + KERNAL push frame.
         ; Called via jsr — 2 extra bytes (return addr) sit on top of
@@ -513,6 +514,7 @@ brk_stub:
         brk
         .byte $42               ; signature (arbitrary non-$00)
 .endif
+.segment "CODE"
 
 ; ═══════════════════════════════════════════════════════════════════════
 ; Step-chain helpers (shared between cmd_step seed and handler chain).

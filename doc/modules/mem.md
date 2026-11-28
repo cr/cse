@@ -89,7 +89,8 @@ save/restore).
 
 ### cse_start
 **In:** none
-**Out:** A/X = `__CODE_RUN__` (runtime start address, lo/hi)
+**Out:** A/X = `__BORDER_RUN__` (runtime start address, lo/hi; the
+`BORDER` segment leads the runtime)
 **Clobbers:** A, X
 
 **On m65:** A/X = `PROG_HI + 1`: CSE does not run in bank 0, and the
@@ -266,7 +267,7 @@ view) take their range check and buffer index from these constants.
 
 **Depends on:** zp (`kernal_out`; on m65 also `in_userland`, the bank
 state `um_map`, `userland_zp_buf`, `um_d030` and the stub's targets);
-linker symbols `__ZP_LAST__`, `__CODE_RUN__`; `platform.inc` (the
+linker symbols `__ZP_LAST__`, `__BORDER_RUN__`; `platform.inc` (the
 constants above; on m65 `CSE_BP`, the two maps' operands, `KCALL_B0`
 and `HIMEM`); on m65 `src/m45_ops.inc` (`MAP`, `EOM`, `LDZ`, `TAB`,
 `PLZ`, `PLY`, `PLX`, `JMP (abs,X)`).

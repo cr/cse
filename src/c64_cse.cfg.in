@@ -27,6 +27,7 @@ SEGMENTS {
     LOADADDR: load = LOADADDR, type = ro;
     EXEHDR:   load = HEADER,   type = ro;
     LOADER:   load = LOADIMG,  type = ro,  define = yes;
+    BORDER:   load = LOADIMG,  run = RUNTIME, type = ro, define = yes;  # the border's code, first: below $A000 (main.s asserts)
     CODE:     load = LOADIMG,  run = RUNTIME, type = ro, define = yes;
     RODATA:   load = LOADIMG,  run = RUNTIME, type = ro, define = yes;
     KDATA:    load = LOADIMG,  run = KHIGH,   type = ro, define = yes;

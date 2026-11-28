@@ -47,6 +47,7 @@
 
 ; ── Imports ──────────────────────────────────────────────────
         .import __ZP_LAST__
+        .import __BORDER_RUN__  ; c64: the runtime start (cse_start)
         .importzp kernal_out                    ; zp.s
 
 ; ── BSS ──────────────────────────────────────────────────────
@@ -162,8 +163,8 @@ cse_start:
         lda #<HIMEM             ; CSE is not in bank 0: the program
         ldx #>HIMEM             ; region ends where it starts
 .else
-        lda #<__CODE_RUN__
-        ldx #>__CODE_RUN__
+        lda #<__BORDER_RUN__
+        ldx #>__BORDER_RUN__
 .endif
         rts
 
@@ -444,6 +445,9 @@ fu_go:  sta fu_w
 ; captured live values.
 ; ═══════════════════════════════════════════════════════════════════════════
 
+; The four copies run with the user's $01 live (platform.inc § SEG_BORDER).
+        SEG_BORDER
+
 ; ── save_userland_zp ───────────────────────────────────────────
 ; Single-pass save: live ZP ($00..$7F) → userland_zp_buf with DDR
 ; stash/restore so $01 is captured fully-latched.
@@ -505,6 +509,7 @@ fu_go:  sta fu_w
         bpl @l
         rts
 .endproc
+.segment "CODE"
 
 .endif ; PLATFORM_C64
 

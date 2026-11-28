@@ -39,7 +39,7 @@ calling convention, the stack contract) say where m65 differs.
    buffer; only the REPL screen needs saving.
 
 5. **Source and output share the workspace** (c64).  Source text
-   grows down from the CSE runtime start (`__CODE_RUN__`), assembled
+   grows down from the CSE runtime start (`__BORDER_RUN__`), assembled
    output grows up from `workstart`.  The `i` command shows the gap
    between them.  On m65 the source has a region of its own
    ([§ Source Code Storage](#source-code-storage)).
@@ -192,7 +192,8 @@ and banking hazards).
       ...        Free workspace
     workend      last byte below the source text and its clipboard (clip_base − 1)
       ...        Source text ↓ (grows down)
-    runtime start  CSE CODE (page-aligned)
+    runtime start  CSE BORDER (page-aligned; the border's code, kept
+                   below $A000: build_system.md § Main build pipeline), then CODE
       ...        CSE RODATA
       ...        CSE BSS
       ...        Slack below $D000 (under one page; unused, not cleared)
@@ -207,7 +208,7 @@ $00–$7F is the user's: CSE swaps it out and in at every transition
 
 **Runtime start.**  CODE, RODATA and BSS are packed together at the
 top of main RAM below $D000.  The start address is fixed at link
-time by the build ([build_system.md § Main build
+time by the build ([build_system.md § Main build pipeline
 pipeline](build_system.md#main-build-pipeline)), so it moves as the
 code grows or shrinks; the workspace takes everything below it.
 `make size` prints the start, the segment sizes and the slack for a

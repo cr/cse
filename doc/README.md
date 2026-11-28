@@ -512,7 +512,7 @@ principle-relevant.
 4. **Harness dependency direction** — every test stub links real
    lower-layer modules; any mock of an L<N> symbol from an L<N>
    (or below) test bundle is a dependency-direction violation.
-   Stubs provide only linker scaffolding (`__CODE_RUN__`, test
+   Stubs provide only linker scaffolding (`__BORDER_RUN__`, test
    entry points) — never re-implement code that exists as a real
    leaf module.
 

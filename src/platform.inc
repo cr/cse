@@ -119,11 +119,12 @@ STACK_TOP       = $FF           ; the whole page
 HIMEM           = $D000         ; first byte past the runtime image
 BASIC_START     = $0801         ; BASIC's program start (TXTTAB)
 WORKSTART       = $0800         ; the workspace's first byte
-; the gap buffer's bounds: the runtime start (the linker's) and the
-; source-growth floor (compute_layout.py's), both linker symbols
-        .import __CODE_RUN__
+; the gap buffer's bounds: the runtime start (the linker's: BORDER
+; leads the runtime) and the source-growth floor (compute_layout.py's),
+; both linker symbols
+        .import __BORDER_RUN__
         .import __BUF_FLOOR__
-.define BUF_END   __CODE_RUN__
+.define BUF_END   __BORDER_RUN__
 .define BUF_FLOOR __BUF_FLOOR__
 SYM_TABLE       = $E000         ; under the KERNAL: the symbol table
 SYM_HEAP        = $E600         ;   the name heap …
@@ -669,6 +670,18 @@ CIA1_PRB        = $DC01
         lda CPU_PORT
         and #$FD
         sta CPU_PORT
+  .endif
+.endmacro
+
+; ── The border's segment (build_system.md § Main build) ─────────────
+; c64: BORDER, the runtime's first segment, below $A000 — the code that
+; runs while the user's $01 is live (BASIC ROM may be banked in).  m65:
+; CODE (the user's banking never covers CSE's window).
+.macro SEG_BORDER
+  .ifdef PLATFORM_C64
+        .segment "BORDER"
+  .else
+        .segment "CODE"
   .endif
 .endmacro
 

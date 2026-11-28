@@ -103,6 +103,10 @@ puts in place of the program's
 **Clobbers:** A, X, Y ([platform_layer.md § Vectors](../platform_layer.md#vectors)).
 
 ### cse_brk_handler
+On c64 in the `BORDER` segment with `cse_nmi_handler`, `take_break`'s
+callee, `handler_finalize`, `cse_brk_handler_early` and
+`bank_out_stub`: below `$A000`, where the program's `$01` cannot hide
+them ([build_system.md § Main build pipeline](../build_system.md#main-build-pipeline)).
 **In:** entered via $0316 (KERNAL in, after $FF48 pushed A/X/Y) or
 from `cse_brk_handler_early` (same stack shape): SP+1..SP+6 = Y, X,
 A, P, PCL, PCH.

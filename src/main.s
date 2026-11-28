@@ -312,6 +312,8 @@ FK_F2 = * - fk_keys + 1
 .else
         .import __ZP_LAST__
         .assert __ZP_LAST__ = ZP_FILL_END, error, "c64: a free ZP byte, which cold init would fill"
+        .import __BORDER_RUN__, __BORDER_SIZE__
+        .assert __BORDER_RUN__ + __BORDER_SIZE__ <= $A000, error, "c64: the border's code reaches BASIC ROM (build_system.md § Main build)"
 .endif
 
         ; ── 11. Fill free workspace with $00 ──
@@ -943,6 +945,7 @@ splash_row:
 ;         The KERNAL IRQ body's RTI pops our second frame → lands at
 ;         bank_out_stub → banks KERNAL out → RTIs original frame.
 ; ═════════════════════════════════════════════════════════════
+        SEG_BORDER              ; to hw_reinit_body: the user's $01 is live
 cse_brk_handler_early:
         ; $FFFE RAM-shadow entry (CPU vectored here because KERNAL was
         ; banked out at the moment of interrupt).  Entry stack from
@@ -1344,6 +1347,8 @@ cse_nmi_handler:
 ; caller's responsibility.  Entry points do the SP reset once
 ; before jsr'ing in.
 ; ═════════════════════════════════════════════════════════════
+
+.segment "CODE"
 
 ; hw_reinit_body — full HW + software re-init.  Idempotent.
 hw_reinit_body:

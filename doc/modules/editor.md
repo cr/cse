@@ -128,7 +128,7 @@ hl_row),
 zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
 `BUF_END` / `BUF_FLOOR` from platform.inc: the linker's
-`__CODE_RUN__` / `__BUF_FLOOR__` on c64, constants on m65; both
+`__BORDER_RUN__` / `__BUF_FLOOR__` on c64, constants on m65; both
 page-aligned, so the `BUF_END` compares read the high byte only
 ([gap_buffer.md § Buffer layout](gap_buffer.md#buffer-layout)).
 
@@ -845,4 +845,4 @@ REPL's business (`l` / `s`), not the editor's.
   strip's two rows, the REPL's colours — on c64 the colour
   RAM is never touched by the editor.
 - `BUF_END` is a constant, not a variable: the link-time
-  `__CODE_RUN__` on c64, `$C000` in the source bank on m65.
+  `__BORDER_RUN__` on c64, `$C000` in the source bank on m65.

@@ -25,8 +25,8 @@
 ; ── Imports ──────────────────────────────────────────────────
         .import _main
 
-        .import __CODE_LOAD__, __CODE_RUN__, __CODE_SIZE__
-        .import __RODATA_SIZE__
+        .import __BORDER_LOAD__, __BORDER_RUN__, __BORDER_SIZE__
+        .import __CODE_SIZE__, __RODATA_SIZE__
         .import __BSS_RUN__, __BSS_SIZE__
         .import __KDATA_LOAD__, __KDATA_RUN__, __KDATA_SIZE__
         .import __KCODE_LOAD__, __KCODE_RUN__, __KCODE_SIZE__
@@ -45,17 +45,17 @@ loader_entry:
         ldx #STACK_TOP
         txs
 
-        ; ── 2. Copy CODE+RODATA to runtime address ──────────
-        lda #<__CODE_LOAD__
+        ; ── 2. Copy BORDER+CODE+RODATA to runtime address ───
+        lda #<__BORDER_LOAD__
         sta ptr1
-        lda #>__CODE_LOAD__
+        lda #>__BORDER_LOAD__
         sta ptr1+1
-        lda #<__CODE_RUN__
+        lda #<__BORDER_RUN__
         sta ptr2
-        lda #>__CODE_RUN__
+        lda #>__BORDER_RUN__
         sta ptr2+1
-        ldx #>(__CODE_SIZE__ + __RODATA_SIZE__)
-        lda #<(__CODE_SIZE__ + __RODATA_SIZE__)
+        ldx #>(__BORDER_SIZE__ + __CODE_SIZE__ + __RODATA_SIZE__)
+        lda #<(__BORDER_SIZE__ + __CODE_SIZE__ + __RODATA_SIZE__)
         jsr copy_pages_back
 
         ; ── 3. Zero BSS ─────────────────────────────────────

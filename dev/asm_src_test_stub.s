@@ -39,7 +39,7 @@
         ; cur_project_name lives in zp.s; asm_src bundle links zp.s.
         .export define_ws_syms          ; no-op stub (real impl in editor.s,
                                         ; not linked into the asm_src bundle)
-        .export __CODE_RUN__    : absolute = $4000
+        .export __BORDER_RUN__    : absolute = $4000
 
         .import asm_assemble
         .export clip_base               ; the workspace's bound (gap_buffer.s

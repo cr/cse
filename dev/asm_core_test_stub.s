@@ -11,7 +11,7 @@
 ; asm_err.s provides the asm_pass flag + error unwind.
 ;
 ; This stub provides only:
-;   - __CODE_RUN__ linker symbol for mem.s
+;   - __BORDER_RUN__ linker symbol for mem.s
 ;
 ; Symbol resolution uses .lbl files (debug build with -g), so no
 ; .addr forcing is needed to make symbols visible.
@@ -22,7 +22,7 @@
         .setcpu "6502"
 
         ; Linker symbols consumed by mem.s
-        .export __CODE_RUN__    : absolute = $4000
+        .export __BORDER_RUN__    : absolute = $4000
 
         ; Stub log_warn — addr_mode.s imports log_warn for the
         ; ACC label-shadow emission.  The asm_core bundle doesn't

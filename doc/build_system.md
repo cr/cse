@@ -149,13 +149,13 @@ size of these segments, which is only known after linking.
 Pass 1 (trial): `ld65 -C c64_trial.cfg` links everything into a
 flat image after the BASIC header at $0801 — the addresses are
 wrong, but the segment **sizes** in `trial.map` are correct.  Its
-`CODE` starts on a page (`align = $100`), as the production link's
-does: gap_buffer.s asserts `BUF_END` (`__CODE_RUN__`) page-aligned
+`BORDER` starts on a page (`align = $100`), as the production link's
+does: gap_buffer.s asserts `BUF_END` (`__BORDER_RUN__`) page-aligned
 in both links.
 
 `compute_layout.py` reads the sizes from `trial.map` and computes
 
-    RUNTIME_START = ($D000 − (CODE + RODATA + PAD + BSS)) & $FF00
+    RUNTIME_START = ($D000 − (BORDER + CODE + RODATA + PAD + BSS)) & $FF00
     PAD           = (CODE + RODATA) & 1
 
 — rounded down to a page boundary, because the editor's and the gap
@@ -220,11 +220,24 @@ CODE: load = LOADIMG, run = RUNTIME, type = ro, define = yes;
 - `run = RUNTIME` — all labels and references within CODE resolve
   to addresses in the RUNTIME memory region (high memory).
 - `define = yes` — the linker generates `__CODE_LOAD__`,
-  `__CODE_RUN__`, and `__CODE_SIZE__` symbols.  The loader
-  imports these to know where to copy from and to.
+  `__CODE_RUN__`, and `__CODE_SIZE__` symbols (and `BORDER`'s).  The
+  loader imports these to know where to copy from and to.
+
+**`BORDER`** is the first segment of the runtime (c64 only; on m65
+the sources' `SEG_BORDER` is `CODE`): the border's code — every
+routine that executes while the user program's `$01` is live, from a
+BRK or NMI vector to `restore_kernel_zp`'s return and from
+`restore_userland_zp`'s port write to the `rti` into the program,
+`brk_stub` and the KERNAL-out entries
+([userland_contract.md § 5.3](userland_contract.md#53-rom-banking-01)).
+It is listed before `CODE` so it lands at `RUNTIME`'s start, below
+`$A000`, where BASIC ROM cannot hide it from a program that banks
+BASIC in; main.s asserts `__BORDER_RUN__ + __BORDER_SIZE__ <= $A000`
+at link time.  `__BORDER_RUN__` is the runtime start: `BUF_END`
+(platform.inc) and `cse_start` (mem.s) give it.
 
 The loader (`loader.s`, in the LOADER segment) runs at its load
-address ($080D).  It copies CODE+RODATA from their LOADIMG
+address ($080D).  It copies BORDER+CODE+RODATA from their LOADIMG
 position to their RUNTIME position, zeros BSS, copies KDATA and
 KCODE (the cold code) under the KERNAL as one block (KCODE follows
 KDATA in LOADIMG and in KHIGH, asserted at link time), then `jmp
@@ -811,7 +824,7 @@ holds; an `-rc` tag needs the first five.
 3. A fresh tree builds in one make, on macOS's make 3.81: `git
    worktree add --detach /tmp/cse-wt HEAD`, then `make release
    PYTHON=<the virtualenv's python>` there succeeds on its first run
-   with no "No rule to make target" ([§ Main build
+   with no "No rule to make target" ([§ Main build pipeline
    pipeline](#main-build-pipeline), *Clean builds*); `git worktree
    remove --force /tmp/cse-wt` after.  The suite checks only the one
    known cause (test_clean_build.py); CI's GNU make 4 would not show
