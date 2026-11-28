@@ -209,6 +209,8 @@ def sweeps():
         add(case(f"TSX {tag}", [0xBA], p=p))
         add(case(f"LDA (d,SP),Y SP=01FF {tag}", [0xE2, 0x01], sp=0x01FF, y=0x01, p=p,
                  mem={0x0100: 0x50, 0x0101: 0x1A, 0x0200: 0x60, 0x0201: 0x1A}))
+    # E set keeps SPH: the 8-bit stack's page is SPH, not page 1 (U6b)
+    add(case("PHA SP=1A00 E", [0x48], sp=0x1A00, p=E | I))
     add(case("PLP E clear on stack", [0x28], mem={0x01F1: 0xC3}))
     add(case("PLP all set on stack", [0x28], mem={0x01F1: 0xFF}))
     add(case("RTI", [0x40], mem={0x01F1: 0xC3, 0x01F2: 0x40, 0x01F3: 0x18}))

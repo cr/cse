@@ -127,7 +127,8 @@ base page 0 untouched (no swap).  The userland path enters
 through `take_break` (both handlers), which sets `E` (`see`: CSE runs
 on the 8-bit stack whatever the program left) and checks the stack's
 page first: a break with `SPH` ≠ `$01` cannot be read (the frame is
-not in page 1), so it ends the session — SP back to `STACK_TOP` in
+not in page 1 — with `E` set too: the 8-bit stack's page is `SPH`,
+recorded), so it ends the session — SP back to `STACK_TOP` in
 page 1, `bank_state_swap`, `end_debug_body`,
 `hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;
 then the capture: block 6's mask bit still set in `um_map + 2` (the

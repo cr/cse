@@ -1394,8 +1394,8 @@ user's page), the rest independent.
   call — the border also costs the knock, the four copies and the
   hygiene's read + write.  **Cost:** 0 B.
 
-- [ ] **U6 — small follow-ups**, each its own cycle, after U1–U5, in
-  any order.  **(a) done 2026-11-28**: the operator's cheaper shape —
+- [x] ~~**U6 — small follow-ups**~~, each its own cycle, after U1–U5, in
+  any order.  All five settled 2026-11-28.  **(a) done 2026-11-28**: the operator's cheaper shape —
   `peek_user` takes the CPU address and translates each byte itself
   (`far_user` into `lens_ptr`, then `swap_image`), `@vec` drops its
   `FAR_USER`, so a vector across a block edge reads each byte through
@@ -1408,11 +1408,16 @@ user's page), the rest independent.
   doc (the operator: qualify, not compare physical addresses):
   userland_contract.md § 2 On m65 and repl.md *The swapped cells* say
   the copy is shown at the cell's own CPU address, an alias `MAP`ped
-  from another block reads CSE's live cell; 0 B.  **(b) deferred**
-  (the operator): no code before the recording — in xmega65, `see`
-  with SPH ≠ `$01` and a `pha`, then read where the byte landed, and
-  whether SPH survives `SEE`; if the 8-bit stack keeps SPH as its page
-  (the 65CE02's reading), the test is right and (b) closes refuted.
+  from another block reads CSE's live cell; 0 B.  **(b) refuted
+  2026-11-28** (recorded in xmega65, the operator: the emulator is
+  what we verify against, the hardware later): with `E` = 1 a `PHA`
+  at SP `$17EE` wrote `$17EE`, at `$1A00` wrote `$1A00` and left SP
+  `$1AFF` — the 8-bit stack's page is SPH, wrapping inside it — and
+  SPH survives `SEE`.  `take_break`'s SPH test is right with `E` set
+  or clear; M65Emu already models it so.  The fact is pinned as the
+  golden case `PHA SP=1A00 E` (dev/capture_m65_golden.py; the
+  re-record's diff is that case alone) and stated in
+  userland_contract.md § 4 and main.md § cse_brk_handler; 0 B.
   **(d) decided, not done** (the operator): the § 5.4 limit stays —
   lifting it needs ~12 B in `STUB`, the base page has 3 left after U4,
   and demoting ~9 B of base-page cells costs a byte at every access;
@@ -1501,8 +1506,8 @@ The queue, in order.
   user's zero page, then the transition state), U3 and U4 (m65), U5
   (the docs sweep), U6.  Each its own CDD cycle; the phase text is
   written for a fresh session to execute.~~  **Done 2026-11-28**
-  (088065e..; [CDD Log](cdd_log.md), *Phase U*), but U6(b), which
-  waits for its xmega65 recording (§ Phase U).
+  (088065e..; [CDD Log](cdd_log.md), *Phase U*); U6(b) refuted by
+  its xmega65 recording the same day.
 
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
   trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
@@ -1565,9 +1570,9 @@ marked.
   by the program's `MAP` at a break leaves `um_map` stale and `c`
   installs it (the mechanism of b21c8dc's probe).~~  Phase U, U4:
   fixed 2026-11-28 (§ Records › Fixed bugs).
-- [ ] **Three small ones** (Phase U, U6): ~~`peek_user`'s port test on
+- [x] ~~**Three small ones**~~ (Phase U, U6; all settled 2026-11-28): ~~`peek_user`'s port test on
   the translated pointer~~ (U6a, fixed); `take_break`'s SPH test under
-  `E` = 1 (U6b: unverified, the xmega65 recording first); ~~the
+  `E` = 1 (U6b: refuted, recorded — the 8-bit stack's page is SPH); ~~the
   program's SYSFLAGS live at a kernel NMI before the hold~~ (U6c,
   fixed).
 

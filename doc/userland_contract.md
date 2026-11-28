@@ -484,7 +484,11 @@ meaningful itself (or the program ends by a BRK or a jump).
 
 **On m65** the stack is page 1 (`SPH` = `$01`) whenever a break can
 occur — a breakpoint, a step, RUN/STOP+RESTORE: CSE reads the
-KERNAL's frame there.  A program may move its stack elsewhere
+KERNAL's frame there.  `E` does not change that: with `E` = 1 the
+8-bit stack lives in the page `SPH` names, wrapping inside it, and
+`SPH` survives `SEE` (recorded in xmega65, 2026-11-28; the golden
+case `PHA SP=1A00 E`), so a break needs `SPH` = `$01` with `E` set or
+clear.  A program may move its stack elsewhere
 (`TYS`, or `CLE` and past the page) between breaks, with interrupts
 on — the KERNAL's interrupt entry works on any stack in memory the
 map shows (recorded, a 16-bit stack at `0.1701`, both ROMs) — but

@@ -40,7 +40,7 @@ The review's fix programme (TODO § Phase U), run in one session as
 eight CDD cycles, one commit each (088065e..): U1 `in_userland` to the
 c64's BSS, U2 the c64 transition state, U3 `INMI` swapped on m65, U4
 the trap-miss marker and `;!map`, U5 the docs sweep, U6 (a), (c), (e);
-(b) deferred to its recording, (d) decided not done.  Sizes: 6510
+(b) refuted by an xmega65 recording, (d) decided not done.  Sizes: 6510
 20 386 → 20 376 B, 6502 20 118 → 20 108 B, m65 29 824 → 29 864 B;
 every build in its block.  Suite 1 471 → 1 477 tests, ~53 s; Tier X
 41, ~18 s.
@@ -92,10 +92,10 @@ None new: the three caught premises are the existing rules working.
 ### Closing summary
 
 The c64's two severe border defects are fixed and swept; the m65's
-vectors, trap miss and two small gaps are closed; the docs carry no
-pre-Phase-S residue the review listed.  Open from the phase: U6(b),
-which waits for an xmega65 recording, and the review's CBDOS NMI
-probe (TODO § Bugs › Test gaps).
+vectors, trap miss and two small gaps are closed, and the third
+(U6(b), `SPH` under `E` = 1) was refuted by a recording, now a golden
+case; the docs carry no pre-Phase-S residue the review listed.  Open
+from the review: the CBDOS NMI probe (TODO § Bugs › Test gaps).
 
 ---
 
