@@ -328,6 +328,114 @@ def test_the_users_zero_page_survives_a_break_and_a_resume(session):
     assert not got, f"the program's ZP changed: {got}"
 
 
+class TestNmiDuringATransition:
+    """userland_contract.md § 1, main.md § NMI dispatch (c64):
+    RUN/STOP+RESTORE at an instruction of a transition — the break's,
+    from the program's BRK to handler_finalize, and the resume's, from
+    restore_userland_state to the program's next instruction — is
+    ignored (the transition ends with the zero pages and the break of a
+    run without it) or, before the transition starts and at its last
+    instruction, breaks — or refreshes the prompt — resumably.  Strided (testing.md § The suite's
+    budget): each instruction's first and last visit, inside the
+    zero-page swaps every 16th step."""
+
+    # LDX #$7D; TXA; STA $02,X; DEX; BPL; BRK $42; RTS — the user's ZP
+    # differs from CSE's in every cell, so a half swap shows
+    PROG = (0xA2, 0x7D, 0x8A, 0x95, 0x02, 0xCA, 0x10, 0xFA, 0x00, 0x42, 0x60)
+    BRK, NEXT = 0x3008, 0x300A
+
+    def _state(self, e):
+        bufs = [e.sym("kernel_zp_buf"), e.sym("userland_zp_buf")]
+        return (bytes(e.memory[a] for a in range(0x02, 0x80)),
+                bytes(e.memory[b + i] for b in bufs for i in range(0x80)),
+                e.memory[e.sym("dbg_reason")], e.read_word(e.sym("brk_pc")))
+
+    def _steps(self, e, end):
+        c, pcs = copy.deepcopy(e), []
+        while c._cpu.pc != end:
+            pcs.append(c._cpu.pc)
+            c.run_steps(1)
+        first, last = {}, {}
+        for k, pc in enumerate(pcs):
+            first.setdefault(pc, k)
+            last[pc] = k
+        return sorted(set(first.values()) | set(last.values())
+                      | set(range(0, len(pcs), 16))), c
+
+    def _nmi(self, e, k):
+        c = copy.deepcopy(e)
+        c.press_stop()
+        c._latch_restore()
+        c.schedule_nmi(k)
+        return c
+
+    def _resume_to_rts(self, s, c):
+        """The NMI broke in, or (before the resume's transition) took
+        the kernel's refresh with the session kept: `c` resumes the
+        session to `; rts`."""
+        s.e = c
+        c.release_stop()
+        s.idle()
+        assert s.v("dbg_reason") in (DBG_BRK, DBG_NMI)
+        for _ in range(2):                  # a break at the BRK's entry
+            s.type("c")                     #   meets the BRK again
+            if s.v("dbg_reason") == DBG_RTS:
+                return
+        raise AssertionError(f"dbg_reason {s.v('dbg_reason')} after c")
+
+    def _check_breaks(self, s, broke, want):
+        """The runs whose NMI was not ignored: each captured the user's
+        whole zero page and kept the session; the first and the last of
+        them (straight-line code between: one mechanism) resume to
+        `; rts`."""
+        for i, c in enumerate(broke):
+            assert c.memory[c.sym("dbg_reason")] in (DBG_BRK, DBG_NMI)
+            assert self._state(c)[1][0x80:] == want[1][0x80:]
+            if i in (0, len(broke) - 1):
+                self._resume_to_rts(copy.copy(s), c)
+
+    def _broke(self, s):
+        e = s.e
+        for i, b in enumerate(self.PROG):
+            e.memory[0x3000 + i] = b
+        s.start("j $3000")
+        e.run_until(self.BRK, max_cycles=200_000)
+
+    def test_on_the_break_path(self, session):
+        s, e = session, session.e
+        self._broke(s)
+        end = e.sym("handler_finalize")
+        ks, ref = self._steps(e, end)
+        want = self._state(ref)
+        assert want[2] == DBG_BRK
+        broke = []
+        for k in ks:
+            c = self._nmi(e, k)
+            c.run_until(end, max_cycles=20_000)
+            if self._state(c) != want:
+                broke.append(c)
+        self._check_breaks(s, broke, want)
+
+    def test_on_the_resume_path(self, session):
+        s, e = session, session.e
+        self._broke(s)
+        s.idle()
+        s.start("c")
+        e.run_until(e.sym("restore_userland_state"), max_cycles=200_000)
+        ks, ref = self._steps(e, self.NEXT)
+        want = self._state(ref)
+        broke = []
+        for k in ks:
+            c = self._nmi(e, k)
+            try:
+                c.run_until(self.NEXT, max_cycles=5_000)
+            except TimeoutError:
+                broke.append(c)
+                continue
+            assert self._state(c) == want, f"NMI at step {k}"
+        self._check_breaks(s, broke, want)
+
+
 class TestDecimalFlag:
     """main.md § cse_brk_handler / cse_nmi_handler: every kernel entry
     clears D before its first arithmetic; the user's D survives in

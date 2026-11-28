@@ -23,6 +23,17 @@ CSE has two execution modes:
 - **Userland mode** — the CPU is running the user's program.
   `in_userland = $80`.
 
+On c64 a transition between them is a third state, `in_userland =
+$40`: from the break handler's entry to `handler_finalize`, and from
+`_rtu_body`'s entry (the breakpoints patched, then the zero-page swap)
+to the RTI into the program, the kernel is swapping the two zero pages
+and neither mode's state is whole.
+An NMI then is ignored as RESTORE alone is (§ 5.1): RUN/STOP+RESTORE
+during a transition does nothing, and the user presses it again —
+at the prompt, or in the program a moment later.  A transition is
+never observed half done.  (m65 has no zero-page swap: its
+transitions switch the base page, and its two states suffice.)
+
 Transitions:
 
 - **kernel → userland**: the kernel restores the user's ZP and
@@ -537,7 +548,11 @@ way back from runaway code: RUN/STOP+RESTORE breaks into the debugger
 RESTORE alone returns to the interrupted code with nothing touched —
 the handler reads the STOP key on the keyboard itself, so a program
 running with interrupts off is covered
-([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).  A program
+([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).  On c64
+RUN/STOP+RESTORE during a transition (a break being taken, a resume
+or a step being entered, § 1) is ignored the same way; a `t N` chain
+does two transitions a step, so aborting one may take a second
+press.  A program
 that takes the NMI over stays debuggable when its handler does what
 the KERNAL's own does — serve its own sources, pass the rest on:
 

@@ -150,15 +150,22 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
 **In:** as `return_to_userland`.
 **Out:** does not return.  In order (`_rtu_body`, shared with
 `return_to_userland`):
-1. `patch_all` — `$00` into every enabled breakpoint and step slot.
+1. c64: `in_userland := $40` (the transition: an NMI is ignored until
+   step 7's `asl`, main.md § NMI dispatch); `patch_all` — `$00` into
+   every enabled breakpoint and step slot.
 2. `save_kernel_zp`, `restore_userland_zp` — live ZP becomes the
    user's.
 3. SP := `reg_sp`.
 4. (`return_to_userland` only) push the sentinel.
 5. Push PCH, PCL (from `brk_pc`), P (`reg_p`).
-6. `in_userland := $80` (bit 7, for `cse_nmi_handler`'s `bit`/`bmi`);
-   on m65 inside step 7, once its `MAP` holds the NMI off.
-7. `PLAT_TO_USER`: on c64 X, Y, A from `reg_*` and `rti`; on m65
+6. `in_userland := $80` (bit 7, for `cse_nmi_handler`'s `bit`/`bmi`):
+   on c64 inside step 7, on m65 inside step 7 once its `MAP` holds the
+   NMI off.
+7. `PLAT_TO_USER`: on c64 X, Y, A from `reg_*`, then `asl in_userland`
+   (`$40` → `$80`, A kept), `rti` — an NMI at any instruction before
+   the `asl` is ignored, one at the `rti` breaks with a whole user
+   state (A, X, Y loaded, the user's ZP live) and `brk_pc` at the
+   `rti`, from which `c` enters the program; on m65
    `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` pushed and `jmp
    stub_user`, which installs the user's map and restores them;
    before it, inside its `MAP` hold, `$D030`, the border, the
@@ -170,7 +177,8 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
    set)
    ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 
-Step 2 is c64 only.  On m65, after step 1, the program's `SYSFLAGS`
+Step 2 and step 1's flag are c64 only (m65 swaps no zero page and keeps
+`in_userland` 0 until step 6).  On m65, after step 1, the program's `SYSFLAGS`
 goes back (`um_sysflags`): a KERNAL call, made before the hold.
 `return_to_userland` first seeds the m65 bank state
 (§ seed_bank_state), so every fresh start begins as a `RUN` does.

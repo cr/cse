@@ -442,9 +442,9 @@ return_to_userland:
 ;       (a) the step-chain path (SP was BRK-frame-deep);
 ;       (b) after the user edited reg_sp via `r sp:XX`.
 ;   * Push RTI frame (P, PChi, PClo).
-;   * Set in_userland = $80 (bit 7 set — cse_nmi_handler tests
-;     it via `bit / bmi`, which is A-independent).
-;   * Load user A/X/Y from reg_*.
+;   * c64: in_userland = $40 (the transition), first.
+;   * Load user A/X/Y from reg_*, then in_userland = $80 (bit 7 —
+;     cse_nmi_handler tests it via `bit`, which is A-independent).
 ;   * RTI — CPU pops P/PClo/PChi, control transfers to user code.
 ;
 ; Called directly from main_loop (resume paths) and from the
@@ -453,6 +453,10 @@ restore_userland_state:
         lda #0
         sta _rtu_need_sentinel
 _rtu_body:
+.ifdef PLATFORM_C64
+        lda #IU_TRANSIT         ; to PLAT_TO_USER's asl: an NMI is ignored
+        sta in_userland         ;   (the patches, the ZP swap)
+.endif
         jsr patch_all
 .ifdef PLATFORM_M65
         lda um_sysflags         ; the program's SYSFLAGS back, here:
@@ -493,15 +497,8 @@ _rtu_body:
         lda reg_p
         pha
 
-        ; in_userland uses the $80/0 convention so cse_nmi_handler
-        ; can test it via `bit / bmi` (N flag = bit 7 of operand,
-        ; independent of A).  At NMI entry A holds the user's live
-        ; value and we can't reliably clobber it with `lda`.
-        ; m65: set inside PLAT_TO_USER, once MAP holds the NMI off.
-.ifdef PLATFORM_C64
-        lda #$80
-        sta in_userland
-.endif
+        ; in_userland := $80 inside PLAT_TO_USER: c64 by its asl once A
+        ; X Y are the user's, m65 once MAP holds the NMI off.
 
         PLAT_TO_USER            ; platform_layer.md § User transitions
 

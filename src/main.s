@@ -1043,13 +1043,18 @@ bank_out_stub:
 cse_brk_handler:
         cld                     ; user code may have left D set; every
                                 ; adc/sbc below and in the kernel is binary
-        lda in_userland
-        bne @userland_brk
-        ; Kernel fault — BRK in kernel code.
+        bit in_userland
+        bmi @userland_brk
+        ; Kernel fault — BRK in kernel code (c64: or in a transition,
+        ; $40, where no user code runs).
         jmp cse_recover
 
 @userland_brk:
+.ifdef PLATFORM_C64
+        lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
+.else
         lda #0
+.endif
         sta in_userland
 
         ; Capture user state (raw Y/X/A/P/PC into reg_*/brk_pc,
@@ -1217,6 +1222,10 @@ take_break = save_userland_state
 ; scr_lo/hi all hit the kernel's ZP view as intended.
 ; ═════════════════════════════════════════════════════════════
 handler_finalize:
+.ifdef PLATFORM_C64
+        lda #0                  ; the transition is over
+        sta in_userland
+.endif
         jsr unpatch_all
         jsr hygiene_after_userland
         ldx reg_sp
@@ -1235,11 +1244,9 @@ handler_finalize:
 ;
 ; At NMI entry A holds the user's live register value.  We can't
 ; clobber it with `lda in_userland` before deciding the dispatch:
-; the userland path must still push it.  Use `bit in_userland / bmi`
-; instead: bit 7 of the operand goes directly into the N flag,
-; independent of A.  This relies on in_userland using the $80 / 0
-; convention (set by restore_userland_state; cleared by this
-; handler, cse_brk_handler and end_debug_body).
+; the userland path must still push it.  Use `bit in_userland`
+; instead: bit 7 goes to N, bit 6 to V, independent of A — $80
+; userland, 0 kernel, c64 $40 a transition (main.md § NMI dispatch).
 ; ═════════════════════════════════════════════════════════════
 cse_nmi_handler:
         cld                     ; as cse_brk_handler: kernel runs binary
@@ -1263,7 +1270,7 @@ cse_nmi_handler:
         pla
         sta CPU_PORT            ; (C kept)
         bcc @stop
-        pla
+@back:  pla
         tay
         pla
         tax
@@ -1272,6 +1279,9 @@ cse_nmi_handler:
 @stop:
 .endif
         bit in_userland
+.ifdef PLATFORM_C64
+        bvs @back               ; a transition: as RESTORE alone
+.endif
         bmi @userland_nmi
         ; Kernel mode: RUN/STOP+RESTORE wants the view back (m65: the
         ; resident stub's stub_nmi read STOP for every NMI already).
@@ -1282,7 +1292,11 @@ cse_nmi_handler:
 @userland_nmi:
         ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;
         ; c64: pushed above.
+.ifdef PLATFORM_C64
+        lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
+.else
         lda #0
+.endif
         sta in_userland
 
         jsr take_break

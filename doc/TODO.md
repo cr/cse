@@ -1176,7 +1176,23 @@ user's page), the rest independent.
   **Cost (estimated):** 6510 and 6502 +6 B each (in their blocks);
   ZP −1, BSS +1; m65 unchanged.
 
-- [ ] **U2 — a transition state for the c64 ZP swap.**
+- [x] ~~**U2 — a transition state for the c64 ZP swap.**~~
+  **Done 2026-11-28.**  The operator's refinement (Step 2): `_rtu_body`
+  sets `$40` at its entry — before `patch_all`, which the sweep showed
+  is half a transition too (an NMI there refreshed with the
+  breakpoints half patched) — and `PLAT_TO_USER` shifts it to `$80`
+  with `asl in_userland` after A X Y are loaded, so no NMI records
+  CSE's A (one at the `rti` breaks with `brk_pc` there, and `c` enters
+  the program); `handler_finalize` clears it once; the BRK handler
+  tests `bit` / `bmi`, so a BRK in a transition is a kernel fault.
+  Stride (Step 3): each instruction's first and last visit, every 16th
+  step inside the swaps; the full resume for the first and last
+  non-ignored run.  **Measured:** 6510 20 368 → 20 378 B, 6502 20 100
+  → 20 110 B (+10 each; estimate +12); m65 unchanged.  Tests:
+  test_kernel_transition.py `TestNmiDuringATransition` (2 tests,
+  ~2.8 s; both failed before: `cse_refresh` mid-swap, `dbg_reason`
+  read 90).
+  The item as planned:
   *Finding (severe, reproduced):* from `in_userland := 0` at the
   handler's entry to `:= $80` at `_rtu_body`'s end the flag reads 0
   while `save_userland_zp` / `restore_kernel_zp` (the break) and
@@ -1470,11 +1486,12 @@ marked.
   `$80` after a resume and 0 in the image.  Reproduced in C64Emu
   2026-11-28 (the review).~~  Phase U, U1: fixed 2026-11-28 (§ Records
   › Fixed bugs).
-- [ ] **RUN/STOP+RESTORE during a ZP swap corrupts CSE's zero page.**
-  The flag reads 0 for the ~3.5 ms of each swap; the NMI takes the
+- [x] ~~**RUN/STOP+RESTORE during a ZP swap corrupts CSE's zero page.**~~
+  ~~The flag reads 0 for the ~3.5 ms of each swap; the NMI takes the
   kernel path onto a half-swapped page, the session is lost and the
   next `c` makes the user's bytes CSE's.  Reproduced in C64Emu
-  2026-11-28.  Phase U, U2.
+  2026-11-28.~~  Phase U, U2: fixed 2026-11-28 (§ Records › Fixed
+  bugs).
 
 ### m65
 
@@ -1495,8 +1512,8 @@ marked.
 ### Test gaps
 
 - [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
-  test writes `$02–$7F` through a break and `c`~~ (U1, closed), and no c64 NMI sweep
-  of the transitions (U1, U2's red tests); no program with its own
+  test writes `$02–$7F` through a break and `c`~~ (U1, closed), ~~and no c64 NMI sweep
+  of the transitions~~ (U2, closed); no program with its own
   `INMI` (U3); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
   `1.0318`, the stub at `1.1FA4` — unverified: a Tier X probe during
@@ -5946,6 +5963,22 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **c64: RUN/STOP+RESTORE during a zero-page
+  swap corrupted CSE.**  `in_userland` read 0 from a handler's entry
+  to `_rtu_body`'s end, so an NMI inside a break's or a resume's swap
+  (2 × 128 bytes, ~3.5 ms each way; `t N` does two a step) took
+  `cse_refresh` onto a half-swapped zero page: the session lost, the
+  next `c` made the user's bytes CSE's.  Now a transition is a third
+  state, `$40`: both handlers set it at their userland entry,
+  `handler_finalize` clears it, `_rtu_body` sets it at its entry and
+  `PLAT_TO_USER` shifts it to `$80` (`asl`) just before the `rti`;
+  `cse_nmi_handler` returns from a `$40` NMI as from RESTORE alone,
+  and the user presses again (userland_contract.md § 1, § 5.1).  Docs:
+  userland_contract.md, main.md, debugger.md, platform_layer.md,
+  zp.md, glossary.md, design_cse_as_kernel.md.  Tests:
+  test_kernel_transition.py `TestNmiDuringATransition`.  Cost: 6510
+  and 6502 +10 B; m65 0.
 
 - [x] (fixed 2026-11-28) **c64: `in_userland` was zero-page `$57`,
   inside the user's `$00–$7F`.**  The handlers read it while the

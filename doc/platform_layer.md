@@ -461,7 +461,7 @@ user's registers, P and SP, in the user machine of
 
 | Platform | `PLAT_TO_USER` | User → kernel |
 |---|---|---|
-| c64 | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `rti` | the vectors reach the handlers directly |
+| c64 | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `asl in_userland` (the transition's `$40` → `$80`, A kept: an NMI before it is ignored, one at the `rti` breaks with the user's whole state) · `rti` | the vectors reach the handlers directly; `in_userland` = `$40` from their entry to `handler_finalize` (an NMI is ignored meanwhile) |
 | m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ` back to the program's; `E` (`cle` when `reg_p`'s bit 5 is clear); push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame, load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
 
 **The user's bank state (m65).**  The debugger is transparent to the

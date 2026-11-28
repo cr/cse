@@ -135,9 +135,12 @@ page 1, `bank_state_swap`, `end_debug_body`,
 ### cse_nmi_handler
 **In:** entered via $0318 (KERNAL in, after $FE43) or $FFFA (KERNAL
 out): SP+1..SP+3 = P, PCL, PCH; A/X/Y live.
-**Out:** does not return.  Kernel mode → `cse_refresh`; userland →
-`handler_finalize` with `dbg_reason = DBG_NMI`.
-**Clobbers:** everything.
+**Out:** RESTORE alone, or on c64 a transition (`in_userland` =
+`$40`): `rti` to the interrupted code with A, X, Y and P as they were
+([§ NMI dispatch](#nmi-dispatch)).  Else it does not return: kernel
+mode → `cse_refresh`; userland → `handler_finalize` with `dbg_reason
+= DBG_NMI`.
+**Clobbers:** nothing on the returning paths; else everything.
 
 **On m65:** **In:** entered from the resident stub's NMI entry
 (`stub_nmi`, reached through `INMI`) under the CSE map with `B =
@@ -171,7 +174,7 @@ interrupt frame below it.
 
 ### cse_recover
 **In:** any state — reached by `jmp` from `cse_brk_handler` on a BRK
-in kernel code (`in_userland = 0`).
+in kernel code (`in_userland` bit 7 clear).
 **Out:** does not return.  SP = `STACK_TOP`,
 `hw_reinit_body`, `end_debug_body`, `refresh_body`, then
 `main_loop_top`.  A second entry before the first finished
@@ -436,7 +439,7 @@ triggering event), not what it does:
 
 | Entry point | Reason | Reached from |
 |-------------|--------|--------------|
-| `cse_recover` | CSE internal fault (BRK in kernel code) | `cse_brk_handler` with `in_userland = 0` |
+| `cse_recover` | CSE internal fault (BRK in kernel code) | `cse_brk_handler` with `in_userland` bit 7 clear |
 | `cse_end_debug` | the user chose to end the debug session | `a`, `j`/`g` gates (`warm_cont = 1`, replay) |
 | `cse_refresh` | the user asked for the view back | NMI in kernel mode; CLR in the REPL; m65 ESC 4 / 5 / 8; `R` |
 
@@ -559,8 +562,10 @@ D stays in `reg_p` and is restored by the next resume.
 
 Then:
 
-1. `in_userland = 0` → kernel fault → `jmp cse_recover`.
-2. `in_userland := 0`; `save_userland_state` (debugger.s: `reg_*`,
+1. `in_userland` bit 7 clear (`bit` / `bmi`: 0, or on c64 `$40`, a
+   transition, in which no user code runs) → kernel fault → `jmp
+   cse_recover`.
+2. `in_userland := $40` (c64; m65 0); `save_userland_state` (debugger.s: `reg_*`,
    `brk_pc`, `reg_sp`, ZP swap); `reg_p &= $DF` (c64; on m65 bit 5 is
    `E`, kept); `brk_pc -= 2`;
    `dbg_reason = DBG_BRK`, `dbg_bp_hit = $FF`.
@@ -580,7 +585,9 @@ Then:
 6. Otherwise (last step landed, or an unplanned user BRK) →
    `handler_finalize`.
 
-`handler_finalize`: `unpatch_all`, `hygiene_after_userland` (repl.s:
+`handler_finalize`: on c64 `in_userland := 0` (the transition ends
+here: an NMI from the handler's entry to this store is ignored),
+`unpatch_all`, `hygiene_after_userland` (repl.s:
 VIC, colours, SID gates, `$CC`, keyboard buffer, KERNAL screen state),
 SP := `reg_sp`, `jmp main_loop_top`.  Hygiene runs before the `txs`
 so its `jsr`s cannot overwrite the user's stack above `reg_sp`, and
@@ -629,12 +636,18 @@ and how its own NMI handler keeps it by chaining — is the userland
 contract's ([§ 5.1](../userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram-under-kernal-out),
 [§ 5.4](../userland_contract.md#54-on-m65)).
 
-With STOP held the handler tests `in_userland` with `bit` / `bmi`
-(the `$80` / 0 convention: set to `$80` by `restore_userland_state`,
-cleared by both handlers and `end_debug_body`):
+With STOP held the handler tests `in_userland` with `bit`, which
+puts bit 7 in N and bit 6 in V without touching A (the user's, still
+unsaved).  Its values: `$80` userland (`_rtu_body`'s last instruction
+before the RTI), 0 kernel (`end_debug_body`; on c64 `handler_finalize`,
+on m65 both handlers' entries), and on c64 `$40`, a transition (both
+handlers' entries to `handler_finalize`; `_rtu_body` from its entry —
+`patch_all`, the zero-page swap — to its RTI: userland_contract.md § 1):
 
+- **Transition** (c64, V set): as RESTORE alone — Y, X, A pulled, `rti`
+  back into the transition, which completes.  The user presses again.
 - **Userland** (RUN/STOP+RESTORE while user code runs): the stack
-  already has the BRK shape, `in_userland := 0`,
+  already has the BRK shape, `in_userland := $40` (c64; m65 0),
   `save_userland_state`, `reg_p &= $CF` (m65 `$EF`: bit 5 is `E`,
   kept), `brk_pc` unchanged (an NMI stacks the exact PC), `dbg_reason
   = DBG_NMI`, `dbg_bp_hit = $FF`, `handler_finalize`.

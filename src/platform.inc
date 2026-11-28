@@ -100,6 +100,7 @@ DDR_SEED        = $2F           ; the DDR as the KERNAL sets it
 PORT_SEED       = $36           ; the kernel's configuration: KERNAL in, BASIC out
 BANK_IN         = PORT_SEED
 ZP_FILL_END     = $80           ; cold init fills the free ZP up to here
+IU_TRANSIT      = $40           ; in_userland: a ZP-swapping transition (V; asl -> $80)
 ZP_SAVE_LEN     = 128           ; the user ZP swapped at every transition, $00–$7F
 
 ; ── Vectors ──────────────────────────────────────────────────────────
@@ -342,8 +343,9 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 
 ; ── The kernel -> user transition (§ User transitions) ──────────────
 ; The tail of debugger.s's _rtu_body: the RTI frame (PC, P) is on the
-; stack.  c64: the registers from the snapshot, RTI (in_userland set
-; before).  m65: a MAP of the CSE map onto itself first — MAP holds
+; stack.  c64: the registers from the snapshot, in_userland's $40 (the
+; transition) shifted to $80 with A kept — an NMI before the asl is
+; ignored, one at the rti breaks with the user's whole state — RTI.  m65: a MAP of the CSE map onto itself first — MAP holds
 ; IRQ and NMI off until stub_user's EOM, so nothing breaks in before
 ; the user's map is in place; then in_userland; $D030, the display's
 ; selection and the CPU port back to the user's while the kernel's code
@@ -355,6 +357,7 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         ldx reg_x
         ldy reg_y
         lda reg_a
+        asl in_userland             ; IU_TRANSIT -> $80 (userland)
         rti
   .else
         lda #MAP_CSE_A              ; the hold: the CSE map onto itself
