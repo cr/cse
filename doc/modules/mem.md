@@ -196,11 +196,14 @@ nothing captured, the map and `B` untouched.  Otherwise in
 `B = CSE_BP`; the frame as the KERNAL left it; the I flag
 unchanged.  With `in_userland` set, the user's bank state captured
 first ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)):
-the CPU port into `userland_zp_buf` and set to the run premise's,
-then `hyppo_get_mapping` into `um_map`; with it clear (a kernel fault,
+the CPU port into `userland_zp_buf` and set to the run premise's
+(the I/O in), the I/O knocked back to the VIC-IV personality (`$47`,
+`$53` to `$D02F`: the Hypervisor trap is taken only in the MEGA65
+personality, so a program that left the VIC-II's or VIC-III's would
+leave `um_map` stale), then `hyppo_get_mapping` into `um_map`; with it clear (a kernel fault,
 RUN/STOP+RESTORE at the prompt) nothing is captured.
 **Clobbers:** A, X, Y, Z (their user values are in the frame); B;
-with `in_userland` set, the CPU port.
+with `in_userland` set, the CPU port and the I/O personality.
 
 #### stub_cold
 **In:** reached from the loader by `jmp` with X = 4 (the cold
@@ -352,7 +355,7 @@ visible in both maps because `$0000–$1FFF` is unmapped in both
 
     stub_nmi    SCANSTOPKEY: released → stub_back
                 X ← 2 ┐
-    stub_brk    X ← 0 ┘ in_userland? port saved, premise port, hyppo_get_mapping
+    stub_brk    X ← 0 ┘ in_userland? port saved, premise port, VIC-IV knock, hyppo_get_mapping
     stub_cold   (X = 4 from the loader) PHA X · MAP megabytes 0 · MAP CSE · EOM
                 · B ← CSE_BP · PLA X · JMP (targets,X)
     stub_user   MAP megabytes · PLZ PLY PLX PLA · MAP · EOM
@@ -366,7 +369,7 @@ The three CSE entries share one body, the entry's index kept on the
 stack across `MAP` (which takes every register).  The capture runs
 under the program's map with `B = 0`, so its stores into CSE's page
 are absolute (`0.1Fxx`).  It must fit the stub's area,
-`0.1FA8–0.1FFF` (the segment's assert); if it cannot fit,
+`0.1FA4–0.1FFF` (the segment's assert); if it cannot fit,
 `STUB_BASE` moves down within the page and the base page's bound with
 it — memory_design.md and zp.md change with it — not a second page.
 

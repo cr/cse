@@ -20,6 +20,8 @@ raises.
 
 import collections
 
+from .memory import VIC4
+
 _M28 = (1 << 28) - 1
 COPY, MIX, SWAP, FILL = range(4)
 
@@ -428,7 +430,9 @@ class Hypervisor(Device):
     M65Memory's ROM protection, hyppo_get_mapping ($D640 <- $74) writes
     MAP's X A Z Y operands and the two megabytes at Y's page in the CPU
     view, keeping every register (recorded); anything else, its error
-    path (Y > $7E) and any read raise.  `cpu` is set once the CPU exists; `version` is
+    path (Y > $7E) and any read raise.  Only the MEGA65 personality
+    traps: in the VIC-II's and VIC-III's a store changes nothing
+    (xmega65, 2026-11-28).  `cpu` is set once the CPU exists; `version` is
     what hyppo_getversion answers (a test may set an older one)."""
 
     FIRST, LAST = 0x640, 0x67F
@@ -442,6 +446,8 @@ class Hypervisor(Device):
         raise HypervisorNotModelled(f"read of $D{off:03X}")
 
     def write(self, off, v):
+        if self.mem.io_mode != VIC4:
+            return
         if (off, v) == (0x640, 0x00):
             self.cpu.a, self.cpu.x, self.cpu.y, self.cpu.z = self.version
         elif (off, v) == (0x641, 0x02):

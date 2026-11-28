@@ -188,10 +188,11 @@ def _m65_exports(map_path):
     return out
 
 
-def test_m65_base_page_has_10_free_bytes(cse_m65_release_prg):
-    """zp.md § The m65 base page: at least 10 bytes free between the
+def test_m65_base_page_has_6_free_bytes(cse_m65_release_prg):
+    """zp.md § The m65 base page: at least 6 bytes free between the
     last base-page cell and the stub (15 before the terminal's colour,
-    _io_col and io_colour, took five)."""
+    _io_col and io_colour, took five; 10 before the stub grew down by
+    four for its VIC-IV knock)."""
     _, map_path = cse_m65_release_prg
     last = _m65_exports(map_path)["__ZP_LAST__"][0]
-    assert _stub_page_offset() - last >= 10, f"__ZP_LAST__ = ${last:02X}"
+    assert _stub_page_offset() - last >= 6, f"__ZP_LAST__ = ${last:02X}"

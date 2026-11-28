@@ -514,7 +514,7 @@ fu_go:  sta fu_w
 
 ; ═════════════════════════════════════════════════════════════
 ; The resident stub (m65 only) — doc/modules/mem.md § The resident
-; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FA8), visible in
+; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FA4), visible in
 ; both maps; the loader copies the STUB segment there.  Its CSE entry
 ; captures a program's bank state (userland breaks only), maps the CSE
 ; map — megabytes too: they outlast a one-MAP switch (book 14-40) —
@@ -554,6 +554,10 @@ stub_brk:
         sta CPU_DDR
         lda #PORT_SEED
         sta CPU_PORT
+        lda #VIC4_KEY0          ; the VIC-IV personality: only the MEGA65's
+        sta VIC_KEY             ;   takes the trap, and CSE's registers
+        lda #VIC4_KEY1          ;   above $D02F are its
+        sta VIC_KEY
         ldy #CSE_BP             ; hyppo_get_mapping -> um_map (0.1F00)
         lda #HYPPO_GET_MAPPING
         sta HYPPO_TRAP
@@ -605,6 +609,6 @@ brk_stub:
         .byte $42               ; signature (arbitrary non-$00)
 stub_end:
 
-        .assert stub_end - stub_nmi <= $0058, error, "the resident stub overflows 0.1FA8-0.1FFF"
+        .assert stub_end - stub_nmi <= $005C, error, "the resident stub overflows 0.1FA4-0.1FFF"
 
 .endif ; PLATFORM_M65

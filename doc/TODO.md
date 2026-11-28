@@ -1172,22 +1172,6 @@ marked.
   (`ffd.3020`, `0.0314`) keep reading the live cells.  Cost not
   estimated (~40–60 B).  From the source, not probed (2026-11-28).
   Own CDD cycle.
-- [ ] **The break's mapping call precedes the VIC-IV knock.**
-  `stub_brk` (mem.s) writes `HYPPO_GET_MAPPING` to `$D640` before
-  `bank_state_swap` knocks the I/O back to the VIC-IV personality, and
-  the trap is only taken in the MEGA65 personality: a program that
-  breaks in the VIC-II or VIC-III personality leaves `um_map` as it
-  was (the last break's, or the fresh start's seed), so `c` resumes
-  under that map instead of the program's.  S5's Tier X test checks
-  the prompt only, not `um_map`.  **Probed 2026-11-28** (xmega65, the
-  newest ROM's snapshot): a program fills `um_map` (0.1F00–1F05) with
-  `$EE`, then BRKs — in the VIC-IV personality `um_map` reads
-  `e0 00 83 00 00 00` (the user map), after `$D02F` = 0 (VIC-II) or
-  `$A5 $96` (VIC-III) it stays `ee ee ee ee ee ee`; each reached the
-  prompt with `dbg_reason` = DBG_BRK.  A fix: the knock in the stub,
-  after the premise's port (I/O in) and before the trap (+10 B in
-  `STUB`, −10 B in `bank_state_swap`, which the NMI path shares).
-  Test: that probe, as a Tier X scenario on `machine`.  Own CDD cycle.
 
 ### Both platforms
 
@@ -5623,6 +5607,32 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: the break's mapping call preceded the
+  VIC-IV knock.**  `stub_brk` (mem.s) asked the Hypervisor for the
+  program's map (`$D640` ← `$74`) before `bank_state_swap` knocked the
+  I/O back to the VIC-IV personality, and only the MEGA65 personality
+  takes the trap: a program that broke in the VIC-II or VIC-III
+  personality left `um_map` as it was, so `c` resumed under that map.
+  Probed in xmega65 (a program fills `um_map` with `$EE`: it stayed
+  after `$D02F` = 0 or `$A5 $96`, the user map in the VIC-IV
+  personality).  Now the stub knocks after the premise's port and
+  before the trap — the NMI path shares it — and `bank_state_swap`
+  no longer does.  The stub's area moved 4 bytes down, `0.1FA8` →
+  `0.1FA4` (`$5C`, full), the base page's bound with it.  M65Emu's
+  Hypervisor traps only in the MEGA65 personality, as probed.  Docs:
+  mem.md § stub_brk / stub_nmi, platform_layer.md § User transitions,
+  debugger.md, testing.md § M65Emu and the Tier X paragraph,
+  build_system.md, memory_design.md, zp.md, main.md.  Tests:
+  test_m65devices.py `test_no_trap_outside_the_mega65_personality`
+  (failed before: the trap fired); test_m65_debugger.py
+  `test_a_program_in_the_vic_ii_personality_breaks_into_cse`, VIC-II
+  and VIC-III (failed before: `um_map` `$EE`); test_m65_break.py
+  `test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt`,
+  VIC-III and VIC-II (failed before, the same); test_platform_audit's
+  free-byte guard follows zp.md, 10 → 6.  Cost line: m65 29 707 B
+  unchanged (+10 B in `STUB`, −10 B in `bank_state_swap`, as
+  estimated); the base page's free bytes 10 → 6; C64 unchanged.
 
 - [x] (fixed 2026-11-28) **c64: the VIC bank in `$DD00` was never
   reset.**  CSE wrote no `$DD00`, so a program that ran in VIC bank 1–3

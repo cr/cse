@@ -136,6 +136,21 @@ def test_any_other_trap_raises(emu):
             trap(emu, register, service)
 
 
+@pytest.mark.parametrize("keys", [(0x00,), (0xA5, 0x96)], ids=["vic-ii", "vic-iii"])
+def test_no_trap_outside_the_mega65_personality(emu, keys):
+    """testing.md § M65Emu: a store to $D640 traps only in the MEGA65
+    personality (xmega65, 2026-11-28: um_map kept its fill)."""
+    mem = emu.memory
+    for k in keys:
+        mem[0xD02F] = k
+    for k in range(6):
+        mem[0x1F00 + k] = 0xEE
+    emu.y = 0x1F
+    trap(emu, 0xD640, 0x74)                            # hyppo_get_mapping
+    trap(emu, 0xD640, 0x7E)                            # hyppo_reset: not taken either
+    assert [mem[0x1F00 + k] for k in range(6)] == [0xEE] * 6
+
+
 def test_hyppo_get_mapping_as_recorded():
     """The six bytes (MAP's X A Z Y operands, then the two megabytes)
     land at Y's page in the CPU view; every register, flag and the

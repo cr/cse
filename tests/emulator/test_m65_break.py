@@ -24,8 +24,9 @@ the first P2 body on the way back.
   CSE's character pointer CSE's; one whose IRQ handler sits in its
   region (`$3100`, CSE's code under the CSE map) keeps its session — the
   handler stands still at the prompt, `c` ends the program; one in the
-  VIC-II personality (`$D02F`) reaches the prompt (it hung in the
-  KERNAL).
+  VIC-III or VIC-II personality (`$D02F`) reaches the prompt (it hung
+  in the KERNAL) with its map in `um_map` (the stub's knock comes
+  before the Hypervisor trap).
 
 Not collected by a plain `pytest` (testpaths); run it by path:
 
@@ -189,8 +190,13 @@ IRQ_PROGRAM = [0x78, 0xAD, 0x14, 0x03, 0x8D, 0x04, 0x31,
                0xA9, 0x00, 0x8D, 0x14, 0x03, 0xA9, 0x31, 0x8D, 0x15, 0x03,
                0x58, 0x00, 0x42, 0x60]
 IRQ_CODE = [0xEE, 0x00, 0x17, 0x4C, 0x00, 0x00]
-# the VIC-II personality ($D02F = 0), then BRK
-VIC_II = [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60]
+# um_map := $EE (0.1F00-1F05, which the user map shows), then the
+# VIC-III personality ($D02F = 0, $A5, $96) or the VIC-II's ($D02F = 0),
+# then BRK
+UM_FILL = T.UM_FILL
+VIC_III = UM_FILL + [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0xA9, 0xA5, 0x8D, 0x2F, 0xD0,
+                     0xA9, 0x96, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60]
+VIC_II = UM_FILL + [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60]
 
 
 @pytest.fixture(scope="module", **NEWEST)
@@ -252,12 +258,15 @@ def machine(request, cse_m65_prg):
             xm.run_to_page(s("main_loop_top"), CSE_BP)
             out["irq"]["end"] = xm.read(_flat_of(ref, "dbg_reason"), 1)[0]
 
-            # S5, last (a hang ends the session): the VIC-II personality
-            try:
-                run(VIC_II, timeout=8)
-                out["vic-ii prompt"] = True
-            except TimeoutError:
-                out["vic-ii prompt"] = False
+            # S5 and the knock before the trap, last (a hang ends the
+            # session): the VIC-III personality, then the VIC-II's
+            for name, code in (("vic-iii", VIC_III), ("vic-ii", VIC_II)):
+                try:
+                    run(code, timeout=8)
+                except TimeoutError:
+                    out[name] = None
+                    break
+                out[name] = list(xm.read(_flat_of(ref, "um_map"), 6))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return out
@@ -280,7 +289,12 @@ def test_a_programs_irq_handler_stands_still_at_the_prompt(machine):
     assert irq["end"] == T.DBG_RTS
 
 
-def test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt(machine):
-    """debugger.md § save_userland_state: the VIC-IV knock comes first;
-    without it the break hung in the KERNAL (both ROMs)."""
-    assert machine["vic-ii prompt"]
+@pytest.mark.parametrize("name", ["vic-iii", "vic-ii"])
+def test_a_program_in_the_vic_ii_personality_breaks_to_the_prompt(machine, name):
+    """mem.md § stub_brk / stub_nmi: the stub knocks the I/O back to the
+    VIC-IV personality, then asks the Hypervisor for the map: the break
+    reaches the prompt (it hung in the KERNAL without the knock) and
+    um_map is the program's (the trap is the MEGA65 personality's: the
+    $EE fill stayed when the trap came first)."""
+    a, x, y, z = T.MAP_USER
+    assert machine[name] == [x, a, z, y, 0, 0]

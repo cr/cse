@@ -392,7 +392,10 @@ models none of them either.
   `m65_premise.json` recorded (Hyppo 1.2, HDOS 1.3); `$D641 ← $02`,
   `hyppo_rom_writeenable`, clears `M65Memory`'s ROM protection;
   `$D640 ← $74`, `hyppo_get_mapping`, writes the six bytes at Y's page
-  through the CPU view and keeps every register, as recorded.  Any
+  through the CPU view and keeps every register, as recorded.  Each
+  traps only in the MEGA65 I/O personality: in the VIC-II's and the
+  VIC-III's a store to `$D640` is not a trap and changes nothing
+  (xmega65, 2026-11-28: `um_map` kept its fill).  Any
   other store there, its error path (Y > `$7E`), and any read, raise
   `HypervisorNotModelled`: `hyppo_reset` and the rest of the
   Hypervisor are Tier X.
@@ -772,7 +775,9 @@ machine they check is
   `main_loop_top`: one in VIC bank 1 (`$DD00`) leaves CSE's character
   pointer CSE's; one whose IRQ handler sits in its region (`$3100`,
   CSE's code under the CSE map) keeps its session, the handler still
-  at the prompt; one in the VIC-II personality reaches the prompt.
+  at the prompt; one each in the VIC-III and the VIC-II personality
+  reaches the prompt with its map in `um_map` (it fills `um_map` with
+  `$EE` first: the stub's knock comes before the Hypervisor trap).
   That boot lets CSE start first, so the REPL can draw after each
   break.
 - **The REPL on m65** (`test_m65_repl.py`, `test_m65_source_editor.py`,

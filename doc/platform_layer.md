@@ -484,12 +484,14 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   RUN/STOP+RESTORE at the prompt never overwrites a live session's
   state): the CPU port saved and set to the run premise's (`$FF` /
   `$85`), which makes the I/O visible for the trap whatever the
-  program banked out; `hyppo_get_mapping` into the first six bytes of
-  CSE's base page (the trap writes at a page start: `0.1F00`).
-  `save_userland_state`, which both handlers call on their userland
-  path, then knocks the I/O back to the VIC-IV personality (a program
-  may have left the VIC-II's or the VIC-III's, which hide every
-  register CSE uses above `$D02F`), saves `$D030` and sets the
+  program banked out; the I/O knocked back to the VIC-IV personality
+  (`$47`, `$53` to `$D02F`: a program may have left the VIC-II's or the
+  VIC-III's, which hide every register CSE uses above `$D02F` — and the
+  Hypervisor trap, which only the MEGA65 personality takes);
+  `hyppo_get_mapping` into the first six bytes of CSE's base page (the
+  trap writes at a page start: `0.1F00`).  `save_userland_state`,
+  which both handlers call on their userland path, then saves `$D030`
+  and sets the
   premise's (`$64`), saves the display's selection, and saves `IIRQ`
   and `IBRK` and sets the cold start's (`vec_buf`: the KERNAL's IRQ handler, CSE's BRK entry).  The
   stub's switch to the CSE map is the two-`MAP` form — megabytes 0,

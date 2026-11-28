@@ -792,18 +792,28 @@ def test_o_runs_over_a_bsr(emu):
 # (userland_contract.md § 2 On m65; what M65Emu cannot show is Tier X:
 # tests/emulator/test_m65_break.py, `machine`)
 
-def test_a_program_in_the_vic_ii_personality_breaks_into_cse(emu):
-    """debugger.md § save_userland_state: bank_state_swap knocks the I/O
-    back to the VIC-IV personality first; the break reaches the prompt
-    and `c` the program's end."""
+UM_FILL = [0xA2, 0x05, 0xA9, 0xEE, 0x9D, 0x00, 0x1F, 0xCA, 0x10, 0xFA]   # um_map := $EE
+
+
+@pytest.mark.parametrize("keys", [(0x00,), (0xA5, 0x96)], ids=["vic-ii", "vic-iii"])
+def test_a_program_in_the_vic_ii_personality_breaks_into_cse(emu, keys):
+    """mem.md § stub_brk / stub_nmi: the stub knocks the I/O back to the
+    VIC-IV personality before its Hypervisor trap, which only the MEGA65
+    personality takes — um_map is the program's map, not what it held
+    (the program fills it with $EE); the break reaches the prompt and
+    `c` the program's end."""
     from m65emu.memory import VIC4
     ready(emu)
     m = emu.memory
-    #   LDA #0 · STA $D02F (the VIC-II personality) · BRK · RTS
-    user_code(emu, [0xA9, 0x00, 0x8D, 0x2F, 0xD0, 0x00, 0x42, 0x60], at=CODE)
+    #   um_map := $EE · STA $D02F with each key (the VIC-II or VIC-III
+    #   personality) · BRK · RTS
+    code = UM_FILL + [b for k in keys for b in (0xA9, k, 0x8D, 0x2F, 0xD0)]
+    user_code(emu, code + [0x00, 0x42, 0x60], at=CODE)
     run_user(emu, CODE, stop="main_loop_top")
     assert m[emu.cell("dbg_reason")] == DBG_BRK
     assert m.io_mode == VIC4
+    a, x, y, z = MAP_USER
+    assert [m[emu.cell("um_map") + k] for k in range(6)] == [x, a, z, y, 0, 0]
     assert m[emu.cell("um_d030")] == PREMISE_D030
     emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
     resume(emu, stop="main_loop_top")

@@ -359,9 +359,8 @@ save_userland_state:
 ; The bank state the kernel holds (platform_layer.md § User
 ; transitions): the program's into um_kmap, um_vec, um_d030 and
 ; um_sysflags,
-; CSE's in place — the I/O knocked back to the VIC-IV personality first
-; (a program may have left the VIC-II's or VIC-III's, which hide every
-; register above $D02F: $D030, the VIC-IV set, the DMA), then the CSE
+; CSE's in place (the stub knocked the I/O back to the VIC-IV
+; personality before its trap: mem.md § stub_brk) — the CSE
 ; map into the KERNAL's map record, so a KERNAL far call (CBDOS's disk
 ; calls) MAPs back to CSE, with the vectors IIRQ and IBRK the cold
 ; start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ code
@@ -371,10 +370,6 @@ save_userland_state:
 ; CSE's.  CSE's SYSFLAGS bits come with the hygiene.  At every break, and
 ; first in seed_bank_state (the cold start's).  Clobbers: A, X, Y.
 bank_state_swap:
-        lda #VIC4_KEY0
-        sta VIC_KEY
-        lda #VIC4_KEY1
-        sta VIC_KEY
         ldx #3
 @k:     lda KMAP_REC,x
         sta um_kmap,x

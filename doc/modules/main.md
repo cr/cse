@@ -588,7 +588,7 @@ the stub has already restored the CSE map and `B = CSE_BP`;
 step 2's `save_userland_state` is reached through `take_break`
 (`see`, the stack page checked, § cse_brk_handler);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
-nothing; `brk_stub` is the stub's address in `0.1FA8–0.1FFF`; the
+nothing; `brk_stub` is the stub's address in `0.1FA4–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
 bank state — map, CPU port, `$D030`, `SYSFLAGS`, the KERNAL's map
 record — is captured at the break and
