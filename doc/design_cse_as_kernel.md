@@ -153,15 +153,18 @@ Formalised in [userland_contract.md § 5](userland_contract.md#5-interrupt-vecto
 written through `VECTOR` with interrupts off, and no RAM shadows:
 the KERNAL's interrupt entry is mapped in every map, so the early
 entry has no reason to exist.  `IBRK` and `INMI` lead to the
-resident stub, `IIRQ` stays the KERNAL's; the stub's CSE entries are
+resident stub while CSE has the machine, and `IIRQ` to the KERNAL's
+handler — all three are the program's while it runs, swapped with
+its bank state; the stub's CSE entries are
 the only trampoline, and they exist because the kernel's code is not
 visible in the user map ([§ 3](#3-user-entry-and-exit)).  The
 banking clause becomes a reachability clause: a program may map and
 bank as it likes — the stub captures its map (through the
-Hypervisor's `hyppo_get_mapping`, as the CPU cannot read `MAP`), its
-CPU port and `$D030` at every break, and the resume installs them
-again — provided the KERNAL and CSE's page stay where an interrupt
-finds them ([userland_contract.md § 5.4](userland_contract.md#54-on-m65)).
+Hypervisor's `hyppo_get_mapping`, as the CPU cannot read `MAP`) and
+CPU port, the kernel its `$D030`, `SYSFLAGS`, the KERNAL's map record,
+the display's selection and the vectors at every break, and the
+resume installs them again — provided the KERNAL, the I/O and CSE's
+page stay where an interrupt finds them ([userland_contract.md § 5.4](userland_contract.md#54-on-m65)).
 
 ## 5. NMI contract
 

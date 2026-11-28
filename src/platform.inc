@@ -345,13 +345,15 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; The tail of debugger.s's _rtu_body: the RTI frame (PC, P) is on the
 ; stack.  c64: the registers from the snapshot, in_userland's $40 (the
 ; transition) shifted to $80 with A kept — an NMI before the asl is
-; ignored, one at the rti breaks with the user's whole state — RTI.  m65: a MAP of the CSE map onto itself first — MAP holds
-; IRQ and NMI off until stub_user's EOM, so nothing breaks in before
-; the user's map is in place; then in_userland; $D030, the display's
-; selection and the CPU port back to the user's while the kernel's code
-; is still mapped;
-; the registers and the second MAP's operands (offsets, masks) pushed
-; for stub_user, the megabyte operands in A X Y Z; into the stub.
+; ignored, one at the rti breaks with the user's whole state — RTI.
+; m65: a MAP of the CSE map onto itself first — MAP holds IRQ and NMI
+; off until stub_user's EOM, so nothing breaks in before the user's map
+; is in place; then in_userland; $D030, the display's selection, the
+; CPU port, the KERNAL's map record and the vectors IIRQ IBRK INMI back
+; to the user's while the kernel's code is still mapped; E (cle) when
+; reg_p's bit 5 is clear; the registers and the second MAP's operands
+; (offsets, masks) pushed for stub_user, the megabyte operands in A X Y
+; Z; into the stub.
 .macro PLAT_TO_USER
   .ifdef PLATFORM_C64
         ldx reg_x

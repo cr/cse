@@ -96,15 +96,16 @@ user's throughout ([platform_layer.md § Base page](../platform_layer.md#base-pa
 the bank state was captured before it ran (the stub, the handler);
 the stub also knocked the I/O back to the VIC-IV personality, before
 its Hypervisor trap ([mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi));
-its m65 tail, `bank_state_swap`, captures the KERNAL's map record
-`0.011C–011F` (`um_kmap`) and writes the CSE map into it, then
-`$D030` (`um_d030`, the premise's `$64` in its place), the
-vectors `IIRQ`, `IBRK` and `INMI` (`um_vec`, the cold start's from
-`vec_buf` in their place: the KERNAL's IRQ handler, CSE's BRK and NMI
-entries), the
-display's selection — `$D020`, `$D021`, `$D070` (`um_vic`) — before
-the hygiene's `vic_reset` and `theme_apply` write CSE's, and the
-program's `SYSFLAGS` (`um_sysflags`)
+its m65 tail, `bank_state_swap`, swaps in this order (the bank
+state's one telling; platform_layer.md names the set): in one loop,
+byte by byte, the vectors `IIRQ`, `IBRK` and `INMI` (`um_vec`, the
+cold start's from `vec_buf` in their place: the KERNAL's IRQ handler,
+CSE's BRK and NMI entries) and, for the loop's last four bytes, the
+KERNAL's map record `0.011C–011F` (`um_kmap`, the CSE map written in
+its place); then `$D030` (`um_d030`, the premise's `$64` in its
+place); the display's selection — `$D020`, `$D021`, `$D070`
+(`um_vic`) — before the hygiene's `vic_reset` and `theme_apply`
+write CSE's; last the program's `SYSFLAGS` (`um_sysflags`)
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 Every offset derives from `FRAME_DEPTH`.
 
@@ -579,7 +580,7 @@ user memory the contract gives
 `0.2000–0.BFFF`, `1.2000–1.F6FF`, `4.0000–5.FFFF`; anything else,
 banks 2–3 and the I/O page among it, is `;?range`.  A step arms its
 BRKs at the next PCs' flat addresses under the map in force — the same
-rule, `brk_stub` (`0.1FF8`, at the resident stub's end in CSE's page)
+rule, `brk_stub` (`0.1FFE`, at the resident stub's end in CSE's page)
 exempt as on c64.  Caveat: a step over an instruction that changes the
 map (`MAP`, a store to the CPU port or `$D030`) arms the next BRK
 where the *old* map put the next PC; a breakpoint set under the new
@@ -726,9 +727,12 @@ resumed.
 - On m65 a break captures the program's bank state (`MAP`, the CPU
   port, `$D030`) through the Hyppo trap `HYPPO_GET_MAPPING` and the
   registers themselves, and the resume installs it again; `m d030` shows the
-  kernel's `$D030` while CSE runs (the user's is in `um_d030`), as
-  the c64 shows the VIC registers CSE set
-  ([userland_contract.md § 5.4](../userland_contract.md#54-on-m65)).
+  program's copy while CSE runs (`um_d030`, through `swap_image`; a
+  flat address, `ffd.3030`, the live cell CSE set), as it does for the
+  other swapped cells
+  ([userland_contract.md § 5.4](../userland_contract.md#54-on-m65),
+  § swap_image).
 - $0316/$0318 (BRK/NMI vectors) and $FFFE/$FFFA (RAM shadows) belong
-  to CSE.  User code that overwrites them bypasses the corresponding
-  path ([userland_contract.md § 5](../userland_contract.md#5-interrupt-vector-and-banking-hazards)).
+  to CSE (c64; on m65 `IBRK` and `INMI` lead to the stub, and are the
+  program's own while it runs, `um_vec`).  User code that overwrites
+  them bypasses the corresponding path ([userland_contract.md § 5](../userland_contract.md#5-interrupt-vector-and-banking-hazards)).

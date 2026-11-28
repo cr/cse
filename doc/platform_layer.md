@@ -130,7 +130,7 @@ lacks is absent there, so a stray use fails to assemble.
 | KERNAL entries CSE calls | `GETIN $FFE4`, `PLOT $FFF0`, `RESTOR $FF8A`, `CINT $FF81`; the file calls `SETLFS $FFBA`, `SETNAM $FFBD`, `OPEN $FFC0`, `CLOSE $FFC3`, `CHKIN $FFC6`, `CHKOUT $FFC9`, `CLRCHN $FFCC`, `CHRIN $FFCF`, `CHROUT $FFD2`, `LOAD $FFD5`, `READST $FFB7`, `LISTEN $FFB1`, `UNLSN $FFAE` | the same addresses for the same calls (book I-5/6), except `RESTOR` and `CINT`, which the m65 exit does not need; plus `VECTOR $FF8D`, `SETBNK $FF6B`, `SCRORG $FFED`, `SYSFLAGS $FF47`, `SCANSTOPKEY $FFEA` (the book's `ScanStopKey`).  `BSOUT` (`CHROUT`), `BASIN` (`CHRIN`), `GETIN` and `STOP` are `JMP ($nnnn)` in the jump table, the others `JMP` (recorded, A1).  ROM 920413 lacks `VERSIONQ`, `RESET_RUN` and `CURSOR` (recorded: `$FF35` holds `$FF`); CSE does not use them |
 | KERNAL internals called directly | `$EA31` (the IRQ body, from the early entry), `$FCE2` (cold start, the fallback); BASIC's warm-start vector `($A002)` | none |
 | KERNAL cells | `ST $90`, the STOP row `$91`, the key count `$C6`, the blink switch `$CC`, `$CE`, the cursor column `$D3`, `$D4`, `$D5`, the cursor row `$D6`, `$D8`, the line-link table `$D9–$F1`, `CHRCOLOR $0286`, `KEY_REPEAT $028A`, the charset lock `$0291` | none, read or written (book 14-13: KERNAL variables are not an interface): `ST` → `READSS` (`READST`); STOP → `SCANSTOPKEY`; the keys → `GETIN`; the cursor → CSE's cells and `PLOT`; the editor's modes and lines → `ESC O`, `HOME HOME`, `PLOT`; the colour → a colour code through `BSOUT`; the charset lock → `SYSFLAGS` bit 7; key repeat → the hardware's, no setting ([§ Terminal](#terminal), A1 in [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).  One exception: the KERNAL's map record `0.011C–011F`, which holds the CSE map while CSE runs ([§ User transitions](#user-transitions)) |
-| Vector table | `$0316` (`IBRK`), `$0318` (`INMI`) written directly; RAM shadows `$FFFA`/`$FFFE`; `$0314` (`IIRQ`) untouched | the KERNAL's table, read and written only through `VECTOR` |
+| Vector table | `$0316` (`IBRK`), `$0318` (`INMI`) written directly; RAM shadows `$FFFA`/`$FFFE`; `$0314` (`IIRQ`) untouched | the KERNAL's table, installed through `VECTOR` at the cold and warm starts; `$0314–$0319` (`IIRQ`, `IBRK`, `INMI`) written directly at every break and resume (the bank state's swap, [§ User transitions](#user-transitions)) |
 | `FRAME_DEPTH` | 3 | 5 ([§ Interrupt frame](#interrupt-frame)) |
 | Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `SYM_HEAP_END`, `REPL_SCREEN`, `COLD_ZP`, `ED_PROMPT` and `UNDO_REC` (c64; m65 editor.s's BSS), `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
 | `ROM_BASE_HI` (the debugger does not step into ROM) | `$E0` | `$C0` (the interface ROM at `$C000` in the user map) |
@@ -494,11 +494,13 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   Hypervisor trap, which only the MEGA65 personality takes);
   `hyppo_get_mapping` into the first six bytes of CSE's base page (the
   trap writes at a page start: `0.1F00`).  `save_userland_state`,
-  which both handlers call on their userland path, then saves `$D030`
-  and sets the
-  premise's (`$64`), saves the display's selection, and saves `IIRQ`,
-  `IBRK` and `INMI` and sets the cold start's (`vec_buf`: the KERNAL's
-  IRQ handler, CSE's BRK and NMI entries).  The
+  which both handlers call on their userland path, then saves the rest
+  and puts CSE's in place — the vectors (the cold start's, `vec_buf`:
+  the KERNAL's IRQ handler, CSE's BRK and NMI entries), the KERNAL's
+  map record (the CSE map), `$D030` (the premise's `$64`), the
+  display's selection and `SYSFLAGS`, in the order
+  [debugger.md § save_userland_state](modules/debugger.md#save_userland_state)
+  gives.  The
   stub's switch to the CSE map is the two-`MAP` form — megabytes 0,
   then the CSE map — because a megabyte outlasts a one-`MAP` switch
   (book 14-40): a program's megabyte would otherwise move CSE's code
@@ -539,7 +541,8 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   record live (one at a break's entry, before `bank_state_swap`, finds
   it and `$D030` the program's, as any capture in progress); a fresh
   start gives the run premise's, the user map (`00 E0 00 83`).  It is
-  the one KERNAL cell CSE writes on m65 (D-P3-8).
+  one of the two KERNAL areas CSE writes directly on m65 (D-P3-8),
+  the vectors `0.0314–0319` the other (the bank state's swap).
 - **Fresh start** (`j`, `g`): the bank state is the run premise's —
   the user map, the port `$FF` / `$85`, `$D030` = `$64`, `SYSFLAGS`
   `$00`, the user map in the KERNAL's map record — written into
@@ -571,8 +574,9 @@ while CSE has the machine (on m65 `IIRQ`, `IBRK` and `INMI` are
 swapped at each break and resume, [§ User transitions](#user-transitions)); the exit puts
 the KERNAL's defaults back.  c64: direct
 stores into the page-3 vectors and the RAM shadows, from `_main` with
-interrupts on.  m65: through `VECTOR` only, no shadows, with
-interrupts off.
+interrupts on.  m65: through `VECTOR`, no shadows, with interrupts
+off; the break and the resume then swap `$0314–$0319` directly
+([§ User transitions](#user-transitions)).
 
 ### Interrupt frame
 
@@ -649,7 +653,7 @@ cse_io.s's geometry, and two macros.
 
 | Name | c64 | m65 |
 |---|---|---|
-| `vic_reset` | VIC-II registers to CSE's text mode, VIC bank 0 (`$DD00` bits 1–0 = %11) | the current mode's VIC-IV register set, as the KERNAL leaves it after `ESC 4` / `5` / `8` (recorded per ROM: a RODATA table per mode), HOTREG (`$D05D`) first, then the hot registers, then the derived ones, the character pointer `$D068–$D06A` (not left to the re-derivation, which takes the VIC bank from `$DD00`) and `$D070` = `$FF` (CSE's text in palette bank 3) among them; sprites off; then `$0E` through `BSOUT`, because `$D018`'s hot write reset the character pointer to the upper-case set.  The screen's content kept — a program's `BSOUT` output stays visible, as on c64.  `$D01A` is the KERNAL's (its raster IRQ), not 0 |
+| `vic_reset` | VIC-II registers to CSE's text mode, VIC bank 0 (`$DD00` bits 1–0 = %11) | the current mode's VIC-IV register set, as the KERNAL leaves it after `ESC 4` / `5` / `8` (recorded per ROM: a RODATA table per mode), HOTREG (`$D05D`) first, then the hot registers, then the derived ones, the character pointer `$D068–$D06A` (not left to the re-derivation, which takes the VIC bank from `$DD00`) and `$D070` = `$FF` (CSE's text in palette bank 3) among them; sprites off; then `$0E` through `BSOUT`, because `$D018`'s hot write reset the character pointer to the upper-case set.  The screen's content kept — a program's `BSOUT` output stays visible, as on c64.  `$D01A` the table's recorded `$E1` (the KERNAL's raster IRQ enabled, as it leaves it), not 0 |
 | `restore_colors` | border, background, `CHRCOLOR`, a 1 K fill of `$D800–$DBFF` | border and background as on c64; the text colour as a colour code through `BSOUT`; `io_colour` = `theme_fg`; the colour RAM of the current mode — width × height bytes from the colour-RAM offset the VIC-IV names — filled by one DMA job (`colour_fill`) |
 | `kernal_screen_reset` | the KERNAL's screen-editor cells re-seeded, `$C6` = 0 | `ESC O`, `HOME HOME`, `IO_KBD_FLUSH` (A1; below) — then the caller's `io_sync`, on both |
 | `reset_screen` | colours, clear, home | the same: the screen's width × height bytes in the mode's bank filled by one DMA job, then home |

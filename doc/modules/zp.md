@@ -139,8 +139,8 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 30 bytes of its own; its last byte is `$9D`, 10 bytes below the
-stub (`$A8`).  In order:
+and 30 bytes of its own; its last byte is `$9D`, 3 bytes below the
+stub (`$A1`; the bound is m65_cse.cfg's).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
   `B = CSE_BP` the base page's `$00` and `$01` are ordinary bytes.

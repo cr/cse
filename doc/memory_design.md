@@ -421,10 +421,13 @@ No copy of the stack page, no bank toggles around a stack swap.  On
 c64 the cost of a transition is the ZP swap: two 128-byte copies of
 $00–$7F (about 3.6k cycles); on m65 it is two `MAP` switches and a
 `B` switch — no swap ([platform_layer.md § Base page](platform_layer.md#base-page)) —
-and, at every break, the resident stub's `hyppo_get_mapping` (a
-Hypervisor trap, [platform_layer.md § Constants](platform_layer.md#constants))
-and `bank_state_swap`'s `KCALL SYSFLAGS`; the way back to the
-program calls `SYSFLAGS` again for the program's bits.
+and, at every break, the resident stub's VIC-IV knock and
+`hyppo_get_mapping` (a Hypervisor trap,
+[platform_layer.md § Constants](platform_layer.md#constants)),
+`bank_state_swap`'s copies (the vectors and the KERNAL's map record,
+`$D030`, the display's selection) and its `KCALL SYSFLAGS`, and the
+hygiene's read and write of the display; the way back copies them
+again and calls `SYSFLAGS` for the program's bits.
 
 ## Memory Map — PRG Load Image
 

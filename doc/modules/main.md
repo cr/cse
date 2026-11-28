@@ -118,10 +118,12 @@ CSE_BP`: SP+1..SP+8 = B, Z, Y, X, A, P, PCL, PCH — the KERNAL's
 frame ([platform_layer.md § Interrupt frame](../platform_layer.md#interrupt-frame)).
 **Out:** as on c64; `reg_z` and `reg_b` captured beside the other
 registers; the user's bank state captured — the port and the map by
-the stub, `$D030` (into `um_d030`, then the premise's `$64`), the
-program's `SYSFLAGS` and the KERNAL's map record (`um_sysflags`,
-`um_kmap`, the CSE map into the record) by `save_userland_state`'s
-m65 tail; base page 0 untouched (no swap).  The userland path enters
+the stub (after its VIC-IV knock), the rest by `save_userland_state`'s
+m65 tail, `bank_state_swap` (the vectors, the KERNAL's map record,
+`$D030`, the display's selection, `SYSFLAGS`: `um_vec`, `um_kmap`,
+`um_d030`, `um_vic`, `um_sysflags`, CSE's put in place —
+[debugger.md § save_userland_state](debugger.md#save_userland_state));
+base page 0 untouched (no swap).  The userland path enters
 through `take_break` (both handlers), which sets `E` (`see`: CSE runs
 on the 8-bit stack whatever the program left) and checks the stack's
 page first: a break with `SPH` ≠ `$01` cannot be read (the frame is
@@ -133,7 +135,9 @@ stub's miss marker, [mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi))
 means the program's `MAP` hid the I/O and `hyppo_get_mapping` did not
 run, so the bank state is not the program's: the session ends the same
 way with `;!map`, after a VIC-IV knock under the CSE map (the stub's
-missed too)
+missed too).  Neither end reads the frame: `r` shows the previous
+break's registers, and `um_map` and the port image keep the aborted
+capture until the next fresh start seeds them
 ([userland_contract.md § 4](../userland_contract.md#4-stack-contract)).  The same sequence
 ([§ BRK dispatch](#brk-dispatch)); `brk_stub` is the stub's
 ([mem.md § The resident stub](mem.md#the-resident-stub-m65-only)).
@@ -155,7 +159,7 @@ CSE_BP`, the KERNAL's frame as for a BRK: SP+1..SP+8 = B, Z, Y, X,
 A, P, PCL, PCH; only with RUN/STOP held at the stub's read (a
 RESTORE alone returns from the stub, [§ NMI dispatch](#nmi-dispatch));
 on the userland path the stub has captured the port and the map, and
-`save_userland_state` captures `$D030`.  **Out:** as on c64.  The
+`save_userland_state` the rest of the bank state, as for a BRK.  **Out:** as on c64.  The
 userland path pushes nothing — the frame already has the BRK shape —
 and the user's A is in the frame, not live, so the `bit` / `bmi` test
 is kept only because it is the shared code.  **Clobbers:** everything.
@@ -609,7 +613,8 @@ step 2's `save_userland_state` is reached through `take_break`
 nothing; `brk_stub` is the stub's address in `0.1FA1–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
 bank state — map, CPU port, `$D030`, `SYSFLAGS`, the KERNAL's map
-record — is captured at the break and
+record, the display's selection, the vectors — is captured at the
+break and
 installed again by the resume
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)),
 so a break inside a program's own mapping resumes inside it.

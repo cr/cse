@@ -364,18 +364,17 @@ save_userland_state:
 
 ; ── bank_state_swap (m65) ───────────────────────────────────────────
 ; The bank state the kernel holds (platform_layer.md § User
-; transitions): the program's into um_kmap, um_vec, um_d030 and
-; um_sysflags,
-; CSE's in place (the stub knocked the I/O back to the VIC-IV
-; personality before its trap: mem.md § stub_brk) — the CSE
-; map into the KERNAL's map record, so a KERNAL far call (CBDOS's disk
-; calls) MAPs back to CSE, with the vectors IIRQ, IBRK and INMI the
-; cold start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ
-; code does not run under the CSE map; CSE's BRK and NMI entries, so
-; RESTORE at the prompt reaches CSE), then the premise's
-; $D030 before the kernel uses the interface ROM; the display's
-; selection ($D020 $D021 $D070) into um_vic before the hygiene writes
-; CSE's.  CSE's SYSFLAGS bits come with the hygiene.  At every break, and
+; transitions; the order: debugger.md § save_userland_state), the
+; program's captured and CSE's put in place (the stub knocked the I/O
+; back to the VIC-IV personality before its trap: mem.md § stub_brk):
+; in one loop the vectors IIRQ, IBRK and INMI (um_vec; vec_buf's: the
+; KERNAL's IRQ handler, so a program's IRQ code does not run under the
+; CSE map, CSE's BRK and NMI entries, so RESTORE at the prompt reaches
+; CSE) and the KERNAL's map record (um_kmap; the CSE map, so a KERNAL
+; far call — CBDOS's disk calls — MAPs back to CSE); then $D030
+; (um_d030; the premise's, before the kernel uses the interface ROM);
+; the display's selection ($D020 $D021 $D070, um_vic) before the
+; hygiene writes CSE's; SYSFLAGS (um_sysflags).  CSE's SYSFLAGS bits come with the hygiene.  At every break, and
 ; first in seed_bank_state (the cold start's).  Clobbers: A, X, Y.
 bank_state_swap:
         ldx #5                  ; the vectors 6 bytes, the record 4

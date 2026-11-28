@@ -189,7 +189,8 @@ legacy VIC bank from `$DD00`) and the palette bank select
 `$D070` = `$FF` (text, bitmaps, sprites and the CPU's view in bank 3,
 as BASIC 65 leaves them; banks 0–2 are black after a boot); sprites
 off, then `$0E` (the lower/upper-case set) through `BSOUT`; the
-screen's content is kept and `$D01A` is left to the KERNAL.  The
+screen's content is kept and `$D01A` gets the table's recorded `$E1`
+(the KERNAL's raster IRQ enabled, as it leaves it), not 0.  The
 program's `$D070` is not lost: `bank_state_swap` took it before
 ([debugger.md § save_userland_state](debugger.md#save_userland_state)).
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —

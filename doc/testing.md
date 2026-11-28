@@ -742,7 +742,17 @@ machine they check is
   unchanged; `m 00`/`m 01` show and edit the captured port.  An NMI
   raised at each instruction of the kernel → user transition, from
   `PLAT_TO_USER`'s first store to the `RTI`, is resumable: the
-  program then runs as without it.  `FAR_USER`'s four rows and their
+  program then runs as without it.  **The machine state across a
+  break** (Phase S, Phase U): the program's `SYSFLAGS`, the KERNAL's
+  map record, the display's selection (`$D020`, `$D021`, `$D070`) and
+  its vectors `IIRQ` and `INMI` come back with `c`, the cold start's
+  in their place while CSE runs, the premise's at a fresh start; a
+  break in the VIC-II or VIC-III personality reaches the prompt (the
+  stub's knock); `E` clear at a break is the program's, CSE runs with
+  it set; a break outside page 1 (`;!stk 0`) or under a map that hides
+  the I/O (`;!map`) ends the session; the monitor reads and edits the
+  program's copy of each swapped cell, and a step over `JMP ($0314)`
+  takes its vector.  `FAR_USER`'s four rows and their
   edges (`$0000`, `$0001`, `$1F00`, `$BFFF`, `$C000`, `$D020`,
   `$E000`, `$FFFF`) and the user-ZP view (`zp_stage_prep`, `zp_poke`,
   `peek_user` on base page 0, the CPU port at `$00`/`$01`) as routine

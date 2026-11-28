@@ -64,10 +64,12 @@ user map at a fresh start, whatever the program set since — with the
 user's `B`.  The resident stub in CSE's page switches them: its user
 entry installs the program's map and registers before the RTI,
 and every BRK and NMI reaches it through the KERNAL's interrupt
-entry, which pushes A X Y Z B and sets `B = 0`, and leaves it under
-the CSE map ([platform_layer.md § User transitions](platform_layer.md#user-transitions)).
-The program's bank state (its map, CPU port and `$D030`) is captured
-at the break and installed at the resume; nothing else of base page 0
+entry, which pushes A X Y Z B and sets `B = 0`; the stub then leaves
+it under the CSE map ([platform_layer.md § User transitions](platform_layer.md#user-transitions)).
+The program's bank state (its map, CPU port and `$D030`, and with it
+`SYSFLAGS`, the KERNAL's map record, the display's selection and the
+vectors, § 2 On m65) is captured at the break and installed at the
+resume; nothing else of base page 0
 is swapped, because CSE never writes it.
 
 ### Ending a debug session
@@ -225,8 +227,8 @@ The four tiers, for a program run under CSE on the MEGA65
   the SIDs are write-only, nothing else of them can be kept or put
   back)
   and SID 1's voice 1 and volume when CSE blips; the DMA list
-  registers (`$D700–$D702`, `$D704`, `$D705`: CSE's own jobs; `$D703`
-  kept); the stack below the user's SP (§ 4).
+  registers CSE's own jobs write (`$D701`, `$D702`, `$D705`; `$D704`
+  changes as `$D705`'s side effect; `$D700` and `$D703` kept); the stack below the user's SP (§ 4).
 - **Compromised:** the IEC and disk state, interrupt timing — as on
   c64: the CIAs' timers and time-of-day clocks run on through a break
   (their latches and interrupt masks are write-only, so CSE neither
@@ -487,7 +489,9 @@ through page 1), and it must be back in page 1 before a break can
 occur.  `E` may be clear (a 16-bit stack that stays in page 1): `r`
 shows it, `c` gives it back, a fresh start installs what `r` shows.  A break from another page is reported (`;!stk 0`) and ends
 the session (a break under a map that hides the I/O likewise, with
-`;!map`, § 5.4), CSE's stack back in page 1; from a stack the CSE map
+`;!map`, § 5.4) without reading the frame — `r` then shows the
+previous break's registers, and the captured port and map stay what
+the aborted capture left until the next fresh start seeds them — CSE's stack back in page 1; from a stack the CSE map
 does not show (`$2000–$BFFF`) it cannot be taken at all.
 
 ### What the kernel touches on the stack
@@ -788,8 +792,9 @@ their output integrates with REPL display.
 When user code is `j`/`g`/`c`/`t`/`o`-launched, it can rely on:
 
 1. The screen is in text mode with the lower/upper-case charset,
-   CSE's theme colours, and the KERNAL's IRQ running at the jiffy
-   rate.
+   CSE's theme colours (on m65 at a fresh start; a resume gives the
+   program's border, background and palette bank back, § 2 On m65),
+   and the KERNAL's IRQ running at the jiffy rate.
 2. `JSR $FFD2` (CHROUT) writes to the visible REPL cursor.
 3. CPU registers and ZP $00–$7F are what the previous break left, as
    edited with `r` (registers) and `m`/`.` (ZP).

@@ -3676,7 +3676,7 @@ hygiene_after_userland:
         ; (their control registers zeroed to release any gates left on
         ; — write-only registers, so no read-modify-write of bit 0).
         PLAT_HYGIENE
-        jsr vic_reset           ; $D011/$D015/$D016/$D018/$D019/$D01A
+        jsr vic_reset           ; CSE's text mode (c64: also $DD00; screen.md)
 .ifdef PLATFORM_C64
         jsr restore_colors      ; border/bg/fg + color RAM + CHROUT colour
 .else

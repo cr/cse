@@ -245,6 +245,7 @@ exit ([debugger.md](debugger.md)).
 | `um_map` | 6 | CSE's base page, `$00–$05` (m65) | the user's `MAP` setting as `hyppo_get_mapping` writes it — the trap writes at a page start, so these are the page's first six bytes |
 | `userland_zp_buf` (m65) | 2 | CSE's base page (m65) | the user's CPU port, `$00` and `$01`: the stub writes it under the user map, where only bank 0 is visible |
 | `um_d030` | 1 | CSE's base page (m65) | the user's `$D030` |
+| `lens_kind`, `fu_w`, `fu_page`, `fu_hi`, `fu_lo`, `fu_mb`, `fu_cfg` | 7 (m65) | BSS | `far_user`'s: the translation's kind (`LENS_RAM` / `LENS_IO` / …, read by `swap_image`), the write lens, and the half, page and port it decoded (§ far_user) |
 
 On m65 `kernel_zp_buf` is not assembled, and `userland_zp_buf` is the
 captured CPU port (§ Design, *ZP swap on m65*).

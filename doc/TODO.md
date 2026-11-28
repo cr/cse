@@ -1015,9 +1015,10 @@ budget raise goes first.  The C64 builds are unchanged.
   (failed before: `$D069` = `$58`), on a second boot, `machine`,
   which S5 and S6 share.
 - [x] **S5 — the VIC-IV personality knocked back at a break** (H1):
-  `$47 $53` to `$D02F` first in `bank_state_swap`; a program in the
-  VIC-II personality breaks into a hang in the KERNAL today (xmega65,
-  both ROMs).
+  `$47 $53` to `$D02F` first in `bank_state_swap` (since b21c8dc in
+  the stub, before its trap: mem.md § stub_brk / stub_nmi); a program
+  in the VIC-II personality breaks into a hang in the KERNAL today
+  (xmega65, both ROMs).
   **Done 2026-11-27.**  **Measured:** m65 29 598 → 29 608 B (+10, as
   estimated).  Tests: test_m65_debugger.py
   `test_a_program_in_the_vic_ii_personality_breaks_into_cse` (the I/O
@@ -1343,7 +1344,13 @@ user's page), the rest independent.
   trap).  **Cost (estimated):** m65 ~+22 B (5 stub, ~17 take_break and
   the row), in block 117; C64 unchanged.
 
-- [ ] **U5 — the docs sweep after Phase S, b21c8dc and c9c1738**
+- [x] ~~**U5 — the docs sweep after Phase S, b21c8dc and c9c1738**~~
+  **Done 2026-11-28.**  Every item re-read against the live text
+  first; (3), the U3-era parts of (5) and (9) and the bounds in (2)
+  had landed with U3 and U4.  Beyond the list: debugger.md's c64-only
+  vector caveat qualified for m65; `cse_nmi_handler`'s **Out** (it
+  returns on RESTORE alone) fixed with U2.  0 B.
+  The item as planned:
   (docs only, one commit; `python3 dev/audit_doc.py` 1B is report-only
   but read it).  Every item verified against the live text on
   2026-11-28: (1) debugger.md § Caveats "`m d030` shows the kernel's
@@ -1436,7 +1443,7 @@ guards it; document the answer in § 5.4 and disk.md.
 
 ### Status
 
-**Status (2026-11-27):** A1, A2, B1–B9, C, D, E, F, G, H done, and
+**Status (2026-11-28):** A1, A2, B1–B9, C, D, E, F, G, H done, and
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found.  Done since 2026-11-26: Phase H on
@@ -1446,7 +1453,10 @@ and the seven bugs its sweep found.  Done since 2026-11-26: Phase H on
 the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 `nop` (ff8082f); Phase S, the machine state across a break on m65
 (S0–S10, 27c35c1..a14efc8; the analyses A2 and the hardware and
-display state closed).  PRGs 6510 20 378 B, 6502 20 110 B, m65 29 707 B;
+display state closed); since 2026-11-27 the swapped cells in the
+monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
+Phase U, the userland border (§ Phase U).  PRGs 6510 20 376 B, 6502
+20 108 B, m65 29 864 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
