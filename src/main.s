@@ -11,7 +11,8 @@
 ;                    ESC 4/5/8 after the mode switch)
 ;   main_loop_top   — iteration top (handler longjmp target)
 ;
-; Interrupt handlers (permanent, vectors never change):
+; Interrupt handlers (c64: the vectors never change; m65: IBRK and INMI
+; are the program's while it runs, swapped with the bank state):
 ;   cse_brk_handler  — $0316/$0317 (kernal-in) and $FFFE (kernal-out)
 ;                      via cse_brk_handler_early.  Unified BRK dispatch.
 ;   cse_nmi_handler  — $0318/$0319 (kernal-in) and $FFFA (kernal-out)

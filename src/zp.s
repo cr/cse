@@ -234,7 +234,8 @@ run_user_pending:       .res 1
 ed_cur_col:     .res 1          ; editor.s: the cursor's visual column
 .else
         .exportzp in_userland
-in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel
+in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel,
+                                ;   $40 = a transition (bit 6: bit/bvs; platform.inc)
 .endif
 state:          .res 1          ; 0=STOP, 1=REPL, 2=EDIT
 warm_cont:      .res 1          ; 0=fresh prompt, 1=replay line_buf
@@ -246,7 +247,8 @@ cur_device:     .res 1          ; floppy device number (default 8)
 .ifdef PLATFORM_C64
         .export in_userland
 .segment "BSS"
-in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel
+in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel,
+                                ;   $40 = a transition (bit 6: bit/bvs; platform.inc)
 .segment "ZEROPAGE"
 .endif
 

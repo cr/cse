@@ -101,9 +101,10 @@ pushes the user's A X Y Z B and jumps into the stub, which installs
 the user map, pops them and RTIs; a BRK or an NMI reaches the stub
 through the KERNAL's vectors, the KERNAL's entry having pushed A X Y
 Z B and set `B = 0`, and the stub installs the CSE map and `B = $1F`
-and jumps to the dispatcher.  What is swapped is the bank state — the
-program's map, CPU port and `$D030`, captured at the break and
-installed at the resume; base page 0 is the user's throughout, and
+and jumps to the dispatcher.  What is swapped is the bank state (§ 4
+lists it: the program's map, CPU port, `$D030`, `SYSFLAGS`, the
+KERNAL's map record, the display's selection and the interrupt
+vectors), captured at the break and installed at the resume; base page 0 is the user's throughout, and
 the stack is shared as on the C64 (§ 2).
 There is no `B=0` IRQ case: the KERNAL is mapped in both maps, so an
 IRQ always runs the KERNAL's own handler.  The kernel reaches user

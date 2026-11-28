@@ -238,7 +238,7 @@ interrupted), `Q`'s `TestExitToBasic`.
 | `$01` (KERNAL in), `kernal_out = 0` | reset | reset | — | reset | `$01` from `COLD_ZP` |
 | `state = ST_REPL` | reset | reset | — | reset | — |
 | the screen, the prompt row | reset | reset | — | reset | CINT |
-| `ed_prompt`, `fk_chain`; m65 `esc_armed`, `expr_reset` | reset | reset | — | reset | — |
+| `ed_prompt`, `fk_chain`; m65 `esc_armed`, `expr_reset`, CSE's `SYSFLAGS` bits (`io_cse_keys`) | reset | reset | — | reset | — |
 | the REPL's CPU (`asm_abort`) | reset | reset | — | reset | — |
 | the KERNAL's channels, CSE's files (`disk_abort`) | reset | reset | — | reset | — |
 | the debug session (`end_debug_body`: `dbg_reason`, `in_userland`, `run_user_pending`, `stop_cooldown`, `last_cmd`, `cold_preview_done`, `reg_sp`, `dbg_bp_hit`, the step state; breakpoints unpatched) | reset | kept | reset | reset | — |

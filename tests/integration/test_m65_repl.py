@@ -1097,8 +1097,15 @@ def test_warm_start_reset_table_m65_rows(s, entry):
              "_ex_far": 1, "expr_bank": 4}
     for name, val in dirty.items():
         e.memory[s.cell(name)] = val
+    pc, sp = e.cpu.pc, e.cpu.sp
+    e.jsr(0xFF47, b=0, a=0x00, carry=False)             # SYSFLAGS: a program's
+    e.cpu.b, e.cpu.pc, e.cpu.sp = CSE_BP, pc, sp
     e.cpu.pc = e.sym(entry)
     s.idle()
+    pc, sp = e.cpu.pc, e.cpu.sp
+    e.jsr(0xFF47, b=0, carry=True)
+    e.cpu.b, e.cpu.pc, e.cpu.sp = CSE_BP, pc, sp
+    assert e.a & 0xA0 == 0xA0, "CSE's SYSFLAGS bits"
     assert {n: s.v(n) for n in dirty} == {"ed_prompt": 0, "fk_chain": 0, "esc_armed": 0,
                                           "asm_cpu": 4, "_ex_far": 0, "expr_bank": 0}
     assert (s.w("gap_lo"), s.w("gap_hi")) == kept

@@ -311,7 +311,7 @@ is breakpoints.s's; `reg_*` are asm_line.s's; `kernel_zp_buf` /
 `kernel_zp_buf`, `userland_zp_buf`; m65: `stub_user`, `brk_stub`),
 breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
 on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
-`dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`,
+`dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`, `lens_ptr` on m65,
 `in_userland`, `dbg_reason`; `asm_cpu` but on the 6502 build; on m65
 `userland_zp_buf`, `um_map`, `um_d030`, `vec_buf`); `.include`s `bp.inc`, and
 `cpu_set.inc` but on the 6502 build (`ASM_CPU_6510`, `ASM_CPU_45GS02`)

@@ -5940,7 +5940,7 @@ step_cleanup:
 ; ═══════════════════════════════════════════════════════════
 ; User-side stack headroom contract (userland_contract.md § 4) — its
 ; one definition; post_run_cleanup is its only reader.  Measured: the
-; break and the commands typed at it take 31 B on c64, 32 B on m65
+; break and the commands typed at it take 36 B on c64, 32 B on m65
 ; (TestKernelStackBudget); the rest is the margin for deeper
 ; expressions.  Exported for the test harness's label lookup.
         .export kernel_stack_budget

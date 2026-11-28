@@ -66,7 +66,8 @@ enter into the symbol table.
 #### main group
 
 `VERSION_STR`, `s_manual` — the splash header and the manual
-URL, the only two strings imported by main.s.
+URL; with `str_stk_0` and `str_map_warn` on m65 (the rows of a break
+that ends the session) the strings main.s imports.
 
 `VERSION_STR` is composed at assemble time.  `strings.s`
 includes `version.inc` from the build directory (Makefile-

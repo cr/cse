@@ -1867,8 +1867,11 @@ interrupt-handler vocabulary.
   SP: document), or document both.  Also from the first review: the
   CBDOS NMI probe (§ Bugs › Test gaps).
 
-- [ ] **V11 — the docs the audit found** (0 B, one commit; each
-  verified against the live text 2026-11-28): zp.md § The m65 base
+- [x] ~~**V11 — the docs the audit found**~~ (0 B, one commit; each
+  verified against the live text 2026-11-28).  **Done 2026-11-28**; the
+  warm-start table's m65 `SYSFLAGS` row has its test
+  (`test_warm_start_reset_table_m65_rows` dirties and reads it).  The
+  items: zp.md § The m65 base
   page says `um_d030` is written by the stub (it is `bank_state_swap`'s,
   with base-page addressing) and lists the BSS bank state without
   `um_vec` and `um_vic`; main.md's warm-start reset table lacks the
@@ -1918,8 +1921,8 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 (S0–S10, 27c35c1..a14efc8; the analyses A2 and the hardware and
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
-Phase U, the userland border (§ Phase U).  PRGs 6510 20 376 B, 6502
-20 108 B, m65 29 864 B;
+Phase U, the userland border (§ Phase U), and Phase V, its second
+review (§ Phase V).  PRGs 6510 20 380 B, 6502 20 112 B, m65 29 908 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -1945,12 +1948,13 @@ The queue, in order.
   (088065e..; [CDD Log](cdd_log.md), *Phase U*); U6(b) refuted by
   its xmega65 recording the same day.
 
-- [ ] **Phase V — the border's second review** (§ v1.1 — plan › Phase
+- [x] ~~**Phase V — the border's second review** (§ v1.1 — plan › Phase
   V, 2026-11-28): V1, V2 first (c64: the border's code under BASIC
   ROM, the resume with interrupts on), V3 (m65: the entry hold), V4
   (both: the KERNAL's vectors — swap or forbid, the operator's call),
   V5–V9, V10's probes, V11 the docs.  Each its own CDD cycle; written
-  for a fresh session to execute.
+  for a fresh session to execute.~~  **Done 2026-11-28** (053ddef..;
+  [CDD Log](cdd_log.md), *The border re-reviewed*, the addendum).
 
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
   trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and

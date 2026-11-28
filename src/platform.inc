@@ -350,9 +350,9 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; off until stub_user's EOM, so nothing breaks in before the user's map
 ; is in place; then in_userland; $D030, the display's selection, the
 ; CPU port, the KERNAL's map record and the vectors IIRQ IBRK INMI back
-; to the user's while the kernel's code is still mapped; E (cle) when
-; reg_p's bit 5 is clear; the registers and the second MAP's operands
-; (offsets, masks) pushed for stub_user, the megabyte operands in A X Y
+; to the user's while the kernel's code is still mapped; the registers
+; and the second MAP's operands (offsets, masks) pushed for stub_user;
+; E (cle) when reg_p's bit 5 is clear; the megabyte operands in A X Y
 ; Z; into the stub.
 .macro PLAT_TO_USER
   .ifdef PLATFORM_C64

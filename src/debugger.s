@@ -152,7 +152,7 @@ um_vic:         .res 3          ; its $D020 $D021 $D070 (vic_sel)
 ; ── dbg_init ──────────────────────────────────────────────────────────
 ; Cold-init and warm-recovery entry point (_main, hw_reinit_body).
 ; Zero the step-state block here, zero reg_* shadows + dbg_reason, set
-; reg_sp = $FF, seed CPU-port bytes in both ZP backup buffers.  The
+; reg_sp = STACK_TOP, seed CPU-port bytes in both ZP backup buffers.  The
 ; breakpoint table is NOT touched: _main zeroes it once (bp_init) and
 ; it survives cse_recover (memory_design.md § Breakpoint invariant).
 ; Clobbers: A, X (m65: and Y, seed_bank_state's).
@@ -274,20 +274,21 @@ vic_sel:                        ; the display's selection, um_vic's order
 ; Invoked from cse_brk_handler and (after stack normalization) from
 ; cse_nmi_handler, once classification has decided the event is a
 ; userland-mode break.  Stack at entry (by convention — NMI path
-; pre-pushes A/X/Y to match):
-;   SP+1: Y    (KERNAL $FF48 push, or NMI handler normalization)
-;   SP+2: X
-;   SP+3: A
-;   SP+4: P    (CPU push)
-;   SP+5: PClo (CPU push)
-;   SP+6: PChi (CPU push)
+; pre-pushes A/X/Y to match), counted from this routine's entry (the
+; handler's jsr return address is SP+1..2):
+;   SP+3: Y    (KERNAL $FF48 push, or NMI handler normalization)
+;   SP+4: X
+;   SP+5: A
+;   SP+6: P    (CPU push)
+;   SP+7: PClo (CPU push)
+;   SP+8: PChi (CPU push)
 ;
 ; Effects:
 ;   * reg_y/reg_x/reg_a/reg_p populated from stack bytes (raw — caller
 ;     applies the P mask appropriate to BRK vs NMI).
 ;   * brk_pc populated with the raw stacked PC (caller adjusts −2
 ;     for BRK; leaves as-is for NMI).
-;   * reg_sp = user's pre-interrupt SP = current SP + 6.
+;   * reg_sp = user's pre-interrupt SP = current SP + 8 (m65 + 10).
 ;   * userland_zp_buf snapshot of live ZP (user's).
 ;   * kernel ZP restored from kernel_zp_buf (zone is now kernel-usable).
 ;

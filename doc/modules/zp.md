@@ -152,9 +152,10 @@ stub (`$A0`; the bound is m65_cse.cfg's).  In order:
   addressing, `um_d030` by `bank_state_swap`; then the stub's three
   targets (6 bytes, written by `setup_interrupts` and the loader) and
   `stub_x`, the entry's index the stub keeps across its `MAP`s (not on
-  the stack: the program's SP may be outside page 1).  The rest of the bank state —
-  the program's KERNAL map record and `SYSFLAGS`, `um_kmap` and
-  `um_sysflags` — is debugger.s's BSS: no stub code touches it.
+  the stack: the program's SP may be outside page 1).  The rest of the
+  bank state — the program's KERNAL map record, `SYSFLAGS`, vectors and
+  display selection: `um_kmap`, `um_sysflags`, `um_vec`, `um_vic` — is
+  debugger.s's BSS: no stub code touches it.
 - **The terminal and the geometry:** `io_cx`, `io_cy` (the cursor,
   `IO_CX` / `IO_CY`) and `io_key` (the key lookahead); the geometry's
   hot cells `scr_width` and `scr_last_col` — the rest of the geometry

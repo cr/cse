@@ -102,6 +102,29 @@ operator's design decision (swap the KERNAL's whole vector table, or
 forbid changing it), the rest are small.  Nothing in the code changed
 in this round.
 
+**Addendum — Phase V executed (2026-11-28, 053ddef..).**  Eleven
+cycles, one commit each.  Sizes: 6510 20 376 → 20 380 B, 6502 20 108
+→ 20 112 B, m65 29 864 → 29 908 B, every build in its block; the suite
+1 471 → 1 489 tests, ~55 s of its 60; Tier X 41.  What the execution
+taught beyond the plan: (1) a `MAP` hold *delivers* its NMI at the
+`EOM` — the lead's framing of V3 missed it, the sweep's first step
+caught it, and the m65 got the c64's `$40` state after all; (2) the
+hold must be ended by the handler's own branches before CSE's code
+runs — `main_loop_top`'s `EOM` was too late for a `KCALL` thunk that
+loops without a `NOP` (V5's sweep found it); (3) a plan's "0 B,
+placement" hid that the runtime's anchor is the first segment's
+address (V1); (4) the `.byte $2C` skip's I/O-read assert fires on an
+unrelated layout shift — a `jmp` is two bytes and robust (V10);
+(5) three test-fixture lessons for M65Emu: a run that stops at
+`hygiene_after_userland` is mid-transition now that the flag clears at
+the `txs`; stepping the CPU directly bypasses the harness's interrupt
+queue; a stash/pop within make's one-second mtime granularity leaves a
+stale object.  The operator's decisions: V4 as the contract's
+*compliance principle* (hook, don't rewrite) rather than a 56-byte
+table swap; V3's pre-`MAP` capture window as a documented limit;
+V8's aliases routed to the copy.  Open after the phase: `s`, `$` and
+ROM 920413 for V10(c)'s question; real hardware for everything.
+
 ---
 
 ## Phase U — the userland border, executed (2026-11-28)

@@ -370,7 +370,7 @@ visible in both maps because `$0000–$1FFF` is unmapped in both
 
     stub_nmi    SCANSTOPKEY: released → stub_back
                 X ← 2 ┐
-    stub_brk    X ← 0 ┘ in_userland? port saved, premise port, VIC-IV knock, hyppo_get_mapping
+    stub_brk    X ← 0 ┘ in_userland? port saved, premise port, VIC-IV knock, marker, hyppo_get_mapping
     stub_cold   (X = 4 from the loader) X → stub_x · MAP megabytes 0 · MAP CSE
                 · B ← CSE_BP · X ← stub_x · JMP (targets,X)   (no EOM: the hold
                 runs on — bank_state_swap's, _main's, the handlers')
