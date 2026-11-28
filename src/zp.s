@@ -175,7 +175,9 @@ _st_idx:        .res 1          ; current probe index
 _st_ptr:        .res 2          ; pointer to current entry
 _st_nptr:       .res 2          ; pointer for name comparison
 _st_heap:       .res 2          ; current heap write pointer
-                .res 2          ; unallocated (held so later addresses stay put)
+.ifdef PLATFORM_C64
+                .res 2          ; $3F-$40 unallocated (held so later addresses stay put)
+.endif
 
 ; ── dasm.s: disassembler scratch ──────────────────────────────────────── $41
         .exportzp _dasm_ptr, _dasm_mne, _dasm_wptr, _dasm_midx, _dasm_mode

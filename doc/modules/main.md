@@ -143,9 +143,11 @@ way with `;!map`, after a VIC-IV knock under the CSE map (the stub's
 missed too).  Both ends arm `stop_cooldown` themselves (after
 `end_debug_body` zeroed it): the hygiene arms it only for `DBG_NMI`,
 which an ended session never stores, and a RUN/STOP still held from
-the break must not open the editor.  Neither end reads the frame: `r` shows the previous
-break's registers, and `um_map` and the port image keep the aborted
-capture until the next fresh start seeds them
+the break must not open the editor.  Neither end reads the frame: `r`
+shows the previous break's registers; the saved bank state is the run
+premise's (`seed_bank_state`: its `bank_state_swap` first, then the
+seed over the aborted capture), so `m` and the lens read through the
+user map, not through whatever the stub left in `um_map`
 ([userland_contract.md § 4](../userland_contract.md#4-stack-contract)).  The same sequence
 ([§ BRK dispatch](#brk-dispatch)); `brk_stub` is the stub's
 ([mem.md § The resident stub](mem.md#the-resident-stub-m65-only)).

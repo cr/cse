@@ -507,8 +507,9 @@ occur.  `E` may be clear (a 16-bit stack that stays in page 1): `r`
 shows it, `c` gives it back, a fresh start installs what `r` shows.  A break from another page is reported (`;!stk 0`) and ends
 the session (a break under a map that hides the I/O likewise, with
 `;!map`, § 5.4) without reading the frame — `r` then shows the
-previous break's registers, and the captured port and map stay what
-the aborted capture left until the next fresh start seeds them — CSE's stack back in page 1; from a stack the CSE map
+previous break's registers, and the saved bank state is the run
+premise's (as after a fresh start: the aborted capture is discarded,
+so `m` reads through the user map) — CSE's stack back in page 1; from a stack the CSE map
 does not show (`$2000–$BFFF`) it cannot be taken at all.
 
 ### What the kernel touches on the stack

@@ -1064,16 +1064,20 @@ def test_a_break_under_a_map_that_hides_the_io_ends_the_session(session):
     block 6 ($C000-$DFFF, hiding the I/O; here with the VIC-II
     personality, so the stub's knock misses too) cannot capture the bank
     state: `;!map`, the session ended, the I/O back in the VIC-IV
-    personality for CSE's screen."""
+    personality for CSE's screen, the saved bank state the premise's."""
     from m65emu.memory import VIC4
     s = session
     #   STA $D02F ($00: VIC-II) · MAP blocks 6, 7 -> 3.C000 (Z = $C3) · EOM · BRK
     s.poke(USER, [0xA9, 0x00, 0x8D, 0x2F, 0xD0,
                   0xA2, 0x00, 0xA0, 0x00, 0xA3, 0xC3, 0x5C, 0xEA, 0x00, 0x42])
+    s.poke(0x8000, [0x11, 0x22, 0x33, 0x44])
     s.type(f"j ${USER:04x}")
     assert s.find(r";!map\b")
     assert s.v("dbg_reason") == 0
     assert s.e.memory.io_mode == VIC4
+    s.type("@ $8000")                       # the bank state is the premise's again:
+    s.type("m")                             #   the user map, not the aborted capture
+    assert s.find(r"^8000:m 11 22 33 44")
 
 
 PHP_PLA_STA = [0x08, 0x68, 0x8D]                         # PHP · PLA · STA abs

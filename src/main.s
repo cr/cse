@@ -97,7 +97,7 @@
         .import step_bp
 .ifdef PLATFORM_M65
         .import dbg_step_find           ; breakpoints.s: the step slots' bytes
-        .import bank_state_swap         ; debugger.s: take_break's session end
+        .import seed_bank_state         ; debugger.s: take_break's session end
         .import log_warn, str_stk_0, str_map_warn ; take_break's rows
         .importzp um_map                ; zp.s: the stub's miss marker
         .import expr_reset              ; expr.s: no bank, no 32-bit opt-in
@@ -1213,7 +1213,10 @@ take_break:
         ldx #STACK_TOP
         txs
         pha                     ; the row
-        jsr bank_state_swap     ; CSE's map record, $D030, vectors
+        jsr seed_bank_state     ; CSE's map record, $D030, vectors in place
+                                ;   (its bank_state_swap), the saved bank
+                                ;   state the premise's: not the aborted
+                                ;   capture's (m, the lens, the next c)
         jsr end_debug_body      ; the session is over
         inc stop_cooldown       ; (0 from end_debug_body) the STOP still
                                 ;   held is not a new press: the hygiene's

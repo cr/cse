@@ -538,10 +538,9 @@ r pc:1000 a:00 x:00 y:00 s:ff nv-bdizc
 1000:.  a2 05     ldx #$05
 ```
 
-**m65:** at a flat current address the cold
-preview is a far start's: `run_bank` is set and the bank state seeded
-before the panel, so the panel and the steps see the bank through the
-far map.
+**m65:** the bank state is seeded before the panel (the premise's;
+at a flat current address the preview is a far start's, `run_bank`
+set), so the panel and the steps see the right bank.
 
 No sentinel is on the user stack yet, so the first transition after
 the preview — `t`, `o` or `c` — is a fresh start: `set_run_mode`

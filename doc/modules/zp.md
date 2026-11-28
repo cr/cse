@@ -139,7 +139,7 @@ above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 30 bytes of its own; its last byte is `$9D`, 3 bytes below the
+and 30 bytes of its own; its last byte is `$9B`, 5 bytes below the
 stub (`$A1`; the bound is m65_cse.cfg's).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -169,8 +169,8 @@ stub (`$A1`; the bound is m65_cse.cfg's).  In order:
 - **Then the C64's cells**, in the table's order, with these
   differences:
   - **No holes.**  The cells the C64 holds unallocated (`$21`–`$22`,
-    `$43`, `$7A`–`$7B` there) do not exist; every later cell follows the one
-    before it.
+    `$3F`–`$40`, `$43`, `$7A`–`$7B` there) do not exist; every later cell
+    follows the one before it.
   - **Pointers first.**  What stays is what needs the page: the far
     pointers and the cells used with base-page addressing modes.
     Plain scratch and flags are BSS: expr's `_ex_tmp` (4 bytes, the
@@ -200,7 +200,7 @@ stub (`$A1`; the bound is m65_cse.cfg's).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **3 bytes are free** below the stub: the segment ends below `$A1`,
+- **5 bytes are free** below the stub: the segment ends below `$A1`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change: the differences

@@ -1778,8 +1778,16 @@ interrupt-handler vocabulary.
   across the `;!stk 0`: the state stays `ST_REPL`.  **Cost:** m65
   +3 B.
 
-- [ ] **V7 — the base page's hole and the stale map after an aborted
-  break (m65).**  (a) zp.s's `.res 2` after `_st_heap` (the C64's
+- [x] ~~**V7 — the base page's hole and the stale map after an aborted
+  break (m65).**~~  **Done 2026-11-28.**  (a) zp.s's `$3F–$40` hole is
+  c64-only: the m65 base page's `__ZP_LAST__` `$9E` → `$9C`, 5 bytes
+  free below the stub (the guard test says 5).  (b) `take_break`'s end
+  path calls `seed_bank_state` (which swaps first): after `;!stk 0` /
+  `;!map` the saved bank state is the premise's.  **Measured:** m65
+  29 883 B, unchanged (0 B, as estimated); base page −2.  Test: the
+  `;!map` test reads `m 8000` as the program's bytes (CSE's `3.8000`
+  before); `test_m65_base_page_has_5_free_bytes`.
+  The item as planned:  (a) zp.s's `.res 2` after `_st_heap` (the C64's
   `$3F–$40`) is outside `.ifdef PLATFORM_C64`, so the m65 base page
   has a 2-byte hole at `$63–$64` and zp.md's "No holes" is false:
   wrap it, 2 bytes freed (V3 spends them).  (b) After `;!map` /
@@ -1999,9 +2007,10 @@ marked.
   `;!map`** (the held STOP opens the editor).  Mechanism confirmed
   2026-11-28; the symptom is Tier X's.~~  Phase V, V6: fixed
   2026-11-28 (§ Records › Fixed bugs).
-- [ ] **After `;!map` / `;!stk 0` the monitor reads through the
+- [x] ~~**After `;!map` / `;!stk 0` the monitor reads through the
   aborted capture** (`m 8000` shows CSE's bank 3).  Reproduced
-  2026-11-28.  Phase V, V7(b).
+  2026-11-28.~~  Phase V, V7(b): fixed 2026-11-28 (§ Records › Fixed
+  bugs).
 - [ ] **A flat write to a swapped cell's live copy is accepted** and
   kills CSE at the next IRQ.  Reproduced 2026-11-28.  Phase V, V8.
 - [ ] **Two hypotheses** (Phase V, V10): a false `;!map` for a program
@@ -6504,6 +6513,16 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: after `;!map` / `;!stk 0` the monitor
+  read through the aborted capture** — `um_map` held the stub's marker
+  as the program's map (`E0 00 53 …`), so `m 8000` showed CSE's
+  `3.8000` and `r` `mh:5300` until the next `j`.  The end path seeds
+  the premise's bank state (`seed_bank_state` in place of
+  `bank_state_swap`, same size).  With it, zp.s's C64-only `$3F–$40`
+  hole left the m65 base page (2 bytes freed, 5 below the stub).  Docs:
+  userland_contract.md § 4, main.md § cse_brk_handler, debugger.md
+  § Cold preview, zp.md.  Cost: 0 B.  Phase V, V7.
 
 - [x] (fixed 2026-11-28) **m65: an NMI-caused `;!stk 0` / `;!map` left
   the STOP cooldown unarmed**, so the RUN/STOP still held opened the
