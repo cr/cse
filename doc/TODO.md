@@ -1656,8 +1656,20 @@ interrupt-handler vocabulary.
   +2, bank_state_swap +1, `_main` +1, main_loop_top +1, the handler's
   clear +3), block 117; the stub's bound −2 or −3; C64 unchanged.
 
-- [ ] **V4 — the KERNAL's other vectors across a break (both; the
-  operator decides swap or forbid).**  *Finding (severe, reproduced
+- [x] ~~**V4 — the KERNAL's other vectors across a break (both; the
+  operator decides swap or forbid).**~~  **Done 2026-11-28, option
+  B.**  The operator: "CSE is voluntarily KERNAL compliant and expects
+  this of the userland as well, but it cannot defend against a program
+  rewriting the NMI vector instead of simply hooking it.  So if the
+  userland decides to do incompliant things, it must ensure that CSE
+  can still do its job."  userland_contract.md § 5 opens with *The
+  compliance principle* (hook, don't rewrite; a rewritten vector's
+  target must work under CSE's banking and base page or be restored
+  before a break; CSE cannot detect the case), § 2 Untouched names the
+  vectors, § 5.2 the c64 `IIRQ` handler at the prompt (V9), § 5.4 the
+  m65 table, § 7 rule 5; README § Your program's rules;
+  platform_layer.md's Constants row.  0 B.
+  The item as planned:  *Finding (severe, reproduced
   on m65; the same mechanism on c64):* CSE swaps `$0314–$0319` on m65
   and nothing on c64, and calls the KERNAL through the rest of the
   table: `CHROUT` (`$FFD2` → `jmp ($0326)`, `IBSOUT`) from
@@ -1772,7 +1784,8 @@ interrupt-handler vocabulary.
   § 2 On m65.  *TDD:* the flat write answers `;?range` (or lands in
   the copy).
 
-- [ ] **V9 — the c64's `IIRQ` at the prompt** is V4(A)'s; under V4(B)
+- [x] ~~**V9 — the c64's `IIRQ` at the prompt**~~ **done 2026-11-28 with
+  V4(B)** (userland_contract.md § 5.2, README): was V4(A)'s; under V4(B)
   it is its own item: a program's `$0314` handler runs on CSE's zero
   page at the prompt (reproduced, `inc $45`), so § 5.1 / § 5.2 must
   say a handler left installed across a break must not use `$00–$7F`
@@ -1825,7 +1838,8 @@ interrupt-handler vocabulary.
 ROM mapped in by the program (V1); an IRQ during a c64 transition —
 `Session` never enables the jiffy clock (V2); the m65 break entry's
 NMI sweep and a program-owned `INMI` at a break (V3); any KERNAL
-vector but the interrupt ones (V4); `handler_finalize`'s tail (V5);
+vector but the interrupt ones (V4: decided, the program's
+responsibility — no test); `handler_finalize`'s tail (V5);
 `m`, `r`, `t` after `;!stk 0` / `;!map` (V7); a write through a flat
 address or an alias to a swapped cell (V8); c64 BRK and NMI with the
 KERNAL out and a non-default DDR, and the full register / P / port
@@ -1931,9 +1945,10 @@ marked.
 - [ ] **A kernel NMI in `handler_finalize`'s tail leaves breakpoints
   patched, in a 6-instruction window for good.**  Reproduced
   2026-11-28.  Phase V, V5.
-- [ ] **A program's `$0314` handler runs on CSE's zero page at the
-  prompt** (`inc $45` changed CSE's cell).  Reproduced 2026-11-28.
-  Phase V, V4 / V9.
+- [x] ~~**A program's `$0314` handler runs on CSE's zero page at the
+  prompt** (`inc $45` changed CSE's cell).  Reproduced 2026-11-28.~~
+  Phase V, V9: decided 2026-11-28 — the program's responsibility
+  (userland_contract.md § 5, *The compliance principle*; § 5.2).
 - [x] ~~**`in_userland` is zero-page `$57`, inside the user's `$00–$7F`.**~~
   ~~A program that leaves `$57` = 0 before a BRK is taken for a kernel
   fault (`cse_recover` on the user's ZP); every program's `$57` reads
@@ -1983,12 +1998,14 @@ marked.
 
 ### Both platforms
 
-- [ ] **CSE calls the KERNAL through the program's vectors:** only
+- [x] ~~**CSE calls the KERNAL through the program's vectors:** only
   `$0314–$0319` (m65) / none (c64) are swapped, and `CHROUT`
   (`$0326`), `GETIN`, `SCRORG` go through the table — a program that
   redirects one sends CSE into the program's address at the break.
   Reproduced on m65 2026-11-28 (six entries into `$3100` under the CSE
-  map); the same mechanism on c64.  Phase V, V4.
+  map); the same mechanism on c64.~~  Phase V, V4: decided 2026-11-28,
+  option B — the contract's compliance principle makes it the
+  program's responsibility; CSE cannot detect it.
 
 ### Test gaps
 

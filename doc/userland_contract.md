@@ -173,6 +173,11 @@ User code's view of CPU and memory state, by tier:
   positions, colours, expansion and priority survive.
 - **CIAs** beyond what the KERNAL's IRQ handling perturbs and the
   VIC bank bits of `$DD00` (§ Clobbered).
+- **The KERNAL's vectors other than the break's and the NMI's**
+  (c64 `$0314`, `$031A–$0333`; m65 everything in the table but
+  `IIRQ`, `IBRK`, `INMI`): CSE neither saves nor restores them, and
+  calls the KERNAL through them while it has the machine (§ 5, *The
+  compliance principle*).
 
 ### On m65
 
@@ -555,6 +560,30 @@ against it; it can only warn.
 
 ## 5. Interrupt vector and banking hazards
 
+**The compliance principle.**  CSE is a KERNAL-compliant program: it
+hooks the KERNAL's vectors the way the KERNAL prescribes (the break
+and NMI entries by chaining, on m65 through `VECTOR`), calls the
+KERNAL through its jump table, and leaves the rest of the table as it
+found it.  It expects the same of the program it runs.  A compliant
+program *hooks* a vector — keeps the one it found, chains to it for
+everything it does not serve, puts it back before it ends — and may
+do so with any vector; CSE then does its job, because every call CSE
+makes through the table still reaches the KERNAL.  CSE cannot defend
+against a program that *rewrites* a vector instead: the KERNAL
+dispatches CSE's own `CHROUT`, `GETIN` and `SCRORG` through `$0326`,
+`$032A`, and on m65 the whole table, so a vector pointed at the
+program's code sends CSE into that code at the next break — under
+CSE's banking, where it is not the program's code any more (on m65
+`$2000–$BFFF` is CSE's; on c64 the program's RAM is there, but its
+zero page is not).  A program that chooses to do this must ensure
+CSE can still do its job: its handler must work under CSE's banking
+and base page (c64: without `$00–$7F`; m65: code in `$1600–$1EFF` or
+below, reached through bank 0), or the program must restore the
+vector before any break can occur.  Otherwise it has made a run with
+no debugger, as § 5.1 and § 5.2 describe for the break and NMI
+vectors, and the loss is its own.  CSE does not detect the case: by
+the time the vector fires, CSE is already lost.
+
 Three classes of action will break the kernel's recovery guarantees:
 
 ### 5.1 NMI vector ($0318/$0319 RAM, $FFFA RAM under kernal-out)
@@ -614,6 +643,14 @@ KERNAL banked out sees IRQs and BRKs alike: it passes BRK frames
 serves IRQ frames (B=0) itself.  Otherwise it accepts the loss of
 debugger support.  The IRQ vector `$0314` is the program's: CSE
 leaves it alone, and the KERNAL's IRQ entry never sends a BRK there.
+It stays the program's at a break: on c64 a handler the program
+installed keeps running while CSE has the machine, on CSE's zero page
+and with CSE's screen — so a handler that is to survive a break (or
+is left behind by a program that ends without restoring `$0314`)
+chains to the KERNAL's handler, uses no cell in `$00–$7F`, and
+touches nothing of the screen (*The compliance principle*, above).
+On m65 `IIRQ` is swapped with the bank state (§ 5.4) and a program's
+IRQ handler stands still at the prompt.
 
 ### 5.3 ROM banking ($01)
 
@@ -674,7 +711,13 @@ stated in its terms.
   program installed; a program's own NMI handler is reached only
   while it runs (the break is held from the stub's `MAP` to the vectors'
   swap, platform_layer.md § User transitions).  A fresh start gives the
-  cold start's.  An NMI handler chains
+  cold start's.  The rest of the table — `IBSOUT`, `IGETIN`, the
+  editor's and the file vectors — is the program's throughout: CSE
+  calls the KERNAL through them at every break (its `CHROUT` for the
+  screen's charset, `SCRORG`, `SYSFLAGS`), so a program that rewrites
+  one of them must keep the code it points at reachable and correct
+  under the CSE map, or restore the vector before a break (*The
+  compliance principle*).  An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.
@@ -860,6 +903,10 @@ User code **must**:
 3. Leave at least 64 bytes of stack headroom if a break may occur.
 4. Not leave the kernal banked out across an IRQ if it has also
    redirected $FFFE/$FFFA away from CSE handlers.
+5. Hook the KERNAL's vectors, not rewrite them (§ 5, *The compliance
+   principle*): a vector it changes still reaches the KERNAL for what
+   the program does not serve, or is put back before a break; an IRQ
+   handler that outlives a break on c64 uses no cell in `$00–$7F`.
 
 Beyond these, user code is free.
 

@@ -1076,6 +1076,16 @@ GETIN, the disk calls) normally, and a final `rts` returns to CSE.
 - **The break and NMI vectors** lead to CSE's debugger.  A program
   that replaces them gives up breakpoints, the clean return to CSE
   and RUN/STOP+RESTORE for as long as its own handlers are in.
+- **The KERNAL's other vectors** (`CHROUT`'s `$0326` and the rest)
+  stay yours across a break, and CSE calls the KERNAL through them.
+  Hook a vector the KERNAL's way — keep the old one, chain to it,
+  restore it before you end — and CSE keeps working; point one at
+  your own code and CSE runs into it at the next break, so that code
+  must work from CSE's side too (on the C64 without your zero page,
+  on the MEGA65 from `$1600`–`$1eff`), or the vector must be back
+  before a break.  An IRQ handler you leave installed on the C64 keeps
+  running at CSE's prompt, on CSE's zero page: chain to the KERNAL's
+  and use no cell in `$00`–`$7f`.
 - **The screen** is CSE's between runs: CSE restores its colours,
   character set and cursor on return, so a picture your program
   drew does not survive a break.  If your program cleared or
