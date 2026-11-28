@@ -122,8 +122,9 @@ queue; a stash/pop within make's one-second mtime granularity leaves a
 stale object.  The operator's decisions: V4 as the contract's
 *compliance principle* (hook, don't rewrite) rather than a 56-byte
 table swap; V3's pre-`MAP` capture window as a documented limit;
-V8's aliases routed to the copy.  Open after the phase: `s`, `$` and
-ROM 920413 for V10(c)'s question; real hardware for everything.
+V8's aliases routed to the copy.  Open after the phase: real hardware
+for everything (V10(c) was completed for `s`, `$` and both ROMs the
+same day: none of CSE's disk commands switches the map).
 
 ---
 

@@ -789,11 +789,13 @@ record holds the program's map while the program runs — the user map
 at a fresh start, whatever the program wrote since — and the debugger
 captures it at a break and installs it at the resume (§ 2 On m65).
 An NMI inside such a switch would fetch its vector through the switched
-map; for CSE's own disk commands this does not arise: a 12 KB `l` from
-the D81 never reached the KERNAL's map-switching path (a breakpoint at
-`3.F2C2` for the whole load) and never showed a map but the CSE map
-(570 pause samples), `1.0318` untouched — recorded in xmega65 on
-920421, 2026-11-28; `s`, `$` and 920413 not probed.
+map; for CSE's own disk commands this does not arise: `s` of 12 KB, `$`
+and `l` of 12 KB from the D81 never reached the KERNAL's map-switching
+path (a breakpoint on it for each command's whole run, `3.F2C2` on
+920421, `3.F263` on 920413), the load never showed a map but the CSE
+map (570 pause samples), and `1.0318` stayed `$00` — recorded in
+xmega65 on both ROMs, 2026-11-28.  A program's own disk calls are its
+business under the compliance principle (§ 5).
 
 A program that changes the map and calls the KERNAL **must**:
 

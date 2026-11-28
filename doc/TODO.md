@@ -1466,7 +1466,8 @@ call, CSE's or a program's): the vector fetch reads `1.0318` and the
 stub at `1.1FA1` — unverified, a Tier X probe (RUN/STOP+RESTORE during
 `l` in xmega65) settles whether it is fatal or the KERNAL's entry
 guards it; document the answer in § 5.4 and disk.md.~~  Probed
-2026-11-28 (V10(c)): `l` never switches the map; § 5.5, disk.md.
+2026-11-28 (V10(c)): `s`, `$` and `l` never switch the map, both ROMs;
+§ 5.5, disk.md.
 
 
 ### Phase V — the border's second review (both platforms; operator, 2026-11-28)
