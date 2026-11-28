@@ -572,7 +572,8 @@ stub_brk:
 ; two MAPs open is not ended here: on a break it covers the handler to
 ; bank_state_swap's EOM (the program's vectors, map record and $D030
 ; are live until then: platform_layer.md § User transitions); the cold
-; start's EOM is _main's, a kernel-mode entry's main_loop_top's.
+; start's EOM is _main's, a kernel-mode entry's the handler's (its
+; fault, refresh and transition branches).
 stub_cold:
         txa
         pha
@@ -584,7 +585,7 @@ stub_cold:
         ldx #MAP_CSE_X          ; A = MAP_CSE_A, Y = MAP_CSE_Y: both 0
         M45_LDZ_IMM MAP_CSE_Z
         M45_MAP                 ; no EOM: the hold runs on into the kernel
-                                ;   (bank_state_swap's, _main's, main_loop_top's)
+                                ;   (bank_state_swap's, _main's, the handlers')
         lda #CSE_BP
         M45_TAB
         pla

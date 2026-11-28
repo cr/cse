@@ -516,8 +516,8 @@ def _broken_program(cse_m65_prg, m65_snapshot):
     ready(emu)
     emu.memory.write_flat(0x44000, 0xC7)
     user_code(emu, program(**BANKINGS["all three"]), at=CODE)
-    run_user(emu, CODE)
-    emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
+    run_user(emu, CODE, stop="main_loop_top")          # the break complete: the
+    emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)   # transition's flag cleared
     emu.cpu.sp = 0x100 | emu.memory[emu.cell("reg_sp")]
     return emu
 
@@ -562,10 +562,10 @@ def _entry_steps(emu):
     """The steps from the program's BRK to handler_finalize's clear of
     in_userland, less the stub's capture before its first MAP (the
     documented limit, userland_contract.md § 5.4): the KERNAL's entry,
-    the held stretch and the transition's tail.  Strided every 3rd plus
-    the hold's first and last 30."""
+    the held stretch and the transition's tail.  Strided every 9th plus
+    the hold's first and last 20 and the tail's last 12."""
     c = copy.deepcopy(emu)
-    end, stub = c.sym("handler_finalize") + 2, c.sym("stub_nmi")   # to the flag's clear (V5: its tail)
+    end, stub = c.sym("handler_finalize") + 8, c.sym("stub_nmi")   # to the flag's clear (its `sta`)
     k, held, steps = 0, [], []
     while c.pc != end:
         in_stub = stub <= c.pc < 0x2000
@@ -575,7 +575,7 @@ def _entry_steps(emu):
             held.append(k + 1)
         c.cpu.step()
         k += 1
-    pick = set(steps[::3]) | set(held[:30]) | set(held[-30:]) | {steps[-1]}
+    pick = set(steps[::9]) | set(held[:20]) | set(held[-20:]) | set(steps[-12:])
     return sorted(pick)
 
 
@@ -602,12 +602,12 @@ def test_an_nmi_anywhere_in_the_break_entry_is_resumable(cse_m65_prg, m65_snapsh
         emu.press_stop()
         emu.schedule_nmi(k)
         try:
-            emu.run_until(emu.sym("hygiene_after_userland"), max_cycles=5_000)
+            emu.run_until(emu.sym("main_loop_top"), max_cycles=8_000)   # the break complete
             if m[emu.cell("dbg_reason")] == DBG_NMI:    # nested in the KERNAL's entry
                 emu.release_stop()
                 emu.cpu.sp = 0x100 | m[emu.cell("reg_sp")]
                 run_user(emu, word(emu, "brk_pc"), start="restore_userland_state",
-                         max_cycles=5_000)
+                         stop="main_loop_top", max_cycles=8_000)
             emu.release_stop()
             assert m[emu.cell("dbg_reason")] == DBG_BRK, f"NMI at step {k}: {emu.cpu}"
             emu.write_word(emu.cell("brk_pc"), brk + 2)

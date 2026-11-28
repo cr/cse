@@ -299,9 +299,11 @@ patch_all:
         rts
 
 ; ── unpatch_all ────────────────────────────────────────────────────────
-; Restore every patched slot (flags bit 7): write the saved byte back
-; and clear the bit.  A slot that was never patched (set but not yet
-; run, or disabled) is left alone.  Reverse order.
+; Restore every patched slot (flags bit 7): write the saved byte back,
+; then clear the bit — in that order, so an interruption between the
+; two leaves a slot still marked patched (and unpatched again later),
+; never a program byte lost.  A slot that was never patched (set but
+; not yet run, or disabled) is left alone.  Reverse order.
 ; Clobbers: A, X, Y, rp_ptr.
 ;
 unpatch_all:
@@ -309,11 +311,12 @@ unpatch_all:
         ldy #0
 @loop:  lda bp_table+BP_FLAGS,x
         bpl @next               ; not patched
-        and #<~PATCHED
-        sta bp_table+BP_FLAGS,x
         SLOT_PTR                ; rp_ptr := the slot's address
         lda bp_table+BP_SAVED,x
         FAR_STA rp_ptr
+        lda bp_table+BP_FLAGS,x
+        and #<~PATCHED
+        sta bp_table+BP_FLAGS,x
 @next:  PREV_SLOT_X
         bpl @loop
         rts

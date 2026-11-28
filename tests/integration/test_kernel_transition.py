@@ -482,6 +482,34 @@ class TestNmiDuringATransition:
                 broke.append(c)
         self._check_breaks(s, broke, want)
 
+    def test_on_the_breaks_tail(self, session):
+        """main.md § BRK dispatch: the transition ends at handler_finalize's
+        `txs`, after unpatch_all and the hygiene; an NMI at any step of
+        that tail is ignored, so a breakpoint's byte is the program's at
+        the prompt and after `c` (breakpoints.md § unpatch_all: the byte
+        is written before the slot's flag is cleared).  unpatch_all's
+        steps whole, the hygiene strided."""
+        s, e = session, session.e
+        for i, b in enumerate((0xEA, 0xEA, 0x60)):
+            e.memory[0x3000 + i] = b
+        s.type("b $3001")
+        s.start("j $3000")
+        e.run_until(e.sym("handler_finalize"), max_cycles=200_000)
+        ks, _ = self._steps(e, e.sym("main_loop_top"))
+        last = ks[-1]
+        for k in sorted(set(range(1, 25)) | set(range(1, last, 12)) | set(range(last - 24, last + 1))):
+            c = self._nmi(e, k)                         # unpatch_all whole, the rest strided
+            c.run_until(e.sym("main_loop_top"), max_cycles=20_000)
+            assert c.memory[0x3001] == 0xEA, f"NMI at step {k}: the byte is ${c.memory[0x3001]:02X}"
+            assert c.memory[c.sym("dbg_reason")] == DBG_BRK, f"NMI at step {k}"
+        c = self._nmi(e, ks[-1] // 2)
+        c.run_until(e.sym("main_loop_top"), max_cycles=20_000)
+        s.e = c
+        c.release_stop()
+        s.idle()
+        s.type("c")
+        assert s.v("dbg_reason") == DBG_RTS and c.memory[0x3001] == 0xEA
+
     def test_on_the_resume_path(self, session):
         s, e = session, session.e
         self._broke(s)

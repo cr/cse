@@ -218,8 +218,8 @@ with `in_userland` set, the CPU port and the I/O personality.
 target's index), interrupts off; no frame.
 **Out:** in `_main` under the CSE map with `B = CSE_BP`, the `MAP`
 hold still open (its `EOM` is `_main`'s first instruction; on the
-break paths `bank_state_swap`'s, on a kernel-mode entry's
-`main_loop_top`'s: [platform_layer.md § User transitions](../platform_layer.md#user-transitions),
+break paths `bank_state_swap`'s, on a kernel-mode entry the handler
+branch's — fault, refresh, or the ignored NMI of a transition: [platform_layer.md § User transitions](../platform_layer.md#user-transitions),
 *The entry hold*).
 **Clobbers:** A, X, Y, Z, B.
 
@@ -371,7 +371,7 @@ visible in both maps because `$0000–$1FFF` is unmapped in both
     stub_brk    X ← 0 ┘ in_userland? port saved, premise port, VIC-IV knock, hyppo_get_mapping
     stub_cold   (X = 4 from the loader) PHA X · MAP megabytes 0 · MAP CSE
                 · B ← CSE_BP · PLA X · JMP (targets,X)   (no EOM: the hold
-                runs on — bank_state_swap's, _main's, main_loop_top's)
+                runs on — bank_state_swap's, _main's, the handlers')
     stub_user   MAP megabytes · PLZ PLY PLX PLA · MAP · EOM
     stub_back   PLA TAB · PLZ · PLY · PLX · PLA · RTI
     brk_stub    BRK + signature

@@ -604,10 +604,11 @@ Then:
 6. Otherwise (last step landed, or an unplanned user BRK) →
    `handler_finalize`.
 
-`handler_finalize`: `in_userland := 0` (the transition ends
-here: an NMI from the handler's entry to this store is ignored),
-`unpatch_all`, `hygiene_after_userland` (repl.s:
+`handler_finalize`: `unpatch_all`, `hygiene_after_userland` (repl.s:
 VIC, colours, SID gates, `$CC`, keyboard buffer, KERNAL screen state),
+then `in_userland := 0` — the transition ends here, at the `txs`: an
+NMI from the handler's entry to this store is ignored, so a kernel
+refresh never finds a breakpoint still patched or the hygiene undone —
 SP := `reg_sp`, `jmp main_loop_top`.  Hygiene runs before the `txs`
 so its `jsr`s cannot overwrite the user's stack above `reg_sp`, and
 it runs here (not in `post_run_cleanup`) so clean `j`/`g` exits get

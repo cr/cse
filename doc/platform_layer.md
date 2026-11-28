@@ -561,8 +561,9 @@ state with the program's `$D030` live.  The `EOM` precedes the
 `SYSFLAGS` call because a KERNAL routine's `NOP` ends a hold as `EOM`
 does; a break that ends the session (`;!stk 0`, `;!map`) passes the
 same `EOM`; the cold start's hold ends in `_main`, a kernel-mode
-entry's (a fault, RUN/STOP+RESTORE at the prompt) at `main_loop_top`
-at the latest.  What the hold cannot cover is the stub's capture
+entry's (a fault, RUN/STOP+RESTORE at the prompt, a transition's
+ignored NMI) in the handler's branch for it, before it goes on into
+CSE's code, which may loop without a `NOP` (a `KCALL` thunk does).  What the hold cannot cover is the stub's capture
 before its first `MAP` (~20 instructions under the program's map):
 an NMI there with RUN/STOP held nests a second capture — the limit
 [userland_contract.md § 5.4](userland_contract.md#54-on-m65) states.

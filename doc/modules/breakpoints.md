@@ -157,9 +157,12 @@ user breakpoint, the user's saved byte survives round-trip correctly.
 ### unpatch_all
 **In:** none
 **Out:** every patched slot's `saved` byte restored at its address and
-its patched bit cleared.  A slot that was never patched — set by `b`
-but not yet run, or disabled — is left alone, so ending a session
-never writes a stale `saved` byte into the user's code.
+its patched bit cleared — the byte first, then the bit, so an
+interruption between the two (a kernel-mode NMI: `end_debug_body`'s
+call at the prompt) leaves the slot still marked and unpatched again
+later, never a program byte lost.  A slot that was never patched — set
+by `b` but not yet run, or disabled — is left alone, so ending a
+session never writes a stale `saved` byte into the user's code.
 **Clobbers:** A, X, Y, `rp_ptr`.
 
 Iteration order: slot 9 → slot 0 (reverse).  See `patch_all` for the

@@ -1712,7 +1712,23 @@ interrupt-handler vocabulary.
   `setup_interrupts`' capture ~12 B, BSS +64), inside their blocks;
   m65 ~+6 B code, BSS +50.  (B): 0 B.
 
-- [ ] **V5 — the break's tail is a transition (both; was c64).**
+- [x] ~~**V5 — the break's tail is a transition (both; was c64).**~~
+  **Done 2026-11-28.**  `handler_finalize` clears the flag after
+  `unpatch_all` and the hygiene, at its `txs`; `unpatch_all` writes the
+  byte before clearing the slot's flag.  On m65 the kernel-mode paths
+  through the stub (the fault, the refresh, the ignored `$40` NMI) now
+  end the stub's hold with their own `EOM` before going on into CSE's
+  code — `main_loop_top`'s was too late: a `KCALL` thunk loops without
+  a `NOP` and hung under the hold (V3's placement, found by this
+  item's sweep).  Test fixtures that stopped at
+  `hygiene_after_userland` after a break left the flag `$40`
+  (`_broken_program` now runs to `main_loop_top`).  **Measured:** 6510
+  20 377 → 20 380 B, 6502 20 109 → 20 112 B (+3, as estimated); m65
+  29 875 → 29 880 B (+5: the reload +3, the `EOM`s +3, `main_loop_top`'s
+  −1).  Tests: test_kernel_transition.py
+  `TestNmiDuringATransition.test_on_the_breaks_tail` (the byte was
+  `$00` at step 2 before); the m65 entry sweep extended to the flag's
+  clear.
   V3 gave the m65 the `$40` state too, so this item is both
   platforms': `handler_finalize`'s clear moves to its `txs` on both
   (the m65 twin V3 deferred here), and `unpatch_all`'s order is
@@ -1942,9 +1958,9 @@ marked.
   breakpoint during the swap reaches `cse_recover` on the user's zero
   page (a cold start, or `buf_base` lost).  Reproduced 2026-11-28.~~
   Phase V, V2: fixed 2026-11-28 (§ Records › Fixed bugs).
-- [ ] **A kernel NMI in `handler_finalize`'s tail leaves breakpoints
+- [x] ~~**A kernel NMI in `handler_finalize`'s tail leaves breakpoints
   patched, in a 6-instruction window for good.**  Reproduced
-  2026-11-28.  Phase V, V5.
+  2026-11-28.~~  Phase V, V5: fixed 2026-11-28 (§ Records › Fixed bugs).
 - [x] ~~**A program's `$0314` handler runs on CSE's zero page at the
   prompt** (`inc $45` changed CSE's cell).  Reproduced 2026-11-28.~~
   Phase V, V9: decided 2026-11-28 — the program's responsibility
@@ -6479,6 +6495,20 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **both: a kernel NMI in a break's tail left
+  breakpoints patched — in a six-instruction window for good.**
+  `handler_finalize` cleared the transition flag before `unpatch_all`
+  and the hygiene, so RUN/STOP+RESTORE there refreshed with the
+  program's bytes still `$00` at its breakpoints; and `unpatch_all`
+  cleared a slot's flag before writing its byte back, so an NMI between
+  the two lost the byte (the next `patch_all` saved `$00`).  Now the
+  flag clears at the `txs` and the byte is written first.  The m65's
+  kernel-mode paths end the stub's hold themselves.  Docs: main.md
+  § BRK dispatch, userland_contract.md § 1, breakpoints.md
+  § unpatch_all, zp.md, platform_layer.md, mem.md.  Test:
+  `TestNmiDuringATransition.test_on_the_breaks_tail`.  Cost: C64 +3 B
+  each, m65 +5 B.  Phase V, V5.
 
 - [x] (fixed 2026-11-28) **m65: the break entry had no hold.**  The
   stub's `EOM` ended its `MAP` hold at once, so from there to

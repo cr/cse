@@ -503,11 +503,6 @@ cse_refresh:
 ; All are valid entries; main_loop's internal stack use is balanced.
 ; ═════════════════════════════════════════════════════════════
 main_loop_top:
-.ifdef PLATFORM_M65
-        M45_EOM                 ; a kernel-mode entry through the stub (a
-                                ;   fault, RUN/STOP+RESTORE at the prompt)
-                                ;   ends its MAP hold here at the latest
-.endif
         cli                     ; (state = ST_STOP: main_loop leaves)
         ; Warmstart continuation dispatch.  A gate may have set
         ; warm_cont before jumping to a warmstart entry point; honour
@@ -1056,8 +1051,11 @@ cse_brk_handler:
                                 ; adc/sbc below and in the kernel is binary
         bit in_userland
         bmi @userland_brk
-        ; Kernel fault — BRK in kernel code (c64: or in a transition,
-        ; $40, where no user code runs).
+        ; Kernel fault — BRK in kernel code (or in a transition, $40,
+        ; where no user code runs).
+.ifdef PLATFORM_M65
+        M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
+.endif
         jmp cse_recover
 
 @userland_brk:
@@ -1245,11 +1243,11 @@ take_break = save_userland_state
 ; scr_lo/hi all hit the kernel's ZP view as intended.
 ; ═════════════════════════════════════════════════════════════
 handler_finalize:
-        lda #0                  ; the transition is over
-        sta in_userland
         jsr unpatch_all
         jsr hygiene_after_userland
-        ldx reg_sp
+        lda #0                  ; the transition is over: an NMI until here
+        sta in_userland         ;   is ignored (the bytes unpatched, the
+        ldx reg_sp              ;   hygiene done)
         txs
         jmp main_loop_top
 
@@ -1310,13 +1308,15 @@ cse_nmi_handler:
         ; resident stub's stub_nmi read STOP for every NMI already).
         ; The NMI frame on stack is discarded by cse_refresh's
         ; `ldx reg_sp / txs`; debug context (if any) is preserved.
+.ifdef PLATFORM_M65
+        M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
+.endif
         jmp cse_refresh
 
 .ifdef PLATFORM_M65
-@held:  jmp stub_back           ; the KERNAL's frame pulled, rti (the stub
-                                ;   is in both maps; stub_cold's MAPs
-                                ;   re-opened a hold, which the interrupted
-                                ;   code's next EOM or NOP ends)
+@held:  M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
+        jmp stub_back           ; the KERNAL's frame pulled, rti (the stub
+                                ;   is in both maps)
 .endif
 @userland_nmi:
         ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;

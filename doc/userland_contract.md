@@ -24,7 +24,8 @@ CSE has two execution modes:
   `in_userland = $80`.
 
 A transition between them is a third state, `in_userland = $40`:
-from the break handler's entry to `handler_finalize`, and on c64 from
+from the break handler's entry to `handler_finalize`'s `txs` (the
+breakpoints unpatched, the hygiene done), and on c64 from
 `_rtu_body`'s entry (the breakpoints patched, then the zero-page swap)
 to the RTI into the program, the kernel is moving state between the
 two modes and neither mode's state is whole (on m65 the resume's
