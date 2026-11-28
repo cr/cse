@@ -175,7 +175,10 @@ $D016=$C8 (40 cols, no MCM, no scroll),
 $D018=$16 (screen=$0400, charset=$1800 = char ROM $D800 =
 lowercase/uppercase font),
 $D015=0 (sprites off), $D01A=0 (no VIC IRQs),
-$D019=$0F (ack pending IRQ latches).  m65: the current mode's
+$D019=$0F (ack pending IRQ latches), `$DD00` bits 1–0 = %11 (VIC bank
+0, where `$0400` and the ROM font are; read-modify-write, bits 2–7 —
+the serial bus and RS-232 out — kept; `$DD02` left: an input bank bit
+reads high, bank 0 too).  m65: the current mode's
 VIC-IV register set (a RODATA table per mode, recorded on both ROMs):
 `$D05D` first — HOTREG on, so the hot registers written next (`$D031
 $D018 $D016 $D011`) re-derive the text layout, the border and text
@@ -195,8 +198,8 @@ it tail-calls `CHROUT`)
 Called on every userland → kernel transition (via
 `hygiene_after_userland` in repl.s), so user code that flipped VIC
 into bitmap/multicolor/extended-color mode, blanked the display,
-moved the screen/charset pointer, enabled sprites, or armed a
-raster IRQ doesn't leave the REPL unreadable; and by
+moved the screen/charset pointer or the VIC bank, enabled sprites,
+or armed a raster IRQ doesn't leave the REPL unreadable; and by
 `screen_mode_set` (m65).  Colour RAM and
 CHROUT colour are (re)applied by `restore_colors`; this routine
 only handles the mode registers.

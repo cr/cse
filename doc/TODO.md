@@ -1151,13 +1151,7 @@ marked.
 
 ### C64
 
-- [ ] **The VIC bank in `$DD00` is never reset.**  CSE writes no
-  `$DD00` anywhere, so a program that runs in VIC bank 1–3 breaks into
-  a REPL the VIC does not show (CSE writes `$0400`, the VIC shows bank
-  N).  A fix: `lda $DD00` · `ora #3` · `sta $DD00` in the c64
-  `vic_reset` (+8 B; +8 B for `$DD02`'s two DDR bits).  From the
-  source, not probed on C64Emu (the m65 analysis, 2026-11-27).  Own
-  CDD cycle.
+(None open.)
 
 ### m65
 
@@ -1385,7 +1379,7 @@ Planned and Ideas › Done — Architecture).
   as is and documented; a palette bank of CSE's own (~70 B) waits for
   a later block (§ Ideas).  The C64's "border save/restore" is CSE
   putting its theme back, not a backup of the program's; its `$DD00`
-  gap is § Bugs › C64.
+  gap is fixed (2026-11-28, § Records › Fixed bugs).
 
 - [ ] **P-Q5.** Whether the source region's base (`2.4000–2.BFFF`,
   32 K, settled as P-Q1; slice 2's open design items under § Records)
@@ -5625,6 +5619,23 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **c64: the VIC bank in `$DD00` was never
+  reset.**  CSE wrote no `$DD00`, so a program that ran in VIC bank 1–3
+  broke into a REPL the VIC did not show (CSE writes `$0400`, the VIC
+  showed bank N).  Now the c64 `vic_reset` ends with `lda $DD00` · `ora
+  #3` · `sta $DD00`: VIC bank 0, the serial and RS-232 lines in bits
+  2–7 kept.  `$DD02` needs no write (a bank bit the program made an
+  input reads high through the CIA's pull-up: bank 0 too), so the
+  filed "+8 B for `$DD02`" was not spent.  A program resumed with `c`
+  runs in bank 0, as it runs in CSE's `$D018` (the c64 contract
+  clobbers the VIC registers).  Docs: userland_contract.md
+  § Clobbered and § Untouched, screen.md § vic_reset,
+  platform_layer.md (the VIC row, `vic_reset`).  Test: test_screen.py
+  `test_vic_reset` gains `$DD00` (failed before: `$1A` kept).  The
+  VIC's display itself is the VICE checklist's (C64Emu does not draw).
+  Cost line: 6510 20 378 → 20 386 B, 6502 20 110 → 20 118 B (+8 each,
+  as estimated; blocks 80 and 79); m65 unchanged.
 
 - [x] (fixed 2026-11-27) **m65: `Q` from the D81 started CSE again.**
   `Q` is a Hypervisor reset, and the reset boots the disk in drive 8:

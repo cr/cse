@@ -159,6 +159,7 @@ VIC_CR2         = $D016         ; RES/MCM/CSEL/XSCROLL
 VIC_MEMCTL      = $D018         ; screen + charset base
 VIC_IRR         = $D019         ; interrupt latch (write to ack)
 VIC_IMR         = $D01A         ; interrupt mask
+CIA2_PRA        = $DD00         ; bits 1-0: the VIC bank, inverted (%11 = bank 0)
 
 .endif ; PLATFORM_C64
 

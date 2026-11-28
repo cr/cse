@@ -105,8 +105,13 @@ User code's view of CPU and memory state, by tier:
   (display on, 25 rows, text, no extended/bitmap mode), `$D016` = $C8
   (40 columns, no multicolour), `$D018` = $16 (screen $0400,
   lower/upper-case charset), `$D015` = 0 (sprites off), `$D01A` = 0
-  (no raster or collision IRQs), pending VIC IRQs acknowledged.
-  Border, background (`$D020`/`$D021`), colour RAM and the KERNAL
+  (no raster or collision IRQs), pending VIC IRQs acknowledged;
+  `$DD00` bits 1–0 = %11 (VIC bank 0, the bank `$0400` is in; a
+  read-modify-write, so the serial and RS-232 lines in bits 2–7 keep
+  their levels).  `$DD02` is left as the program set it: a bank bit
+  it made an input reads high through the CIA's pull-up, bank 0 as
+  well.  A program resumed with `c` therefore runs in bank 0, as it
+  runs in CSE's `$D018`.  Border, background (`$D020`/`$D021`), colour RAM and the KERNAL
   text colour (`$0286`) are set to the CSE theme.
 - **KERNAL cells CSE writes**:
   - `$C6` (keyboard-buffer count) — zeroed before a run, so the
@@ -150,7 +155,8 @@ User code's view of CPU and memory state, by tier:
 - **SID registers** ($D400–$D41C) other than those named above.
 - **Sprite registers** other than the enable register `$D015`:
   positions, colours, expansion and priority survive.
-- **CIAs** beyond what the KERNAL's IRQ handling perturbs.
+- **CIAs** beyond what the KERNAL's IRQ handling perturbs and the
+  VIC bank bits of `$DD00` (§ Clobbered).
 
 ### On m65
 

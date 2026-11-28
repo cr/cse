@@ -579,6 +579,9 @@ _col_buf:
         sta VIC_IMR             ; no raster/collision IRQs
         lda #$0F
         sta VIC_IRR             ; ack any latched IRQ flags
+        lda CIA2_PRA            ; VIC bank 0, where $0400 and the font are;
+        ora #%00000011          ;   the bus lines in bits 2-7 kept ($DD02
+        sta CIA2_PRA            ;   left: an input bank bit reads high)
         rts
 .else
         ; the mode's set: 80 x 25 (0), 80 x 50 (1), 40 x 25 (2)

@@ -182,10 +182,13 @@ def test_vic_reset(cse_prg):
     """screen.md § vic_reset: $D011 = $1B (display on, 25 rows, text),
     $D016 = $C8 (40 columns, no MCM), $D018 = $16 (screen $0400, the ROM
     font), $D015 = 0 (sprites off), $D01A = 0 (VIC IRQs off), $D019 =
-    $0F (the latches acked)."""
+    $0F (the latches acked), $DD00 bits 1-0 = %11 (VIC bank 0) with the
+    serial and RS-232 lines in bits 2-5 kept."""
     emu = make_emu(cse_prg)
     regs = (0xD011, 0xD016, 0xD018, 0xD015, 0xD01A)
     for r, v in zip(regs, (0x00, 0x00, 0x00, 0xFF, 0xFF)):
         emu.memory[r] = v                                # as user code left them
+    emu.memory[0xDD00] = 0x1A                            # VIC bank 1, ATN and CLK out
     emu.jsr(emu.sym("vic_reset"))
     assert [emu.memory[r] for r in regs + (0xD019,)] == [0x1B, 0xC8, 0x16, 0x00, 0x00, 0x0F]
+    assert emu.memory[0xDD00] & 0x3F == 0x1B             # bits 6-7: the bus's inputs
