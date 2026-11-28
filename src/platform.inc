@@ -206,6 +206,8 @@ VIC_KEY         = $D02F             ; the I/O personality: two writes, the
 VIC4_KEY0       = $47               ;   VIC-IV's $47 $53 (VIC-III $A5 $96,
 VIC4_KEY1       = $53               ;   any other pair the VIC-II's)
 D030_SEED       = $64               ; the run premise's
+CIA2_ICR        = $DD0D             ; interrupt control: a read clears the
+                                    ;   flags and lets go of /NMI
 ZP_SAVE_LEN     = 2                 ; the user-ZP view's image: the CPU
                                     ;   port, $00-$01 (userland_zp_buf)
 MAP_MB          = $0F               ; MAP's X / Z for the megabyte form
@@ -348,7 +350,8 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
 ; ignored, one at the rti breaks with the user's whole state — RTI.
 ; m65: a MAP of the CSE map onto itself first — MAP holds IRQ and NMI
 ; off until stub_user's EOM, so nothing breaks in before the user's map
-; is in place; then in_userland; $D030, the display's selection, the
+; is in place; a read of CIA2's $DD0D (a held NMI line let go); then
+; in_userland; $D030, the display's selection, the
 ; CPU port, the KERNAL's map record and the vectors IIRQ IBRK INMI back
 ; to the user's while the kernel's code is still mapped; the registers
 ; and the second MAP's operands (offsets, masks) pushed for stub_user;
@@ -367,6 +370,11 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         ldy #MAP_CSE_Y
         M45_LDZ_IMM MAP_CSE_Z
         M45_MAP
+        bit CIA2_ICR                ; a CIA2 NMI raised at the prompt went to
+                                    ;   CSE's entry, unread: CIA2 holds /NMI
+                                    ;   low until this read (CSE's port and
+                                    ;   $D030 show the CIAs; held: no NMI
+                                    ;   reaches CSE's INMI after it)
         lda #$80
         sta in_userland
         lda um_d030

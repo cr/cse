@@ -1111,6 +1111,22 @@ def test_c_gives_the_program_its_e_back(session):
     assert s.peek(0x1700)[0] & E_FLAG == 0
 
 
+def test_a_resume_lets_go_of_a_cia2_nmi_raised_at_the_prompt(session):
+    """userland_contract.md § 2 On m65, *Compromised*: CIA2 raised an
+    NMI while CSE had the machine (its timer A flag latched, unread):
+    `c` reads $DD0D in PLAT_TO_USER's hold, so the line is released
+    before the program runs on.  (CIA2 holds /NMI low until the read;
+    unread, no NMI ever reached the program again: xmega65.)"""
+    s = session
+    s.poke(USER, [0x00, 0x42, 0x60])               # BRK · $42 · RTS
+    s.type(f"j ${USER:04x}")
+    assert s.v("dbg_reason") == DBG_BRK
+    s.e.cia2_icr.latch(0x81)                       # timer A, at the prompt
+    s.type("c")
+    assert s.v("dbg_reason") == DBG_RTS
+    assert s.e.cia2_icr.latched == 0
+
+
 def test_a_fresh_start_installs_the_e_r_shows(session):
     """debugger.md § `r`: `r` clears E in reg_p; `j` starts the program
     with it clear (and CSE runs on with E set)."""

@@ -246,9 +246,18 @@ The four tiers, for a program run under CSE on the MEGA65
   changes as `$D705`'s side effect; `$D700` and `$D703` kept); the stack below the user's SP (§ 4).
 - **Compromised:** the IEC and disk state, interrupt timing — as on
   c64: the CIAs' timers and time-of-day clocks run on through a break
-  (their latches and interrupt masks are write-only, so CSE neither
-  reads nor writes them), and a raster compare a program set stays
-  set while the KERNAL's IRQ serves it.
+  (their latches and interrupt masks are write-only, so CSE writes
+  none of them), and a raster compare a program set stays set while
+  the KERNAL's IRQ serves it; and CIA2's interrupt flags: every way
+  into the program (`c`, `t`, `o`, `j`, `g`) reads CIA2's interrupt
+  control register (`$DD0D`) once, inside `PLAT_TO_USER`'s hold.  An
+  NMI CIA2 raised while CSE had the machine went to CSE's NMI entry
+  (`INMI` is CSE's then), which does not read the register, so CIA2
+  holds the NMI line low — no NMI reaches anyone, RUN/STOP+RESTORE at
+  the prompt included — until that read releases it: the event is
+  lost, the program's next one reaches its handler (recorded in
+  xmega65, a CIA2 timer at 1 kHz, 2026-11-28; without the read the
+  program's NMIs stopped for good after its first break).
 - **Untouched:** the palette RAM (`$D100–$D3FF`,
   all four banks): CSE never writes it, so a program's colours survive
   a break; but CSE's screen is drawn in bank 3, the bank a program
@@ -729,7 +738,9 @@ stated in its terms.
   screen's charset, among others), so a program that rewrites
   one of them must keep the code it points at reachable and correct
   under the CSE map, or restore the vector before a break (*The
-  compliance principle*).  An NMI handler chains
+  compliance principle*).  A program's CIA2 NMIs resume after a
+  break with the next one CIA2 raises (§ 2 On m65, *Compromised*).
+  An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.

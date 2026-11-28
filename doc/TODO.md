@@ -1925,7 +1925,7 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 380 B, 6502 20 112 B, m65 29 908 B;
+review (§ Phase V).  PRGs 6510 20 372 B, 6502 20 104 B, m65 29 903 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2070,6 +2070,24 @@ marked.
   bugs).
 
 ### m65
+
+- [x] ~~**A program's CIA2 NMIs stop for good after its first break**
+  (found writing the hardware tests, xmega65, then on the operator's
+  MEGA65, 2026-11-28: a CIA2 timer at 1 kHz through the program's
+  `INMI` hook, which reads `$DD0D` and chains to CSE's): at the prompt
+  the timer fires into CSE's NMI entry (`INMI` is CSE's then), which
+  never reads `$DD0D`, so CIA2 holds /NMI low and no edge comes again
+  — not the program's timer, not RUN/STOP+RESTORE.~~  Fixed
+  2026-11-28: `PLAT_TO_USER` reads `$DD0D` inside its hold, under
+  CSE's port and `$D030`; the event raised at the prompt is lost, the
+  next one is the program's (userland_contract.md § 2 On m65,
+  *Compromised*).  +3 B (m65 29 900 → 29 903, block 117); c64 not
+  affected (its `INMI` stays the program's at the prompt).  Test:
+  test_m65_debugger.py `test_a_resume_lets_go_of_a_cia2_nmi_raised_at_the_prompt`
+  (failed before); xmega65: the count runs on after `c` (7 949 →
+  23 843 in 4 s), before the fix it stayed.  While CSE has the machine
+  the line stays held, so RUN/STOP+RESTORE's redraw at the prompt does
+  nothing until the next run.
 
 - [ ] **The `;!stk` warning's threshold is c64's on m65.**
   `post_run_cleanup` compares `reg_sp` with 64 on both platforms, but on

@@ -464,7 +464,7 @@ user's registers, P and SP, in the user machine of
 | Platform | `PLAT_TO_USER` | User → kernel |
 |---|---|---|
 | c64 (the `BORDER` segment, below `$A000`: the user's `$01` is live here, build_system.md § Main build pipeline) | `ldx reg_x` · `ldy reg_y` · `lda reg_a` · `asl in_userland` (the transition's `$40` → `$80`, A kept: an NMI before it is ignored, one at the `rti` breaks with the user's whole state) · `rti` | the vectors reach the handlers directly; `in_userland` = `$40` from their entry to `handler_finalize` (an NMI is ignored meanwhile) |
-| m65 | a `MAP` of the CSE map onto itself (the hold, below); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ`, `IBRK`, `INMI` back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame; `E` (`cle` when `reg_p`'s bit 5 is clear); load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
+| m65 | a `MAP` of the CSE map onto itself (the hold, below); a read of CIA2's `$DD0D` (an NMI CIA2 raised while CSE had the machine lets go of the NMI line: userland_contract.md § 2 On m65); `in_userland`; `$D030`, the display's selection, the CPU port, the KERNAL's map record and `IIRQ`, `IBRK`, `INMI` back to the program's; push `reg_a`, `reg_x`, `reg_y`, `reg_z`, `reg_b` and the program's `MAP` operands (offsets and masks) above the RTI frame; `E` (`cle` when `reg_p`'s bit 5 is clear); load the megabyte operands; `jmp stub_user` | the vectors reach the resident stub's BRK and NMI entries, which capture the user's bank state, restore the CSE map and base page and jump to the handlers |
 
 **The user's bank state (m65).**  The debugger is transparent to the
 program's banking as it is to its registers: a break captures the
@@ -509,7 +509,11 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   window.
 - **Install** (`PLAT_TO_USER` and `stub_user`): first a `MAP` of the
   CSE map onto itself, which holds IRQ and NMI off until `stub_user`'s
-  `EOM` (recorded); then `in_userland` (on m65 set here, inside
+  `EOM` (recorded); then a read of CIA2's interrupt control register
+  (`$DD0D`), under CSE's port and `$D030`, which show the CIAs (a
+  program's may not: `$D030`'s bit 0 maps colour RAM over them), and
+  inside the hold, so no NMI reaches CSE's entry between the read and
+  the program's `INMI`; then `in_userland` (on m65 set here, inside
   the hold); `$D030` and the display's selection, then the CPU port,
   then the KERNAL's map record
   and the vectors back to the captured values while the kernel's code is still mapped
