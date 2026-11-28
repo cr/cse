@@ -227,8 +227,10 @@ open; then `process_line` runs for each line `ed_read_line` returns.
 - `.res` / `.align` with a forward reference in the count, fill or
   boundary: `;?N: fwd ref` on pass 0 (`_vocal_fwd_err`, counted) and
   nothing laid out.  On pass 1 the symbol is defined and the
-  directive uses its value, so the layout after it differs between
-  the passes — the assembly has already failed (error count ≥ 1).
+  directive uses its value and writes its fill, so the layout after
+  it differs between the passes — the assembly has already failed
+  (error count ≥ 1), and like every failed assembly it leaves what
+  pass 1 wrote in memory (README § Source-assembly messages).
   A symbol defined nowhere is reported the same way, once:
   `_vocal_fwd_err` does nothing on pass 1.
 - All other errors are silent on pass 0 (`emit_error` returns).

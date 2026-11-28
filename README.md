@@ -1144,7 +1144,10 @@ runs nothing, `+ nosuch` moves nowhere.
 
 The assembler reports problems in the source as `;?N: <message>`,
 where `N` is the line number (`;?42: undef` — undefined symbol on
-line 42), and ends with `; N err` instead of `; ok`.
+line 42), and ends with `; N err` instead of `; ok`.  A failed
+assembly still writes what its lines emitted — only a `range` line
+writes nothing — so the memory it covers holds a partial result:
+correct the source and assemble again before you run it.
 
 | Message | Cause |
 |---------|-------|

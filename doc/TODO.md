@@ -2032,11 +2032,13 @@ marked.
   an operand, after a bare `A` or alone it is `;?syntax`; addr_mode.md
   follows the manual.  −8 B every build.  Tests: test_addr_mode.py's
   error cases (five failed before).
-- [ ] **`.res` / `.align` with a forward count write their fill
+- [x] ~~**`.res` / `.align` with a forward count write their fill
   although the assembly fails** (`.res fwd` → `;?2: fwd ref`, 8 KB of
   fill at `$2000`); asm_src.md § Design states it, the user docs do
-  not.  The operator decides: a sentence in README / assembler_syntax.md,
-  or a failed assembly writes nothing.
+  not.~~  Decided 2026-11-28: documented, not changed — a failed
+  assembly writes what its lines emit (only a `range` line writes
+  nothing), the fill included; README § Source-assembly messages and
+  assembler_syntax.md § `.res` / § Forward references say so.  0 B.
 
 - [x] ~~**A program with `$01` = `$37` cannot break, exit or resume:**
   CSE's border code lies under BASIC ROM (`save_userland_state`
