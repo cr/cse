@@ -1463,7 +1463,7 @@ zero-page round trip and NMI sweep (U1, U2); a program with its own
 `INMI` (U3); a break with block 6 mapped (U4); on hardware no NMI path
 at all; **an NMI while CBDOS has block 0 mapped to bank 1** (a disk
 call, CSE's or a program's): the vector fetch reads `1.0318` and the
-stub at `1.1FA4` — unverified, a Tier X probe (RUN/STOP+RESTORE during
+stub at `1.1FA1` — unverified, a Tier X probe (RUN/STOP+RESTORE during
 `l` in xmega65) settles whether it is fatal or the KERNAL's entry
 guards it; document the answer in § 5.4 and disk.md.
 
@@ -1587,7 +1587,7 @@ marked.
   of the transitions~~ (U2, closed); ~~no program with its own
   `INMI`~~ (U3, closed); ~~no break with block 6 mapped~~ (U4, closed); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
-  `1.0318`, the stub at `1.1FA4` — unverified: a Tier X probe during
+  `1.0318`, the stub at `1.1FA1` — unverified: a Tier X probe during
   `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
   say so) or guarded by the KERNAL's entry.
 - [ ] **M65Emu's jiffy clock is not usable on m65.**  With it on, the
