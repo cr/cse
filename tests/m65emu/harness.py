@@ -56,9 +56,9 @@ PREMISE = ROOT / "tests" / "fixtures" / "golden" / "m65_premise.json"
 MAP_CSE = (0x00, 0xE3, 0x00, 0xB3)          # A X Y Z
 MAP_USER = (0x00, 0xE0, 0x00, 0x83)
 CSE_BP = 0x1F
-STUB_BASE = 0x1FA4
+STUB_BASE = 0x1FA1
 STACK_TOP = 0xF1
-BP_CLEARED = STUB_BASE & 0xFF               # 0.1F00-0.1FA3 (ZP_FILL_END)
+BP_CLEARED = STUB_BASE & 0xFF               # 0.1F00-0.1FA0 (ZP_FILL_END)
 STUB_COLD_INDEX = 4                         # the loader enters stub_cold with X = 4
 IEC_FLAGS = 0xA2            # bit 7: the serial device is slow (no fast serial)
 MSGFLG = 0x9D               # the KERNAL's message flag: $00 at a RUN-started PRG's

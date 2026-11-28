@@ -127,7 +127,13 @@ on the 8-bit stack whatever the program left) and checks the stack's
 page first: a break with `SPH` ≠ `$01` cannot be read (the frame is
 not in page 1), so it ends the session — SP back to `STACK_TOP` in
 page 1, `bank_state_swap`, `end_debug_body`,
-`hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`
+`hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;
+then the capture: block 6's mask bit still set in `um_map + 2` (the
+stub's miss marker, [mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi))
+means the program's `MAP` hid the I/O and `hyppo_get_mapping` did not
+run, so the bank state is not the program's: the session ends the same
+way with `;!map`, after a VIC-IV knock under the CSE map (the stub's
+missed too)
 ([userland_contract.md § 4](../userland_contract.md#4-stack-contract)).  The same sequence
 ([§ BRK dispatch](#brk-dispatch)); `brk_stub` is the stub's
 ([mem.md § The resident stub](mem.md#the-resident-stub-m65-only)).
@@ -600,7 +606,7 @@ the stub has already restored the CSE map and `B = CSE_BP`;
 step 2's `save_userland_state` is reached through `take_break`
 (`see`, the stack page checked, § cse_brk_handler);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
-nothing; `brk_stub` is the stub's address in `0.1FA4–0.1FFF`; the
+nothing; `brk_stub` is the stub's address in `0.1FA1–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
 bank state — map, CPU port, `$D030`, `SYSFLAGS`, the KERNAL's map
 record — is captured at the break and

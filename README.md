@@ -1120,7 +1120,8 @@ runs nothing, `+ nosuch` moves nowhere.
 | `;!debug` | A debug session is stopped at a break (before the `a`, `j`, `g` questions) |
 | `;!<action>? y/n` | Confirm `del src` (`k`), `quit` (`Q`), `init` (`R`), `load`, `asm`, `go`; `y` proceeds, any other key cancels |
 | `;!range` | A step was refused: its next instruction is outside your memory |
-| `;!stk N` | Your program's stack pointer was below `$40` at the break (`N` is its value, decimal): CSE needs 64 bytes of stack below it |
+| `;!stk N` | Your program's stack pointer was below `$40` at the break (`N` is its value, decimal): CSE needs 64 bytes of stack below it.  On the MEGA65 `;!stk 0`: the stack was outside page 1, and the session ends |
+| `;!map` | MEGA65: your program's `MAP` hid the I/O at the break (`$C000–$DFFF` mapped), so CSE could not read its banking; the session ends |
 | `;!long LNN` | Source line `NN` is wider than a source line may be: 39 columns on the C64, 79 on the MEGA65 (after a load or save) |
 | `;!a shadow` | An instruction — in the source or after `.` — wrote `asl a` (or another accumulator form) while a label `a` is defined.  The accumulator wins. |
 

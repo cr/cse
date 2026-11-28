@@ -485,7 +485,10 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   RUN/STOP+RESTORE at the prompt never overwrites a live session's
   state): the CPU port saved and set to the run premise's (`$FF` /
   `$85`), which makes the I/O visible for the trap whatever the
-  program banked out; the I/O knocked back to the VIC-IV personality
+  program banked out (not what its `MAP` hides: with block 6 mapped
+  the trap does not run, the stub's miss marker in `um_map + 2`
+  survives, and `take_break` ends the session with `;!map` —
+  [userland_contract.md § 5.4](userland_contract.md#54-on-m65)); the I/O knocked back to the VIC-IV personality
   (`$47`, `$53` to `$D02F`: a program may have left the VIC-II's or the
   VIC-III's, which hide every register CSE uses above `$D02F` — and the
   Hypervisor trap, which only the MEGA65 personality takes);

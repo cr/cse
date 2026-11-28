@@ -226,7 +226,7 @@ QUIT_HANDOFF    = $1EFD             ; the quit marker across Q's reset (main.md
 QUIT_MARK0      = $51               ;   § Exit path): the D81's boot stub ends
 QUIT_MARK1      = $AE               ;   at READY on it; the loader clears it
 BP_PAGE         = CSE_BP
-STUB_BASE       = $1FA4             ; the resident stub, to 0.1FFF
+STUB_BASE       = $1FA1             ; the resident stub, to 0.1FFF
 ZP_FILL_END     = <STUB_BASE        ; cold init fills the free part to here
 
 ; ── The KERNAL's jump table: every entry CSE calls is in this page ───

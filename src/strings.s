@@ -40,6 +40,9 @@
         .export str_init, str_asm, str_go
         .export str_debug, str_qynq
         .export str_color, str_cpu, str_cpu_err, str_stk_warn
+.ifdef PLATFORM_M65
+        .export str_stk_0, str_map_warn
+.endif
         .export str_asm_ing, str_load_pfx, str_save_pfx, str_dots
         .export str_errors, str_dashes, str_colon_sp, str_pct
         .export str_main
@@ -138,6 +141,11 @@ str_blk_eq:       .byte "blk=", 0
 str_color:      .byte "color: ", 0
 str_cpu:        .byte "cpu:", 0
 str_stk_warn:   .byte "stk ", 0
+.ifdef PLATFORM_M65
+str_stk_0:      .byte "stk 0", 0        ; main.s's take_break: the two rows
+str_map_warn:   .byte "map", 0          ;   that end a session at a break
+        .assert >str_stk_0 = >str_map_warn, error, "take_break loads one high byte"
+.endif
 str_asm_ing:    .byte "asm...", 0          ; no trailing space: "asm...ok:"
 str_load_pfx:   .byte "load ", 0
 str_save_pfx:   .byte "save ", 0

@@ -1285,7 +1285,26 @@ user's page), the rest independent.
   SWAPPED table of the swapped-cells test gains `$0318`, `$0319`.
   **Cost (estimated):** m65 +2 B BSS, 0 code; C64 unchanged.
 
-- [ ] **U4 — a missed `hyppo_get_mapping` ends the session (m65).**
+- [x] ~~**U4 — a missed `hyppo_get_mapping` ends the session (m65).**~~
+  **Done 2026-11-28.**  Step 2 found the planned marker unsound — an
+  upper megabyte of `$FF` (colour RAM, the I/O) is a legal map, and the
+  trap keeps every register (M65Emu, recorded), so no carry to test —
+  and the operator took block 6's mask bit instead: the stub stores
+  the knock's `$53` (bit 6 set) into `um_map + 2`, MAP's Z, which a
+  trap that ran must clear (a mapped block 6 hides the I/O the trap
+  needs); `take_break` tests `bit um_map + 2` / `bvs`.  The stub grows
+  3 B, not 5: `STUB_BASE` `$1FA4` → `$1FA1`, 3 base-page bytes free.
+  Beyond the plan: `;!map`'s path knocks the I/O to the VIC-IV
+  personality under the CSE map (the stub's knock missed as well, and
+  CSE's screen needs it; +10 B), and `stk_warn`, left with one caller,
+  is inlined into `post_run_cleanup` (−3 B every build).
+  **Measured:** m65 29 832 → 29 864 B (+32: U4 +35 against ~+22 —
+  the knock and the two strings — and the inline −3), in block 117;
+  6510 20 378 → 20 376 B, 6502 20 110 → 20 108 B (the inline).  Test:
+  test_m65_debugger.py
+  `test_a_break_under_a_map_that_hides_the_io_ends_the_session` (the
+  break went through with the stale user map before).
+  The item as planned:
   *Finding (mechanism proven, this variant not run):* the stub's trap
   store (`$D640` ← `$74`) is not checked.  When the I/O is hidden from
   the CPU at the break — a program's `MAP` covering block 6
@@ -1508,9 +1527,10 @@ marked.
   program's NMI handler in `$2000–$BFFF`; RESTORE alone at the prompt
   runs CSE's bytes).  From the source, 2026-11-28.~~  Phase U, U3:
   fixed 2026-11-28 (§ Records › Fixed bugs).
-- [ ] **A missed `hyppo_get_mapping` goes undetected**: the I/O hidden
+- [x] ~~**A missed `hyppo_get_mapping` goes undetected**: the I/O hidden
   by the program's `MAP` at a break leaves `um_map` stale and `c`
-  installs it (the mechanism of b21c8dc's probe).  Phase U, U4.
+  installs it (the mechanism of b21c8dc's probe).~~  Phase U, U4:
+  fixed 2026-11-28 (§ Records › Fixed bugs).
 - [ ] **Three small ones** (Phase U, U6): `peek_user`'s port test on
   the translated pointer; `take_break`'s SPH test under `E` = 1; the
   program's SYSFLAGS live at a kernel NMI before the hold.
@@ -1524,7 +1544,7 @@ marked.
 - [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
   test writes `$02–$7F` through a break and `c`~~ (U1, closed), ~~and no c64 NMI sweep
   of the transitions~~ (U2, closed); ~~no program with its own
-  `INMI`~~ (U3, closed); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
+  `INMI`~~ (U3, closed); ~~no break with block 6 mapped~~ (U4, closed); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
   `1.0318`, the stub at `1.1FA4` — unverified: a Tier X probe during
   `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
@@ -5973,6 +5993,21 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: a missed `hyppo_get_mapping` went
+  undetected.**  With the program's `MAP` covering block 6 the I/O is
+  hidden, the stub's knock and trap land in the program's RAM, and the
+  break went on with the previous `um_map`: `c` installed a stale map.
+  Now the stub leaves a marker the trap must overwrite (block 6's
+  mask bit in `um_map + 2`) and `take_break` ends such a break's
+  session with `;!map`, the I/O knocked to the VIC-IV personality
+  under the CSE map.  The stub moved to `0.1FA1` (3 base-page bytes
+  free).  Docs: userland_contract.md § 4, § 5.4; mem.md; main.md;
+  platform_layer.md; repl.md; strings.md; zp.md, memory_design.md,
+  build_system.md, debugger.md (the bounds); README (`;!map`).  Test:
+  test_m65_debugger.py
+  `test_a_break_under_a_map_that_hides_the_io_ends_the_session`.
+  Cost: m65 +35 B (and −3 for the `stk_warn` inline, every build).
 
 - [x] (fixed 2026-11-28) **m65: `INMI` was not swapped as `IIRQ` is.**
   `bank_state_swap` and `PLAT_TO_USER` swapped `0.0314–0317` only, so

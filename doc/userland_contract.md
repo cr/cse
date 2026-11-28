@@ -486,7 +486,8 @@ not across a KERNAL call to `PRIMM` (it fixes its return address
 through page 1), and it must be back in page 1 before a break can
 occur.  `E` may be clear (a 16-bit stack that stays in page 1): `r`
 shows it, `c` gives it back, a fresh start installs what `r` shows.  A break from another page is reported (`;!stk 0`) and ends
-the session, CSE's stack back in page 1; from a stack the CSE map
+the session (a break under a map that hides the I/O likewise, with
+`;!map`, § 5.4), CSE's stack back in page 1; from a stack the CSE map
 does not show (`$2000–$BFFF`) it cannot be taken at all.
 
 ### What the kernel touches on the stack
@@ -661,7 +662,12 @@ stated in its terms.
   fetch run under the current map — book 14-23) and CSE's page
   visible at `$1F00` (block 0 unmapped) — a program that maps either
   away cannot break, as it could not take an interrupt under BASIC
-  65.  RUN/STOP+RESTORE needs the I/O at `$D000` as well (the STOP
+  65.  A break while the program's `MAP` covers block 6
+  (`$C000–$DFFF`, hiding the I/O) is taken, but its bank state cannot
+  be captured — the Hypervisor's `hyppo_get_mapping` needs the I/O —
+  so it ends the session with `;!map` (`r` and `c` have nothing to
+  show or resume), and the stub's I/O stores (`$D02F` twice, `$D640`)
+  land in the program's RAM behind them.  RUN/STOP+RESTORE needs the I/O at `$D000` as well (the STOP
   key is read through `SCANSTOPKEY`, as the KERNAL's interrupt
   handling reads the I/O, in the keyboard column the KERNAL leaves
   selected, `$DC00` = `$7F`, which a program that scans the keyboard

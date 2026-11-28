@@ -521,8 +521,8 @@ link instead of overwriting the neighbour:
 |---|---|---|---|---|
 | `LOADADDR`, `EXEHDR` | `$2001` | bank 0, the PRG image | — | the file |
 | `LOADER` | `$200D` | bank 0, the PRG image (discarded) | — | the file |
-| `STUB` | `$1FA4` | `0.1FA4` | `$005C` (to `0.1FFF`) | the file, copied by the loader |
-| `ZEROPAGE` | `$00` (base-page offsets) | CSE's base page `0.1F00` (`B = $1F`) | `$00A4`, below the resident stub (`0.1FA4`) | cleared by the loader |
+| `STUB` | `$1FA1` | `0.1FA1` | `$005F` (to `0.1FFF`) | the file, copied by the loader |
+| `ZEROPAGE` | `$00` (base-page offsets) | CSE's base page `0.1F00` (`B = $1F`) | `$00A1`, below the resident stub (`0.1FA1`) | cleared by the loader |
 | `CODE`, `RODATA`, `KDATA`, `KCODE` | `$2000`, in that order | `3.2000` | with `BSS`: `$7F00` (CSE's window `CSEWIN`, to `SYM_TABLE`) | the file, DMA'd by the loader as one block |
 | `BSS` | after `KCODE` | CSE's window | (the same area) | cleared by the loader |
 | `HELP` | `$C000` (a far pointer's offset) | the reserve `3.C000` | `$1000` (`RESERVE`) | the file, DMA'd by the loader |

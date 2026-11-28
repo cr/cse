@@ -200,8 +200,15 @@ the CPU port into `userland_zp_buf` and set to the run premise's
 (the I/O in), the I/O knocked back to the VIC-IV personality (`$47`,
 `$53` to `$D02F`: the Hypervisor trap is taken only in the MEGA65
 personality, so a program that left the VIC-II's or VIC-III's would
-leave `um_map` stale), then `hyppo_get_mapping` into `um_map`; with it clear (a kernel fault,
-RUN/STOP+RESTORE at the prompt) nothing is captured.
+leave `um_map` stale), the knock's `$53` into `um_map + 2` (MAP's Z:
+the upper mask, block 6's bit set — the miss marker), then
+`hyppo_get_mapping` into `um_map`, which overwrites it; with it clear
+(a kernel fault, RUN/STOP+RESTORE at the prompt) nothing is captured.
+A trap that does not run — the I/O hidden by the program's `MAP` of
+block 6 (`$C000–$DFFF`): the knock, the trap and their stores land in
+the program's RAM there — leaves the marker, which `take_break` reads
+(main.md § cse_brk_handler): the bit cannot survive a trap that ran,
+since a mapped block 6 hides the I/O the trap needs.
 **Clobbers:** A, X, Y, Z (their user values are in the frame); B;
 with `in_userland` set, the CPU port and the I/O personality.
 
@@ -234,7 +241,7 @@ exit ([debugger.md](debugger.md)).
 |----------|------|---------|---------|
 | `userland_zp_buf` | `ZP_SAVE_LEN` | BSS | User's `[ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN)` snapshot (captured on userland exit, restored on entry) |
 | `kernel_zp_buf` | `ZP_SAVE_LEN` | BSS | Kernel's snapshot over the same range (captured on userland entry, restored on exit) |
-| `stub_brk_target`, `stub_nmi_target`, `stub_cold_target` | 2 each | CSE's base page (m65; zp.s) | where the stub's CSE entries jump, indexed by X = 0, 2, 4 once the CSE map is back; written by `setup_interrupts` (main.s) and the loader.  Not in the stub: the dispatch runs under the CSE map, and the stub's 88-byte area holds 82 bytes of code with 6 spare |
+| `stub_brk_target`, `stub_nmi_target`, `stub_cold_target` | 2 each | CSE's base page (m65; zp.s) | where the stub's CSE entries jump, indexed by X = 0, 2, 4 once the CSE map is back; written by `setup_interrupts` (main.s) and the loader.  Not in the stub: the dispatch runs under the CSE map, and the stub's area (`$5F` bytes) is full |
 | `um_map` | 6 | CSE's base page, `$00–$05` (m65) | the user's `MAP` setting as `hyppo_get_mapping` writes it — the trap writes at a page start, so these are the page's first six bytes |
 | `userland_zp_buf` (m65) | 2 | CSE's base page (m65) | the user's CPU port, `$00` and `$01`: the stub writes it under the user map, where only bank 0 is visible |
 | `um_d030` | 1 | CSE's base page (m65) | the user's `$D030` |
@@ -369,7 +376,7 @@ The three CSE entries share one body, the entry's index kept on the
 stack across `MAP` (which takes every register).  The capture runs
 under the program's map with `B = 0`, so its stores into CSE's page
 are absolute (`0.1Fxx`).  It must fit the stub's area,
-`0.1FA4–0.1FFF` (the segment's assert); if it cannot fit,
+`0.1FA1–0.1FFF` (the segment's assert); if it cannot fit,
 `STUB_BASE` moves down within the page and the base page's bound with
 it — memory_design.md and zp.md change with it — not a second page.
 

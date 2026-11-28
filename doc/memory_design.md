@@ -541,8 +541,8 @@ pointers ([platform_layer.md § Far memory](platform_layer.md#far-memory)).
                    at 0.0800 (40 × 25 and 80 × 25)              BASIC 65's free
                                                                 under CSE
     0.1600–0.1EFF  free for programs                            —
-    0.1F00–0.1FA3  CSE's base page (B = $1F)                    CSE
-    0.1FA4–0.1FFF  the resident stub                            CSE
+    0.1F00–0.1FA0  CSE's base page (B = $1F)                    CSE
+    0.1FA1–0.1FFF  the resident stub                            CSE
     0.2000–0.BFFF  the program region                           —
     0.C000–0.FEFF  RAM behind the interface ROM, I/O, KERNAL    —
     0.FF00–0.FFFF  reserved (book 14-11): shared vectors and    —
@@ -602,8 +602,8 @@ loads and write-protects; the loader makes them writable
 65 and C64 mode are gone for the session.
 
 **CSE's base page and the resident stub (`0.1F00`).**  BASIC 65's
-bitmap-graphics base page, idle while CSE runs: `0.1F00–0.1FA3` is
-CSE's zero page ([zp.md](modules/zp.md)), `0.1FA4–0.1FFF` the
+bitmap-graphics base page, idle while CSE runs: `0.1F00–0.1FA0` is
+CSE's zero page ([zp.md](modules/zp.md)), `0.1FA1–0.1FFF` the
 resident stub — CSE's only code in bank 0, visible in both maps
 because `$0000–$1FFF` is unmapped in both.  It switches the maps at
 every transition, enters `_main` at cold start, and holds `brk_stub`
@@ -624,7 +624,7 @@ current ([platform_layer.md § Interrupt frame](platform_layer.md#interrupt-fram
 
 **The installed machine.**  After the loader
 ([loader.md § Design](modules/loader.md#design)): the resident stub
-at `0.1FA4`, CSE's base page cleared but for the stub's cold target
+at `0.1FA1`, CSE's base page cleared but for the stub's cold target
 (`_main`; the stub's targets live in the base page, [zp.md](modules/zp.md)),
 CODE + RODATA + KDATA + KCODE at `3.2000`, the help text at `3.C000`
 and BSS cleared, banks 2–3 writable; control in `_main` under the

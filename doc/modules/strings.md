@@ -30,7 +30,8 @@ UI / debugger / assembler chrome strings consumed by repl.s:
 `str_r_pc`, `str_a`, `str_x`, `str_y`, `str_s`, `str_z`†, `str_b`†,
 `str_lines`, `str_bytes`, `str_long`,
 `str_ok`, `str_blk_eq`,
-`str_color`, `str_cpu`, `str_cpu_err`, `str_stk_warn`,
+`str_color`, `str_cpu`, `str_cpu_err`, `str_stk_warn`, `str_stk_0`†,
+`str_map_warn`† (main.s's `take_break`),
 `str_asm_ing`, `str_load_pfx`, `str_save_pfx`, `str_dots`,
 `str_errors`, `str_dashes`, `str_colon_sp`, `str_pct`,
 `str_ioport`‡, `str_stack`‡, `str_kernal`‡, `str_screen`‡,
@@ -42,7 +43,7 @@ UI / debugger / assembler chrome strings consumed by repl.s:
 `s_save_default` (also asm_src).
 
 † m65 only (`emit_reg`'s
-`z:` / `b:`, the m65 `i` rows); ‡ c64 only (the C64 `i` rows).
+`z:` / `b:`, the m65 `i` rows, `take_break`'s rows); ‡ c64 only (the C64 `i` rows).
 
 ##### Gating strings
 

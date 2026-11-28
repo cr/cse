@@ -97,7 +97,9 @@
         .import step_bp
 .ifdef PLATFORM_M65
         .import dbg_step_find           ; breakpoints.s: the step slots' bytes
-        .import bank_state_swap         ; debugger.s: take_break's off-page end
+        .import bank_state_swap         ; debugger.s: take_break's session end
+        .import log_warn, str_stk_0, str_map_warn ; take_break's rows
+        .importzp um_map                ; zp.s: the stub's miss marker
         .import expr_reset              ; expr.s: no bank, no 32-bit opt-in
 .endif
         .importzp dbg_reason, kernal_out, cur_device    ; zp.s
@@ -106,7 +108,7 @@
         .import last_cmd, cold_preview_done, step_cleanup
         .import ed_ensure_init
         .import exec_line, read_line, show_prompt, cmd_info
-        .import post_run_cleanup, hygiene_after_userland, stk_warn
+        .import post_run_cleanup, hygiene_after_userland
         .import step_targets_check
         .import log_info                      ; log.s
         .import cur_addr, block_size
@@ -1178,28 +1180,44 @@ cse_brk_handler:
 ; (jsr'd: the frame lies above one return address, as save_userland_state
 ; expects; it is tail-called).  m65: E set first (CSE runs on the 8-bit
 ; stack whatever the program left; the program's E is in the frame's P),
-; then the stack's page: a frame outside page 1 cannot be read, so the
-; break ends the session — SP back to STACK_TOP in page 1, CSE's bank
-; state, the hygiene, ";!stk 0" (userland_contract.md § 4).  c64: the
-; same label as save_userland_state.
+; then the stack's page: a frame outside page 1 cannot be read; then the
+; capture: block 6's mask bit still set in um_map + 2, the stub's miss
+; marker, means the program's MAP hid the I/O and hyppo_get_mapping did
+; not run.  Either break ends the session — SP back to STACK_TOP in page
+; 1, CSE's bank state, the hygiene, ";!stk 0" or ";!map"
+; (userland_contract.md § 4, § 5.4).  c64: the same label as
+; save_userland_state.
 .ifdef PLATFORM_M65
 take_break:
         M45_SEE
         M45_TSY
         dey
         bne @off_page
+        bit um_map + 2          ; V: block 6's bit, the stub's marker
+        bvs @no_map
         jmp save_userland_state
+@no_map:
+        lda #VIC4_KEY0          ; the stub's knock missed too: CSE's
+        sta VIC_KEY             ;   registers are the VIC-IV's
+        lda #VIC4_KEY1
+        sta VIC_KEY
+        lda #<str_map_warn      ; ";!map"
+        .byte $2C               ; BIT abs: skip the next lda
 @off_page:
+        lda #<str_stk_0         ; ";!stk 0"
         ldy #1                  ; the stack back in page 1, at the top
         M45_TYS
         ldx #STACK_TOP
         txs
+        pha                     ; the row
         jsr bank_state_swap     ; CSE's map record, $D030, vectors
         jsr end_debug_body      ; the session is over
         jsr hygiene_after_userland
-        lda #0
-        jsr stk_warn            ; ";!stk 0"
+        pla
+        ldx #>str_map_warn
+        jsr log_warn
         jmp main_loop_top
+        .assert (<str_stk_0 & $F0) <> $D0, error, "the BIT skip would read the I/O"
 .else
 take_break = save_userland_state
 .endif
