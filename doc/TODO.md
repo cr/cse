@@ -1161,7 +1161,35 @@ marked.
 
 ### m65
 
-(None open; Phase S under § v1.1 — plan.)
+- [ ] **The monitor shows and edits CSE's copy of the swapped cells.**
+  A CPU address reads "what the program's CPU sees" (repl.md § Banks),
+  and the lens redirects `$00`/`$01` to `userland_zp_buf`, but not the
+  other cells the bank state swaps: at a break `m` shows CSE's
+  `$D020`, `$D021`, `$D070` (the theme, `$FF`; the program's are in
+  `um_vic`), `$D030` (`$64`; `um_d030`), `$0314–$0317` (the cold
+  start's `IIRQ`, `IBRK`; `um_vec`) and `$011C–$011F` (CSE's map
+  record; `um_kmap`), and a `>` or `.` write there is lost when the
+  resume installs the image over it.  S6 and S7 made `$0314` and
+  `$D020`/`$D021`/`$D070` so (an IRQ vector set at a break no longer
+  takes); `$D030` (only `M … d030:` edits the program's) and the map
+  record predate Phase S.  A fix: `lens_peek` / `lens_poke` redirect
+  those CPU addresses to their image, as `lens_at_y` does `$00`/`$01`
+  (the I/O ones only where the lens gives `LENS_IO`); flat addresses
+  (`ffd.3020`, `0.0314`) keep reading the live cells.  Cost not
+  estimated (~40–60 B).  From the source, not probed (2026-11-28).
+  Own CDD cycle.
+- [ ] **The break's mapping call may precede the VIC-IV knock.**
+  `stub_brk` (mem.s) writes `HYPPO_GET_MAPPING` to `$D640` before
+  `bank_state_swap` knocks the I/O back to the VIC-IV personality; if
+  the hypervisor trap is only taken in the MEGA65 personality (in the
+  VIC-II's `$D640` is a SID mirror), a program that breaks in the
+  VIC-II or VIC-III personality leaves `um_map` the last break's, and
+  `c` resumes under the wrong map.  S5's Tier X test checks the prompt
+  only, not `um_map`.  A fix: the knock in the stub, before the trap
+  (+10 B in `STUB`, −10 B in `bank_state_swap`).  From the source and
+  the book's description of the trap, not probed (2026-11-28): a Tier
+  X probe of `um_map` after a VIC-II-personality break decides it.
+  Own CDD cycle.
 
 ### Both platforms
 
