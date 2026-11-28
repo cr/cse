@@ -156,9 +156,13 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
 **In:** as `return_to_userland`.
 **Out:** does not return.  In order (`_rtu_body`, shared with
 `return_to_userland`):
-1. c64: `in_userland := $40` (the transition: an NMI is ignored until
-   step 7's `asl`, main.md § NMI dispatch); `patch_all` — `$00` into
-   every enabled breakpoint and step slot.
+1. c64: `sei` (a resume runs with interrupts off until the `rti`
+   loads the program's P: an IRQ handler of the program's could
+   otherwise run — and hit a breakpoint — on a half-made transition;
+   the step chain arrives with I set already) and `in_userland := $40`
+   (the transition: an NMI is ignored until step 7's `asl`, main.md
+   § NMI dispatch); `patch_all` — `$00` into every enabled breakpoint
+   and step slot.
 2. `save_kernel_zp`, `restore_userland_zp` — live ZP becomes the
    user's.
 3. SP := `reg_sp`.

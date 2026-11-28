@@ -364,6 +364,36 @@ class TestBasicRomBankedIn:
         assert s.v("dbg_reason") == DBG_NMI and s.w("brk_pc") == 0x3004
 
 
+def test_an_irq_during_a_resume_waits_for_the_program(session):
+    """userland_contract.md § 1, debugger.md § restore_userland_state
+    step 1: a resume runs with interrupts off.  The program's IRQ
+    handler carries a breakpoint; an IRQ raised right after the zero-page
+    swap reaches it only once the program runs, as a DBG_BRK at the
+    handler — not as a kernel fault on the user's zero page."""
+    s, e = session, session.e
+    #   SEI; $0314 := $3100; LDA #$55; STA $0F (the user's warm_guard byte); CLI; BRK $42; JMP *
+    prog = (0x78, 0xA9, 0x00, 0x8D, 0x14, 0x03, 0xA9, 0x31, 0x8D, 0x15, 0x03,
+            0xA9, 0x55, 0x85, 0x0F, 0x58, 0x00, 0x42, 0x4C, 0x12, 0x30)
+    for i, b in enumerate(prog):
+        e.memory[0x3000 + i] = b
+    for i, b in enumerate((0xEA, 0x4C, 0x31, 0xEA)):             # NOP; JMP $EA31
+        e.memory[0x3100 + i] = b
+    s.type("j $3000")
+    assert s.v("dbg_reason") == DBG_BRK and s.w("brk_pc") == 0x3010
+    s.type("b $3100")
+    s.start("c")
+    e.run_until(e.sym("restore_userland_zp"), max_cycles=300_000)
+    lo, hi = e.sym("_rtu_body"), e.sym("brk_stub")
+    while not lo <= e._cpu.pc < hi:                     # the swap done, back in _rtu_body
+        e.run_steps(1)
+    e.schedule_irq(0)
+    hits = e.run_steps(3000, watch=[e.sym("cse_recover")])
+    assert hits == [], "the IRQ's breakpoint was taken for a kernel fault"
+    s.idle()
+    assert (s.v("dbg_reason"), s.w("brk_pc")) == (DBG_BRK, 0x3100)
+    assert s.v("warm_guard") == 0 and s.w("buf_base") != 0
+
+
 class TestNmiDuringATransition:
     """userland_contract.md § 1, main.md § NMI dispatch (c64):
     RUN/STOP+RESTORE at an instruction of a transition — the break's,

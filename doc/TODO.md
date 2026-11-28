@@ -1544,7 +1544,14 @@ interrupt-handler vocabulary.
   C64 builds (the 6502's addresses differ).  **Cost (estimated):**
   0 B (placement); the map changes.
 
-- [ ] **V2 — the resume runs with interrupts off (c64).**
+- [x] ~~**V2 — the resume runs with interrupts off (c64).**~~
+  **Done 2026-11-28.**  `sei` first in `_rtu_body` (c64; the m65's
+  pre-hold stretch runs the KERNAL's own IRQ, swapped in S6).
+  **Measured:** 6510 20 376 → 20 377 B, 6502 20 108 → 20 109 B (+1,
+  as estimated); m65 unchanged.  Test: test_kernel_transition.py
+  `test_an_irq_during_a_resume_waits_for_the_program` (reached
+  `cse_recover` before).
+  The item as planned:
   *Finding (severe, reproduced):* `_rtu_body` is reached from
   `main_loop` with I clear (`main_loop_top`'s `cli`) and sets I
   nowhere; an IRQ after `patch_all` goes through `$FF48` to the
@@ -1891,10 +1898,10 @@ marked.
   `$A9BE`, `brk_stub` `$AA2E`, `_rtu_body` `$A9F8`).  Reproduced in
   C64Emu 2026-11-28 (the re-review).~~  Phase V, V1: fixed 2026-11-28
   (§ Records › Fixed bugs).
-- [ ] **A resume runs with interrupts on;** an IRQ handler's
+- [x] ~~**A resume runs with interrupts on;** an IRQ handler's
   breakpoint during the swap reaches `cse_recover` on the user's zero
-  page (a cold start, or `buf_base` lost).  Reproduced 2026-11-28.
-  Phase V, V2.
+  page (a cold start, or `buf_base` lost).  Reproduced 2026-11-28.~~
+  Phase V, V2: fixed 2026-11-28 (§ Records › Fixed bugs).
 - [ ] **A kernel NMI in `handler_finalize`'s tail leaves breakpoints
   patched, in a 6-instruction window for good.**  Reproduced
   2026-11-28.  Phase V, V5.
@@ -6427,6 +6434,18 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **c64: a resume ran with interrupts on.**
+  `_rtu_body` is reached from `main_loop` with I clear, so an IRQ
+  during the zero-page swap ran the program's `$0314` handler; a
+  breakpoint in it was a BRK in a transition (`$40`) → `cse_recover`
+  on the user's zero page: the KERNAL cold start when the user's `$0F`
+  was nonzero, the editor's `buf_base` lost otherwise.  Now `sei` is
+  `_rtu_body`'s first instruction; the `rti` loads the program's I.
+  Docs: debugger.md § restore_userland_state, userland_contract.md
+  § 1, main.md § BRK dispatch.  Test:
+  `test_an_irq_during_a_resume_waits_for_the_program`.  Cost: +1 B
+  each C64 build.  Phase V, V2.
 
 - [x] (fixed 2026-11-28) **c64: the border's code lay under BASIC
   ROM.**  CODE ran to `$C7D1`, so a program with `$01` = `$37` (the

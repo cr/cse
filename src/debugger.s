@@ -445,7 +445,7 @@ return_to_userland:
 ;       (a) the step-chain path (SP was BRK-frame-deep);
 ;       (b) after the user edited reg_sp via `r sp:XX`.
 ;   * Push RTI frame (P, PChi, PClo).
-;   * c64: in_userland = $40 (the transition), first.
+;   * c64: sei, then in_userland = $40 (the transition), first.
 ;   * Load user A/X/Y from reg_*, then in_userland = $80 (bit 7 —
 ;     cse_nmi_handler tests it via `bit`, which is A-independent).
 ;   * RTI — CPU pops P/PClo/PChi, control transfers to user code.
@@ -457,6 +457,9 @@ restore_userland_state:
         sta _rtu_need_sentinel
 _rtu_body:
 .ifdef PLATFORM_C64
+        sei                     ; no IRQ into a half-made transition (the
+                                ;   program's handler could hit a breakpoint:
+                                ;   a kernel fault); the rti loads the user's I
         lda #IU_TRANSIT         ; to PLAT_TO_USER's asl: an NMI is ignored
         sta in_userland         ;   (the patches, the ZP swap)
 .endif

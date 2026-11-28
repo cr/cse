@@ -30,8 +30,10 @@ to the RTI into the program, the kernel is swapping the two zero pages
 and neither mode's state is whole.
 An NMI then is ignored as RESTORE alone is (§ 5.1): RUN/STOP+RESTORE
 during a transition does nothing, and the user presses it again —
-at the prompt, or in the program a moment later.  A transition is
-never observed half done.  (m65 has no zero-page swap: its
+at the prompt, or in the program a moment later; an IRQ waits — a
+break is entered with I set, and a resume sets it first and gives the
+program its own I back with the `rti`.  A transition is never observed
+half done, by the user or by the program's own interrupt handlers.  (m65 has no zero-page swap: its
 transitions switch the base page, and its two states suffice.)
 
 Transitions:
