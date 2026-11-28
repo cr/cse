@@ -1057,10 +1057,18 @@ cse_brk_handler:
         M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
 .endif
         jmp cse_recover
+.ifdef PLATFORM_M65
+@off:   jmp take_break_off      ; the stack outside page 1: no jsr onto it
+.endif
 
 @userland_brk:
         lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
         sta in_userland         ;   (m65: the one the hold delivers at its EOM)
+.ifdef PLATFORM_M65
+        M45_TSY                 ; the stack's page first: a jsr with SPH
+        dey                     ;   outside page 1 would write CSE's bank 3
+        bne @off
+.endif
 
         ; Capture user state (raw Y/X/A/P/PC into reg_*/brk_pc,
         ; snap user ZP, restore kernel ZP; m65: E set and the stack's
@@ -1193,9 +1201,6 @@ cse_brk_handler:
 .ifdef PLATFORM_M65
 take_break:
         M45_SEE
-        M45_TSY
-        dey
-        bne @off_page
         bit um_map + 2          ; V: block 6's bit, the stub's marker
         bvs @no_map
         jmp save_userland_state
@@ -1205,9 +1210,11 @@ take_break:
         lda #VIC4_KEY1
         sta VIC_KEY
         lda #<str_map_warn      ; ";!map"
-        .byte $2C               ; BIT abs: skip the next lda
-@off_page:
+        jmp :+
+take_break_off:                 ; from the handlers: SPH not 1 (E as the
+        M45_SEE                 ;   program left it)
         lda #<str_stk_0         ; ";!stk 0"
+:
         ldy #1                  ; the stack back in page 1, at the top
         M45_TYS
         ldx #STACK_TOP
@@ -1226,7 +1233,6 @@ take_break:
         ldx #>str_map_warn
         jsr log_warn
         jmp main_loop_top
-        .assert (<str_stk_0 & $F0) <> $D0, error, "the BIT skip would read the I/O"
 .else
 take_break = save_userland_state
 .endif
@@ -1323,12 +1329,18 @@ cse_nmi_handler:
 @held:  M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
         jmp stub_back           ; the KERNAL's frame pulled, rti (the stub
                                 ;   is in both maps)
+@off:   jmp take_break_off      ; the stack outside page 1: no jsr onto it
 .endif
 @userland_nmi:
         ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;
         ; c64: pushed above.
         lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
         sta in_userland
+.ifdef PLATFORM_M65
+        M45_TSY                 ; the stack's page first (as the BRK's)
+        dey
+        bne @off
+.endif
 
         jsr take_break
 

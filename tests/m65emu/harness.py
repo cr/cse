@@ -56,9 +56,9 @@ PREMISE = ROOT / "tests" / "fixtures" / "golden" / "m65_premise.json"
 MAP_CSE = (0x00, 0xE3, 0x00, 0xB3)          # A X Y Z
 MAP_USER = (0x00, 0xE0, 0x00, 0x83)
 CSE_BP = 0x1F
-STUB_BASE = 0x1FA1
+STUB_BASE = 0x1FA0
 STACK_TOP = 0xF1
-BP_CLEARED = STUB_BASE & 0xFF               # 0.1F00-0.1FA0 (ZP_FILL_END)
+BP_CLEARED = STUB_BASE & 0xFF               # 0.1F00-0.1F9F (ZP_FILL_END)
 STUB_COLD_INDEX = 4                         # the loader enters stub_cold with X = 4
 IEC_FLAGS = 0xA2            # bit 7: the serial device is slow (no fast serial)
 MSGFLG = 0x9D               # the KERNAL's message flag: $00 at a RUN-started PRG's
@@ -265,9 +265,9 @@ class M65Emu(EmuBase):
         cpu.p |= 0x04
         cpu.mapl, cpu.maph = CSE_MAP
         y, z = MAP_CSE[2:]
-        self._ram[0x0100 | STACK_TOP] = STUB_COLD_INDEX
+        self._ram[CSE_BP << 8 | s("stub_x")] = STUB_COLD_INDEX   # stub_cold's cell, as the stub leaves it
         self._run_leaves()
-        cpu.a, cpu.x, cpu.y, cpu.z, cpu.b = STUB_COLD_INDEX, STUB_COLD_INDEX, y, z, CSE_BP
+        cpu.a, cpu.x, cpu.y, cpu.z, cpu.b = CSE_BP, STUB_COLD_INDEX, y, z, CSE_BP   # stub_cold: lda #CSE_BP / tab / ldx stub_x
         cpu.pc = s("_main")
         return load_addr
 

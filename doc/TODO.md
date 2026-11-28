@@ -1461,11 +1461,12 @@ readable, so a true round trip).
 **Test gaps found by the review** (also § Bugs › Test gaps): the c64
 zero-page round trip and NMI sweep (U1, U2); a program with its own
 `INMI` (U3); a break with block 6 mapped (U4); on hardware no NMI path
-at all; **an NMI while CBDOS has block 0 mapped to bank 1** (a disk
+at all; ~~**an NMI while CBDOS has block 0 mapped to bank 1** (a disk
 call, CSE's or a program's): the vector fetch reads `1.0318` and the
 stub at `1.1FA1` — unverified, a Tier X probe (RUN/STOP+RESTORE during
 `l` in xmega65) settles whether it is fatal or the KERNAL's entry
-guards it; document the answer in § 5.4 and disk.md.
+guards it; document the answer in § 5.4 and disk.md.~~  Probed
+2026-11-28 (V10(c)): `l` never switches the map; § 5.5, disk.md.
 
 
 ### Phase V — the border's second review (both platforms; operator, 2026-11-28)
@@ -1835,8 +1836,21 @@ interrupt-handler vocabulary.
   and should restore `$0314` before the program ends.  Docs only
   under (B).
 
-- [ ] **V10 — two probes before any code** (Tier X, xmega65; the
-  recordings decide): (a) **a false `;!map`:** a program that `MAP`s
+- [x] ~~**V10 — two probes before any code**~~ (Tier X, xmega65; the
+  recordings decide).  **Done 2026-11-28.**  (a) needs no probe: the
+  upper half's blocks 6 and 7 share one offset and one megabyte, so a
+  map with block 6 on the I/O has no KERNAL at `$E000` and cannot take
+  an interrupt (§ 5.4 says so).  (b) reproduced in M65Emu (ten bytes of
+  CSE at `3.40EE–3.40F7`) and fixed: `stub_x` carries the stub's index,
+  the handlers test `SPH` before their `jsr`; `take_break`'s row
+  selection is a `jmp` (the `.byte $2C` skip's assert fired on a layout
+  shift); m65 29 894 → 29 908 B (+14), the stub `0.1FA0`, 3 base-page
+  bytes free; the M65Emu harness's `install_prg` follows (A = `$1F`,
+  `stub_x` = 4, no stack byte).  (c) xmega65 (920421): a 12 KB `l` from
+  the D81 never reached `3.F2C2` nor left the CSE map (570 samples),
+  `1.0318` = 0 — recorded in § 5.5 and disk.md; `s`, `$`, 920413 not
+  probed.
+  The item as planned: (a) **a false `;!map`:** a program that `MAP`s
   block 6 onto the I/O itself (`FFD.3000`, megabyte `$FF`) may let the
   trap run and still leave block 6's bit set in `um_map + 2`; if so,
   the stub also presets `um_map + 5` = 0 (+5 B stub — V3's bound again)
@@ -2027,9 +2041,13 @@ marked.
   decided 2026-11-28 — an alias reaches the copy (fixed), a flat
   address is the live cell for reads and writes (the user's own poke;
   repl.md *The swapped cells*).
-- [ ] **Two hypotheses** (Phase V, V10): a false `;!map` for a program
+- [x] ~~**Two hypotheses** (Phase V, V10): a false `;!map` for a program
   that `MAP`s the I/O in through megabyte `$FF`; a break with the
-  stack in `$2000–$BFFF` writes three bytes into CSE before `;!stk 0`.
+  stack in `$2000–$BFFF` writes three bytes into CSE before `;!stk 0`.~~
+  2026-11-28: the first cannot arise (blocks 6 and 7 share the upper
+  half's offset and megabyte: that map has no KERNAL, § 5.4); the
+  second was real (ten bytes at `3.40EE–3.40F7`) and is fixed
+  (§ Records › Fixed bugs).
 - [x] ~~**`INMI` is not swapped as `IIRQ` is** (S6's hazard for a
   program's NMI handler in `$2000–$BFFF`; RESTORE alone at the prompt
   runs CSE's bytes).  From the source, 2026-11-28.~~  Phase U, U3:
@@ -2064,9 +2082,10 @@ marked.
   of the transitions~~ (U2, closed); ~~no program with its own
   `INMI`~~ (U3, closed); ~~no break with block 6 mapped~~ (U4, closed); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
-  `1.0318`, the stub at `1.1FA1` — unverified: a Tier X probe during
+  `1.0318`, the stub at `1.1FA1` — ~~unverified: a Tier X probe during
   `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
-  say so) or guarded by the KERNAL's entry.
+  say so) or guarded by the KERNAL's entry~~ probed 2026-11-28 (V10(c)):
+  `l` never switches the map (§ 5.5, disk.md).
 - [ ] **M65Emu's jiffy clock is not usable on m65.**  With it on, the
   KERNAL's IRQ handler re-enters (it runs with `I` clear and the
   latched raster bit raises the IRQ again) and the stack runs away
@@ -6527,6 +6546,22 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: a break with the stack in `$2000–$BFFF`
+  wrote into CSE's bank 3.**  The stub carried its entry index on the
+  stack (`pha` / `pla`) across its `MAP`s and the handlers' `jsr
+  take_break` pushed before the stack's page was tested, so a program
+  with a 16-bit stack at `$40FF` reached `;!stk 0` with ten bytes of
+  CSE's code at `3.40EE–3.40F7` overwritten (M65Emu; it survived by
+  luck).  Now the stub keeps the index in `stub_x` (CSE's base page)
+  and the handlers test `SPH` before any `jsr`; `take_break`'s row
+  selection is a `jmp`, the `.byte $2C` skip and its I/O-read assert
+  gone.  The stub is `0.1FA0–0.1FFF`, the base page has 3 free bytes.
+  Docs: userland_contract.md § 4, mem.md, main.md, zp.md, the bounds in
+  build_system.md and memory_design.md.  Test: `test_a_break_with_the_
+  stack_in_the_program_region_writes_nothing_of_cses`.  Cost: m65
+  +14 B (handlers +14, stub +1, `take_break` −1); base page −2.
+  Phase V, V10(b).
 
 - [x] (fixed 2026-11-28) **m65: a `MAP`ped alias of a swapped cell
   read and wrote CSE's live cell** (`swap_image` keyed on the lens

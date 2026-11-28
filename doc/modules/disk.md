@@ -178,7 +178,9 @@ jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
 - **The units.**  Units 8 and 9 are usually CBDOS's (the internal
   drive or a mounted D81 image; the book, 6-3), every other unit the
   IEC bus's.  disk.s does not tell them apart: the KERNAL routes each
-  call.  Tested: CBDOS units in xmega65 (Tier X, a D81 on unit 8),
+  call.  RUN/STOP+RESTORE during `l` from the D81 reaches CSE: the
+  load never switches the map (recorded, userland_contract.md § 5.5).
+  Tested: CBDOS units in xmega65 (Tier X, a D81 on unit 8),
   IEC units in M65Emu (Tier I, a virtual drive on unit 10 —
   [testing.md § The m65 PRG on M65Emu](../testing.md#the-m65-prg-on-m65emu)).
 - **`ST`.**  No KERNAL cell is read or written

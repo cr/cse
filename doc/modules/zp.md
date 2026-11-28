@@ -69,7 +69,7 @@ the ZP memory area in `src/c64_cse.cfg.in` / `src/c64_trial.cfg`) and
 is the first byte past the segment; `cse_zp_end` (mem.s) returns its
 low byte.
 
-**On m65** zp.s describes CSE's own base page, `0.1F00–0.1FA0`
+**On m65** zp.s describes CSE's own base page, `0.1F00–0.1F9F`
 (`B = CSE_BP`; [platform_layer.md § Base page](../platform_layer.md#base-page)),
 not base page 0, which stays the user's and the KERNAL's.  Its layout
 is [§ The m65 base page](#the-m65-base-page)'s; the addresses are the
@@ -134,23 +134,25 @@ The KERNAL needs nothing of CSE's base page
 
 ### The m65 base page
 
-The m65 base page is CSE's own (`0.1F00–0.1FA0`, the resident stub
+The m65 base page is CSE's own (`0.1F00–0.1F9F`, the resident stub
 above it): it is shared with no one, so its layout is not the C64's.
 Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 30 bytes of its own; its last byte is `$9B`, 5 bytes below the
-stub (`$A1`; the bound is m65_cse.cfg's).  In order:
+and 31 bytes of its own; its last byte is `$9C`, 3 bytes below the
+stub (`$A0`; the bound is m65_cse.cfg's).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
   `B = CSE_BP` the base page's `$00` and `$01` are ordinary bytes.
   Its first six bytes are `um_map`, because `hyppo_get_mapping` writes
   the user's `MAP` setting at a page start; beside them the rest of
   the user's bank state, the captured CPU port (`userland_zp_buf`, 2)
-  and `um_d030` ([mem.md § Interface](mem.md#interface)) — 9 bytes,
-  written by the resident stub under the user map with absolute
-  addressing; then the stub's three targets (6 bytes, written by
-  `setup_interrupts` and the loader).  The rest of the bank state —
+  and `um_d030` ([mem.md § Interface](mem.md#interface)) — the first
+  8 written by the resident stub under the user map with absolute
+  addressing, `um_d030` by `bank_state_swap`; then the stub's three
+  targets (6 bytes, written by `setup_interrupts` and the loader) and
+  `stub_x`, the entry's index the stub keeps across its `MAP`s (not on
+  the stack: the program's SP may be outside page 1).  The rest of the bank state —
   the program's KERNAL map record and `SYSFLAGS`, `um_kmap` and
   `um_sysflags` — is debugger.s's BSS: no stub code touches it.
 - **The terminal and the geometry:** `io_cx`, `io_cy` (the cursor,
@@ -200,7 +202,7 @@ stub (`$A1`; the bound is m65_cse.cfg's).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **5 bytes are free** below the stub: the segment ends below `$A1`,
+- **3 bytes are free** below the stub: the segment ends below `$A0`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change: the differences

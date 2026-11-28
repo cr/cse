@@ -127,12 +127,13 @@ m65 tail, `bank_state_swap` (the vectors, the KERNAL's map record,
 `$D030`, the display's selection, `SYSFLAGS`: `um_vec`, `um_kmap`,
 `um_d030`, `um_vic`, `um_sysflags`, CSE's put in place —
 [debugger.md § save_userland_state](debugger.md#save_userland_state));
-base page 0 untouched (no swap).  The userland path enters
-through `take_break` (both handlers), which sets `E` (`see`: CSE runs
-on the 8-bit stack whatever the program left) and checks the stack's
-page first: a break with `SPH` ≠ `$01` cannot be read (the frame is
-not in page 1 — with `E` set too: the 8-bit stack's page is `SPH`,
-recorded), so it ends the session — SP back to `STACK_TOP` in
+base page 0 untouched (no swap).  The userland path first
+tests the stack's page in the handler itself (`tsy`: a `jsr` onto a
+stack outside page 1 would write where the CSE map puts CSE's own
+code), then enters `take_break` (both handlers), which sets `E`
+(`see`: CSE runs on the 8-bit stack whatever the program left): a
+break with `SPH` ≠ `$01` cannot be read (the frame is not in page 1 —
+with `E` set too: the 8-bit stack's page is `SPH`, recorded), so it ends the session — SP back to `STACK_TOP` in
 page 1, `bank_state_swap`, `end_debug_body`,
 `hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;
 then the capture: block 6's mask bit still set in `um_map + 2` (the
@@ -626,7 +627,7 @@ step 2's `save_userland_state` is reached through `take_break`
 the `MAP` hold the stub opened, which `bank_state_swap`'s `EOM` ends
 (platform_layer.md § User transitions, *The entry hold*);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
-nothing; `brk_stub` is the stub's address in `0.1FA1–0.1FFF`; the
+nothing; `brk_stub` is the stub's address in `0.1FA0–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
 bank state — map, CPU port, `$D030`, `SYSFLAGS`, the KERNAL's map
 record, the display's selection, the vectors — is captured at the

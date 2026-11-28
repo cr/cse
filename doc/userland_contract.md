@@ -507,8 +507,13 @@ the session (a break under a map that hides the I/O likewise, with
 `;!map`, § 5.4) without reading the frame — `r` then shows the
 previous break's registers, and the saved bank state is the run
 premise's (as after a fresh start: the aborted capture is discarded,
-so `m` reads through the user map) — CSE's stack back in page 1; from a stack the CSE map
-does not show (`$2000–$BFFF`) it cannot be taken at all.
+so `m` reads through the user map) — CSE's stack back in page 1.
+Nothing of CSE's is written on the way: the stub keeps its entry index
+in its base page, not on the program's stack, and the handlers test
+the stack's page before any `jsr` — so a stack in `$2000–$BFFF`, where
+the CSE map holds CSE's own code, ends the session as cleanly as one in
+`0.1600–0.1EFF`; the KERNAL's own frame lands in the program's RAM
+under its map.
 
 ### What the kernel touches on the stack
 
@@ -711,7 +716,12 @@ stated in its terms.
   program installed; a program's own NMI handler is reached only
   while it runs (the break is held from the stub's `MAP` to the vectors'
   swap, platform_layer.md § User transitions).  A fresh start gives the
-  cold start's.  The rest of the table — `IBSOUT`, `IGETIN`, the
+  cold start's.  A program that `MAP`s block 6 onto the I/O itself
+  (megabyte `$FF`, `FFD.3000`) is not a false `;!map`: the upper
+  half's blocks 6 and 7 share one offset and one megabyte, so that
+  map has moved block 7 away from the KERNAL at `3.E000` as well, and
+  a map without the KERNAL cannot take an interrupt (above).  The rest
+  of the table — `IBSOUT`, `IGETIN`, the
   editor's and the file vectors — is the program's throughout: CSE
   calls the KERNAL through them at every break (its `CHROUT` for the
   screen's charset, `SCRORG`, `SYSFLAGS`), so a program that rewrites
@@ -778,6 +788,12 @@ transitions](platform_layer.md#user-transitions)).  Under CSE the
 record holds the program's map while the program runs — the user map
 at a fresh start, whatever the program wrote since — and the debugger
 captures it at a break and installs it at the resume (§ 2 On m65).
+An NMI inside such a switch would fetch its vector through the switched
+map; for CSE's own disk commands this does not arise: a 12 KB `l` from
+the D81 never reached the KERNAL's map-switching path (a breakpoint at
+`3.F2C2` for the whole load) and never showed a map but the CSE map
+(570 pause samples), `1.0318` untouched — recorded in xmega65 on
+920421, 2026-11-28; `s`, `$` and 920413 not probed.
 
 A program that changes the map and calls the KERNAL **must**:
 

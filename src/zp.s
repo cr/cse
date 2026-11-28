@@ -27,13 +27,16 @@ ZP_S = 1                        ; platform.inc: the m65 cells are defined here
 ; user map (absolute, 0.1Fxx); its CSE entries jump through the targets
 ; once the CSE map is back.
         .exportzp um_map, userland_zp_buf, um_d030
-        .exportzp stub_brk_target, stub_nmi_target, stub_cold_target
+        .exportzp stub_brk_target, stub_nmi_target, stub_cold_target, stub_x
 um_map:         .res 6          ; MAP's X A Z Y operands, the two megabytes
 userland_zp_buf: .res ZP_SAVE_LEN ; the user's CPU port: $00, $01
 um_d030:        .res 1          ; the user's $D030
 stub_brk_target: .res 2         ; where the stub's entries jump, by X:
 stub_nmi_target: .res 2         ;   0 BRK, 2 NMI, 4 cold
 stub_cold_target: .res 2
+stub_x:         .res 1          ; the entry's index across the stub's MAPs
+                                ;   (not the stack: the program's SP may be
+                                ;   outside page 1)
         .assert um_map = 0, error, "hyppo_get_mapping writes at the page start"
 
 ; ── the terminal and the geometry (m65; platform_layer.md § Display) ──

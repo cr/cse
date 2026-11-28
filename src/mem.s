@@ -515,7 +515,7 @@ fu_go:  sta fu_w
 
 ; ═════════════════════════════════════════════════════════════
 ; The resident stub (m65 only) — doc/modules/mem.md § The resident
-; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FA1), visible in
+; stub.  CSE's only code in bank 0, at STUB_BASE (0.1FA0), visible in
 ; both maps; the loader copies the STUB segment there.  Its CSE entry
 ; captures a program's bank state (userland breaks only), maps the CSE
 ; map — megabytes too: they outlast a one-MAP switch (book 14-40) —
@@ -526,7 +526,7 @@ fu_go:  sta fu_w
 .ifdef PLATFORM_M65
 
         .export stub_brk, stub_nmi, stub_cold, stub_user, stub_back, brk_stub
-        .importzp in_userland, stub_brk_target
+        .importzp in_userland, stub_brk_target, stub_x
         .assert MAP_CSE_A = 0 && MAP_CSE_Y = 0, error, "stub_cold relies on A = Y = 0"
 
 .segment "STUB"
@@ -575,8 +575,8 @@ stub_brk:
 ; start's EOM is _main's, a kernel-mode entry's the handler's (its
 ; fault, refresh and transition branches).
 stub_cold:
-        txa
-        pha
+        stx a:BP_ABS(stub_x)    ; the entry's index — not on the stack: the
+                                ;   program's SP may point anywhere
         lda #0                  ; megabytes 0
         tay
         ldx #MAP_MB
@@ -588,8 +588,7 @@ stub_cold:
                                 ;   (bank_state_swap's, _main's, the handlers')
         lda #CSE_BP
         M45_TAB
-        pla
-        tax
+        ldx stub_x
         M45_JMP_IND_X BP_ABS(stub_brk_target)
 
 ; From PLAT_TO_USER: the user's A X Y Z B and the second MAP's operands
@@ -619,7 +618,7 @@ brk_stub:
         .byte $42               ; signature (arbitrary non-$00)
 stub_end:
 
-        .assert stub_end - stub_nmi <= $005F, error, "the resident stub overflows 0.1FA1-0.1FFF"
+        .assert stub_end - stub_nmi <= $0060, error, "the resident stub overflows 0.1FA0-0.1FFF"
         .assert VIC4_KEY1 & $40, error, "the miss marker is the knock's second key: block 6's bit"
 
 .endif ; PLATFORM_M65

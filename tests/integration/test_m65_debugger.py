@@ -1059,6 +1059,21 @@ def test_an_nmi_that_ends_the_session_arms_the_stop_cooldown(session):
     e.release_stop()
 
 
+def test_a_break_with_the_stack_in_the_program_region_writes_nothing_of_cses(session):
+    """userland_contract.md § 4: a 16-bit stack at $40FF (block 2, which
+    the CSE map fills with CSE's code) breaks to `;!stk 0` and CSE's
+    bytes at 3.40E8-3.40FF are as they were — the stub keeps its index
+    in stub_x, the handler tests SPH before its jsr."""
+    s, e = session, session.e
+    m = e.memory
+    before = [m.read_flat(0x34000 + i) for i in range(0xE8, 0x100)]
+    #   LDY #$40 · TYS · LDX #$FF · TXS · CLE · BRK
+    s.poke(USER, [0xA0, 0x40, TYS, 0xA2, 0xFF, 0x9A, CLE, 0x00, 0x42])
+    s.type(f"j ${USER:04x}")
+    assert s.find(r";!stk 0\b") and s.v("dbg_reason") == 0
+    assert [m.read_flat(0x34000 + i) for i in range(0xE8, 0x100)] == before
+
+
 def test_a_break_under_a_map_that_hides_the_io_ends_the_session(session):
     """userland_contract.md § 5.4: a break while the program's MAP covers
     block 6 ($C000-$DFFF, hiding the I/O; here with the VIC-II

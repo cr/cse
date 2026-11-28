@@ -215,7 +215,7 @@ handlers' `save_userland_state` + `unpatch_all`.
 main.s and repl.s); on m65 mem.s's, which debugger.s imports.
 
 `BRK` followed by the signature byte `$42`.  On m65 it is part of
-the resident stub at `0.1FA1–0.1FFF`, which the user map shows
+the resident stub at `0.1FA0–0.1FFF`, which the user map shows
 ([mem.md § brk_stub](mem.md#brk_stub)); `bp_range_check_step`
 accepts it as on c64.  The user program's
 top-level RTS pops the `brk_stub − 1` sentinel, lands here, and the
