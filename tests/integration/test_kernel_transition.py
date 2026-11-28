@@ -1416,12 +1416,12 @@ class TestMemoryCommandsTyped:
 def test_no_self_modifying_code(session, cse_prg):
     """memory_design.md § Design Principles: no self-modifying code.  A
     session that types REPL commands, assembles, edits the source in the
-    editor and saves a PRG to a drive writes no byte of CODE, RODATA or
-    KCODE (the segments' run ranges from the map)."""
+    editor and saves a PRG to a drive writes no byte of BORDER, CODE,
+    RODATA or KCODE (the segments' run ranges from the map)."""
     s, e = session, session.e
-    segs = re.findall(r"^(CODE|RODATA|KCODE)\s+([0-9A-F]{6})\s+([0-9A-F]{6})",
+    segs = re.findall(r"^(BORDER|CODE|RODATA|KCODE)\s+([0-9A-F]{6})\s+([0-9A-F]{6})",
                       pathlib.Path(cse_prg[1]).read_text(), re.M)
-    assert {n for n, _, _ in segs} == {"CODE", "RODATA", "KCODE"}
+    assert {n for n, _, _ in segs} == {"BORDER", "CODE", "RODATA", "KCODE"}
     spans = [(n, int(a, 16), int(b, 16) + 1) for n, a, b in segs]
 
     def image():

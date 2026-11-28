@@ -63,12 +63,13 @@ RUNTIME_FLOOR = {
 
 
 def _code_run(map_path):
-    """CODE's start address from an ld65 map's segment list."""
+    """The runtime's start: BORDER's run address (its first segment,
+    build_system.md § Main build pipeline) from an ld65 map."""
     for line in map_path.read_text().splitlines():
         parts = line.split()
-        if len(parts) >= 4 and parts[0] == "CODE" and len(parts[1]) == 6:
+        if len(parts) >= 4 and parts[0] == "BORDER" and len(parts[1]) == 6:
             return int(parts[1], 16)
-    raise AssertionError(f"no CODE segment in {map_path}")
+    raise AssertionError(f"no BORDER segment in {map_path}")
 
 
 @pytest.mark.parametrize("build", list(RUNTIME_FLOOR))

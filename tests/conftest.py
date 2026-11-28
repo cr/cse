@@ -242,7 +242,7 @@ PROD_DEFS = {
 }
 
 # The m65 set's bundles are assembled for the m65 platform and linked by
-# dev/m65_test.cfg — CSE's base page ($A8 bytes, loaded at 0.1F00, B =
+# dev/m65_test.cfg — CSE's base page ($A0 bytes, loaded at 0.1F00, B =
 # CSE_BP), then the code at $4000 — and run on M65Emu (testing.md
 # § Tier U, *m65 bundles*): their far stores need the 45GS02.
 M65_CONFIGS = frozenset({"45gs02"})
@@ -766,8 +766,8 @@ _GB_SOURCES = [
     SRC / "gap_buffer.s",
 ]
 
-# gap_buffer.s defines BUF_END := __BORDER_RUN__ and BUF_FLOOR :=
-# __BUF_FLOOR__.  Production-representative values: CODE_RUN at the
+# platform.inc defines BUF_END := __BORDER_RUN__ and BUF_FLOOR :=
+# __BUF_FLOOR__.  Production-representative values: the runtime at the
 # $4000 test code area (leaving $1500..$3FFF as workspace), BUF_FLOOR
 # at $1500.
 _GB = Bundle("gap_buffer_test", _GB_SOURCES, PROD_DEFS["6510"], tag="gb",
