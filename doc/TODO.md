@@ -1401,7 +1401,10 @@ user's page), the rest independent.
   `FAR_USER`, so a vector across a block edge reads each byte through
   its own block; m65 29 864 → 29 861 B (−3, against the plan's ~+8);
   test `test_a_step_over_jmp_indirect_reads_a_mapped_vector_not_the_port`
-  (read `$85FF`, the port image, before).  (a) as planned: `peek_user` tests "is this the port?" on the pointer
+  (read `$85FF`, the port image, before).  **(c) done 2026-11-28**:
+  `jsr io_cse_keys` in `refresh_body`; m65 29 861 → 29 864 B (+3, as
+  estimated); test `test_a_kernel_nmi_gives_cse_its_own_sysflags`
+  (SYSFLAGS stayed `$00` before).  (a) as planned: `peek_user` tests "is this the port?" on the pointer
   `FAR_USER` already rewrote (`@vec: FAR_USER rp_ptr` then the
   `rp_ptr+1 = 0 / rp_ptr < 2` test): a `JMP (ind)` through a vector at
   offset `$0000/01` of a mapped window reads the port image and arms

@@ -1395,6 +1395,8 @@ refresh_body:
 .ifdef PLATFORM_M65
         sta esc_armed           ; an ESC before the RESTORE arms nothing
         jsr expr_reset          ; nor its bank or a `?`'s 32-bit opt-in
+        jsr io_cse_keys         ; CSE's SYSFLAGS: an NMI may have found
+                                ;   the program's (_rtu_body, before the hold)
 .endif
         jsr asm_abort           ; nor an abandoned assembly's .cpu
         jsr disk_abort          ; nor a transfer's channel or file

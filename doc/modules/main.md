@@ -280,9 +280,12 @@ Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`.
 **Out:** `state = ST_REPL`; `$01 = $36` and `kernal_out = 0` (an NMI
 can land inside a bank-out window, e.g. RUN/STOP+RESTORE during `a`,
 which abandons the assembly); on m65 `esc_armed = 0` (an ESC before
-RUN/STOP+RESTORE arms nothing after it) and `expr_reset` (expr.md: the
+RUN/STOP+RESTORE arms nothing after it), `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
-cleared); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
+cleared) and CSE's `SYSFLAGS` (`io_cse_keys`: a kernel NMI between
+`_rtu_body`'s write of the program's `SYSFLAGS` and `PLAT_TO_USER`'s
+hold would otherwise leave the function keys expanding BASIC's macros
+at the prompt); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
 24), column 0, that row cleared.  Also `ed_prompt = 0` (a find or
 go-to prompt does not outlive the editor's view —
 [editor.md § Find and go-to](editor.md#find-and-go-to)) and

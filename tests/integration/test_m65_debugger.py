@@ -585,6 +585,23 @@ def test_a_programs_sysflags_survive_a_break(emu_each):
     assert m.read_flat(0x1700) == 0x50
 
 
+def test_a_kernel_nmi_gives_cse_its_own_sysflags(session):
+    """main.md § refresh_body: a kernel NMI after _rtu_body wrote the
+    program's SYSFLAGS (before PLAT_TO_USER's hold) refreshes with
+    CSE's: raw F-keys, Mega+Shift locked."""
+    s, e = session, session.e
+    pc, sp = e.cpu.pc, e.cpu.sp
+    e.jsr(SYSFLAGS, b=0, a=0x00, carry=False)      # the program's, written
+    e.cpu.b, e.cpu.pc, e.cpu.sp = CSE_BP, pc, sp
+    e.press_stop()                                 # RUN/STOP+RESTORE
+    e.press_restore()
+    e.run_steps(2000)
+    e.release_stop()
+    s.idle()
+    e.jsr(SYSFLAGS, b=0, carry=True)
+    assert e.a & 0xA0 == 0xA0
+
+
 def test_a_fresh_start_gets_the_premises_sysflags(emu):
     ready(emu)
     emu.jsr(SYSFLAGS, b=0, a=0xF0, carry=False)    # whatever CSE had
