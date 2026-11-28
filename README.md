@@ -553,7 +553,8 @@ on every platform, written together: `C 6` sets the text colour;
 
 **Recovering the display.**  If your program has trashed the
 screen, press SHIFT+CLR/HOME at the REPL prompt to redraw the CSE
-display, or type `x` to clear it.  An active debug session is kept.
+display, or type `x` to clear it.  An active debug session is kept,
+and the redraw shows its break panel again.
 
 ### REPL keys
 
@@ -619,7 +620,9 @@ your memory — the workspace, and on the MEGA65 also banks 1, 4 and 5
 **RUN/STOP+RESTORE** breaks into the debugger while your code is
 running.  Pressed at the REPL prompt or in the editor, it redraws the
 REPL screen (classic Commodore behaviour) and keeps any debug
-session.
+session: the redrawn screen shows its break panel again — `; brk 1 at
+$2007` once more — but the program has not moved; `c`, `t` and `o` go
+on from where it stopped.
 
 **Ending a debug session.**  `a`, `j` and `g` need a clean session;
 while one is stopped at a break they ask first (`;!debug`, then
