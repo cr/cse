@@ -1468,6 +1468,323 @@ stub at `1.1FA1` — unverified, a Tier X probe (RUN/STOP+RESTORE during
 guards it; document the answer in § 5.4 and disk.md.
 
 
+### Phase V — the border's second review (both platforms; operator, 2026-11-28)
+
+The re-review after Phase U ("Consistent?  Correct?  Complete?" — one
+lead trace, three unanchored reviewers: c64 border, m65 border,
+doc-vs-code, every finding reproduced on C64Emu / M65Emu or read in the
+live source; [CDD Log](cdd_log.md), *The border re-reviewed*) found
+Phase U's own work consistent and correct, and the border **not
+complete**: holes older than Phase U that the first review did not
+look at — the C64's banking at a break, the resume's interrupt state,
+the KERNAL's vectors beyond the interrupt ones, the m65 break entry
+without a hold.  The operator: write the programme; the shapes below
+are the lead's recommendations, each a Step-2 decision.  **Written so
+that a fresh session can execute it**; run it as Phase U was (§ Phase
+U, *How to run it*): one CDD cycle and one commit an item, the suite
+(< 60 s; it is at ~53 s, so a new test must be cheap), Tier X when
+the m65 PRG changes, `audit_doc.py` clean.  Sizes at the start: 6510
+20 376 B (block 80, limit 20 480), 6502 20 108 B (block 79, limit
+20 224), m65 29 864 B (block 117, limit 29 952; the base page has 3
+free bytes, the stub `0.1FA1–0.1FFF` is full).  Order: V1, V2 first
+(c64, each a crash a common program idiom provokes); V3 (m65, a
+crash RUN/STOP+RESTORE provokes); V4 (both; the operator's decision);
+V5–V9 small; V10 the probes; V11 the docs.  Review agents in this
+project run on Opus (`model: "opus"`): Fable 5.1's filter stops the
+interrupt-handler vocabulary.
+
+- [ ] **V1 — the border's code out from under BASIC ROM (c64).**
+  *Finding (severe, reproduced):* `CODE` runs at `$8C00–$C7D1`, so
+  `save_userland_state` (`$A9BE`; `take_break` is the same label),
+  `brk_stub` (`$AA2E`), `_rtu_body` (`$A9F8`) and `restore_userland_zp`'s
+  tail lie under BASIC ROM.  A program with `$01` = `$37` — the C64's
+  stock value, and the `lda #$37 / sta $01 / rts` idiom — cannot
+  break, exit cleanly or be resumed: the BRK path fetches ROM at
+  `$A9BE` (session lost, `dbg_reason` 0), the top-level `rts` lands in
+  ROM at `$AA2E` and runs away (PC `$0000`), RUN/STOP+RESTORE the
+  same.  [userland_contract.md](userland_contract.md) § 3 / § 5.3
+  forbid nothing about LORAM/HIRAM.  *Desired state:* every routine
+  that executes while the user's `$01` is live — from a handler's
+  vector entry to `restore_kernel_zp`'s return, from
+  `restore_userland_zp`'s port write to `PLAT_TO_USER`'s `rti`,
+  `brk_stub`, `cse_brk_handler_early` and `bank_out_stub` — lies
+  below `$A000`, and the linker asserts it.  *DDD:* a segment `BORDER`
+  listed before `CODE` in c64_cse.cfg.in (`run = RUNTIME`, so it lands
+  at `RUNTIME`'s start, `$8C00`, 5 KB below `$A000`; `define = yes`
+  for `__BORDER_LAST__`); main.s, debugger.s and mem.s put the listed
+  routines in it (`.segment "BORDER"` … `.segment "CODE"`; a routine
+  with cheap `@` labels moves whole); `.assert __BORDER_LAST__ <=
+  $A000` in main.s; the m65 build ignores the segment (its cfg maps
+  `BORDER` onto `CODE`'s area, or the sources put it under
+  `.ifdef PLATFORM_C64`).  Docs: build_system.md (the segment table,
+  the c64 cfg), memory_design.md § Memory Map — Runtime,
+  userland_contract.md § 5.3 (a program may bank BASIC in; the border
+  does not care), main.md / debugger.md / mem.md (the segment of each
+  routine), platform_layer.md § User transitions.  *TDD:*
+  test_kernel_transition.py — the three programs above (`$37` then
+  `rts`; then `brk`; then `jmp *` with RUN/STOP+RESTORE): a clean
+  `; rts`, a `DBG_BRK`, a `DBG_NMI`, and `c` after each break runs the
+  program on; a unit test reads the map and asserts every listed
+  symbol below `$A000` (so a later move of code is caught).  Both
+  C64 builds (the 6502's addresses differ).  **Cost (estimated):**
+  0 B (placement); the map changes.
+
+- [ ] **V2 — the resume runs with interrupts off (c64).**
+  *Finding (severe, reproduced):* `_rtu_body` is reached from
+  `main_loop` with I clear (`main_loop_top`'s `cli`) and sets I
+  nowhere; an IRQ after `patch_all` goes through `$FF48` to the
+  program's own `$0314` handler (the c64 leaves it installed) with
+  `in_userland` = `$40`; if that handler hits a breakpoint the BRK is
+  taken as a kernel fault (`bit`/`bmi`, U2) and `cse_recover` runs on
+  the user's zero page once the swap has run: `warm_guard` (`$0F`)
+  read from the user's byte — nonzero → `PLAT_COLD_START` (the KERNAL
+  cold start), zero → `hw_reinit_body` / `refresh_body` on the user's
+  cells (the editor's `buf_base` became `$0000`).  The swap window is
+  a few thousand cycles of a 17 000-cycle jiffy, so a breakpoint
+  inside an IRQ handler hits it often.  *Desired state:* no interrupt
+  reaches user code during a resume; the program's I comes from
+  `reg_p` at the `rti`.  *DDD:* `sei` as `_rtu_body`'s first
+  instruction (the step chain enters with I set already; the m65 path
+  is covered by its hold and may share the byte or `.ifdef` it).
+  Docs: debugger.md § restore_userland_state (step 1),
+  userland_contract.md § 1 (a transition runs with interrupts off),
+  main.md § NMI dispatch (a BRK in a transition is CSE's own fault —
+  now true).  *TDD:* test_kernel_transition.py — a program installs
+  `$0314` → its handler, `b` on the handler, `c`, the jiffy IRQ
+  enabled (`enable_jiffy_clock`) or `schedule_irq` right after
+  `restore_userland_zp`: the break is a `DBG_BRK` at the handler
+  (not `cse_recover`), CSE's ZP intact (fails today: cold start /
+  `buf_base` 0).  **Cost (estimated):** 6510 and 6502 +1 B.
+
+- [ ] **V3 — a hold across the break entry (m65).**
+  *Finding (severe, reproduced):* the exit has a `MAP` hold and an
+  NMI sweep; the entry has neither.  From `stub_cold`'s `EOM` (step
+  ~50 after the program's BRK) to `bank_state_swap`'s end (~110) the
+  program's `INMI`, `IIRQ`, map record, `$D030` and `$D070` are live
+  under the CSE map with `in_userland` = 0: RUN/STOP+RESTORE at steps
+  66–110 takes `cse_refresh` with the program's `$D030` = 0 live (the
+  interface ROM reads as RAM) and the record half swapped — CSE hangs;
+  at 38–60 (the stub after its port write, before the flag clears) it
+  resumes with the port and map lost (`$34` became `$85`, `$4000` read
+  CSE's byte); at 34 a hang.  RESTORE alone in the ~45 instructions
+  before `INMI`'s store (`stub_cold+18` to `@vec+9`) runs a program's
+  chaining NMI handler under the CSE map (its `lda $3000` read CSE's
+  `3.3000`), contradicting § 5.4's "reached only while it runs"; a
+  CIA2-NMI sample player at 8 kHz meets it about once in 25 breaks.
+  In a long `t N` chain the break path is where the time goes.
+  *Desired state:* from the stub's `MAP` to the end of the bank
+  state's capture no interrupt is taken, and an NMI in the stub before
+  its `MAP` returns through `stub_back` as RESTORE alone does; `m`,
+  `c` after a break are never on a half-captured state.  *DDD:* (1)
+  `stub_cold`'s `EOM` stays for the cold start and the kernel-mode
+  paths but not the userland break path — the stub's two entries set a
+  transit mark (as the c64's `$40`) before the `MAP` and the handler
+  clears it after `bank_state_swap`, and the `EOM` moves to
+  `bank_state_swap` after its vectors, record and `$D030` (before
+  `KCALL SYSFLAGS`: a KERNAL `NOP` would end the hold; nothing on the
+  path before executes `$EA` — checked 2026-11-28), with an `EOM` in
+  `_main` and at `main_loop_top` for the paths that end the hold
+  nowhere else (`cse_recover`, `cse_refresh`, the `;!stk 0` / `;!map`
+  ends); (2) the stub reads `in_userland` with `bit` / `bpl`: the
+  mark must keep bit 7 clear for the kernel-mode test and be visible
+  to `stub_nmi` for the return — a `$40` in `in_userland` tested with
+  `bvs stub_back` after `SCANSTOPKEY` (+2 B stub) and the handler's
+  `bit`/`bmi` already takes `$40` as a fault; (3) the stub is full:
+  `STUB_BASE` `$1FA1` → `$1F9F` with V7's two freed bytes paying for
+  it (the base page then has 3 free again), or `$1F9E` without;
+  m65_cse.cfg, platform.inc, mem.s's assert, harness.py, the
+  free-bytes guard and the five docs that give the bounds (U4's
+  list).  Docs: userland_contract.md § 1 On m65 and § 5.4 (an NMI
+  during a break's capture is deferred to its end or ignored; a
+  program's NMI handler is reached only while it runs — now true),
+  platform_layer.md § User transitions (the entry hold beside the exit
+  hold), mem.md § stub_brk / stub_nmi, main.md § cse_brk_handler /
+  § NMI dispatch (the m65's three flag states), debugger.md
+  § save_userland_state (the `EOM`), memory_design.md § Cost.  *TDD:*
+  test_m65_debugger.py — the entry-side twin of
+  `test_an_nmi_anywhere_in_the_transition_is_resumable`: an NMI (STOP
+  held) at each step from the program's BRK to `handler_finalize`,
+  then `c` to `; rts` with the port, map and `$4000` the program's
+  (fails today at 34–110); a program owning a chaining `INMI` with
+  RESTORE alone at each step before the vectors' store: the handler
+  runs under the program's map or not at all (fails today at 50–97).
+  Stride both as U2's sweep.  **Cost (estimated):** m65 ~+8 B (stub
+  +2, bank_state_swap +1, `_main` +1, main_loop_top +1, the handler's
+  clear +3), block 117; the stub's bound −2 or −3; C64 unchanged.
+
+- [ ] **V4 — the KERNAL's other vectors across a break (both; the
+  operator decides swap or forbid).**  *Finding (severe, reproduced
+  on m65; the same mechanism on c64):* CSE swaps `$0314–$0319` on m65
+  and nothing on c64, and calls the KERNAL through the rest of the
+  table: `CHROUT` (`$FFD2` → `jmp ($0326)`, `IBSOUT`) from
+  `vic_reset`, `screen_mode_set` and cse_io's colour and geometry code
+  (screen.s:648, 650, 735; cse_io.s:103, 105), `GETIN` (`$0330`),
+  `SCRORG`.  A program that redirects one — a custom output routine,
+  the commonest reason to touch the table — sends CSE into the
+  program's address at the break: on m65 (probe) six entries into
+  `$3100` under the CSE map during one break, i.e. CSE's own bytes
+  there.  The contract's § 2 and § 5 are silent on every vector but
+  the three interrupt ones; § 5.2's "`$0314` is the program's" and
+  the c64 reviewer's probe (a handler doing `inc $45` changed CSE's
+  live `$45` at the prompt) show the c64's `IIRQ` has the same
+  exposure CSE closed on m65 in S6.  *Desired state, option A
+  (recommended):* the whole table is the program's while it runs and
+  the cold start's while CSE runs — m65 56 bytes (`um_vec` 56,
+  `vec_buf` already holds CSE's table; `bank_state_swap` and
+  `PLAT_TO_USER` loop over 56, the record in its own 4-loop;
+  `swap_image`'s `0.0314` run 56), c64 `$0314–$0333` (32 bytes:
+  `um_vec` 32 in debugger.s's BSS, the cold start's table captured
+  at `setup_interrupts` after `RESTOR` — `vec_buf` 32 in c64 BSS — and
+  swapped in `save_userland_state`'s tail and `_rtu_body` before the
+  swap, both with the kernel's ZP live; `IIRQ` with it, which closes
+  the `$45` probe).  *Option B:* forbid it — § 2 Clobbered / § 5
+  gain "the KERNAL's other vectors must be the defaults at a break",
+  `post_run_cleanup` cannot warn (CSE is already lost).  Docs (A):
+  userland_contract.md § 2 (Preserved: the vector table), § 5.1,
+  § 5.2 (the c64's `IIRQ` swapped too), § 5.4; platform_layer.md
+  § Vectors and § User transitions; main.md § setup_interrupts (c64
+  `vec_buf`); debugger.md (`um_vec`, the loops, swap_image's run,
+  BSS 11 → 43 c64, 26 → 76 m65); repl.md *The swapped cells*
+  (`0314–034B` m65, `0314–0333` c64); zp.md (c64 `vec_buf`).  *TDD:*
+  both platforms — a program redirects `IBSOUT` to its own routine
+  and breaks: CSE's prompt row draws, the program's vector is in its
+  copy, `c` gives it back and the program's `CHROUT` goes to its
+  routine (m65 fails today in CSE's code; c64 to reproduce first);
+  c64 — the `inc $45` IRQ handler at the prompt leaves CSE's `$45`
+  alone; the m65 swapped-cells table gains `$031A–$034B`.  **Cost
+  (estimated, A):** c64 ~+45 B each build (two 32-byte loops ~20 B,
+  `setup_interrupts`' capture ~12 B, BSS +64), inside their blocks;
+  m65 ~+6 B code, BSS +50.  (B): 0 B.
+
+- [ ] **V5 — the break's tail is a transition (c64).**  *Finding
+  (moderate, reproduced):* `handler_finalize` clears `in_userland`
+  before `unpatch_all` and the hygiene; a kernel NMI there takes
+  `cse_refresh` with the breakpoints still patched (`m` shows `00`
+  at them until the next break), and `unpatch_all` clears `PATCHED`
+  before it writes the saved byte back, so an NMI between the two
+  (steps 72–77 of the sweep) leaves `$00` in the program for good —
+  the next `patch_all` saves `$00` as the original.  `end_debug_body`'s
+  `unpatch_all` at the prompt has the one-instruction window too.
+  *Desired state:* the transition ends at `handler_finalize`'s `txs`;
+  `unpatch_all` never leaves a slot unpatched with its byte unwritten.
+  *DDD:* move the `lda #0 / sta in_userland` to just before `ldx
+  reg_sp`; in `unpatch_all` write the byte, then clear the flag (one
+  more `lda bp_table+BP_FLAGS,x`).  Docs: main.md § BRK dispatch,
+  userland_contract.md § 1 ("to `handler_finalize`" → "to its `txs`"),
+  breakpoints.md § unpatch_all, zp.md's flag table.  *TDD:* extend
+  `TestNmiDuringATransition.test_on_the_break_path` to `main_loop_top`
+  (the sweep's end), its oracle: the breakpoint's byte is the
+  program's after the break and after `c`.  **Cost (estimated):** 6510
+  and 6502 +3 B (the reload); m65 +3 B (shares `unpatch_all`).
+
+- [ ] **V6 — the cooldown after an NMI that ends the session (m65).**
+  *Finding (moderate; the mechanism confirmed, the symptom needs Tier
+  X — M65Emu does not scan the keyboard):* `take_break`'s end path
+  (`;!stk 0`, `;!map`) runs `end_debug_body` (which zeroes
+  `dbg_reason` and `stop_cooldown`) before the hygiene, and `DBG_NMI`
+  is never stored on that path, so the hygiene's cooldown test cannot
+  fire: RUN/STOP+RESTORE from a 16-bit stack or under a map hiding
+  the I/O ends the session and `main_loop` then reads the still-held
+  STOP as a fresh press → `enter_editor`.  *DDD:* `inc stop_cooldown`
+  after `end_debug_body` in the end path (it is 0 there; harmless
+  after a BRK-caused end: the cooldown clears when STOP reads up).
+  Docs: main.md § cse_brk_handler (the end path), repl.md
+  § hygiene_after_userland.  *TDD:* Tier X test_m65_break.py:
+  RUN/STOP+RESTORE on a program with `SPH` = `$17`, the key held
+  across the `;!stk 0`: the state stays `ST_REPL`.  **Cost:** m65
+  +3 B.
+
+- [ ] **V7 — the base page's hole and the stale map after an aborted
+  break (m65).**  (a) zp.s's `.res 2` after `_st_heap` (the C64's
+  `$3F–$40`) is outside `.ifdef PLATFORM_C64`, so the m65 base page
+  has a 2-byte hole at `$63–$64` and zp.md's "No holes" is false:
+  wrap it, 2 bytes freed (V3 spends them).  (b) After `;!map` /
+  `;!stk 0` the aborted capture stays as "the program's map"
+  (`um_map` `E0 00 53 00 00 00`): `m 8000` showed CSE's `3.8000`,
+  `m d020` `3.D020`, `r` `mh:5300`, until the next `j` (reproduced);
+  a stale non-zero megabyte would let a poke reach the Attic.  *DDD:*
+  `jsr seed_bank_state` in place of `jsr bank_state_swap` in the end
+  path (it calls the swap first; same size): the bank state after an
+  aborted break is the premise's.  Docs: zp.md (the hole, the bound),
+  userland_contract.md § 4 and main.md § cse_brk_handler (the aborted
+  capture: now the premise's, not "kept"), debugger.md § Cold preview
+  (the seed runs for every fresh start, not for a flat address only —
+  the reviewer's doc nit).  *TDD:* `m` after `;!map` shows the
+  program's `$8000` (fails today).  **Cost:** 0 B; base page −2.
+
+- [ ] **V8 — a write to a swapped cell's live copy (m65).**
+  *Finding (minor, reproduced):* `m 0.0314 00 00` (a flat address, or
+  a `MAP`ped alias) is accepted — the banks guard covers 2–3 only —
+  and CSE is lost at the next IRQ.  *DDD (the operator):* refuse the
+  swapped cells' live addresses in `cur_write_ok` (`0.0314–0319`,
+  `0.011C–011F`, `FFD.3020/21/30/70`; ~+20 B), or make `swap_image`
+  match the translated flat address under `LENS_MAPPED` too so an
+  alias reaches the copy, and document the write.  Docs: repl.md
+  *The swapped cells* and § A write is refused, userland_contract.md
+  § 2 On m65.  *TDD:* the flat write answers `;?range` (or lands in
+  the copy).
+
+- [ ] **V9 — the c64's `IIRQ` at the prompt** is V4(A)'s; under V4(B)
+  it is its own item: a program's `$0314` handler runs on CSE's zero
+  page at the prompt (reproduced, `inc $45`), so § 5.1 / § 5.2 must
+  say a handler left installed across a break must not use `$00–$7F`
+  and should restore `$0314` before the program ends.  Docs only
+  under (B).
+
+- [ ] **V10 — two probes before any code** (Tier X, xmega65; the
+  recordings decide): (a) **a false `;!map`:** a program that `MAP`s
+  block 6 onto the I/O itself (`FFD.3000`, megabyte `$FF`) may let the
+  trap run and still leave block 6's bit set in `um_map + 2`; if so,
+  the stub also presets `um_map + 5` = 0 (+5 B stub — V3's bound again)
+  and `take_break` accepts bit 6 when `um_map + 5` = `$FF` (a miss
+  leaves 0), ~+6 B; M65Emu does not model the I/O through `MAP`.  (b)
+  **a break with the stack in `$2000–$BFFF`** (E = 0): the KERNAL's
+  frame lands in the program's RAM under its map, but the stub's
+  `txa / pha` and the handler's `jsr take_break` write three bytes
+  into CSE's bank 3 under the CSE map before `;!stk 0` — § 4 says
+  such a break "cannot be taken at all"; it is taken and corrupts
+  first.  Reproduce in M65Emu (likely), then: `jsr take_break` → the
+  SPH test before any push (`tsy / dey / bne` in the handler, before
+  the `jsr`), the stub's `pha` kept (1 byte of CSE at the program's
+  SP: document), or document both.  Also from the first review: the
+  CBDOS NMI probe (§ Bugs › Test gaps).
+
+- [ ] **V11 — the docs the audit found** (0 B, one commit; each
+  verified against the live text 2026-11-28): zp.md § The m65 base
+  page says `um_d030` is written by the stub (it is `bank_state_swap`'s,
+  with base-page addressing) and lists the BSS bank state without
+  `um_vec` and `um_vic`; main.md's warm-start reset table lacks the
+  m65 `SYSFLAGS` row 95b9746 introduced (and
+  `test_warm_start_reset_table_m65_rows` does not dirty it: add
+  both); platform_layer.md § User transitions' m65 row and
+  platform.inc's `PLAT_TO_USER` header put `E` before the pushes (the
+  code: after); debugger.s's `save_userland_state` header counts the
+  frame from SP+1 while the body counts from SP+3 (one convention);
+  memory_design.md § Stack contract invariant 4 and zp.s:244 give the
+  `$80 / 0` convention without `$40`; strings.md's main-group line
+  omits `str_stk_0` / `str_map_warn`; repl.s:5942 "31 B on c64" (36,
+  cdd_log 2026-11-26); debugger.s's `dbg_init` header "reg_sp = $FF"
+  (`STACK_TOP`); main.s:14 "vectors never change" (m65 swaps them);
+  design_cse_as_kernel.md § 3's bank state (map, port, `$D030` only);
+  mem.md's stub diagram omits the marker; glossary *brk_stub* (m65:
+  mem.s), *in_userland* (also the BRK handler and the stub), *NMI*
+  (the c64 transition); main.md § NMI dispatch "`_rtu_body`'s last
+  instruction" is c64-only; debugger.md Depends-on omits `lens_ptr`,
+  `lens_kind`; userland_contract.md § 5.1: a chaining NMI handler must
+  not use `$00–$7F` (CSE's zero page is live at the prompt; V9).
+
+**Test gaps found by the re-review** (also § Bugs › Test gaps): BASIC
+ROM mapped in by the program (V1); an IRQ during a c64 transition —
+`Session` never enables the jiffy clock (V2); the m65 break entry's
+NMI sweep and a program-owned `INMI` at a break (V3); any KERNAL
+vector but the interrupt ones (V4); `handler_finalize`'s tail (V5);
+`m`, `r`, `t` after `;!stk 0` / `;!map` (V7); a write through a flat
+address or an alias to a swapped cell (V8); c64 BRK and NMI with the
+KERNAL out and a non-default DDR, and the full register / P / port
+round trip — they pass (the c64 reviewer's probe) but no test pins
+them; a step chain under a non-premise bank state; the stub's `;!map`
+stores landing in the program's RAM.
+
 ### Status
 
 **Status (2026-11-28):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -1509,6 +1826,13 @@ The queue, in order.
   (088065e..; [CDD Log](cdd_log.md), *Phase U*); U6(b) refuted by
   its xmega65 recording the same day.
 
+- [ ] **Phase V — the border's second review** (§ v1.1 — plan › Phase
+  V, 2026-11-28): V1, V2 first (c64: the border's code under BASIC
+  ROM, the resume with interrupts on), V3 (m65: the entry hold), V4
+  (both: the KERNAL's vectors — swap or forbid, the operator's call),
+  V5–V9, V10's probes, V11 the docs.  Each its own CDD cycle; written
+  for a fresh session to execute.
+
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
   trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
   screen.s's colour plumbing (540 → 1 047 B; `make size-trend` after
@@ -1547,6 +1871,20 @@ marked.
 
 ### C64
 
+- [ ] **A program with `$01` = `$37` cannot break, exit or resume:**
+  CSE's border code lies under BASIC ROM (`save_userland_state`
+  `$A9BE`, `brk_stub` `$AA2E`, `_rtu_body` `$A9F8`).  Reproduced in
+  C64Emu 2026-11-28 (the re-review).  Phase V, V1.
+- [ ] **A resume runs with interrupts on;** an IRQ handler's
+  breakpoint during the swap reaches `cse_recover` on the user's zero
+  page (a cold start, or `buf_base` lost).  Reproduced 2026-11-28.
+  Phase V, V2.
+- [ ] **A kernel NMI in `handler_finalize`'s tail leaves breakpoints
+  patched, in a 6-instruction window for good.**  Reproduced
+  2026-11-28.  Phase V, V5.
+- [ ] **A program's `$0314` handler runs on CSE's zero page at the
+  prompt** (`inc $45` changed CSE's cell).  Reproduced 2026-11-28.
+  Phase V, V4 / V9.
 - [x] ~~**`in_userland` is zero-page `$57`, inside the user's `$00–$7F`.**~~
   ~~A program that leaves `$57` = 0 before a BRK is taken for a kernel
   fault (`cse_recover` on the user's ZP); every program's `$57` reads
@@ -1562,6 +1900,22 @@ marked.
 
 ### m65
 
+- [ ] **The break entry has no hold:** RUN/STOP+RESTORE from the
+  stub's `EOM` to `bank_state_swap`'s end hangs CSE or resumes with
+  the port and map lost; RESTORE alone in the 45 instructions before
+  `INMI`'s store runs a program's NMI handler under the CSE map.
+  Reproduced in M65Emu 2026-11-28.  Phase V, V3.
+- [ ] **The cooldown is not armed after an NMI-caused `;!stk 0` /
+  `;!map`** (the held STOP opens the editor).  Mechanism confirmed
+  2026-11-28; the symptom is Tier X's.  Phase V, V6.
+- [ ] **After `;!map` / `;!stk 0` the monitor reads through the
+  aborted capture** (`m 8000` shows CSE's bank 3).  Reproduced
+  2026-11-28.  Phase V, V7(b).
+- [ ] **A flat write to a swapped cell's live copy is accepted** and
+  kills CSE at the next IRQ.  Reproduced 2026-11-28.  Phase V, V8.
+- [ ] **Two hypotheses** (Phase V, V10): a false `;!map` for a program
+  that `MAP`s the I/O in through megabyte `$FF`; a break with the
+  stack in `$2000–$BFFF` writes three bytes into CSE before `;!stk 0`.
 - [x] ~~**`INMI` is not swapped as `IIRQ` is** (S6's hazard for a
   program's NMI handler in `$2000–$BFFF`; RESTORE alone at the prompt
   runs CSE's bytes).  From the source, 2026-11-28.~~  Phase U, U3:
@@ -1578,10 +1932,17 @@ marked.
 
 ### Both platforms
 
-(None open.)
+- [ ] **CSE calls the KERNAL through the program's vectors:** only
+  `$0314–$0319` (m65) / none (c64) are swapped, and `CHROUT`
+  (`$0326`), `GETIN`, `SCRORG` go through the table — a program that
+  redirects one sends CSE into the program's address at the break.
+  Reproduced on m65 2026-11-28 (six entries into `$3100` under the CSE
+  map); the same mechanism on c64.  Phase V, V4.
 
 ### Test gaps
 
+- [ ] **The re-review's gaps (2026-11-28; Phase V):** listed at § v1.1
+  — plan › Phase V, *Test gaps found by the re-review*.
 - [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
   test writes `$02–$7F` through a break and `c`~~ (U1, closed), ~~and no c64 NMI sweep
   of the transitions~~ (U2, closed); ~~no program with its own
@@ -1877,7 +2238,23 @@ source.  *Universal* amendments tighten the CDD/TDD method itself;
 *domain-class* amendments apply only to projects of a particular
 shape; *project-specific* items belong to CSE alone.
 
-(None pending.)
+### Tier B — domain-class
+
+- [ ] **A border review includes a "hostile legal program" pass** (the
+  border re-review, 2026-11-28; [CDD Log](cdd_log.md), A1): for every
+  machine resource the contract leaves to the program — banking, the
+  vectors, the stack's page, the interrupt state — a probe sets it to
+  a legal but unusual value and breaks.  The first border review had
+  none and missed four severe defects the second found with it.
+  Lands in README § CDD Code Review (or testing.md § The TDD Method,
+  Principle 7's neighbour).
+
+### Tier C — project-specific
+
+- [ ] **Review agents run on Opus** (`model: "opus"`; the border
+  re-review, 2026-11-28, A2): the briefs' interrupt-handler vocabulary
+  stops Fable 5.1's filter.  Lands in README § CDD Code Review's
+  *How to run it* and the cdd-code-review skill.
 
 ## Planned
 

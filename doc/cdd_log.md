@@ -34,6 +34,76 @@ is per-session, the project's working state recap.
 
 ---
 
+## The border re-reviewed (2026-11-28)
+
+Operator-invoked right after Phase U: "Re-review the new borderland.
+Consistent?  Correct?  Complete?"  The same shape as the first review
+— a lead trace and three unanchored reviewers (c64 border, m65 border,
+doc-vs-code), the reviewers given the code and the contract, not the
+lead's conclusions — and every finding reproduced by the lead on
+C64Emu / M65Emu or read in the live source before it counted.  The
+programme is TODO § Phase V.
+
+### What worked
+
+- **Unanchored reviewers on a border the lead had just built.**  The
+  lead's own trace found three things (the m65 `INMI` window, the
+  cooldown gap, the stale map after `;!map`); the reviewers found the
+  four severe ones, all older than Phase U and all outside what the
+  first review had traced: the C64's `$01` = `$37` at a break (CSE's
+  own code under BASIC ROM), the resume with I clear, the KERNAL's
+  vectors beyond `$0314–$0319`, the m65 entry without a hold.  A
+  reviewer who starts from the contract reads "what may a program do
+  at a break" and tries it; the author reads the code paths.
+- **Reproduce before it counts** (README § The CDD Method,
+  *Agent-finding verification*): every reviewer finding was re-run
+  from its probe or re-read; all held.  One predicted symptom (the
+  cooldown's editor toggle) did not show on M65Emu — because the
+  model does not scan the keyboard — and is filed as the mechanism
+  with the symptom for Tier X, not as "not reproduced".
+- **The probes are kept** in the scratchpad per reviewer and named in
+  TODO's items, so the Phase V session starts from a running
+  reproduction, not a description.
+
+### What didn't work
+
+- **The model's safety filter.**  Two reviewers' briefs (interrupt
+  handlers, vectors, "the program's handler runs CSE's bytes") were
+  stopped by Fable 5.1 mid-read; the relaunch on Opus went through.
+  Rule for this project: review agents run on Opus.
+- **A rate limit** stopped one relaunch; it resumed from its saved
+  transcript.  Both cost an hour of wall-clock; no work was lost.
+- **The first review's blind spot is now visible:** it traced the
+  code's paths and the m65 adaptations, and never asked what a
+  *program* may legally do to the machine before a break ($01, the
+  vectors, the stack's page).  The first review's own charter was
+  narrower ("its recent fixes and m65 adaptations"), but the finding
+  that CSE's code lies under BASIC ROM has been true since the C64
+  build grew past `$A000`, and no test ever ran a program with the
+  stock `$01`.
+
+### Suggested amendments
+
+- **A1 (tier B).**  A review of a kernel/user border includes a
+  "hostile legal program" pass: for every machine resource the
+  contract leaves to the program (banking, vectors, the stack's page,
+  interrupts), a probe that sets it to a legal-but-unusual value and
+  breaks.  The first review had none; the second found four severe
+  defects with it.
+- **A2 (tier C, this project).**  Review agents run on Opus
+  (`model: "opus"`); the briefs' vocabulary trips Fable 5.1's filter.
+
+### Closing summary
+
+Phase U holds; the border does not.  Phase V (TODO) carries eleven
+items with their evidence, desired state, decisions and cost; V1–V3
+are crashes a common program idiom or a keypress provokes, V4 is the
+operator's design decision (swap the KERNAL's whole vector table, or
+forbid changing it), the rest are small.  Nothing in the code changed
+in this round.
+
+---
+
 ## Phase U — the userland border, executed (2026-11-28)
 
 The review's fix programme (TODO § Phase U), run in one session as
