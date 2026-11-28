@@ -803,9 +803,9 @@ brk_stub:
         iny
         FAR_LDA rp_ptr2
         sta rp_ptr+1
-@vec:   FAR_USER rp_ptr         ; the vector's address is a user address
-        ; Read the vector at rp_ptr as the CPU will: through the user's
-        ; ZP image for $00-$7F (peek_user).  High byte: the NMOS CPU
+@vec:   ; Read the vector at rp_ptr, a CPU address, as the CPU will:
+        ; peek_user translates each byte (m65) and takes the user's ZP
+        ; image for $00-$7F (c64) or the port's for $0000/$0001 (m65).  High byte: the NMOS CPU
         ; only increments the low byte of the vector address, so
         ; JMP ($xxFF) reads its high byte from $xx00.  The 45GS02
         ; carries into the page.
@@ -846,12 +846,15 @@ brk_stub:
 .endproc
 
 ; ── peek_user ───────────────────────────────────────────────────────
-; A := the byte at rp_ptr as user code sees it: $00-$7F come from the
-; user's ZP image (userland_zp_buf — the live ZP is the kernel's while
-; CSE runs), everything else is read live.  Clobbers: Y.
+; A := the byte at CPU address rp_ptr as user code sees it: $00-$7F
+; come from the user's ZP image (userland_zp_buf — the live ZP is the
+; kernel's while CSE runs), everything else is read live.  Clobbers: Y
+; (m65: X too).
 ;
 ; m65: the image is the CPU port's two bytes (platform_layer.md
-; § Base page); the rest of base page 0 is read live.
+; § Base page), tested on the CPU address; every other byte is
+; translated by itself (far_user, into lens_ptr: rp_ptr stays the CPU
+; address) and read through swap_image.
 peek_user:
         ldy #0
         lda rp_ptr+1
@@ -868,12 +871,11 @@ peek_user:
         rts
 @live:
 .ifdef PLATFORM_M65
-        ldx #3                  ; a copy: the step goes on from rp_ptr
-:       lda rp_ptr,x
-        sta lens_ptr,x
-        dex
-        bpl :-
-        ldx #lens_ptr
+        lda rp_ptr              ; a copy: the step goes on from rp_ptr
+        sta lens_ptr
+        lda rp_ptr+1
+        sta lens_ptr+1
+        FAR_USER lens_ptr       ; X = lens_ptr, kept
         jsr swap_image          ; a swapped cell: the program's copy
         ldy #0
         FAR_LDA lens_ptr

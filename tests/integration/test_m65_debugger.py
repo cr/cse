@@ -1042,6 +1042,19 @@ def test_a_step_over_jmp_indirect_takes_the_programs_vector(emu):
     assert next_pc(emu, [0x6C, 0x14, 0x03]) == (0x3456, 0)
 
 
+def test_a_step_over_jmp_indirect_reads_a_mapped_vector_not_the_port(emu):
+    """debugger.md § step_next_pc: JMP ($4000) with block 2 mapped to
+    4.0000 reads the vector there; the port image answers CPU $0000/
+    $0001 only, not a flat 0000 in another bank."""
+    ready(emu)
+    seed_premise_bank_state(emu)
+    m = emu.memory
+    m[emu.cell("um_map")], m[emu.cell("um_map") + 1] = 0x43, 0xC0     # $4000 -> 4.0000
+    m.write_flat(0x40000, 0x56)
+    m.write_flat(0x40001, 0x34)
+    assert next_pc(emu, [0x6C, 0x00, 0x40]) == (0x3456, 0)
+
+
 def test_an_edit_of_a_swapped_cell_is_what_the_program_gets_back(session):
     """repl.md § Banks, *The swapped cells*: at a break `m d020` shows
     the program's border, an edit of $D020 and $0314 lands in the copies

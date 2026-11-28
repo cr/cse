@@ -227,10 +227,13 @@ and m65 builds also what `dasm_insn` clobbers (the `_dasm_*` ZP,
 The table is § Next-PC.  It reads the instruction and its vectors
 at user addresses: `rp_ptr` and `rp_ptr2` are set with `FAR_USER`
 ([platform_layer.md § Far memory](../platform_layer.md#far-memory)),
-a vector in base page 0 through `peek_user` (the image on c64, base
-page 0 itself on m65); on m65 a vector at a swapped cell (`JMP
-($0314)`) through `swap_image`: the program's, which the resume
-installs, not CSE's.  Callers: `repl.s::cmd_step` (first step)
+a vector through `peek_user`, which takes its CPU address: on c64
+`$00–$7F` from the image; on m65 CPU `$0000`/`$0001` from the captured
+port, every other byte translated by itself (`far_user`, so a vector
+across a block edge reads each byte through its own block, and a
+vector in a block mapped onto `0.0000` reads RAM, not the port) and
+through `swap_image` — a vector at a swapped cell (`JMP ($0314)`):
+the program's, which the resume installs, not CSE's.  Callers: `repl.s::cmd_step` (first step)
 and `cse_brk_handler` (each chained step).
 
 ### swap_image (m65)

@@ -1395,7 +1395,13 @@ user's page), the rest independent.
   hygiene's read + write.  **Cost:** 0 B.
 
 - [ ] **U6 — small follow-ups**, each its own cycle, after U1–U5, in
-  any order: (a) `peek_user` tests "is this the port?" on the pointer
+  any order.  **(a) done 2026-11-28**: the operator's cheaper shape —
+  `peek_user` takes the CPU address and translates each byte itself
+  (`far_user` into `lens_ptr`, then `swap_image`), `@vec` drops its
+  `FAR_USER`, so a vector across a block edge reads each byte through
+  its own block; m65 29 864 → 29 861 B (−3, against the plan's ~+8);
+  test `test_a_step_over_jmp_indirect_reads_a_mapped_vector_not_the_port`
+  (read `$85FF`, the port image, before).  (a) as planned: `peek_user` tests "is this the port?" on the pointer
   `FAR_USER` already rewrote (`@vec: FAR_USER rp_ptr` then the
   `rp_ptr+1 = 0 / rp_ptr < 2` test): a `JMP (ind)` through a vector at
   offset `$0000/01` of a mapped window reads the port image and arms
