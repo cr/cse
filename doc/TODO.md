@@ -1083,6 +1083,304 @@ test_m65_display.py, 3 Tier X in test_m65_break.py (a second boot,
 `machine`); the suite 1 465 tests in ~51 s, Tier X 40 in ~18 s.  Not
 covered here: real hardware (HOTREG, `$D02F`'s readback, the SIDs).
 
+### Phase U — the userland border (both platforms; operator, 2026-11-28)
+
+"A full review of the userland border, its policy and implementation
+and especially its recent fixes and m65 adaptations: consistent?
+correct?  does it let CSE do its job without destroying more userland
+state than necessary?" — the review (one lead trace, three unanchored
+reviewers: c64 border, m65 border, doc-vs-code; every finding checked
+against the live source, the two severe ones reproduced in C64Emu;
+[CDD Log](cdd_log.md), *Userland border review*) found the m65 border
+consistent and correct after Phase S, the c64 border with two severe
+defects in one place — the mode flag lives inside the user's zero
+page — two m65 robustness gaps, and post-Phase-S residue in eight
+docs.  The operator: "we proceed as suggested"; the SID stays as it is
+(§ Ideas).  **This phase is written so that a fresh session can
+execute it from here.**
+
+**How to run it.**  Every item is its own CDD cycle and its own commit
+(README § The CDD Method): Step 1 the docs to the desired state with
+the cost line, Steps 2 and 3 the DDD and TDD analyses, each approved
+by the operator before any test or code; Step 4 red tests, then the
+code; Step 5 the doc delta with the measured cost; Step 6 the commit;
+Step 7 the report.  A budget raise is its own commit before the item
+that needs it.  Before each commit: the suite
+(`/Users/cr/.local/share/virtualenvs/cse-rXGMsE9U/bin/pytest -q -p
+no:cacheprovider`, < 60 s), Tier X when the m65 PRG changed (the same
+with `tests/emulator`), `python3 dev/audit_doc.py --quiet` clean.
+`make -s release` builds the C64 PRGs, `make -s PLATFORM=m65 release`
+the m65's; never `rm -rf build/release`; never push.  The commit
+message ends with the attribution line naming the model that did the
+work.  Sizes at the start: 6510 20 386 B (block 80, limit 20 480),
+6502 20 118 B (block 79, limit 20 224), m65 29 824 B (block 117,
+limit 29 952); the m65 base page has 6 free bytes below the stub
+(`0.1F9E–0.1FA3`), the stub's `$5C` are full.  The items below are in
+the order to do them; U1 before U2 (U2 needs the flag out of the
+user's page), the rest independent.
+
+- [ ] **U1 — `in_userland` out of the user's zero page (c64).**
+  *Finding (severe, reproduced):* `in_userland` is CSE zero-page cell
+  `$57` (zp.s, the cross-module flags), inside the `$00–$7F` the
+  transitions swap.  `cse_brk_handler` reads it (`lda in_userland /
+  bne @userland_brk / jmp cse_recover`) and zeroes it while the *user's*
+  ZP is live, before `take_break` saves the image; `_rtu_body` writes
+  `$80` into it after `restore_userland_zp`, i.e. into the user's live
+  `$57`; `cse_nmi_handler`'s `bit in_userland` reads the same cell.
+  Reproduced (C64Emu, the debug 6510 PRG, a `Session` of
+  test_kernel_transition.py): (a) `lda #0 · sta $57 · brk · $42 · rts`
+  at `$0800`, `j $0800` → taken as a **kernel fault**: `cse_recover`
+  ran on the user's ZP, the screen reset to a bare prompt,
+  `dbg_reason` 0, 28 CSE cells in `$02–$77` held the user's bytes (any
+  program that clears its zero page at start does this); (b) `lda #5 ·
+  sta $57 · brk · $42 · lda $57 · sta $0900 · rts`, `j $0800`, `c` → the
+  program read `$80` back (`r … a:80`, `$0900 = $80`) and the saved
+  image showed `$57` = 0: *Preserved: ZP `$00–$7F`* is false for one
+  byte of every run.  The m65 is not affected: its flag is in CSE's
+  base page, which userland never sees (`bit a:BP_ABS(in_userland)`,
+  mem.s).
+  *Desired state:* on c64 `in_userland` is a BSS byte read and written
+  absolutely; CSE's zero page keeps no cell the handlers read while
+  the user's ZP is live.  *DDD decisions for the session:* (1) zp.s
+  moves the cell under `.ifdef PLATFORM_C64` into BSS (m65 keeps it in
+  the base page: the stub, bank-0 code under the user map, cannot
+  reach bank 3); main.s and debugger.s import it with `.import` on
+  c64; every site (`main.s` cse_brk_handler ×2, cse_nmi_handler ×2,
+  end_debug_body; `debugger.s` _rtu_body) becomes absolute, +1 B each.
+  (2) The freed ZP byte: main.s asserts `__ZP_LAST__ = ZP_FILL_END`
+  ("c64: a free ZP byte, which cold init would fill") — either give
+  the byte to a hot BSS cell (the operator picks; a candidate is one
+  the REPL reads per character) or let the cold init's fill take it
+  and drop the assert; decide in Step 2, not silently.
+  (3) [userland_contract.md](userland_contract.md) changes no promise;
+  it becomes true.  Docs: zp.md (the layout table and the
+  cross-module flags), main.md (`in_userland`'s home and the
+  handlers' reads), memory_design.md's ZP map, debugger.md
+  (`_rtu_body`).  *TDD:* test_kernel_transition.py gains (i) the
+  **zero-page round trip** that is missing today — a program fills
+  `$02–$7F` with a pattern that puts 0 at `$57`, breaks, `m 50` shows
+  the pattern, `c` and the program reads every byte back (fails today
+  at `$57`: 0 in the image, `$80` after `c`); (ii) the kernel-fault
+  probe (a) above as a test: `dbg_reason` = DBG_BRK, the panel shown,
+  CSE's ZP unchanged.  `test_restore_alone_keeps_the_program_running`
+  reads `in_userland` by symbol and keeps passing.
+  **Cost (estimated):** 6510 and 6502 +6 B each (in their blocks);
+  ZP −1, BSS +1; m65 unchanged.
+
+- [ ] **U2 — a transition state for the c64 ZP swap.**
+  *Finding (severe, reproduced):* from `in_userland := 0` at the
+  handler's entry to `:= $80` at `_rtu_body`'s end the flag reads 0
+  while `save_userland_zp` / `restore_kernel_zp` (the break) and
+  `save_kernel_zp` / `restore_userland_zp` (the resume) run — 2 × 128
+  iterations, ~3.5 ms each way at 1 MHz; an NMI cannot be masked.
+  RUN/STOP+RESTORE in that window takes `cse_nmi_handler`'s kernel
+  path: `cse_refresh` runs on a half-swapped zero page, the swap never
+  completes, `unpatch_all` and the hygiene never run, the pending
+  break is lost, and the next `c`'s `save_kernel_zp` makes the user's
+  bytes CSE's for good.  Reproduced: `c` after a break, NMI at
+  `restore_userland_zp+8` with 40 of 128 bytes copied → `dbg_reason`
+  (`$5C`) read 0, the session lost, `c` refused, 15 CSE cells in
+  `$41–$77` the user's (`state`, `warm_cont`, `kernal_out`,
+  `ed_dirty`, `cur_device`, `cur_project_name`, `rp_*`, `fk_chain`,
+  `ed_undo` lie in the exposed range).  A `t N` chain does two swaps a
+  step, so RUN/STOP+RESTORE to abort a long chain lands in the window
+  more often than not.  The m65 has no ZP swap; its pre-hold window
+  (`patch_all`, the SYSFLAGS write, the pushes) is benign and is U6's
+  (c).
+  *Desired state:* RUN/STOP+RESTORE during a c64 transition is
+  ignored — the handler returns to the transition as RESTORE alone
+  returns — and the user presses again at the prompt or in the
+  program; a transition is never observed half done.  *DDD:* a third
+  flag value, `$40` "in transition", set by `cse_brk_handler` and
+  `cse_nmi_handler` before `jsr take_break` and cleared to 0 after it,
+  and by `_rtu_body` before `save_kernel_zp`; `cse_nmi_handler` tests
+  `bit in_userland`: N → the userland path, V → the RESTORE-alone exit
+  (`pla / tay / pla / tax / pla / rti`, which already exists), else
+  `cse_refresh`.  `cse_brk_handler` needs no test: no user code runs
+  during a transition.  The residual window — between `sta in_userland
+  ← $80` and `rti`, where an NMI records CSE's transient A as the
+  program's — shrinks to one instruction by loading X and Y before the
+  store and A after it; document the one instruction.  Docs:
+  [userland_contract.md](userland_contract.md) § 1 and § 5.1 (an NMI
+  during a transition is ignored; press again), main.md
+  (cse_nmi_handler's three states, `in_userland`'s values), debugger.md
+  (`_rtu_body`), platform_layer.md § User transitions (the c64
+  column).  *TDD:* a c64 NMI sweep as m65's
+  `test_an_nmi_anywhere_in_the_transition_is_resumable`: every
+  instruction of the break path (the BRK entry to `handler_finalize`)
+  and of the resume path (`restore_userland_state` to the program's
+  first instruction) with `schedule_nmi(k)`; the oracle: CSE's ZP
+  `$02–$7F` equals its pre-transition snapshot, `dbg_reason` is a
+  break or the session continues, and `c` reaches `; rts`.  The two
+  swaps are ~1 000 instructions each: stride the sweep (every 8th
+  step plus the loops' first and last iterations) to keep the suite
+  under its budget (testing.md § The suite's budget); the stride is a
+  Step 3 decision.  Fails today at every step inside the swaps.
+  **Cost (estimated):** 6510 and 6502 +12 B each; m65 unchanged.
+  Needs U1.
+
+- [ ] **U3 — `INMI` travels with the bank state (m65).**
+  *Finding (code-confirmed):* `bank_state_swap` and `PLAT_TO_USER` swap
+  `VEC_TABLE+0..3` only (IIRQ, IBRK; `um_vec: .res 4`, `ldx #3` in
+  both loops); `INMI` (`VEC_TABLE+4`) stays the program's while CSE
+  runs.  A program's NMI handler installed through `VECTOR` with its
+  code in `$2000–$BFFF` runs CSE's bytes when RESTORE is pressed at
+  the prompt — S6's IIRQ failure verbatim, and RESTORE alone suffices
+  (the KERNAL jumps through `$0318` before `stub_nmi`'s STOP test).
+  § 5.1's "the handler keeps working from the prompt as long as its
+  code stays in memory" is c64 text; on m65 it is false for the whole
+  program region.  `vec_buf` already holds CSE's INMI (`stub_nmi`:
+  `setup_interrupts` writes `vec_new` into `vec_buf + VEC_IBRK..+3`).
+  *Desired state:* IIRQ, IBRK and INMI are the program's while it runs
+  and CSE's while CSE has the machine; `m 0318` shows the program's
+  copy.  *DDD:* `um_vec: .res 6`; `ldx #5` in `bank_state_swap`'s loop
+  and in `PLAT_TO_USER`'s; `swap_image`'s run for `0.0314` becomes 6
+  long (`si_n`); `um_kmap`'s loop shares `bank_state_swap`'s X —
+  check it still stops at 3 for the record (split the loop or bound
+  it; Step 2).  Docs: [userland_contract.md](userland_contract.md) § 2
+  On m65 (Preserved: the three vectors), § 5.1 and § 5.4 (the m65
+  caveat gone: at the prompt RESTORE reaches CSE whatever the program
+  installed; a program's handler is reached only while it runs),
+  platform_layer.md § User transitions and § Vectors, debugger.md
+  (`um_vec` 6, BSS 24 → 26, § swap_image), repl.md *The swapped cells*
+  (`0314–0319`), main.md.  *TDD:* test_m65_debugger.py — a program
+  installs an INMI handler through `VECTOR` (or writes `$0318`), breaks:
+  `$0318/19` = `vec_buf+4/5` (CSE's `stub_nmi`), `um_vec+4/5` the
+  program's, `c` gives it back (as
+  `test_a_programs_irq_vector_is_swapped_out_while_cse_runs`); the
+  SWAPPED table of the swapped-cells test gains `$0318`, `$0319`.
+  **Cost (estimated):** m65 +2 B BSS, 0 code; C64 unchanged.
+
+- [ ] **U4 — a missed `hyppo_get_mapping` ends the session (m65).**
+  *Finding (mechanism proven, this variant not run):* the stub's trap
+  store (`$D640` ← `$74`) is not checked.  When the I/O is hidden from
+  the CPU at the break — a program's `MAP` covering block 6
+  (`$C000–$DFFF`; the port is already the premise's, so only `MAP` can
+  hide it) — the knock and the trap stores land in the program's RAM,
+  nothing is captured, and the break proceeds with the *previous*
+  `um_map`: the prompt is fine (`stub_cold` sets the CSE map), `m`
+  shows the wrong lens, `c` installs a stale map.  The same mechanism
+  left `um_map` `$EE`-filled in the VIC-II personality probe (b21c8dc).
+  § 5.4 says such a program "cannot break"; it can, with a corrupt
+  bank state.  *Desired state:* a break whose capture could not run
+  ends the session like a break outside page 1, with its own row,
+  and § 5.4 says so.  *DDD:* the stub writes a marker before the trap
+  — `lda #$FF / sta a:BP_ABS(um_map)+5` (the upper megabyte, never
+  `$FF`) — 5 B in `STUB`, which is full: `STUB_BASE` `$1FA4` →
+  `$1F9F`, the base page's bound `$A4` → `$9F` (1 free byte left below
+  the stub; `__ZP_LAST__` is `$9E`; m65_cse.cfg, platform.inc,
+  mem.s's assert, harness.py's `STUB_BASE`, test_platform_audit's
+  free-bytes guard 6 → 1, the five docs that give the bounds —
+  b21c8dc's list); `take_break` after its page test: `lda um_map+5 /
+  cmp #$FF / beq @no_map`, a path like `@off_page` that prints a new
+  warning row (`;!map`: the program hid the I/O, the bank state could
+  not be captured; the row's string in repl.s beside `str_stk_warn`)
+  and ends the session; the fresh start's `seed_bank_state` leaves
+  `um_map+5` 0, so a stale marker cannot survive into a run.  Docs:
+  [userland_contract.md](userland_contract.md) § 5.4 (a map without
+  the I/O at a break: the session ends with `;!map`) and § 4, mem.md
+  § stub_brk / stub_nmi, main.md § take_break, repl.md (the row, the
+  LOG_WARN table), platform_layer.md § User transitions, memory_design.md
+  / zp.md / build_system.md / debugger.md for the new bounds.  *TDD:*
+  test_m65_debugger.py — a program `MAP`s `$C000–$DFFF` to a window of
+  its own (M65Emu gives `MAP` precedence over the I/O) and `brk`s: the
+  prompt with `dbg_reason` 0, `;!map` on the screen when driven through
+  `M65Session`, `um_map` not the program's stale one; the existing
+  personality tests still pass (the marker is overwritten by the
+  trap).  **Cost (estimated):** m65 ~+22 B (5 stub, ~17 take_break and
+  the row), in block 117; C64 unchanged.
+
+- [ ] **U5 — the docs sweep after Phase S, b21c8dc and c9c1738**
+  (docs only, one commit; `python3 dev/audit_doc.py` 1B is report-only
+  but read it).  Every item verified against the live text on
+  2026-11-28: (1) debugger.md § Caveats "`m d030` shows the kernel's
+  `$D030` while CSE runs" contradicts § swap_image — the copy is shown;
+  (2) zp.md "its last byte is `$9D`, 10 bytes below the stub (`$A8`)"
+  vs its own "6 bytes are free … `$A4`" (U4 changes it again: write it
+  once, after U4, or give the number as a reference to m65_cse.cfg);
+  (3) mem.md "the stub's 88-byte area holds 82 bytes of code with 6
+  spare" — `$5C`, full (U4: `$61`); (4) debugger.md "`brk_stub`
+  (`0.1FF8`)" — the map says `0.1FFE`; (5) platform_layer.md's
+  Constants row "read and written only through `VECTOR`", its "the one
+  KERNAL cell CSE writes on m65" and § Vectors "through `VECTOR` only"
+  — `$0314–$0317` (U3: `–$0319`) are written directly at every break
+  and resume; (6) design_cse_as_kernel.md "`IIRQ` stays the KERNAL's"
+  and its bank state of map, port and `$D030` only; glossary.md's
+  *bank state* omits the display's selection and the vectors; (7)
+  main.md's bank-state lists (cse_brk_handler On m65, cse_nmi_handler,
+  BRK dispatch) predate S5–S7: no `um_vec`, `um_vic`, no knock; (8)
+  `bank_state_swap`'s order is told three ways (the debugger.s
+  comment, debugger.md § save_userland_state, platform_layer.md
+  § User transitions), none the code's interleaved loop: tell it once,
+  as the code does; (9) [userland_contract.md](userland_contract.md):
+  Preserved names `IIRQ` only (IBRK is swapped; U3 adds INMI); § 7
+  item 1 "CSE's theme colours" does not hold on an m65 resume (§ 2
+  gives the program's back); § 2 On m65 Clobbered lists `$D700–$D702`,
+  `$D704`, `$D705` — CSE writes `$D701`, `$D702`, `$D705` (`$D704`
+  changes as `$D705`'s side effect, `$D700` never); § 4 / main.md: the
+  off-page break ends the session without reading the frame — `r`
+  shows the previous break's registers, `um_map` and the port image
+  hold the aborted capture until the next fresh start; (10) screen.md
+  § vic_reset and platform_layer.md § Display "`$D01A` is left to the
+  KERNAL" — the table writes the recorded `$E1`; (11) TODO: S5 still
+  says the knock is "first in `bank_state_swap`"; § Status quotes
+  20 378 / 20 110 / 29 707 B; (12) testing.md's *The debugger on m65*
+  paragraph predates Phase S (no IRQ-vector, display, `E`, swapped-cell
+  tests); (13) comments: platform.inc's PLAT_TO_USER header (the record
+  and vectors), repl.s's `jsr vic_reset ; $D011/…` (now `$DD00` too),
+  the contract § 1 On m65 "the KERNAL's interrupt entry … leaves it
+  under the CSE map" (the stub does); mem.md § State omits far_user's 7
+  BSS bytes; memory_design.md § Cost names the trap and one SYSFLAGS
+  call — the border also costs the knock, the four copies and the
+  hygiene's read + write.  **Cost:** 0 B.
+
+- [ ] **U6 — small follow-ups**, each its own cycle, after U1–U5, in
+  any order: (a) `peek_user` tests "is this the port?" on the pointer
+  `FAR_USER` already rewrote (`@vec: FAR_USER rp_ptr` then the
+  `rp_ptr+1 = 0 / rp_ptr < 2` test): a `JMP (ind)` through a vector at
+  offset `$0000/01` of a mapped window reads the port image and arms
+  the step at `$85FF`; test the CPU address before translating, ~+8 B
+  m65; test: `next_pc` over `JMP ($4000)` with `$4000` mapped to
+  `4.0000`.  (b) `take_break`'s page test reads SPH, which `E` = 1
+  ignores: `ldy #$17 / tys` with `E` set, then a break → a false
+  `;!stk 0`; test SPH only when the frame's P has `E` clear, ~+6 B;
+  **record first** in xmega65 whether SPH survives `SEE` and what the
+  stack does with `E` = 1 and SPH ≠ 1 (M65Emu models SPH as a
+  register).  (c) The program's SYSFLAGS is written before
+  `PLAT_TO_USER`'s hold with `in_userland` clear; a kernel NMI in
+  those ~100 cycles leaves CSE's function keys expanding BASIC macros
+  until the next return: `jsr io_cse_keys` in `refresh_body`, +3 B
+  m65.  (d) `stub_nmi` reads STOP under the program's port, before the
+  premise port is set: with `$01` = `$34` RUN/STOP+RESTORE is misread
+  (documented in § 5.4 as a limit); the BRK path's port seed moved
+  ahead of `SCANSTOPKEY` and the port put back on `stub_back` lifts
+  it, ~+12 B in `STUB` — the base page has no room after U4 (1 byte):
+  weigh it against moving a base-page cell to BSS.  (e) `swap_image`
+  keys on `LENS_RAM` / `LENS_IO`: a `MAP`ped alias of `0.0314` or
+  `0.011C` (a program that maps `$2000–$3FFF` to `0.0000`) shows CSE's
+  live cell; qualify the contract's sentence (CPU addresses in
+  unmapped blocks) or compare on the physical address.
+
+**Decided, not done** (operator, 2026-11-28): the SID stays as it is —
+the voices gated at every return, nothing restored; a player resumed
+with `c` plays on at its next gate-on.  The volume (`$D418`) cannot be
+restored: the SID is write-only; CSE's only volume write is
+`io_blip`'s 10 on refused input (§ Ideas).  The list DMA needs nothing:
+a job stalls the CPU to its end, so none is in flight at a break;
+`$D701 $D702 $D705` are clobbered and write-only (documented).  The
+audio DMA plays on at the prompt (§ Ideas: pause it; `$D711` is
+readable, so a true round trip).
+
+**Test gaps found by the review** (also § Bugs › Test gaps): the c64
+zero-page round trip and NMI sweep (U1, U2); a program with its own
+`INMI` (U3); a break with block 6 mapped (U4); on hardware no NMI path
+at all; **an NMI while CBDOS has block 0 mapped to bank 1** (a disk
+call, CSE's or a program's): the vector fetch reads `1.0318` and the
+stub at `1.1FA4` — unverified, a Tier X probe (RUN/STOP+RESTORE during
+`l` in xmega65) settles whether it is fatal or the KERNAL's entry
+guards it; document the answer in § 5.4 and disk.md.
+
+
 ### Status
 
 **Status (2026-11-27):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -1112,6 +1410,12 @@ would cost workspace beyond its estimate comes back for a decision.
 ## Next
 
 The queue, in order.
+
+- [ ] **Phase U — the userland border** (§ v1.1 — plan › Phase U,
+  2026-11-28): U1 and U2 first (the c64's `in_userland` out of the
+  user's zero page, then the transition state), U3 and U4 (m65), U5
+  (the docs sweep), U6.  Each its own CDD cycle; the phase text is
+  written for a fresh session to execute.
 
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
   trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
@@ -1151,11 +1455,28 @@ marked.
 
 ### C64
 
-(None open.)
+- [ ] **`in_userland` is zero-page `$57`, inside the user's `$00–$7F`.**
+  A program that leaves `$57` = 0 before a BRK is taken for a kernel
+  fault (`cse_recover` on the user's ZP); every program's `$57` reads
+  `$80` after a resume and 0 in the image.  Reproduced in C64Emu
+  2026-11-28 (the review).  Phase U, U1.
+- [ ] **RUN/STOP+RESTORE during a ZP swap corrupts CSE's zero page.**
+  The flag reads 0 for the ~3.5 ms of each swap; the NMI takes the
+  kernel path onto a half-swapped page, the session is lost and the
+  next `c` makes the user's bytes CSE's.  Reproduced in C64Emu
+  2026-11-28.  Phase U, U2.
 
 ### m65
 
-(None open.)
+- [ ] **`INMI` is not swapped as `IIRQ` is** (S6's hazard for a
+  program's NMI handler in `$2000–$BFFF`; RESTORE alone at the prompt
+  runs CSE's bytes).  From the source, 2026-11-28.  Phase U, U3.
+- [ ] **A missed `hyppo_get_mapping` goes undetected**: the I/O hidden
+  by the program's `MAP` at a break leaves `um_map` stale and `c`
+  installs it (the mechanism of b21c8dc's probe).  Phase U, U4.
+- [ ] **Three small ones** (Phase U, U6): `peek_user`'s port test on
+  the translated pointer; `take_break`'s SPH test under `E` = 1; the
+  program's SYSFLAGS live at a kernel NMI before the hold.
 
 ### Both platforms
 
@@ -1163,6 +1484,14 @@ marked.
 
 ### Test gaps
 
+- [ ] **The border's gaps (the review, 2026-11-28; Phase U):** no c64
+  test writes `$02–$7F` through a break and `c`, and no c64 NMI sweep
+  of the transitions (U1, U2's red tests); no program with its own
+  `INMI` (U3); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
+  while CBDOS has block 0 mapped to bank 1** — the vector fetch at
+  `1.0318`, the stub at `1.1FA4` — unverified: a Tier X probe during
+  `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
+  say so) or guarded by the KERNAL's entry.
 - [ ] **M65Emu's jiffy clock is not usable on m65.**  With it on, the
   KERNAL's IRQ handler re-enters (it runs with `I` clear and the
   latched raster bit raises the IRQ again) and the stack runs away
@@ -1792,9 +2121,25 @@ Exploratory, not yet scoped.
   2026-11-27), each its own cycle in a later block: the CPU speed bits
   (`$D031` FAST, `$D054` VFAST) put back at the resume, ~35 B; the
   program's I/O personality (`$D02F`'s knock) put back, ~20 B; the
-  audio DMA (`$D711` AUDEN) paused while CSE runs, ~16 B, unprobed; a
+  audio DMA (`$D711` AUDEN) paused while CSE runs, ~16 B, unprobed —
+  the one place the SID policy and the m65 disagree: a looped sample
+  drones on at the prompt as a gated voice would; `$D711` is readable,
+  so this is a true round trip, to be recorded in xmega65 first
+  (M65Emu does not model the audio DMA); a
   palette bank of CSE's own (the text bank copied to bank 2 at the
   cold start), ~70 B.
+- [ ] **The SID stays as it is** (operator, 2026-11-28, the border
+  review): the voices gated at every return, nothing restored — a
+  player resumed with `c` plays on at its next gate-on.  The volume
+  cannot be restored (write-only); the one option is `io_blip` not
+  writing `$D418` (the blip at the program's volume, silent when the
+  program muted the SID), −5 B.  Not wanted now.
+- [ ] **A c64 round trip of the display registers** (the review,
+  2026-11-28): the c64 build round-trips nothing but `$00–$7F`; the 7
+  VIC bytes `vic_reset` writes, `$DD00`'s bank bits, `$0286` and
+  `$D015` could be captured in `take_break` and reinstalled in
+  `PLAT_TO_USER` for ~30 B, as the m65 does its display's selection.
+  All of today's clobbers are documented as deliberate.
 - [ ] **The assembler's deepest line on m65** reaches `0.0121`, 7
   bytes into the KERNAL's page-1 cells (userland_contract.md § 4);
   gate it (a lower nesting cap on m65) or leave it documented.

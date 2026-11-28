@@ -34,6 +34,89 @@ is per-session, the project's working state recap.
 
 ---
 
+## Userland border review (2026-11-28)
+
+Operator-invoked after Phase S and the three fixes that followed it
+(`$DD00` on c64, the knock before the trap, the swapped cells): "a
+full review of the userland border, its policy and implementation
+and especially its recent fixes and m65 adaptations — consistent?
+correct?  does it let CSE do its job without destroying more
+userland state than necessary?"  Method: the lead traced every
+transition path; three unanchored reviewers (c64 border, m65 border,
+doc-vs-code) read the same code with no sight of the lead's
+conclusions; every finding was checked against the live source and
+the two severe ones reproduced in C64Emu before they were taken.
+The result is [TODO § v1.1 — plan › Phase U](TODO.md), written for a
+fresh session to execute.
+
+### What worked
+
+- **The m65 border held.**  Every ordering question (the port, the
+  knock, the trap, the maps, the vectors, `$D030`, the display, `E`,
+  SYSFLAGS, the off-page break, `swap_image`) came back correct from
+  three independent reads, and every cell's contract class matched
+  the code.  Phase S's CDD cycles — docs first, red tests, the
+  measured cost — produced code that a hostile re-read could not
+  fault.
+- **Unanchored reviewers earn their cost.**  The lead's trace missed
+  the c64's worst defect (`in_userland` at `$57`, inside the swapped
+  user ZP) because the lead had read `in_userland` as a flag, not as
+  an address; the c64 reviewer, told nothing of the lead's view,
+  asked where the byte lives.  The doc reviewer found eight documents
+  with pre-Phase-S residue the Step-5 deltas had not reached.
+- **Reproduce before reporting.**  Both severe c64 claims went through
+  C64Emu (`Session`, `schedule_nmi`, a BRK program) before the report:
+  one became "taken as a kernel fault", the other "15 cells the
+  user's" — not "plausible".  Two m65 claims (an NMI during CBDOS; SPH
+  under `E` = 1) could not be verified and are reported as such, with
+  the probe that would decide them.
+
+### What didn't work
+
+- **The Step-5 doc delta's reach.**  Phase S updated the contract, the
+  module docs and the platform layer, but not design_cse_as_kernel.md,
+  glossary.md, main.md's bank-state lists, a debugger.md caveat and
+  testing.md's m65 paragraph — the secondary places that *describe* the
+  same mechanism in other words.  The 2026-11-27 amendment (the
+  doc-delta scope spans the whole affected doc and its siblings) was
+  followed for the siblings named in it and not for the ones found by
+  grep.  U5 is the sweep; the amendment below is the rule.
+- **A test that pins the defect.**  `test_restore_alone_keeps_the_program_running`
+  asserts `in_userland & $80` while the program runs — it reads the
+  flag from the user's live ZP and passes, so the suite agreed with the
+  bug.  No c64 test writes `$02–$7F` through a round trip, the one test
+  that would have failed at `$57` for years.
+- **The m65's NMI sweep stopped at the hold.**  It sweeps from
+  `PLAT_TO_USER`'s first instruction; the c64 has no sweep at all, and
+  its windows are a hundred times longer (the ZP swaps).  A principle
+  tested on one platform was assumed on the other.
+
+### Suggested amendments
+
+- **A1 (tier A).**  Step 5's doc delta ends with `grep` of the
+  mechanism's names (a register, a cell, a routine) over `doc/`,
+  `src/` comments and `tests/` docstrings, and either updates every hit
+  or lists it as deliberately unchanged in the commit.
+- **A2 (tier B).**  A contract bullet of the form "Preserved: X" gets
+  a round-trip test on every platform the contract covers — a program
+  that sets X, breaks, and reads X back after `c` — as part of the
+  bullet's TDD, not a later sweep.
+- **A3 (tier B).**  A transition-safety test (an NMI at every
+  instruction) exists per platform; where one platform's window is
+  longer, its sweep is the one that matters.
+
+### Closing summary
+
+Nothing changed in the code this round; the review is recorded in
+TODO § Bugs (two c64, reproduced; three m65, from the source), § Test
+gaps, § Ideas (the SID decision, the audio DMA, a c64 display round
+trip) and Phase U, whose items U1–U6 carry each finding's evidence,
+the desired doc state, the DDD decisions left to the operator, the red
+tests and the cost estimate.  The m65 adaptations of Phase S are
+confirmed consistent and correct; the c64's two defects predate them.
+
+---
+
 ## CDD Maintenance and Quality Sweep: the amendments landed and observed (2026-11-26)
 
 Operator-invoked after the size escape analysis below ("do the CDD
