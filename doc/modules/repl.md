@@ -953,7 +953,9 @@ showing why:
    `ed_dirty` ≠ 0) and/or `warn_if_debug` (`;!debug` when
    `dbg_reason` ≠ 0), at LOG_WARN.  Both are no-ops otherwise.
 2. **The prompt** via `query_user(A/X = stem)`, which prints
-   `;!<stem>? y/n` at LOG_WARN and waits for a key.
+   `;!<stem>? y/n` at LOG_WARN, clears the rest of its row (the row
+   may hold an older line: RETURN on a recalled row) and waits for a
+   key.
 3. `query_user` returns C=1 on `y` (proceed); any other key is C=0
    (cancel — the command changes nothing).  A
    cancel also ends a running key chain (`fk_chain = 0`, [main.md §
@@ -989,9 +991,9 @@ end-debug gates, the `l` dirty-source gate) is pinned by
 Z=1 if the key was `y`.  Clobbers A.
 
 **`query_user(A/X = action stem)`** — prints `;!` + stem + `? y/n`
-(`str_qynq`) at LOG_WARN, runs `confirm_yn`; returns A = the key,
-C=1 on yes, C=0 on cancel (the rest of the prompt row cleared,
-`fk_chain` = 0).  Each action
+(`str_qynq`) at LOG_WARN, clears the rest of the row, runs
+`confirm_yn`; returns A = the key, C=1 on yes, C=0 on cancel
+(`fk_chain` = 0).  Each action
 string is just the verb stem (`"del src"`, `"quit"`, `"init"`,
 `"asm"`, `"go"`, `"load"`).
 

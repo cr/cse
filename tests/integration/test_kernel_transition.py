@@ -1165,17 +1165,23 @@ class TestReplDelKey:
 
 class TestQueryUserOutcomes:
     """repl.md § Gating pattern: a warning (`;!debug`, `;!unsaved`) when
-    it applies, then `;!<stem>? y/n`; only `y` confirms, any other key
-    cancels and changes nothing."""
+    it applies, then `;!<stem>? y/n` on a row of its own (older text
+    after it cleared); only `y` confirms, any other key cancels and
+    changes nothing."""
 
     @pytest.mark.parametrize("key,yes", [(b"Y", True), (b"X", False)])
     def test_k_delete_source(self, session, key, yes):
         s = session
         _insert_source(s, "MAIN RTS\r")
         before = s.v("ed_dirty"), s.e.read_word(s.e.sym("ed_total_lines"))
+        s.e.memory[0xD6] = 10                       # a row recalled mid-screen,
+        for a in range(0x0400 + 11 * 40, 0x07E8):   #   older text below it: 'z'
+            s.e.memory[a] = 0x1A
         s.start("k")
         s.keys(key)
-        assert ";!unsaved" in s.screen() and "del src? y/n" in s.screen()
+        assert ";!unsaved" in s.screen()
+        q = next(r for r in s.screen().split("\n") if "del src? y/n" in r)
+        assert q.rstrip().endswith("y/n"), "the question clears its row"
         lines = s.e.read_word(s.e.sym("ed_total_lines"))
         if yes:
             assert lines == 1 and s.v("ed_dirty") == 0

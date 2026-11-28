@@ -1359,11 +1359,11 @@ query_user:
         ldy #LOG_WARN
         jsr log_open_puts       ; ";!<stem>"
         puts str_qynq           ; shared "? y/n " trailer
+        jsr io_clear_eol        ; the row may hold an older line (a recall)
         jsr confirm_yn
         beq @yes
         ldx #0                  ; a "no" ends a key chain (main.md § Layer 4)
         stx fk_chain
-        jsr io_clear_eol
         clc
         rts
 @yes:   sec

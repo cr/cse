@@ -2140,6 +2140,13 @@ marked.
   map); the same mechanism on c64.~~  Phase V, V4: decided 2026-11-28,
   option B — the contract's compliance principle makes it the
   program's responsibility; CSE cannot detect it.
+- [x] ~~**A `;!…? y/n` question leaves older text on its row**
+  (operator, on the MEGA65, 2026-11-28: `;!load? y/n` after RETURN on a
+  recalled row): `query_user` cleared the rest of the row only after a
+  "no".~~  Fixed 2026-11-28: it clears the row before the wait, for
+  both answers and all six questions; 0 B every build.  Test:
+  `TestQueryUserOutcomes.test_k_delete_source` with older text below a
+  mid-screen prompt (failed on `y` before).
 
 ### Test gaps
 
