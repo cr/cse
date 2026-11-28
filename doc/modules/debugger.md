@@ -250,11 +250,13 @@ and `cse_brk_handler` (each chained step).
 ### swap_image (m65)
 **In:** X = a far pointer's base-page offset, translated by
 `far_user` / `far_user_w` (its `lens_kind`).
-**Out:** C=1 when it addresses a cell the bank state swaps — the
-pointer then addresses that cell's copy: `$D020`, `$D021`, `$D070`
-(`um_vic`) and `$D030` (`um_d030`) under `LENS_IO`; `0.0314–0319`
-(`um_vec`) and `0.011C–011F` (`um_kmap`) under `LENS_RAM`; else C=0
-and the pointer as it was.
+**Out:** C=1 when the translated address — offset, bank and megabyte,
+so a `MAP`ped alias counts as the cell it reaches — is a cell the bank
+state swaps; the pointer then addresses that cell's copy: `FFD.3020`,
+`FFD.3021`, `FFD.3070` (`um_vic`) and `FFD.3030` (`um_d030`);
+`0.0314–0319` (`um_vec`) and `0.011C–011F` (`um_kmap`); else C=0 and
+the pointer as it was.  The lens kind is not consulted: a flat address
+never passes through `swap_image`.
 **Clobbers:** A, Y.
 
 The copies are this module's (`um_d030` in CSE's base page): the

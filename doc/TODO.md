@@ -1804,7 +1804,18 @@ interrupt-handler vocabulary.
   the reviewer's doc nit).  *TDD:* `m` after `;!map` shows the
   program's `$8000` (fails today).  **Cost:** 0 B; base page −2.
 
-- [ ] **V8 — a write to a swapped cell's live copy (m65).**
+- [x] ~~**V8 — a write to a swapped cell's live copy (m65).**~~
+  **Done 2026-11-28** (the operator: "route writes like reads to the
+  copy").  `swap_image` matches the translated address — bank,
+  megabyte, offset — instead of the lens kind, so a `MAP`ped alias of a
+  swapped cell reaches the program's copy for `m`'s reads and edits
+  alike; a flat address stays the live cell for both (a flat poke into
+  CSE's live vector is the user's own doing, as any live poke is).
+  **Measured:** m65 29 883 → 29 894 B (+11: two compares for one, 6 B,
+  and the `si_mb` table, 5 B; the lead first wrote +6); C64 unchanged.  Test: test_m65_debugger.py
+  `test_a_mapped_alias_of_a_swapped_cell_reaches_the_copy` (the alias
+  read CSE's live `63 fa` before).
+  The item as planned:
   *Finding (minor, reproduced):* `m 0.0314 00 00` (a flat address, or
   a `MAP`ped alias) is accepted — the banks guard covers 2–3 only —
   and CSE is lost at the next IRQ.  *DDD (the operator):* refuse the
@@ -2011,8 +2022,11 @@ marked.
   aborted capture** (`m 8000` shows CSE's bank 3).  Reproduced
   2026-11-28.~~  Phase V, V7(b): fixed 2026-11-28 (§ Records › Fixed
   bugs).
-- [ ] **A flat write to a swapped cell's live copy is accepted** and
-  kills CSE at the next IRQ.  Reproduced 2026-11-28.  Phase V, V8.
+- [x] ~~**A flat write to a swapped cell's live copy is accepted** and
+  kills CSE at the next IRQ.  Reproduced 2026-11-28.~~  Phase V, V8:
+  decided 2026-11-28 — an alias reaches the copy (fixed), a flat
+  address is the live cell for reads and writes (the user's own poke;
+  repl.md *The swapped cells*).
 - [ ] **Two hypotheses** (Phase V, V10): a false `;!map` for a program
   that `MAP`s the I/O in through megabyte `$FF`; a break with the
   stack in `$2000–$BFFF` writes three bytes into CSE before `;!stk 0`.
@@ -6513,6 +6527,15 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: a `MAP`ped alias of a swapped cell
+  read and wrote CSE's live cell** (`swap_image` keyed on the lens
+  kind, so a program that mapped `$2000–$3FFF` onto `0.0000` saw CSE's
+  `IIRQ` at `$2314`, and an edit there went live).  It matches the
+  translated address now.  Docs: repl.md *The swapped cells*,
+  userland_contract.md § 2 On m65, debugger.md § swap_image.  Test:
+  `test_a_mapped_alias_of_a_swapped_cell_reaches_the_copy`.  Cost: m65
+  +11 B.  Phase V, V8.
 
 - [x] (fixed 2026-11-28) **m65: after `;!map` / `;!stk 0` the monitor
   read through the aborted capture** — `um_map` held the stub's marker

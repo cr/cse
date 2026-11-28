@@ -203,11 +203,9 @@ The four tiers, for a program run under CSE on the MEGA65
   program's IRQ or NMI code does not run behind the debugger's back,
   and the resume puts the program's back; while CSE has the machine `m` shows
   and edits the program's copy of each of these cells at its own CPU
-  address — the I/O cells where the port shows the I/O, `$0314–$0319`
-  and `$011C–$011F` where their block is unmapped (an alias the
-  program `MAP`s onto `0.0300` or `0.0100` from another block reads
-  CSE's live cell) — and `t` / `o` follow its vectors (repl.md
-  § Banks, *The swapped cells*);
+  address, and through a `MAP`ped alias of it — wherever the program's
+  CPU would reach the cell; a flat address reaches the live cell — and
+  `t` / `o` follow its vectors (repl.md § Banks, *The swapped cells*);
   base page 0 entirely, wherever `B` points — CSE never
   writes it, so there is no image to swap (the port aside); the user's
   stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the

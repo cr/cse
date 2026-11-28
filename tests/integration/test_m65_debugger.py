@@ -1189,6 +1189,32 @@ def test_a_step_over_jmp_indirect_reads_a_mapped_vector_not_the_port(emu):
     assert next_pc(emu, [0x6C, 0x00, 0x40]) == (0x3456, 0)
 
 
+def test_a_mapped_alias_of_a_swapped_cell_reaches_the_copy(session):
+    """repl.md § Banks, *The swapped cells*: a program maps $2000-$3FFF
+    onto 0.0000, so $2314 is its IIRQ's alias; at a break `m 2314` shows
+    the program's copy, an edit there lands in the copy (the live cell
+    keeps CSE's), and a flat `0.0314` stays the live cell."""
+    s = session
+    #   SEI · IIRQ := $3200 · MAP block 1 -> 0.0000 (A=$E0 X=$2F; the
+    #   upper half the user map's) · EOM · BRK · RTS
+    s.poke(USER, [0x78, 0xA9, 0x00, 0x8D, 0x14, 0x03, 0xA9, 0x32, 0x8D, 0x15, 0x03,
+                  0xA9, 0xE0, 0xA2, 0x2F, 0xA0, 0x00, 0xA3, 0x83, 0x5C, 0xEA,
+                  0x00, 0x42, 0x60])
+    s.type(f"j ${USER:04x}")
+    assert s.v("dbg_reason") == DBG_BRK
+    s.type("m 2314")
+    k, row = s.find(r"^2314:m ")
+    assert row.startswith("2314:m 00 32 "), row            # the program's IIRQ, its copy
+    iirq = s.peek(0x0314, 2)
+    s.line("2314:m 00 33")
+    assert s.peek(0x0314, 2) == iirq                       # the live cell keeps CSE's
+    vec = s.cell("um_vec")
+    assert (s.e.memory[vec], s.e.memory[vec + 1]) == (0x00, 0x33)
+    s.type("m 0.0314")
+    k, row = s.find(r"^0\.0314:m ")
+    assert row.startswith(f"0.0314:m {iirq[0]:02x} {iirq[1]:02x} "), row   # flat: live
+
+
 def test_an_edit_of_a_swapped_cell_is_what_the_program_gets_back(session):
     """repl.md § Banks, *The swapped cells*: at a break `m d020` shows
     the program's border, an edit of $D020 and $0314 lands in the copies

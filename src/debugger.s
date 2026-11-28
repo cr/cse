@@ -65,7 +65,6 @@
         .import reg_z, reg_b, stub_user, vec_buf
         .importzp userland_zp_buf, um_map, um_d030
         .importzp lens_ptr                  ; zp.s (the CPU lens)
-        .import lens_kind                   ; mem.s (far_user's)
         .export swap_image
 .endif
 .ifdef PLATFORM_C64
@@ -896,14 +895,16 @@ peek_user:
 
 .ifdef PLATFORM_M65
 ; ── swap_image (m65) ────────────────────────────────────────────────
-; The far pointer at X, translated by far_user / far_user_w (its
-; lens_kind): C=1 when it addresses a cell the bank state swaps — the
+; The far pointer at X, translated by far_user / far_user_w: C=1 when
+; the address it holds — offset, bank and megabyte, so a MAPped alias
+; counts as the cell it reaches — is a cell the bank state swaps; the
 ; pointer then addresses that cell's copy, which a break captured and
 ; the resume installs; else C=0, the pointer as it was (debugger.md
 ; § swap_image).  Clobbers: A, Y.
 .segment "RODATA"
 SI_RUNS = 5
-si_kind: .byte LENS_RAM, LENS_RAM, LENS_IO, LENS_IO, LENS_IO
+si_bank: .byte 0, 0, BANK_IO, BANK_IO, BANK_IO     ; the pointer's bank
+si_mb:   .byte 0, 0, MB_IO, MB_IO, MB_IO           ;   and megabyte
 si_hi:   .byte $01, $03, IO_FLAT_HI, IO_FLAT_HI, IO_FLAT_HI
 si_lo:   .byte $1C, $14, $20, $70, $30   ; 0.011C 0.0314 $D020 $D070 $D030
 si_n:    .byte 4, 6, 2, 1, 1
@@ -912,8 +913,11 @@ si_imh:  .byte >um_kmap, >um_vec, >um_vic, >(um_vic + 2), >BP_ABS(um_d030)
 .segment "CODE"
 swap_image:
         ldy #SI_RUNS - 1
-@r:     lda lens_kind
-        cmp si_kind,y
+@r:     lda 2,x
+        cmp si_bank,y
+        bne @n
+        lda 3,x
+        cmp si_mb,y
         bne @n
         lda 1,x
         cmp si_hi,y
