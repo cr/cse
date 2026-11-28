@@ -179,7 +179,13 @@ $D019=$0F (ack pending IRQ latches), `$DD00` bits 1–0 = %11 (VIC bank
 0, where `$0400` and the ROM font are; read-modify-write, bits 2–7 —
 the serial bus and RS-232 out — kept; `$DD02` left: an input bank bit
 reads high, bank 0 too).  m65: the current mode's
-VIC-IV register set (a RODATA table per mode, recorded on both ROMs):
+VIC-IV register set (a RODATA table per mode, recorded on both ROMs,
+with one correction from the hardware: 80 × 50's character Y scale
+`$D05B` is `$00` — the real VIC-IV draws a text row `$D05B` + 1 raster
+lines tall per character line, so V400's 50 rows need 0; xemu leaves 1
+after the KERNAL's ESC 5 and ignores the register, and with 1 a real
+MEGA65 shows only the first 25 of the 50 rows, the operator's machine,
+2026-11-28):
 `$D05D` first — HOTREG on, so the hot registers written next (`$D031
 $D018 $D016 $D011`) re-derive the text layout, the border and text
 positions `$D048–$D04F` among it, even when a program turned HOTREG
@@ -366,7 +372,8 @@ ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighti
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
 × 24: `vic_reset`'s recorded register sets, held to
-`tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`),
+`tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`, but
+for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset),
 `ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
 
 **Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65

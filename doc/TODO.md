@@ -2071,6 +2071,20 @@ marked.
 
 ### m65
 
+- [x] ~~**ESC 5 shows only 25 of the 50 rows on a real MEGA65**
+  (operator, 2026-11-28: the screen cleared, 25 rows shown, CSE at 50,
+  the prompt below the visible rows; ESC 4 and 8 fine; BASIC 65's own
+  ESC 5 fine): `vic_reset` wrote xemu's recorded 80 × 50 set, whose
+  character Y scale `$D05B` is `$01` — the real VIC-IV draws each text
+  row `$D05B` + 1 raster lines a character line, so V400's 50 rows need
+  `$00`; xemu ignores the register.  Registers read on the device
+  equal xmega65's otherwise; `m 00` at `$D05B` gave the 50 rows.~~
+  Fixed 2026-11-28: 80 × 50's `$D05B` is `$00` (screen.md §
+  vic_reset; the recording stays xemu's, test_m65_display.py's
+  `HARDWARE` corrects it).  0 B.  xmega65 draws 80 × 50 the same
+  with either value (screenshots).  Tests: test_m65_display.py's two
+  80 × 50 `vic_reset` cases (red before).
+
 - [x] ~~**A program's CIA2 NMIs stop for good after its first break**
   (found writing the hardware tests, xmega65, then on the operator's
   MEGA65, 2026-11-28: a CIA2 timer at 1 kHz through the program's

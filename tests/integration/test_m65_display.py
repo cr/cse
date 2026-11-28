@@ -11,8 +11,8 @@ as screen_mode_set sets it; screen.s's routines are called with
 B = CSE_BP.
 
 - vic_reset writes the mode's recorded VIC-IV register set back
-  (tests/fixtures/golden/m65_editor.json, vic_modes) and keeps the
-  screen's content; the character set stays the lower/upper-case one.
+  (tests/fixtures/golden/m65_editor.json, vic_modes; 80 x 50's $D05B
+  the hardware's 0, HARDWARE below) and keeps the screen's content; the character set stays the lower/upper-case one.
 - restore_colors: border and background, the colour RAM of the mode
   (width x height at the colour RAM), the KERNAL's text colour.
 - reset_screen, scroll_up, newline, cursor_show in the mode's bank.
@@ -94,10 +94,17 @@ def vic(emu, regs):
     return {r: emu.memory[0xD000 + int(r[2:], 16)] for r in regs}
 
 
+# The hardware's corrections to the xemu recording (screen.md §
+# vic_reset): in 80 x 50 a real VIC-IV needs the character Y scale 0
+# (a text row $D05B + 1 raster lines a character line; with xemu's 1 a
+# MEGA65 showed 25 of the 50 rows, operator 2026-11-28); xemu ignores it.
+HARDWARE = {"80x50": {"D05B": 0x00}}
+
+
 def recorded_vic(emu, name):
     for rom in EDITOR["roms"]:
         if rom["rom"] == emu.rom:
-            return rom["vic_modes"][name]
+            return {**rom["vic_modes"][name], **HARDWARE.get(name, {})}
     pytest.skip(f"no editor recording for {emu.rom}")
 
 

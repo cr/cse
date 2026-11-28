@@ -121,7 +121,9 @@ pet_colour:
         .byte $81, $95, $96, $97, $98, $99, $9A, $9B
 ; vic_reset: the VIC-IV register set the KERNAL leaves for each text
 ; mode (recorded on 920413 and 920421: m65_editor.json, vic_modes —
-; test_m65_display.py holds this table to it).  Written last to first:
+; test_m65_display.py holds this table to it), but 80 x 50's $D05B: the
+; hardware's $00 (a text row $D05B + 1 raster lines a character line;
+; xemu records 1 and ignores it, a real MEGA65 shows 25 of 50 rows).  Written last to first:
 ; $D05D (HOTREG on, so a program's HOTREG off cannot stop the
 ; re-derivation), then the hot registers ($D011 $D016 $D018 $D031, which
 ; re-derive the rest), then the derived ones, among them $D070 (CSE's
@@ -137,8 +139,8 @@ vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
         .byte $00, $18, $00, $FF, $E1, $40, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C9, $24, $E0, $C0
-        .byte $00, $18, $00, $FF, $E1, $40, $50, $00, $78, $01, $50, $50
-        .byte $00, $08, $04, $00, $00, $00, $31
+        .byte $00, $18, $00, $FF, $E1, $40, $50, $00, $78, $00, $50, $50
+        .byte $00, $08, $04, $00, $00, $00, $31     ; $D05B $00: the hardware's
         .byte $1B, $C9, $24, $E8, $C0
         .byte $00, $18, $00, $FF, $E1, $40, $28, $00, $78, $01, $50, $28
         .byte $00, $08, $00, $00, $00, $00, $18
