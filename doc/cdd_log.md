@@ -34,6 +34,87 @@ is per-session, the project's working state recap.
 
 ---
 
+## CDD Maintenance and Quality Sweep after Phase V (2026-11-28)
+
+Operator-invoked: "Do a CDD Maintenance and Quality pass.  No
+shortcuts."  The Maintenance items 1–11 (README § CDD Maintenance) and
+a Quality Sweep on four lenses, as ten read-only provers on Opus, each
+in its own scratch directory, plus the lead's own items; every finding
+verified against the live source, the maps or a rerun of the prover's
+probe before it was applied or filed.
+
+**Maintenance.**  Items 2, 4 (links), 6 (part), 7, 9 and 11 by the
+lead and the audits; item 3 (doc-code fidelity) by four provers over
+all 25 module docs and the platform layer and configs; items 4 (the
+prose), 5 and 8 by one; 6, 9 and 10 by one.  The size trend (item 11)
+fires — build +5.5 %, screen +97 %, hilite new, debugger +21 %, main
++12.6 % — and widens § Next's Code Review round to debugger.s and
+main.s.
+
+**The sweep's lenses.**  (S1) *reader / completeness*: every worked
+example run live on both builds (~120 runs), three task-driven cold
+reads, terminology against code.  (S2) *tests-as-corpus*: the session's
+new tests read against their asserts and clauses, the rest by three
+sub-readers.  (S3) *cross-doc fact clusters*, *phantom constants* (the
+source comments, which no audit covers) and *write-only cells* from the
+three builds' debug info.  (S4) a *depth-first deep read* of
+userland_contract.md, the document today's eleven commits edited most.
+
+### What worked
+
+- **Disjoint lenses, disjoint yields, once more.**  Fidelity found
+  stale clobbers, sizes and callers by the dozen; the live runs found
+  the far-branch example that fails on the MEGA65 and the README's
+  stale memory banner; the deep read found the contract contradicting
+  itself (CSE "hooks by chaining" — it takes the entries over; the m65
+  stack ceiling measured 188 B, not the 208 B extrapolated from the
+  c64); write-only cells found three dead stores; tests-as-corpus found
+  gates that cannot fail.
+- **The fresh edits are where the residue is.**  The border's own
+  commits left the most findings: `brk_stub`'s m65 address written as
+  `0.1FFE` (it is `0.1FFD`) in two places, the BORDER segment missing
+  from eleven doc sites, the runtime-floor gate and the
+  no-self-modifying-code guard both still reading CODE as the
+  runtime's start — 053ddef's Step-5 miss, found by two provers
+  independently.
+- **Verify before applying, still.**  One prover finding was refuted by
+  an audit (debugger.md's Depends-on listing names that reach it only
+  through the `FAR_USER` / `KCALL` macros); the m65 stack figure was
+  re-measured by the lead before the contract changed.
+
+### What didn't work
+
+- **The prover limit.**  One prover was stopped by the usage limit
+  and resumed from its transcript; its sub-readers left four test
+  files unread (filed).
+- **The lead's own batches.**  Long multi-file edit scripts aborted at
+  their first mismatched sentence and left a half-applied tree twice;
+  `git status` and a re-read before each retry kept it straight.
+
+### Suggested amendments
+
+- **A3 (tier B).**  After a change that adds a segment or moves the
+  first one, grep the tests for the segment names they read from the
+  map (`"CODE"`, `CODE|RODATA`): two gates silently kept the old model.
+  This is *Old-fact grep* applied to tests; recorded here as a cautionary
+  example for it, not as a new rule.
+
+### Closing summary
+
+Fixed inline: about 120 doc and comment defects across 30 files, the
+runtime-floor gate and the self-modifying-code guard (BORDER), the m65
+test link's base-page bound (`$A8` → `$A0`).  Every release PRG
+byte-identical.  Filed in TODO: four behavioural bugs (the editor's
+refused operations change state; `.res nosuch, 1` counts twice; the
+`#` comment rule the docs disagree on; a failed assembly's fill), the
+m65 `;!stk` threshold, four dead cells or stores, two probes (c64
+RS-232 under CSE; a false `;!map` with the ROM over block 7), the
+tests-as-corpus list, the leftover doc work, the code review's deferred
+list, two amendments of the first border review.  Refuted: the m65
+assembler's deepest line reaching the KERNAL's page-1 cells.
+
+---
+
 ## The border re-reviewed (2026-11-28)
 
 Operator-invoked right after Phase U: "Re-review the new borderland.

@@ -7,8 +7,8 @@ queue), § Bugs, § M65 (R7's open items), § CDD amendments pending
 fixed bugs, the done items — is kept under [§ Records](#records) for
 its reasoning; nothing there is open.
 
-**Status (2026-11-25):** v1.0 released (both platforms, tag `v1.0`);
-v1.1 in progress on `dev` (§ v1.1).
+**Status:** v1.0 released (both platforms, tag `v1.0`); v1.1 in
+progress on `dev` — § v1.1 — plan › Status has the current state.
 
 ## v1.1 — plan (branch `dev`, approved 2026-11-24)
 
@@ -18,8 +18,9 @@ the cost-line verdict — within the bound, or the Scope Creep round
 the miss opened ([README § The CDD Method](README.md#the-cdd-method),
 Step 1, *Cost line*; the rule postdates Phases A–G, whose lines give
 the estimate and the measurement only).  The C64 is the constraint: at v1.0 its release was 22 479 B (6510) with
-28 672 B of workspace; v1.1 stands at 24 524 B with 29 696 B (runtime
-`$7C00` on both C64 builds).  Every byte of code in `$7800–$CFFF` is
+28 672 B of workspace; v1.1 stood at 24 524 B with 29 696 B (runtime
+`$7C00`) before the 2026-11-26 code review; § Status has today's
+figures.  Every byte of code in `$7800–$CFFF` is
 a byte of workspace lost.  So the plan starts with the lever that
 makes room, then lands the features into that room, cheapest first.
 
@@ -131,8 +132,8 @@ makes room, then lands the features into that room, cheapest first.
   The first target is met (`$7D00`); Phases C, D and E spent the page
   again by decision (floors lowered in 27c95de, the 6510 for Phase C;
   0888a58, the 6502 for Phase D; 7302a00, the 6502 again for Phase E,
-  after A2 had won it back): both C64 builds are at `$7C00`.  **A3
-  stays open**, a routine at a time, with no number promised.
+  after A2 had won it back): both C64 builds were at `$7C00`, and are at
+  `$8C00` since the 2026-11-26 code review.  **A3 stays open**, a routine at a time, with no number promised.
 
 ### Phase B — fixes and small items (both platforms unless noted)
 
@@ -1895,14 +1896,15 @@ interrupt-handler vocabulary.
   `lens_kind`; userland_contract.md § 5.1: a chaining NMI handler must
   not use `$00–$7F` (CSE's zero page is live at the prompt; V9).
 
-**Test gaps found by the re-review** (also § Bugs › Test gaps): BASIC
+**Test gaps found by the re-review** (also § Bugs › Test gaps): ~~BASIC
 ROM mapped in by the program (V1); an IRQ during a c64 transition —
 `Session` never enables the jiffy clock (V2); the m65 break entry's
 NMI sweep and a program-owned `INMI` at a break (V3); any KERNAL
 vector but the interrupt ones (V4: decided, the program's
-responsibility — no test); `handler_finalize`'s tail (V5);
-`m`, `r`, `t` after `;!stk 0` / `;!map` (V7); a write through a flat
-address or an alias to a swapped cell (V8); c64 BRK and NMI with the
+responsibility — no test); `handler_finalize`'s tail (V5);~~ (closed
+with their items, 2026-11-28) `r`, `t` after `;!stk 0` / `;!map` (V7:
+only `m` is tested); ~~a write through a flat address or an alias to a
+swapped cell (V8)~~; c64 BRK and NMI with the
 KERNAL out and a non-default DDR, and the full register / P / port
 round trip — they pass (the c64 reviewer's probe) but no test pins
 them; a step chain under a non-premise bank state; the stub's `;!map`
@@ -1957,8 +1959,10 @@ The queue, in order.
   for a fresh session to execute.~~  **Done 2026-11-28** (053ddef..;
   [CDD Log](cdd_log.md), *The border re-reviewed*, the addendum).
 
-- [ ] **Code Review round: the m65 colour code** (Phase H; the size
-  trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
+- [ ] **Code Review round: the m65 colour code, debugger.s and main.s**
+  (Phase H, Phases S, U, V; the size trend's trigger, README § CDD Code
+  Review — 2026-11-28 it fires on the build +5.5 %, screen +97 %,
+  hilite new, debugger +21 %, main +12.6 %): hilite.s (new, 304 B) and
   screen.s's colour plumbing (540 → 1 047 B; `make size-trend` after
   H16, 2026-11-27) — the lexer's per-cell
   path, the save and scroll DMA helpers, `scr_dma`'s option list.  Then
@@ -1995,6 +1999,41 @@ marked.
 
 ### C64
 
+- [ ] **Behavioural, both platforms — refused editor operations change
+  state** (the Maintenance pass 2026-11-28, reproduced in C64Emu; editor.md
+  § Keystroke dispatch: "refused" means `io_blip` and nothing changes):
+  (1) a refused C=+X (the clipboard would reach the floor) moves the
+  cursor to the line after the selection and clears the mark
+  (editor.s `@cut`: `_sel_bytes` runs before `gb_clip_copy` refuses);
+  (2) a refused C=+Z moves the cursor to `UNDO_REC`'s line (`@u_do`'s
+  `@u_line` before `@put`); (3) a refused character, INS, TAB or
+  RETURN's tab drops the clipboard and grows the buffer a page
+  (`_ins_capped` → `gb_insert` → `gb_ensure_room` before the cap's
+  take-back), so a later C=+Z of that cut is refused; (4) a refused C=+C
+  zeroes `ed_undo` and clears the mark.  The status bar shows the old
+  position after (1) and (2).  Unsure, the operator's reading: an
+  ignored key (F7, `$01`) clears the mark (`_mark_policy` runs before
+  dispatch) — a bug, or the table's "Ignored" should say "the mark
+  cleared".  Probes: the pass's maint_B repro1–4.
+- [ ] **Behavioural — `.res nosuch, 1` is two errors, not one**
+  (asm_src.md § `.res`: a symbol defined nowhere is reported once):
+  pass 1's `_eval_strict` drops the directive and returns without
+  counting, so process_line's line-end check then reports `bad val` at
+  the `,`.  Reproduced (asm_src test bundle); `.res nosuch` alone is one.
+- [ ] **Behavioural, the docs disagree — `#` as a trailing comment.**
+  addr_mode.md says `#` after a complete operand ends it like `;`;
+  assembler_syntax.md says `;` is the only comment marker.  The code
+  accepts `#` after IMM, ACC, the indexed and indirect forms and ZPREL
+  (`_au_check_end`), refuses it after bare ZP/ABS and `($42)`/`[e]`
+  (`_au_is_end`): `lda #1 #c` assembles, `lda $12 #c` and `nop #c` are
+  errors.  The operator decides which doc states the rule; the code then
+  follows it.
+- [ ] **`.res` / `.align` with a forward count write their fill
+  although the assembly fails** (`.res fwd` → `;?2: fwd ref`, 8 KB of
+  fill at `$2000`); asm_src.md § Design states it, the user docs do
+  not.  The operator decides: a sentence in README / assembler_syntax.md,
+  or a failed assembly writes nothing.
+
 - [x] ~~**A program with `$01` = `$37` cannot break, exit or resume:**
   CSE's border code lies under BASIC ROM (`save_userland_state`
   `$A9BE`, `brk_stub` `$AA2E`, `_rtu_body` `$A9F8`).  Reproduced in
@@ -2025,6 +2064,24 @@ marked.
   bugs).
 
 ### m65
+
+- [ ] **The `;!stk` warning's threshold is c64's on m65.**
+  `post_run_cleanup` compares `reg_sp` with 64 on both platforms, but on
+  m65 the kernel's 64 bytes must come from above `$0128`
+  (userland_contract.md § 3): a break with SP in `$40–$67` gives no
+  warning while the kernel's pushes reach the KERNAL's page-1 cells
+  (the map record at `$011C` among them); N is off by `$28`.  From the
+  source, 2026-11-28 (S4 of the Maintenance pass); compare with
+  `$28 + 64` on m65, ~+4 B.
+- [ ] **Write-only on one build** (S3, the Maintenance pass): `kernal_out`
+  is read only under `.ifdef PLATFORM_C64` (mem.s) — on m65 its base-page
+  byte `$8C` and three stores are dead (`.ifdef` them: one base-page byte
+  freed); `scr_src` is unused on m65 (`scroll_up` copies by DMA; 4
+  base-page bytes); `asm_prof` is stored on c64-6502 and read on no path
+  of that build (asm_line.s:413; guard the store, −2 B).  And main.s's
+  `.ifndef DEFAULT_CPU` / `DEFAULT_CPU = 1` is dead (the Makefile and the
+  harness always define it) and disagrees with every build's 0: delete it
+  or make it an `.assert`.
 
 - [x] ~~**The break entry has no hold:** RUN/STOP+RESTORE from the
   stub's `EOM` to `bank_state_swap`'s end hangs CSE or resumes with
@@ -2080,18 +2137,57 @@ marked.
 
 ### Test gaps
 
+- [ ] **Tests-as-corpus (S2 of the Maintenance pass, 2026-11-28):**
+  `test_on_the_breaks_tail` samples unpatch_all's steps 25–83 strided
+  and 74–82 not at all, and cannot tell the byte-before-flag order from
+  the other (an ignored NMI returns into unpatch_all either way) —
+  sample to unpatch_all's return, drop the order citation or add a test
+  that re-enters unpatch_all; the NMI sweeps never assert *where* a run
+  may break (take the reference trace's first `$40` step and assert
+  the broken set); `test_a_programs_nmi_handler_is_not_reached_during_a_break`
+  cannot observe the handler (make it `INC $1700 · JMP (old)` and
+  assert the count); the `;!map` test's `m 8000` cannot fail (both maps
+  leave block 4 unmapped: compare `um_map` with the premise);
+  `test_an_nmi_that_ends_the_session_arms_the_stop_cooldown` asserts the
+  cell, not the swallowed STOP; `test_c64_border_code_lies_below_basic_rom`
+  checks a range, not the segment, and misses `_rtu_body`; the three
+  SYSFLAGS tests never read back their dirtying write; the sweeps'
+  step loops have no cap and pytest no timeout;
+  `test_bundle_is_stale_when_an_inc_file_is_newer` passes vacuously
+  (the empty stamp); `TestMemCmdErrors._image` cannot see two of its
+  three cases' writes; and the relayed list (test_cse_io's PLOT mock,
+  test_gap_buffer's untested-cell asserts, TestExprErrorStr,
+  test_asm_err's `kernal_bank_in`, test_size_trend's bound,
+  TestExportedConstants, TestBpCount, five docstring pointers to missing
+  sections, test_editor's `$1400` floor, the m65 harness's hard-coded
+  `STUB_BASE`, `test_m65_break.py`'s `still`, the bank-4 gate case).
+  Not read by anyone yet: test_kernel_transition.py from line 640,
+  test_m65_debugger.py 140–440 and 720–960, the rest of test_loader.py,
+  tests/emulator's flat, map-record, step and help files.
+- [ ] **Two probes** (S4): (a) c64 — `cse_nmi_handler`'s RESTORE-alone
+  path never reads `$DD0D`, so a CIA2 NMI (KERNAL RS-232) is never
+  acknowledged and `/NMI` may stay low: RS-232 under CSE and RESTORE
+  afterwards (C64Emu); (b) m65 — a map with block 7 unmapped and `$D030`
+  putting the ROM at `$E000` keeps the KERNAL while block 6 shows the
+  I/O: a false `;!map`? (Tier X).
+
 - [ ] **The re-review's gaps (2026-11-28; Phase V):** listed at § v1.1
   — plan › Phase V, *Test gaps found by the re-review*.
-- [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
+- [x] ~~**The border's gaps (the review, 2026-11-28; Phase U):**~~ all closed 2026-11-28.  ~~no c64
   test writes `$02–$7F` through a break and `c`~~ (U1, closed), ~~and no c64 NMI sweep
   of the transitions~~ (U2, closed); ~~no program with its own
   `INMI`~~ (U3, closed); ~~no break with block 6 mapped~~ (U4, closed); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
-  `1.0318`, the stub at `1.1FA1` — ~~unverified: a Tier X probe during
+  `1.0318`, the stub at `1.1FA0` — ~~unverified: a Tier X probe during
   `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
   say so) or guarded by the KERNAL's entry~~ probed 2026-11-28 (V10(c)):
-  `l` never switches the map (§ 5.5, disk.md).
-- [ ] **M65Emu's jiffy clock is not usable on m65.**  With it on, the
+  `s`, `$` and `l` never switch the map, both ROMs (§ 5.5, disk.md).
+- [ ] **M65Emu's jiffy clock is not usable on m65** (possibly stale:
+  `tests/integration/test_m65emu.py`'s
+  `test_jiffy_tick_runs_the_kernals_frame_work` runs the KERNAL's
+  handler with the clock on, and test_m65devices.py pins the latch's
+  acknowledgement, 675d795 — re-run the 70 000-step case before
+  closing; the Maintenance pass of 2026-11-28).  With it on, the
   KERNAL's IRQ handler re-enters (it runs with `I` clear and the
   latched raster bit raises the IRQ again) and the stack runs away
   within ~70 000 steps (3.E77D on 920421, 3.E656 on 920413); an `o`
@@ -2380,6 +2476,15 @@ shape; *project-specific* items belong to CSE alone.
 
 ### Tier B — domain-class
 
+- [ ] **A "Preserved: X" bullet gets a round-trip test on every
+  platform the contract covers** (the userland border review,
+  2026-11-28; [CDD Log](cdd_log.md), A2): a program sets X, breaks, and
+  reads X back after `c`, as part of the bullet's TDD.
+- [ ] **A transition-safety test (an NMI at every instruction) exists
+  per platform** (the same review, A3); where one platform's window is
+  longer, its sweep is the one that matters.  (A1 of that review, grep
+  a mechanism's names at Step 5, is README § The CDD Method's *Old-fact
+  grep*.)
 - [ ] **A border review includes a "hostile legal program" pass** (the
   border re-review, 2026-11-28; [CDD Log](cdd_log.md), A1): for every
   machine resource the contract leaves to the program — banking, the
@@ -2397,6 +2502,29 @@ shape; *project-specific* items belong to CSE alone.
   *How to run it* and the cdd-code-review skill.
 
 ## Planned
+
+### Docs
+
+- [ ] **The Maintenance pass's leftover doc work (2026-11-28):** about
+  sixty `file.md § Section` references in prose without a link (their
+  sections exist; mechanical); first-mention links for the CSE map, the
+  user map, the resident stub and the bank state in
+  design_cse_as_kernel.md § 4, `flat address` and `bank state` in
+  breakpoints.md, `stop_cooldown` in help.md, the CPU lens in
+  testing.md, the break panel in README; the glossary's orphans
+  (*Solitary unit testing*, *behavioural module*, *PETSCII folding* →
+  *case folding*, *derived* / *verbatim name*, *mnemonic hash* /
+  *suffix*, *TDD Principle*) and memory_design.md's second glossary of
+  segment names (fold CODE and KHIGH into glossary.md); editor.md's
+  internal-functions table (`skip_gap_scr`, `st_hex4`,
+  `render_current_row`, the `_ed_scr_*` setters …); cse_io.md's m65
+  `_io_col` in its clobber lists and `_io_scr_setup`'s callers;
+  hilite.md, the prefixed one-cell word (`lda #i` colours `#i` as a
+  symbol — descriptive, or the doc's rule is the intent: the operator's
+  reading); the in_userland encoding restated in six docs (link to
+  userland_contract.md § 1 instead); `LINE_MAX` 39 / 79 in seven docs
+  (settle its owner); `dev/audit_phase_markers.py` misses letter phases
+  (`Phase [A-Z]`).
 
 Defined scope, needs work.
 
@@ -2418,8 +2546,9 @@ Defined scope, needs work.
   read as `m`'s was `@`'s.)
 
 - [ ] SID silence command.  Every return from user code already
-  silences voices 1–3 (`hygiene_after_userland` → `PLAT_HYGIENE`:
-  their control registers zeroed, both platforms).  Still open: a REPL
+  silences the voices (`hygiene_after_userland` → `PLAT_HYGIENE`:
+  their control registers zeroed — voices 1–3 on the C64, the voices of
+  all four SIDs on m65).  Still open: a REPL
   command, or a key chord, that zeroes every SID register
   (`$D400–$D418`, filter and volume too) on demand.
 
@@ -2546,6 +2675,18 @@ Defined scope, needs work.
 
 ### Size optimization
 
+- [ ] **The § Code review's deferred list, filed** (it stood in a
+  closed record without a checkbox; the Maintenance pass 2026-11-28):
+  `_au_is_end`'s CR/LF test; `list_directory` taking the device from
+  `cur_device`; the symbol table's struct-of-arrays layout (≈ −50 B, a
+  5× faster probe); `FAR_BANK` without the megabyte clear where no
+  `FAR_USER` reaches the pointer; `KC_BRANCH`'s detours; `asm_ptr` as an
+  alias of `expr_ptr` (two ZP bytes); `pet_to_scr`'s two tails and
+  `io_putdec`'s pointer add (−5 B); the m65's four JSR-variant OVER
+  checks as one; `FAR_LDA` / `FAR_STA` thunks against the m65 asm
+  sweep's speed gate; and H8's `io_colour` folded into `theme_fg`.  For
+  the next Code Review round (§ Next).
+
 - [ ] [main.s setup_interrupts] Four vector-write pairs (c64: IBRK,
   INMI, the NMI and IRQ RAM vectors; three handlers) could use a
   small helper or indexed loop.  ~0–4 B, not ~10: the NMI pair
@@ -2572,8 +2713,7 @@ Defined scope, needs work.
   Factor into shared exit points.  `exec_line` was v1.1 A3's largest
   routine; 904 B now (6510).
 
-- [ ] **Gate shape consolidation** (from Phase 20's follow-ups, moved
-  from § Records 2026-11-25).  Two gates are the same code: `j` / `g`
+- [ ] **Gate shape consolidation**.  Two gates are the same code: `j` / `g`
   (`cmd_jmp`) and `a` (`exec_line`) — a session check (`dbg_reason`
   ≥ `DBG_BRK`), `warn_if_debug`, `query_user` with the command's
   string, then `warm_cont` = 1 and `jmp cse_end_debug`, or the cancel
@@ -2603,8 +2743,7 @@ Defined scope, needs work.
   for any shared offset.  Until it runs, a new cell takes a hole (two
   of them hold a pointer); an eighth byte has no room either way.
   The other lever is
-  `cur_project_name`'s 17 bytes at `$5E–$6E` (Phase 21.1's revisit
-  item, moved here from § Records 2026-11-25): in disk.s BSS it
+  `cur_project_name`'s 17 bytes at `$5E–$6E`: in disk.s BSS it
   costs ~8 B of code and frees 17 ZP bytes; about 40% of its
   accesses (`copy_stem_to_project`'s `(rp_ptr2),y` loops) gain
   nothing from ZP.
@@ -2638,10 +2777,9 @@ Defined scope, needs work.
   the "did we list every byte CHROUT touches?" risk that was
   Approach B's documented weakness.
 
-  Pairs naturally with a future architectural sweep that
-  audits userland↔kernel state isolation (§ M65 › Analysis and
-  design, *The hardware state across a break*); not blocking on the
-  RESTORE bug fix (B already covers it since v0.1).
+  The userland↔kernel state isolation was reviewed twice since
+  (Phases U and V, § v1.1 — plan); not blocking on the RESTORE bug fix
+  (B already covers it since v0.1).
   See § Records › Fixed bugs, *RESTORE-during-CHROUT*, for the full
   three-way A/B/C analysis that produced this entry.
 
@@ -2650,8 +2788,7 @@ Defined scope, needs work.
 
 - [ ] BSS optimization: overlap `rp_next_hi` (repl.s, 2 B;
   `cmd_write`'s size) with `rp_hexbuf` (`cmd_dot`) (saves 2 B;
-  `rp_next_lo` is in ZP since Phase 21.1; editor.s's `@new_col` is
-  gone, ad5235d).
+  `rp_next_lo` is ZP).
 
 ## Roadmap
 
@@ -2755,13 +2892,19 @@ Exploratory, not yet scoped.
   `$D015` could be captured in `take_break` and reinstalled in
   `PLAT_TO_USER` for ~30 B, as the m65 does its display's selection.
   All of today's clobbers are documented as deliberate.
-- [ ] **The assembler's deepest line on m65** reaches `0.0121`, 7
+- [x] ~~**The assembler's deepest line on m65** reaches `0.0121`, 7
   bytes into the KERNAL's page-1 cells (userland_contract.md § 4);
-  gate it (a lower nesting cap on m65) or leave it documented.
-- [ ] **A program's IRQ handler at the C64 prompt.**  The c64 build
+  gate it (a lower nesting cap on m65) or leave it documented.~~
+  Refuted 2026-11-28 (the Maintenance pass): measured on M65Emu, the
+  deepest 75-character line takes 188 B from `$F1`, lowest byte
+  `$0136` — the 208 B were the c64 bundle's figure, extrapolated.
+- [x] ~~**A program's IRQ handler at the C64 prompt.**  The c64 build
   leaves `$0314` to the program (§ 5.2), so its handler runs on from
   the CIA timer while CSE has the machine — harmless (its code stays
-  visible), but its VIC and SID writes fight the REPL's.
+  visible), but its VIC and SID writes fight the REPL's.~~  Not
+  harmless (V9: it ran on CSE's zero page); decided 2026-11-28 with V4(B):
+  the program's responsibility (userland_contract.md § 5, *The
+  compliance principle*; § 5.2).
 
 ### Keyboard & input
 
