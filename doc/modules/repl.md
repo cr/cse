@@ -1263,8 +1263,8 @@ and the live cells hold CSE's.  In CPU space `m`, `.` (poke), `h`,
 value the next resume installs — through `swap_image`
 ([debugger.md § swap_image](debugger.md#swap_image-m65)), where the
 translation reaches the cell: `$D020`, `$D021`, `$D030` and `$D070`
-where the program's port shows the I/O (`LENS_IO`); `0314–0317`
-(`IIRQ`, `IBRK`) and `011C–011F` (the KERNAL's map record) where it
+where the program's port shows the I/O (`LENS_IO`); `0314–0319`
+(`IIRQ`, `IBRK`, `INMI`) and `011C–011F` (the KERNAL's map record) where it
 shows bank 0's RAM (`LENS_RAM`).  A flat address reads the live cell
 (`ffd.3020`, `0.0314`: CSE's theme and vectors).  `d`, the assembler
 and `l` / `s` reach the live cells.

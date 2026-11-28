@@ -186,10 +186,11 @@ The four tiers, for a program run under CSE on the MEGA65
   palette the text, the bitmaps and the sprites take, and the one the
   CPU sees at `$D100–$D3FF`) — likewise, so `c`, `t` and `o` continue
   in the program's colours (CSE shows its theme in palette bank 3
-  meanwhile); the **IRQ vector** `IIRQ` (`$0314`), likewise: while CSE
-  has the machine the KERNAL's own IRQ handler is in place, so a
-  program's IRQ code does not run behind the debugger's back, and the
-  resume puts the program's back; while CSE has the machine `m` shows
+  meanwhile); the **interrupt vectors** `IIRQ`, `IBRK` and `INMI`
+  (`$0314–$0319`), likewise: while CSE has the machine the KERNAL's
+  own IRQ handler and CSE's BRK and NMI entries are in place, so a
+  program's IRQ or NMI code does not run behind the debugger's back,
+  and the resume puts the program's back; while CSE has the machine `m` shows
   and edits the program's copy of each of these cells, and `t` / `o`
   follow its vectors (repl.md § Banks, *The swapped cells*);
   base page 0 entirely, wherever `B` points — CSE never
@@ -253,7 +254,8 @@ A fresh start (`j`, `g`) does not take the last run's bank state: it
 installs the run premise's — the user map, the port `$FF` / `$85`,
 `$D030` = `$64`, `SYSFLAGS` = `$00`, the KERNAL's map record the user
 map, `$D070` = `$FF`, the border and background the screen shows
-(CSE's theme), the KERNAL's `IIRQ` — as `RUN` would.
+(CSE's theme), the KERNAL's `IIRQ` and CSE's `IBRK` and `INMI` —
+as `RUN` would.
 
 ## 3. Memory regions
 
@@ -558,9 +560,10 @@ the KERNAL's own does — serve its own sources, pass the rest on:
 
 - **Install by chaining.**  Keep the vector found at `$0318/$0319`,
   write the new one with interrupts off, and put the old one back
-  before the program ends.  A break leaves the program's handler in
-  place, and the handler keeps working from the prompt as long as its
-  code stays in memory.
+  before the program ends.  On c64 a break leaves the program's
+  handler in place, and the handler keeps working from the prompt as
+  long as its code stays in memory; on m65 the vector is the
+  program's only while it runs (§ 5.4).
 - **Serve its own, pass on the rest.**  An NMI from the program's own
   source — CIA2 (`$DD0D` bit 7 set; reading `$DD0D` acknowledges it)
   — the handler serves and ends with `rti`.  Any other NMI — the
@@ -634,13 +637,16 @@ stated in its terms.
   resident stub.  A program that replaces them through `VECTOR` (or
   writes the table) loses breakpoints, the clean exit and the
   RUN/STOP+RESTORE escape as in § 5.1 and § 5.2; a program that wants
-  its own BRK handling chains to the vector it found there.  `IIRQ`
-  is the program's while it runs, as it is BASIC's program's; at a
-  break CSE puts the KERNAL's handler (the one the cold start found)
-  in its place and the resume puts the program's back, so the
-  program's IRQ code never runs under CSE's map (where `$2000–$BFFF`
-  is CSE's own code: a handler there would run CSE's bytes —
-  recorded, the session lost).  A fresh start gives the KERNAL's.  An NMI handler chains
+  its own BRK handling chains to the vector it found there.  `IIRQ`,
+  `IBRK` and `INMI` are the program's while it runs, as they are
+  BASIC's program's; at a break CSE puts the cold start's in their
+  place (the KERNAL's IRQ handler, CSE's BRK and NMI entries) and the
+  resume puts the program's back, so the program's interrupt code
+  never runs under CSE's map (where `$2000–$BFFF` is CSE's own code:
+  a handler there would run CSE's bytes — recorded for `IIRQ`, the
+  session lost), and at the prompt RESTORE reaches CSE whatever the
+  program installed; a program's own NMI handler is reached only
+  while it runs.  A fresh start gives the cold start's.  An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.

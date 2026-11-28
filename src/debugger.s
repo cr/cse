@@ -143,7 +143,7 @@ STEP_STATE_SIZE = _step_state_end - brk_pc
 .ifdef PLATFORM_M65
 um_kmap:        .res 4          ; the program's KERNAL map record and
 um_sysflags:    .res 1          ;   its SYSFLAGS: its bank state
-um_vec:         .res 4          ; its IIRQ and IBRK (0.0314-0317)
+um_vec:         .res 6          ; its IIRQ, IBRK and INMI (0.0314-0319)
 um_vic:         .res 3          ; its $D020 $D021 $D070 (vic_sel)
 .endif
 
@@ -369,20 +369,23 @@ save_userland_state:
 ; CSE's in place (the stub knocked the I/O back to the VIC-IV
 ; personality before its trap: mem.md § stub_brk) — the CSE
 ; map into the KERNAL's map record, so a KERNAL far call (CBDOS's disk
-; calls) MAPs back to CSE, with the vectors IIRQ and IBRK the cold
-; start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ code
-; does not run under the CSE map; CSE's BRK entry), then the premise's
+; calls) MAPs back to CSE, with the vectors IIRQ, IBRK and INMI the
+; cold start's (vec_buf: the KERNAL's IRQ handler, so a program's IRQ
+; code does not run under the CSE map; CSE's BRK and NMI entries, so
+; RESTORE at the prompt reaches CSE), then the premise's
 ; $D030 before the kernel uses the interface ROM; the display's
 ; selection ($D020 $D021 $D070) into um_vic before the hygiene writes
 ; CSE's.  CSE's SYSFLAGS bits come with the hygiene.  At every break, and
 ; first in seed_bank_state (the cold start's).  Clobbers: A, X, Y.
 bank_state_swap:
-        ldx #3
-@k:     lda KMAP_REC,x
+        ldx #5                  ; the vectors 6 bytes, the record 4
+@k:     cpx #4
+        bcs @vec
+        lda KMAP_REC,x
         sta um_kmap,x
         lda kmap_cse_rec,x
         sta KMAP_REC,x
-        lda VEC_TABLE,x
+@vec:   lda VEC_TABLE,x
         sta um_vec,x
         lda vec_buf,x
         sta VEC_TABLE,x
@@ -893,7 +896,7 @@ SI_RUNS = 5
 si_kind: .byte LENS_RAM, LENS_RAM, LENS_IO, LENS_IO, LENS_IO
 si_hi:   .byte $01, $03, IO_FLAT_HI, IO_FLAT_HI, IO_FLAT_HI
 si_lo:   .byte $1C, $14, $20, $70, $30   ; 0.011C 0.0314 $D020 $D070 $D030
-si_n:    .byte 4, 4, 2, 1, 1
+si_n:    .byte 4, 6, 2, 1, 1
 si_img:  .byte <um_kmap, <um_vec, <um_vic, <(um_vic + 2), <BP_ABS(um_d030)
 si_imh:  .byte >um_kmap, >um_vec, >um_vic, >(um_vic + 2), >BP_ABS(um_d030)
 .segment "CODE"

@@ -1244,7 +1244,16 @@ user's page), the rest independent.
   **Cost (estimated):** 6510 and 6502 +12 B each; m65 unchanged.
   Needs U1.
 
-- [ ] **U3 — `INMI` travels with the bank state (m65).**
+- [x] ~~**U3 — `INMI` travels with the bank state (m65).**~~
+  **Done 2026-11-28.**  `um_vec` 6; both loops `ldx #5` with a
+  `cpx #4` / `bcs` guard round the 4-byte map record (the operator's
+  pick, Step 2: the plan's "0 code" missed that `um_kmap` shares the
+  loop); `si_n` 6.  **Measured:** m65 29 824 → 29 832 B (+8 code, +2
+  BSS); C64 unchanged.  Tests: test_m65_debugger.py
+  `test_a_programs_irq_and_nmi_vectors_are_swapped_out_while_cse_runs`
+  (the IRQ test widened) and the swapped-cells table `0314–0319`
+  (both failed before).
+  The item as planned:
   *Finding (code-confirmed):* `bank_state_swap` and `PLAT_TO_USER` swap
   `VEC_TABLE+0..3` only (IIRQ, IBRK; `um_vec: .res 4`, `ldx #3` in
   both loops); `INMI` (`VEC_TABLE+4`) stays the program's while CSE
@@ -1495,9 +1504,10 @@ marked.
 
 ### m65
 
-- [ ] **`INMI` is not swapped as `IIRQ` is** (S6's hazard for a
+- [x] ~~**`INMI` is not swapped as `IIRQ` is** (S6's hazard for a
   program's NMI handler in `$2000–$BFFF`; RESTORE alone at the prompt
-  runs CSE's bytes).  From the source, 2026-11-28.  Phase U, U3.
+  runs CSE's bytes).  From the source, 2026-11-28.~~  Phase U, U3:
+  fixed 2026-11-28 (§ Records › Fixed bugs).
 - [ ] **A missed `hyppo_get_mapping` goes undetected**: the I/O hidden
   by the program's `MAP` at a break leaves `um_map` stale and `c`
   installs it (the mechanism of b21c8dc's probe).  Phase U, U4.
@@ -1513,8 +1523,8 @@ marked.
 
 - [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
   test writes `$02–$7F` through a break and `c`~~ (U1, closed), ~~and no c64 NMI sweep
-  of the transitions~~ (U2, closed); no program with its own
-  `INMI` (U3); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
+  of the transitions~~ (U2, closed); ~~no program with its own
+  `INMI`~~ (U3, closed); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
   `1.0318`, the stub at `1.1FA4` — unverified: a Tier X probe during
   `l` in xmega65 decides whether it is fatal (then § 5.4 and disk.md
@@ -5963,6 +5973,17 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: `INMI` was not swapped as `IIRQ` is.**
+  `bank_state_swap` and `PLAT_TO_USER` swapped `0.0314–0317` only, so
+  a program's NMI handler in `$2000–$BFFF` ran CSE's bytes when RESTORE
+  was pressed at the prompt.  Now `IIRQ`, `IBRK` and `INMI` are the
+  program's while it runs and the cold start's while CSE has the
+  machine; `m 0318` shows the program's copy.  Docs:
+  userland_contract.md § 2 On m65, § 5.1, § 5.4; platform_layer.md;
+  debugger.md; repl.md; main.md; zp.md.  Test: test_m65_debugger.py
+  `test_a_programs_irq_and_nmi_vectors_are_swapped_out_while_cse_runs`.
+  Cost: m65 +8 B, BSS +2; C64 0.
 
 - [x] (fixed 2026-11-28) **c64: RUN/STOP+RESTORE during a zero-page
   swap corrupted CSE.**  `in_userland` read 0 from a handler's entry

@@ -820,39 +820,44 @@ def test_a_program_in_the_vic_ii_personality_breaks_into_cse(emu, keys):
     assert m[emu.cell("dbg_reason")] == DBG_RTS
 
 
-HANDLER = 0x3100                     # a program's IRQ handler, in its region
+HANDLER = 0x3100                     # a program's IRQ / NMI handler, in its region
 
 
-def iirq(emu):
-    return emu.memory[0x0314] | emu.memory[0x0315] << 8
+def vec(emu, k):
+    """The live vector at VEC_TABLE + k (0 IIRQ, 4 INMI)."""
+    return emu.memory[0x0314 + k] | emu.memory[0x0315 + k] << 8
 
 
-def test_a_programs_irq_vector_is_swapped_out_while_cse_runs(emu):
-    """userland_contract.md § 5.4: at a break IIRQ is the KERNAL's (the
-    table the cold start read, vec_buf), the program's comes back with
-    `c`; a fresh start gives the KERNAL's."""
+def test_a_programs_irq_and_nmi_vectors_are_swapped_out_while_cse_runs(emu):
+    """userland_contract.md § 5.4: at a break IIRQ and INMI are the cold
+    start's (the table it read, vec_buf: the KERNAL's IRQ handler, the
+    stub's NMI entry), the program's are its copy (um_vec) and come back
+    with `c`; a fresh start gives the cold start's."""
     ready(emu)
     m = emu.memory
-    kernals = word(emu, "vec_buf")
-    #   SEI · IIRQ := HANDLER · BRK · copy IIRQ to $1700 · RTS
-    user_code(emu, [0x78, 0xA9, HANDLER & 0xFF, 0x8D, 0x14, 0x03,
-                    0xA9, HANDLER >> 8, 0x8D, 0x15, 0x03, 0x00, 0x42,
-                    0xAD, 0x14, 0x03, 0x8D, 0x00, 0x17,
-                    0xAD, 0x15, 0x03, 0x8D, 0x01, 0x17, 0x60], at=CODE)
+    cse = [word(emu, "vec_buf"), m[emu.cell("vec_buf") + 4] | m[emu.cell("vec_buf") + 5] << 8]
+    copy_out = [0xAD, 0x14, 0x03, 0x8D, 0x00, 0x17, 0xAD, 0x15, 0x03, 0x8D, 0x01, 0x17,
+                0xAD, 0x18, 0x03, 0x8D, 0x02, 0x17, 0xAD, 0x19, 0x03, 0x8D, 0x03, 0x17, 0x60]
+    #   SEI · IIRQ := INMI := HANDLER · BRK · copy IIRQ, INMI to $1700 · RTS
+    user_code(emu, [0x78, 0xA9, HANDLER & 0xFF, 0x8D, 0x14, 0x03, 0x8D, 0x18, 0x03,
+                    0xA9, HANDLER >> 8, 0x8D, 0x15, 0x03, 0x8D, 0x19, 0x03,
+                    0x00, 0x42] + copy_out, at=CODE)
     run_user(emu, CODE)
     assert m[emu.cell("dbg_reason")] == DBG_BRK
-    assert iirq(emu) == kernals != HANDLER
+    assert [vec(emu, 0), vec(emu, 4)] == cse and HANDLER not in cse
+    um = emu.cell("um_vec")
+    assert m[um + 4] | m[um + 5] << 8 == HANDLER
     emu.write_word(emu.cell("brk_pc"), word(emu, "brk_pc") + 2)
     resume(emu)
     assert m[emu.cell("dbg_reason")] == DBG_RTS
-    assert m.read_flat(0x1700) | m.read_flat(0x1701) << 8 == HANDLER
-    assert iirq(emu) == kernals                    # the exit's break swapped it
-    #   a fresh start: copy IIRQ to $1700 · RTS
-    user_code(emu, [0xAD, 0x14, 0x03, 0x8D, 0x00, 0x17,
-                    0xAD, 0x15, 0x03, 0x8D, 0x01, 0x17, 0x60], at=CODE)
+    got = [m.read_flat(0x1700 + k) | m.read_flat(0x1701 + k) << 8 for k in (0, 2)]
+    assert got == [HANDLER, HANDLER]
+    assert [vec(emu, 0), vec(emu, 4)] == cse       # the exit's break swapped them
+    user_code(emu, copy_out, at=CODE)               # a fresh start
     emu.cpu.sp = 0x100 | STACK_TOP
     run_user(emu, CODE)
-    assert m.read_flat(0x1700) | m.read_flat(0x1701) << 8 == kernals
+    got = [m.read_flat(0x1700 + k) | m.read_flat(0x1701 + k) << 8 for k in (0, 2)]
+    assert got == cse
 
 
 SELECTION = (0xD020, 0xD021, 0xD070)    # border, background, palette banks
@@ -959,11 +964,11 @@ def test_a_fresh_start_installs_the_e_r_shows(session):
 SWAPPED = {                          # CPU address -> (its copy, the byte's index)
     0xD020: ("um_vic", 0), 0xD021: ("um_vic", 1), 0xD070: ("um_vic", 2),
     0xD030: ("um_d030", 0),
-    **{0x0314 + k: ("um_vec", k) for k in range(4)},
+    **{0x0314 + k: ("um_vec", k) for k in range(6)},
     **{0x011C + k: ("um_kmap", k) for k in range(4)},
 }
 NEIGHBOURS = (0xD01F, 0xD022, 0xD06F, 0xD071, 0xD02F, 0xD031,
-              0x0313, 0x0318, 0x011B, 0x0120)
+              0x0313, 0x031A, 0x011B, 0x0120)
 
 
 def cpu_peek(emu, addr):

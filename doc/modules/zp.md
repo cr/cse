@@ -180,7 +180,7 @@ stub (`$A8`).  In order:
     `stop_cooldown`, `main_key`, `run_user_pending`) are zp.s's BSS
     beside `cur_project_name` and `vec_buf` (56 bytes: the KERNAL's
     vector table as `setup_interrupts` reads it through `VECTOR`;
-    debugger.s's `bank_state_swap` puts its `IIRQ` and `IBRK` in place
+    debugger.s's `bank_state_swap` puts its `IIRQ`, `IBRK` and `INMI` in place
     at every break), imported with `.import`
     (`_asm_saved_sp` by asm_line and asm_err; `ed_prompt` and
     `ed_quote` by editor and main; `fk_chain` by main, log and repl;

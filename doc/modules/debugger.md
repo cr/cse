@@ -99,8 +99,9 @@ its Hypervisor trap ([mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi))
 its m65 tail, `bank_state_swap`, captures the KERNAL's map record
 `0.011C–011F` (`um_kmap`) and writes the CSE map into it, then
 `$D030` (`um_d030`, the premise's `$64` in its place), the
-vectors `IIRQ` and `IBRK` (`um_vec`, the cold start's from `vec_buf`
-in their place: the KERNAL's IRQ handler, CSE's BRK entry), the
+vectors `IIRQ`, `IBRK` and `INMI` (`um_vec`, the cold start's from
+`vec_buf` in their place: the KERNAL's IRQ handler, CSE's BRK and NMI
+entries), the
 display's selection — `$D020`, `$D021`, `$D070` (`um_vic`) — before
 the hygiene's `vic_reset` and `theme_apply` write CSE's, and the
 program's `SYSFLAGS` (`um_sysflags`)
@@ -138,7 +139,7 @@ start it begins: the bank of a flat start address, 0 for a CPU one
 `um_kmap` the user map, `um_sysflags` 0 — and, when `run_bank` ≠ 0,
 the far start's `MAP` X in `um_map` and `um_kmap` (§ return_to_userland).
 `um_vec` and `um_vic` keep what `bank_state_swap` captured: the
-KERNAL's `IIRQ` (CSE has the machine), the screen's border and
+cold start's vectors (CSE has the machine), the screen's border and
 background (CSE's theme) and `$D070` = `$FF` (every return's
 `vic_reset`) — what `RUN` would leave.
 **Clobbers:** A, X, Y (and what the KERNAL's `SYSFLAGS` call clobbers)
@@ -170,8 +171,8 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, and
    stub_user`, which installs the user's map and restores them;
    before it, inside its `MAP` hold, `$D030`, the border, the
    background and `$D070` (`um_vic`), the CPU port, the
-   KERNAL's map record (`um_kmap`) and `IIRQ` and `IBRK` (`um_vec`)
-   are the user's again — the vectors inside the hold, so no IRQ finds
+   KERNAL's map record (`um_kmap`) and `IIRQ`, `IBRK` and `INMI`
+   (`um_vec`) are the user's again — the vectors inside the hold, so no IRQ finds
    the program's handler under CSE's map — and `E` is cleared (`cle`)
    when `reg_p`'s bit 5 is (`RTI` does not load it; CSE runs with it
    set)
@@ -236,7 +237,7 @@ and `cse_brk_handler` (each chained step).
 `far_user` / `far_user_w` (its `lens_kind`).
 **Out:** C=1 when it addresses a cell the bank state swaps — the
 pointer then addresses that cell's copy: `$D020`, `$D021`, `$D070`
-(`um_vic`) and `$D030` (`um_d030`) under `LENS_IO`; `0.0314–0317`
+(`um_vic`) and `$D030` (`um_d030`) under `LENS_IO`; `0.0314–0319`
 (`um_vec`) and `0.011C–011F` (`um_kmap`) under `LENS_RAM`; else C=0
 and the pointer as it was.
 **Clobbers:** A, Y.
@@ -261,7 +262,7 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes; 24 on m65):** the m65 adds `um_kmap`,
+**State** — **BSS (11 bytes; 26 on m65):** the m65 adds `um_kmap`,
 `um_sysflags`, `um_vic`, `um_vec` and `run_bank`.
 
 | Variable | Size | Exported | Purpose |
@@ -276,7 +277,7 @@ Callers: as `step_next_pc`.
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
 | `um_vic` | 3 (m65 only) | no (debug labels: tests) | the program's `$D020`, `$D021`, `$D070`, captured with the bank state |
-| `um_vec` | 4 (m65 only) | no (debug labels: tests) | the program's `IIRQ` and `IBRK` (`0.0314–0317`), captured with the bank state |
+| `um_vec` | 6 (m65 only) | no (debug labels: tests) | the program's `IIRQ`, `IBRK` and `INMI` (`0.0314–0319`), captured with the bank state |
 | `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
 
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`

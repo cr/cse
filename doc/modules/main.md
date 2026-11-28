@@ -96,8 +96,9 @@ VECTOR` into the data window, `IBRK` (offset 2) → `stub_brk`, `INMI`
 the stub's targets in CSE's base page, `stub_brk_target` →
 `cse_brk_handler`, `stub_nmi_target` → `cse_nmi_handler`.  `IIRQ`
 untouched; no RAM shadows (the KERNAL is mapped in every map).  The
-table stays in `vec_buf` (zp.s's BSS): its `IIRQ` is the KERNAL's
-handler, which every break puts in place of the program's
+table stays in `vec_buf` (zp.s's BSS): its `IIRQ` (the KERNAL's
+handler), `IBRK` and `INMI` (the stub's entries) are what every break
+puts in place of the program's
 ([debugger.md § save_userland_state](debugger.md#save_userland_state)).
 **Clobbers:** A, X, Y ([platform_layer.md § Vectors](../platform_layer.md#vectors)).
 

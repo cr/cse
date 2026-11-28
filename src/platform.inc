@@ -379,13 +379,15 @@ LINE_MAX        = 79                ; a source line's length (D-P2-5): 80 column
         sta a:CPU_DDR
         lda userland_zp_buf + CPU_PORT
         sta a:CPU_PORT
-        ldx #3                      ; the KERNAL's map record and IIRQ,
-:       lda um_kmap,x               ;   IBRK: the program's (held: a
-        sta KMAP_REC,x              ;   kernel NMI would refresh the
-        lda um_vec,x                ;   record under it, an IRQ would
-        sta VEC_TABLE,x             ;   find the program's handler
-        dex                         ;   under the CSE map)
-        bpl :-
+        ldx #5                      ; the KERNAL's map record (4) and
+:       cpx #4                      ;   IIRQ, IBRK, INMI (6): the
+        bcs :+                      ;   program's (held: a kernel NMI
+        lda um_kmap,x               ;   would refresh the record under
+        sta KMAP_REC,x              ;   it, an IRQ or NMI would find
+:       lda um_vec,x                ;   the program's handler under
+        sta VEC_TABLE,x             ;   the CSE map)
+        dex
+        bpl :--
         lda reg_a
         pha
         lda reg_x
