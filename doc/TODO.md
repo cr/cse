@@ -1172,18 +1172,22 @@ marked.
   (`ffd.3020`, `0.0314`) keep reading the live cells.  Cost not
   estimated (~40–60 B).  From the source, not probed (2026-11-28).
   Own CDD cycle.
-- [ ] **The break's mapping call may precede the VIC-IV knock.**
+- [ ] **The break's mapping call precedes the VIC-IV knock.**
   `stub_brk` (mem.s) writes `HYPPO_GET_MAPPING` to `$D640` before
-  `bank_state_swap` knocks the I/O back to the VIC-IV personality; if
-  the hypervisor trap is only taken in the MEGA65 personality (in the
-  VIC-II's `$D640` is a SID mirror), a program that breaks in the
-  VIC-II or VIC-III personality leaves `um_map` the last break's, and
-  `c` resumes under the wrong map.  S5's Tier X test checks the prompt
-  only, not `um_map`.  A fix: the knock in the stub, before the trap
-  (+10 B in `STUB`, −10 B in `bank_state_swap`).  From the source and
-  the book's description of the trap, not probed (2026-11-28): a Tier
-  X probe of `um_map` after a VIC-II-personality break decides it.
-  Own CDD cycle.
+  `bank_state_swap` knocks the I/O back to the VIC-IV personality, and
+  the trap is only taken in the MEGA65 personality: a program that
+  breaks in the VIC-II or VIC-III personality leaves `um_map` as it
+  was (the last break's, or the fresh start's seed), so `c` resumes
+  under that map instead of the program's.  S5's Tier X test checks
+  the prompt only, not `um_map`.  **Probed 2026-11-28** (xmega65, the
+  newest ROM's snapshot): a program fills `um_map` (0.1F00–1F05) with
+  `$EE`, then BRKs — in the VIC-IV personality `um_map` reads
+  `e0 00 83 00 00 00` (the user map), after `$D02F` = 0 (VIC-II) or
+  `$A5 $96` (VIC-III) it stays `ee ee ee ee ee ee`; each reached the
+  prompt with `dbg_reason` = DBG_BRK.  A fix: the knock in the stub,
+  after the premise's port (I/O in) and before the trap (+10 B in
+  `STUB`, −10 B in `bank_state_swap`, which the NMI path shares).
+  Test: that probe, as a Tier X scenario on `machine`.  Own CDD cycle.
 
 ### Both platforms
 
