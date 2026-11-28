@@ -126,7 +126,7 @@ compared before each store).  On c64 CSE's ZP is full (`__ZP_LAST__`
 reads (`far_user`) or writes (`far_user_w`) that address — for an I/O
 page byte 1 rewritten to the register window's offset (`$3x`);
 `lens_kind` (BSS) = `LENS_RAM` 0, `LENS_MAPPED` 1, `LENS_ROM` 2,
-`LENS_IO` 3 for the address's 4 K page ([platform_layer.md § Far
+`LENS_IO` 3 for the address's 4 K page (the constants platform.inc's, which debugger.md's `swap_image` reads too; [platform_layer.md § Far
 memory](../platform_layer.md#far-memory)).
 **Clobbers:** nothing — A, X, Y and P preserved.
 

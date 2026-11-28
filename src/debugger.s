@@ -64,6 +64,9 @@
 .else
         .import reg_z, reg_b, stub_user, vec_buf
         .importzp userland_zp_buf, um_map, um_d030
+        .importzp lens_ptr                  ; zp.s (the CPU lens)
+        .import lens_kind                   ; mem.s (far_user's)
+        .export swap_image
 .endif
         .importzp in_userland     ; zp.s
         .importzp dbg_reason      ; zp.s
@@ -860,8 +863,70 @@ peek_user:
         tay
         lda BP_ABS(userland_zp_buf),y
         rts
-@live:  FAR_LDA rp_ptr
+@live:
+.ifdef PLATFORM_M65
+        ldx #3                  ; a copy: the step goes on from rp_ptr
+:       lda rp_ptr,x
+        sta lens_ptr,x
+        dex
+        bpl :-
+        ldx #lens_ptr
+        jsr swap_image          ; a swapped cell: the program's copy
+        ldy #0
+        FAR_LDA lens_ptr
         rts
+.else
+        FAR_LDA rp_ptr
+        rts
+.endif
+
+.ifdef PLATFORM_M65
+; ── swap_image (m65) ────────────────────────────────────────────────
+; The far pointer at X, translated by far_user / far_user_w (its
+; lens_kind): C=1 when it addresses a cell the bank state swaps — the
+; pointer then addresses that cell's copy, which a break captured and
+; the resume installs; else C=0, the pointer as it was (debugger.md
+; § swap_image).  Clobbers: A, Y.
+.segment "RODATA"
+SI_RUNS = 5
+si_kind: .byte LENS_RAM, LENS_RAM, LENS_IO, LENS_IO, LENS_IO
+si_hi:   .byte $01, $03, IO_FLAT_HI, IO_FLAT_HI, IO_FLAT_HI
+si_lo:   .byte $1C, $14, $20, $70, $30   ; 0.011C 0.0314 $D020 $D070 $D030
+si_n:    .byte 4, 4, 2, 1, 1
+si_img:  .byte <um_kmap, <um_vec, <um_vic, <(um_vic + 2), <BP_ABS(um_d030)
+si_imh:  .byte >um_kmap, >um_vec, >um_vic, >(um_vic + 2), >BP_ABS(um_d030)
+.segment "CODE"
+swap_image:
+        ldy #SI_RUNS - 1
+@r:     lda lens_kind
+        cmp si_kind,y
+        bne @n
+        lda 1,x
+        cmp si_hi,y
+        bne @n
+        lda 0,x
+        sec
+        sbc si_lo,y
+        cmp si_n,y
+        bcs @n                  ; not in the run
+        adc si_img,y            ; C=0: the copy's byte
+        sta 0,x
+        lda si_imh,y
+        adc #0
+        sta 1,x
+        cmp #$20                ; below $2000: the base page's, bank 0;
+        lda #0                  ;   else CSE's data, BANK_CSE
+        sta 3,x
+        bcc :+
+        lda #BANK_CSE
+:       sta 2,x
+        sec
+        rts
+@n:     dey
+        bpl @r
+        clc
+        rts
+.endif
 
 ; ── arm_step_bp ─────────────────────────────────────────────────────
 ; Install step_next_lo / step_next_hi into the two step_bp slots.

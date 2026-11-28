@@ -1155,23 +1155,7 @@ marked.
 
 ### m65
 
-- [ ] **The monitor shows and edits CSE's copy of the swapped cells.**
-  A CPU address reads "what the program's CPU sees" (repl.md § Banks),
-  and the lens redirects `$00`/`$01` to `userland_zp_buf`, but not the
-  other cells the bank state swaps: at a break `m` shows CSE's
-  `$D020`, `$D021`, `$D070` (the theme, `$FF`; the program's are in
-  `um_vic`), `$D030` (`$64`; `um_d030`), `$0314–$0317` (the cold
-  start's `IIRQ`, `IBRK`; `um_vec`) and `$011C–$011F` (CSE's map
-  record; `um_kmap`), and a `>` or `.` write there is lost when the
-  resume installs the image over it.  S6 and S7 made `$0314` and
-  `$D020`/`$D021`/`$D070` so (an IRQ vector set at a break no longer
-  takes); `$D030` (only `M … d030:` edits the program's) and the map
-  record predate Phase S.  A fix: `lens_peek` / `lens_poke` redirect
-  those CPU addresses to their image, as `lens_at_y` does `$00`/`$01`
-  (the I/O ones only where the lens gives `LENS_IO`); flat addresses
-  (`ffd.3020`, `0.0314`) keep reading the live cells.  Cost not
-  estimated (~40–60 B).  From the source, not probed (2026-11-28).
-  Own CDD cycle.
+(None open.)
 
 ### Both platforms
 
@@ -5607,6 +5591,30 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: the monitor showed and edited CSE's
+  copy of the swapped cells.**  A CPU address reads "what the
+  program's CPU sees" (repl.md § Banks), but at a break `m` showed
+  CSE's `$D020`, `$D021`, `$D070`, `$D030`, `$0314–$0317` and
+  `$011C–$011F`, an edit there was lost when the resume installed the
+  program's copy, and `t` over `JMP ($0314)` stopped at CSE's IRQ
+  handler.  S6 and S7 made `$0314` and the display's selection so;
+  `$D030` and the map record predated Phase S.  Now `swap_image`
+  (debugger.md § swap_image: five runs, the I/O ones under `LENS_IO`,
+  the RAM ones under `LENS_RAM`) turns a translated pointer at a
+  swapped cell into one at its copy; `lens_peek`, `lens_poke` (a copy
+  write past the banks guard) and `peek_user` call it.  Flat addresses
+  keep the live cells; `d`, the assembler and `l` / `s` stay live
+  (repl.md § Banks, *The swapped cells*).  The lens kinds moved to
+  platform.inc.  Docs: repl.md (§ Banks, the commands' table, § User-ZP
+  view), debugger.md (§ swap_image, § step_next_pc),
+  userland_contract.md § 2 On m65, mem.md.  Tests: test_m65_debugger.py
+  `test_the_monitor_reads_the_programs_copy_of_each_swapped_cell`,
+  `test_a_step_over_jmp_indirect_takes_the_programs_vector` and
+  `test_an_edit_of_a_swapped_cell_is_what_the_program_gets_back`
+  (each failed before: the live `$A0`, `$3100`, `m d020` showing
+  `0f`).  Cost line: m65 29 707 → 29 824 B (+117; estimate ~115), in
+  block 117; BSS and base page 0; C64 unchanged.
 
 - [x] (fixed 2026-11-28) **m65: the break's mapping call preceded the
   VIC-IV knock.**  `stub_brk` (mem.s) asked the Hypervisor for the

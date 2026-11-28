@@ -12,7 +12,7 @@
 | [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
 | [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one each in the VIC-III and VIC-II personality, its map in `um_map`) |
 | [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection, the stack's page and `E`), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection, the stack's page and `E`), the swapped cells as `m` and the step see them (`swap_image`), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
 
 Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the banks session, the newest ROM: a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's.
 
@@ -218,8 +218,28 @@ The table is § Next-PC.  It reads the instruction and its vectors
 at user addresses: `rp_ptr` and `rp_ptr2` are set with `FAR_USER`
 ([platform_layer.md § Far memory](../platform_layer.md#far-memory)),
 a vector in base page 0 through `peek_user` (the image on c64, base
-page 0 itself on m65).  Callers: `repl.s::cmd_step` (first step)
+page 0 itself on m65); on m65 a vector at a swapped cell (`JMP
+($0314)`) through `swap_image`: the program's, which the resume
+installs, not CSE's.  Callers: `repl.s::cmd_step` (first step)
 and `cse_brk_handler` (each chained step).
+
+### swap_image (m65)
+**In:** X = a far pointer's base-page offset, translated by
+`far_user` / `far_user_w` (its `lens_kind`).
+**Out:** C=1 when it addresses a cell the bank state swaps — the
+pointer then addresses that cell's copy: `$D020`, `$D021`, `$D070`
+(`um_vic`) and `$D030` (`um_d030`) under `LENS_IO`; `0.0314–0317`
+(`um_vec`) and `0.011C–011F` (`um_kmap`) under `LENS_RAM`; else C=0
+and the pointer as it was.
+**Clobbers:** A, Y.
+
+The copies are this module's (`um_d030` in CSE's base page): the
+REPL's CPU lens ([repl.md § Banks](repl.md#banks-m65), *The swapped
+cells*) and `peek_user` read and write through it, so a break's
+`m` shows the value the program had and an edit there is the value
+the resume installs.  `$00` / `$01` are the lens's own redirect
+(`userland_zp_buf`).  A table of five runs (RODATA, 30 bytes): the
+offset, the length, the lens kind, the copy.
 
 ### arm_step_bp
 **In:** `step_next_lo`, `step_next_hi`

@@ -250,6 +250,11 @@ BANK_IROM       = 2                 ; $C000-$CFFF: the interface ROM, 2.C000
 BANK_IO         = $FD               ; $D000-$DFFF: FFD.3000, the MEGA65
 MB_IO           = $0F               ;   personality's I/O registers
 IO_FLAT_HI      = $30               ;   at offset $3000-$3FFF
+; far_user's lens_kind: what the program's CPU sees at a 4 K page
+LENS_RAM        = 0
+LENS_MAPPED     = 1
+LENS_ROM        = 2
+LENS_IO         = 3
 
 ; ── The two maps: MAP's A X (MAPLO) and Y Z (MAPHI) ──────────────────
 MAP_CSE_A       = $00               ; $2000-$BFFF -> 3.2000, KERNAL 3.E000

@@ -951,3 +951,97 @@ def test_a_fresh_start_installs_the_e_r_shows(session):
     assert s.v("dbg_reason") == DBG_RTS
     assert s.peek(0x1700)[0] & E_FLAG == 0
     assert s.e.cpu.p & E_FLAG
+
+
+# ── the swapped cells as the monitor and the step see them ─────────
+# (repl.md § Banks, *The swapped cells*; debugger.md § swap_image)
+
+SWAPPED = {                          # CPU address -> (its copy, the byte's index)
+    0xD020: ("um_vic", 0), 0xD021: ("um_vic", 1), 0xD070: ("um_vic", 2),
+    0xD030: ("um_d030", 0),
+    **{0x0314 + k: ("um_vec", k) for k in range(4)},
+    **{0x011C + k: ("um_kmap", k) for k in range(4)},
+}
+NEIGHBOURS = (0xD01F, 0xD022, 0xD06F, 0xD071, 0xD02F, 0xD031,
+              0x0313, 0x0318, 0x011B, 0x0120)
+
+
+def cpu_peek(emu, addr):
+    m = emu.memory
+    m[emu.cell("rp_flat")] = 0
+    emu.write_word(emu.cell("rp_addr"), addr)
+    emu.jsr(emu.sym("zp_peek"), y=0, b=CSE_BP)
+    return emu.a
+
+
+def flat_peek(emu, offset, bank, mb):
+    emu.memory[emu.cell("rp_flat")] = 0x80
+    set_far(emu, "rp_ptr2", offset, bank, mb)
+    emu.jsr(emu.sym("zp_peek"), y=0, b=CSE_BP)
+    return emu.a
+
+
+def test_the_monitor_reads_the_programs_copy_of_each_swapped_cell(emu):
+    """In CPU space zp_peek (m, `.`, h, T) reads the copy of each of the
+    13 swapped cells, a neighbour and a flat address the live cell."""
+    ready(emu)
+    seed_premise_bank_state(emu)
+    m = emu.memory
+    copies = {addr: 0x40 + k for k, addr in enumerate(SWAPPED)}
+    for addr, (name, k) in SWAPPED.items():
+        m[emu.cell(name) + k] = copies[addr]
+        if addr >= 0xD000:
+            if addr != 0xD030:                     # $D030 stays the premise's
+                m[addr] = 0x01
+        else:
+            m.write_flat(addr, 0xA0)
+    for addr in NEIGHBOURS:
+        if addr < 0xD000:
+            m.write_flat(addr, 0xB5)
+    got = {addr: cpu_peek(emu, addr) for addr in SWAPPED}
+    assert got == copies
+    for addr in NEIGHBOURS:
+        live = m[addr] if addr >= 0xD000 else m.read_flat(addr)
+        assert cpu_peek(emu, addr) == live, f"${addr:04X}"
+    assert flat_peek(emu, 0x0314, 0, 0) == 0xA0    # 0.0314: CSE's, live
+    assert flat_peek(emu, 0x3020, 0xFD, 0x0F) == 0x01   # ffd.3020
+
+
+def test_a_step_over_jmp_indirect_takes_the_programs_vector(emu):
+    """debugger.md § step_next_pc: JMP ($0314) at a break goes where the
+    program's IIRQ points, not CSE's (the cold start's)."""
+    ready(emu)
+    seed_premise_bank_state(emu)
+    m = emu.memory
+    vec = emu.cell("um_vec")
+    m[vec], m[vec + 1] = 0x56, 0x34
+    m.write_flat(0x0314, 0x00)
+    m.write_flat(0x0315, 0x31)
+    assert next_pc(emu, [0x6C, 0x14, 0x03]) == (0x3456, 0)
+
+
+def test_an_edit_of_a_swapped_cell_is_what_the_program_gets_back(session):
+    """repl.md § Banks, *The swapped cells*: at a break `m d020` shows
+    the program's border, an edit of $D020 and $0314 lands in the copies
+    (the live cells keep CSE's) and `c` gives the program the edit."""
+    s = session
+    #   $D020 := 5 · SEI · IIRQ := $3200 · BRK · then $D020, $0314, $0315
+    #   to $1700-$1702 · RTS
+    s.poke(USER, [0xA9, 0x05, 0x8D, 0x20, 0xD0, 0x78,
+                  0xA9, 0x00, 0x8D, 0x14, 0x03, 0xA9, 0x32, 0x8D, 0x15, 0x03,
+                  0x00, 0x42,
+                  0xAD, 0x20, 0xD0, 0x8D, 0x00, 0x17,
+                  0xAD, 0x14, 0x03, 0x8D, 0x01, 0x17,
+                  0xAD, 0x15, 0x03, 0x8D, 0x02, 0x17, 0x60])
+    s.type(f"j ${USER:04x}")
+    assert s.v("dbg_reason") == DBG_BRK
+    s.type("m d020")
+    k, row = s.find(r"^d020:m ")
+    assert row.startswith("d020:m 05 "), row
+    border, iirq = s.e.memory[0xD020], s.peek(0x0314, 2)
+    s.line("d020:m 0b")
+    s.line("0314:m 00 33")
+    assert (s.e.memory[0xD020], s.peek(0x0314, 2)) == (border, iirq)
+    s.type("c")
+    assert s.v("dbg_reason") == DBG_RTS
+    assert s.peek(0x1700, 3) == [0x0B, 0x00, 0x33]

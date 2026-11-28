@@ -197,10 +197,6 @@ cse_zp_end:
 ; ═════════════════════════════════════════════════════════════
         .export far_user, far_user_w, lens_kind
         .importzp um_map, um_d030, userland_zp_buf
-LENS_RAM    = 0
-LENS_MAPPED = 1
-LENS_ROM    = 2
-LENS_IO     = 3
 .segment "BSS"
 lens_kind:      .res 1
 fu_w:           .res 1          ; $80: the write lens

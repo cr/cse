@@ -150,6 +150,7 @@ ERR_RANGE = 7                   ; expr.s's rc 7
         .import cse_start, cse_end
 .ifdef PLATFORM_M65
         .import far_user, far_user_w, far_write_ok, lens_kind ; mem.s
+        .import swap_image                      ; debugger.s (the swapped cells)
         .import run_bank, seed_bank_state       ; debugger.s (far starts)
         .importzp lens_ptr, um_map, um_d030     ; zp.s (the CPU lens)
 .endif
@@ -560,6 +561,7 @@ lens_peek:
 @far:   ldx #lens_ptr
         jsr far_user
         sty rp_tmp
+        jsr swap_image          ; a swapped cell: the program's copy
         ldy #0
         FAR_LDA lens_ptr
         ldy rp_tmp
@@ -577,14 +579,19 @@ lens_poke:
         rts
 @far:   ldx #lens_ptr
         jsr far_user_w
-        jsr far_write_ok
-        pla
-        bcs @r
         sty rp_tmp
+        jsr swap_image          ; a swapped cell: its copy, CSE's data,
+        bcs @w                  ;   past the banks guard
+        jsr far_write_ok
+        bcs @no
+@w:     pla
         ldy #0
         FAR_STA lens_ptr
         ldy rp_tmp
-@r:     rts
+        rts
+@no:    pla
+        ldy rp_tmp
+        rts
 
 ; lens_at_y — lens_ptr := rp_addr + Y (16-bit, untranslated); C=1
 ; when that is the port ($00/$01: X = its index), else C=0.  Preserves Y.

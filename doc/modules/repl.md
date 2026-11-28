@@ -646,9 +646,10 @@ page 0 and `ZP_SAVE_LO` = 0 (the lower-bound test is elided); the
 of base page 0, which CSE never writes
 ([platform_layer.md § Base page](../platform_layer.md#base-page)).
 The same routines serve both platforms: `m 00` and `m 01` show and
-edit the user's port in `userland_zp_buf`, and every other address is
-read and written live through `rp_ptr2` / `rp_ptr` set with
-`FAR_USER`.  `zp_stage_prep`'s pointer to `zp_stage_buf` carries
+edit the user's port in `userland_zp_buf`, the cells the bank state
+swaps their copies ([§ Banks](#banks-m65), *The swapped cells*), and
+every other address is read and written live through `rp_ptr2` /
+`rp_ptr` set with `FAR_USER`.  `zp_stage_prep`'s pointer to `zp_stage_buf` carries
 `BANK_CSE`.
 
 ### Line format and address handling
@@ -1247,12 +1248,26 @@ flat address in lower case with the fewest digits before the dot.
 
 | Command | CPU space | Flat space |
 |---|---|---|
-| `m` (dump, edit), `.` (poke) | the bytes the program would read and write there; at `$00` / `$01` the program's port ([§ User-ZP view](#user-zp-view)) | the physical bytes; `0.0000` / `0.0001` are the RAM beneath the port |
-| `.` (assemble) | at the address | the bytes go to the flat address; the instruction's own address — a branch's base, `*` — is the low word, the address the code has when its bank is started ([§ Far starts](#far-starts)) |
-| `d` | through the bank state | the physical bytes; a branch target is shown in the low word |
+| `m` (dump, edit), `.` (poke) | the bytes the program would read and write there; at `$00` / `$01` the program's port ([§ User-ZP view](#user-zp-view)), at the other cells the bank state swaps the program's copy (*The swapped cells*, below) | the physical bytes; `0.0000` / `0.0001` are the RAM beneath the port, the swapped cells CSE's while it has the machine |
+| `.` (assemble) | at the address (over a swapped cell, the live cell: the resume writes the program's copy over it) | the bytes go to the flat address; the instruction's own address — a branch's base, `*` — is the low word, the address the code has when its bank is started ([§ Far starts](#far-starts)) |
+| `d` | through the bank state (a swapped cell live, CSE's: `d` reads code, the swapped cells are data) | the physical bytes; a branch target is shown in the low word |
 | `+`, `-`, and a row's advance | wraps from `$FFFF` to `$0000`; the translation is made again at every 4 K page edge | carries into the next bank (`4.ffff` → `5.0000`); the flat space wraps at 28 bits (`0fff.ffff` → `0.0000`, and back) |
 | `j`, `g`, `t`, `o` | start or continue the program at the address, in its map | a far start ([§ Far starts](#far-starts)) |
 | `b` | a breakpoint at the byte the address resolves to now | a breakpoint at that byte ([breakpoints.md](breakpoints.md)) |
+
+**The swapped cells.**  While CSE has the machine a break's bank
+state holds the program's copy of the cells CSE needs for itself
+([debugger.md § save_userland_state](debugger.md#save_userland_state)),
+and the live cells hold CSE's.  In CPU space `m`, `.` (poke), `h`,
+`f` and `T` read and write the copy — the value the program had, the
+value the next resume installs — through `swap_image`
+([debugger.md § swap_image](debugger.md#swap_image-m65)), where the
+translation reaches the cell: `$D020`, `$D021`, `$D030` and `$D070`
+where the program's port shows the I/O (`LENS_IO`); `0314–0317`
+(`IIRQ`, `IBRK`) and `011C–011F` (the KERNAL's map record) where it
+shows bank 0's RAM (`LENS_RAM`).  A flat address reads the live cell
+(`ffd.3020`, `0.0314`: CSE's theme and vectors).  `d`, the assembler
+and `l` / `s` reach the live cells.
 
 **A write into CSE's or the KERNAL's banks is refused.**  `m`, `.`
 and the assembler do not write a byte whose flat address is in

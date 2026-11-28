@@ -178,7 +178,10 @@ The four tiers, for a program run under CSE on the MEGA65
   meanwhile); the **IRQ vector** `IIRQ` (`$0314`), likewise: while CSE
   has the machine the KERNAL's own IRQ handler is in place, so a
   program's IRQ code does not run behind the debugger's back, and the
-  resume puts the program's back; base page 0 entirely, wherever `B` points — CSE never
+  resume puts the program's back; while CSE has the machine `m` shows
+  and edits the program's copy of each of these cells, and `t` / `o`
+  follow its vectors (repl.md § Banks, *The swapped cells*);
+  base page 0 entirely, wherever `B` points — CSE never
   writes it, so there is no image to swap (the port aside); the user's
   stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the
   program region, bank 1 above the DOS buffers, banks 4 and 5, the
