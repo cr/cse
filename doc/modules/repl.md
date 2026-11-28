@@ -164,7 +164,9 @@ state), on both the three SID voice control registers
 `$D440`, `$D460` above); then `vic_reset`, `restore_colors` (m65:
 `theme_apply`, the theme without refilling the colour RAM, so the rows
 on the screen keep their highlighting — screen.md), `stop_cooldown` =
-1 after an NMI break, `kernal_screen_reset`, then `io_sync`.
+1 after an NMI break (`dbg_reason` = `DBG_NMI`; on m65 a break that
+ends the session arms it itself, main.md § cse_brk_handler),
+`kernal_screen_reset`, then `io_sync`.
 **Clobbers:** A, X, Y.
 
 **State** (BSS, read by main.s):

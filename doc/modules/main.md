@@ -140,7 +140,10 @@ stub's miss marker, [mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi))
 means the program's `MAP` hid the I/O and `hyppo_get_mapping` did not
 run, so the bank state is not the program's: the session ends the same
 way with `;!map`, after a VIC-IV knock under the CSE map (the stub's
-missed too).  Neither end reads the frame: `r` shows the previous
+missed too).  Both ends arm `stop_cooldown` themselves (after
+`end_debug_body` zeroed it): the hygiene arms it only for `DBG_NMI`,
+which an ended session never stores, and a RUN/STOP still held from
+the break must not open the editor.  Neither end reads the frame: `r` shows the previous
 break's registers, and `um_map` and the port image keep the aborted
 capture until the next fresh start seeds them
 ([userland_contract.md § 4](../userland_contract.md#4-stack-contract)).  The same sequence

@@ -1041,6 +1041,24 @@ def test_a_break_outside_page_1_ends_the_session(session):
     assert s.e.cpu.sph == 0x01 and s.e.cpu.p & E_FLAG
 
 
+def test_an_nmi_that_ends_the_session_arms_the_stop_cooldown(session):
+    """main.md § cse_brk_handler (the end path): RUN/STOP+RESTORE from a
+    stack outside page 1 ends the session with `;!stk 0` and arms
+    stop_cooldown, so main_loop swallows the STOP still held (the
+    hygiene's arming needs DBG_NMI, which the end path never stores)."""
+    s, e = session, session.e
+    #   LDY #$17 · TYS · LDX #$01 · TXS · CLE · JMP *  (a 16-bit stack at $1701)
+    s.poke(USER, [0xA0, 0x17, TYS, 0xA2, 0x01, 0x9A, CLE, 0x4C, 0x07, 0x30])
+    s.start(f"j ${USER:04x}")
+    e.run_steps(20_000)
+    e.press_stop()
+    e.press_restore()
+    e.run_steps(3000)
+    assert s.find(r";!stk 0\b") and s.v("dbg_reason") == 0
+    assert s.v("stop_cooldown") == 1
+    e.release_stop()
+
+
 def test_a_break_under_a_map_that_hides_the_io_ends_the_session(session):
     """userland_contract.md § 5.4: a break while the program's MAP covers
     block 6 ($C000-$DFFF, hiding the I/O; here with the VIC-II

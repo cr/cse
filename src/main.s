@@ -1215,6 +1215,9 @@ take_break:
         pha                     ; the row
         jsr bank_state_swap     ; CSE's map record, $D030, vectors
         jsr end_debug_body      ; the session is over
+        inc stop_cooldown       ; (0 from end_debug_body) the STOP still
+                                ;   held is not a new press: the hygiene's
+                                ;   arming needs DBG_NMI, never stored here
         jsr hygiene_after_userland
         pla
         ldx #>str_map_warn

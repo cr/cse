@@ -1753,7 +1753,15 @@ interrupt-handler vocabulary.
   program's after the break and after `c`.  **Cost (estimated):** 6510
   and 6502 +3 B (the reload); m65 +3 B (shares `unpatch_all`).
 
-- [ ] **V6 — the cooldown after an NMI that ends the session (m65).**
+- [x] ~~**V6 — the cooldown after an NMI that ends the session (m65).**~~
+  **Done 2026-11-28.**  `inc stop_cooldown` after `end_debug_body` in
+  the end path.  **Measured:** m65 29 880 → 29 883 B (+3, as
+  estimated).  Test: test_m65_debugger.py
+  `test_an_nmi_that_ends_the_session_arms_the_stop_cooldown` (0 before);
+  the symptom (the held STOP opening the editor) is not automatable —
+  xemu's monitor cannot hold a matrix key, and M65Emu does not scan
+  the keyboard — so it rests on `main_loop`'s code (main.md § Keyboard).
+  The item as planned:
   *Finding (moderate; the mechanism confirmed, the symptom needs Tier
   X — M65Emu does not scan the keyboard):* `take_break`'s end path
   (`;!stk 0`, `;!map`) runs `end_debug_body` (which zeroes
@@ -1987,9 +1995,10 @@ marked.
   Reproduced in M65Emu 2026-11-28.~~  Phase V, V3: fixed 2026-11-28
   (§ Records › Fixed bugs); the stub's capture before its `MAP` stays
   a documented limit (userland_contract.md § 5.4).
-- [ ] **The cooldown is not armed after an NMI-caused `;!stk 0` /
+- [x] ~~**The cooldown is not armed after an NMI-caused `;!stk 0` /
   `;!map`** (the held STOP opens the editor).  Mechanism confirmed
-  2026-11-28; the symptom is Tier X's.  Phase V, V6.
+  2026-11-28; the symptom is Tier X's.~~  Phase V, V6: fixed
+  2026-11-28 (§ Records › Fixed bugs).
 - [ ] **After `;!map` / `;!stk 0` the monitor reads through the
   aborted capture** (`m 8000` shows CSE's bank 3).  Reproduced
   2026-11-28.  Phase V, V7(b).
@@ -6495,6 +6504,14 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: an NMI-caused `;!stk 0` / `;!map` left
+  the STOP cooldown unarmed**, so the RUN/STOP still held opened the
+  editor at the prompt (`end_debug_body` zeroed `dbg_reason` before the
+  hygiene's `DBG_NMI` test).  The end path arms it itself.  Docs:
+  main.md § cse_brk_handler, repl.md § hygiene_after_userland.  Test:
+  `test_an_nmi_that_ends_the_session_arms_the_stop_cooldown`.  Cost:
+  m65 +3 B.  Phase V, V6.
 
 - [x] (fixed 2026-11-28) **both: a kernel NMI in a break's tail left
   breakpoints patched — in a six-instruction window for good.**
