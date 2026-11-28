@@ -68,7 +68,11 @@
         .import lens_kind                   ; mem.s (far_user's)
         .export swap_image
 .endif
+.ifdef PLATFORM_C64
+        .import in_userland       ; zp.s's BSS (zp.md § What the handlers read)
+.else
         .importzp in_userland     ; zp.s
+.endif
         .importzp dbg_reason      ; zp.s
 .ifdef CPU_6502
         .import oplen_tbl       ; the 6510 view's lengths (this build's

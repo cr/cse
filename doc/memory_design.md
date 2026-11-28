@@ -370,7 +370,10 @@ with balanced JSR/RTS discipline.
    ([userland_contract.md § 4](userland_contract.md#4-stack-contract)).
 4. **`in_userland` tracks the mode**, not the SP layout: `$80` while
    user code runs, 0 in the kernel.  It is the single source of truth
-   for "kernel or user code running" and drives NMI dispatch.
+   for "kernel or user code running" and drives NMI dispatch.  On c64
+   it is a BSS byte, outside the zero page the transitions swap: the
+   handlers read it while the user's `$00–$7F` is live
+   ([zp.md § What the handlers read](modules/zp.md#what-the-handlers-read-c64)).
 
 ### Entry and exit
 

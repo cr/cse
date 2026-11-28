@@ -337,7 +337,11 @@ snapshot taken at cold init for `cse_exit_to_basic`.
 The cross-module flags main.s reads and writes (`state`,
 `in_userland`, `warm_cont`, `kernal_out`, `dbg_reason`, `cur_device`)
 live in `zp.s`; their meaning and writers are
-[zp.md § Cross-module flags](zp.md#cross-module-flags).
+[zp.md § Cross-module flags](zp.md#cross-module-flags).  `in_userland`
+is zp.s's BSS on c64, imported with `.import` and read absolutely:
+both handlers read it while the user's zero page is still live
+([zp.md § What the handlers read](zp.md#what-the-handlers-read-c64));
+on m65 it is a base-page cell (`.importzp`).
 The `dbg_reason` values come from `src/dbg_reason.inc`
 ([debugger.md § `dbg_reason` enum](debugger.md#dbg_reason-enum)).
 

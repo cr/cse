@@ -303,6 +303,31 @@ def test_user_pushes_survive_a_break_and_a_resume(session):
     assert (e.memory[0x3100], e.memory[0x3101]) == (0xCD, 0xAB)
 
 
+def test_the_users_zero_page_survives_a_break_and_a_resume(session):
+    """userland_contract.md § 2, Preserved: ZP $00-$7F; zp.md § What the
+    handlers read.  The program fills $02-$7F with a pattern that puts
+    0 at $57 and breaks: a user break (not CSE's fault, which ran
+    on the program's bytes), CSE's state kept, `m` at $50 shows the program's bytes; after `c` the program
+    reads every one of them back."""
+    s, e = session, session.e
+    prog = (0xA2, 0x02, 0x8A, 0x49, 0x57, 0x95, 0x00,   # LDX #2; TXA; EOR #$57; STA $00,X
+            0xE8, 0x10, 0xF8, 0x00, 0x42,               # INX; BPL; BRK $42
+            0xA2, 0x02, 0xB5, 0x00, 0x9D, 0x00, 0x31,   # LDX #2; LDA $00,X; STA $3100,X
+            0xE8, 0x10, 0xF8, 0x60)                     # INX; BPL; RTS
+    for i, b in enumerate(prog):
+        e.memory[0x3000 + i] = b
+    s.type("j $3000")
+    assert s.v("dbg_reason") == DBG_BRK, "taken for CSE's own fault"
+    assert (s.v("state"), s.v("cur_device")) == (1, 8)
+    s.type("@ $50")
+    s.type("m")
+    assert "0050:m 07 06 05 04 03 02 01 00" in s.screen()
+    s.type("c")
+    assert s.v("dbg_reason") == DBG_RTS
+    got = {a: e.memory[0x3100 + a] for a in range(0x02, 0x80) if e.memory[0x3100 + a] != a ^ 0x57}
+    assert not got, f"the program's ZP changed: {got}"
+
+
 class TestDecimalFlag:
     """main.md § cse_brk_handler / cse_nmi_handler: every kernel entry
     clears D before its first arithmetic; the user's D survives in

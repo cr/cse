@@ -40,7 +40,12 @@
 
 ; ── Exports ──────────────────────────────────────────────────
         .export _main
-        .importzp state, in_userland, warm_cont                 ; zp.s
+        .importzp state, warm_cont                              ; zp.s
+.ifdef PLATFORM_C64
+        .import in_userland     ; zp.s's BSS: read with the user's ZP live
+.else
+        .importzp in_userland
+.endif
 .ifdef PLATFORM_C64
         .importzp ed_prompt, fk_chain, ed_quote                 ; zp.s
         .importzp warm_guard, stop_cooldown, main_key           ; zp.s: the

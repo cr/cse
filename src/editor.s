@@ -52,6 +52,7 @@
         .importzp cur_project_name, ed_prompt         ; zp.s
         .importzp ed_quote                            ; zp.s (F3)
         .importzp ed_undo                             ; zp.s (the undo)
+        .importzp ed_cur_col                          ; zp.s ($57: 26 sites)
 .else
         .import cur_project_name, ed_prompt           ; zp.s's BSS (zp.md)
         .import ed_quote, ed_undo
@@ -120,7 +121,9 @@ save_ptr = read_ptr
 ed_cur_line:    .res 2          ; cursor line (0-based)
 ed_mark1:       .res 2          ; the mark's line + 1 (0: no mark; BSS-zero) —
                                 ;   right after ed_cur_line: _sel_redraw's loop
-ed_cur_col:     .res 1          ; cursor visual column (0-based)
+.ifdef PLATFORM_M65
+ed_cur_col:     .res 1          ; cursor visual column (0-based; c64: zp.s)
+.endif
 ed_top_line:    .res 2          ; line number at screen row 0
 ; ed_total_lines lives in gap_buffer.s (L3) — line count is
 ; gap-buffer state, updated on CR insert/delete.  ed_dirty lives in zp.s.
@@ -354,13 +357,20 @@ _seq_stats:
 .proc ed_init
         jsr gb_init
         ldx #ed_top_line + 1 - ed_cur_line
-        lda #0                  ; ed_cur_line, ed_mark1, ed_cur_col,
+        lda #0                  ; ed_cur_line, ed_mark1, (m65 ed_cur_col,)
 @z:     sta ed_cur_line,x       ;   ed_top_line: one run in BSS
         dex
         bpl @z
+.ifdef PLATFORM_C64
+        sta ed_cur_col          ; zp.s's
+.endif
         jmp update_workend      ; publish workend; tail-call
 .endproc
+.ifdef PLATFORM_C64
+        .assert ed_top_line + 2 - ed_cur_line = 6, error, "ed_init: the zeroed BSS run"
+.else
         .assert ed_top_line + 2 - ed_cur_line = 7, error, "ed_init: the zeroed BSS run"
+.endif
 
 ; ── Rendering + status bar ───────────────────────────────────
 

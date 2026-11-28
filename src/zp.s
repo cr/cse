@@ -219,16 +219,31 @@ run_user_pending:       .res 1
 ; Shared 1-byte state bytes read across module boundaries — typically by
 ; a lower-layer module than the writer.  Hosting them here eliminates
 ; back-edges that would otherwise arise.  See doc/modules/zp.md for the
-; writer/reader table.
-        .exportzp in_userland, state, warm_cont, kernal_out
+; writer/reader table.  c64: in_userland is zp.s's BSS, below — the
+; handlers read it while the user's $00-$7F is live (zp.md § What the
+; handlers read) — and its byte, $57, is editor.s's ed_cur_col.
+        .exportzp state, warm_cont, kernal_out
         .exportzp ed_dirty, dbg_reason, cur_device
+.ifdef PLATFORM_C64
+        .exportzp ed_cur_col
+ed_cur_col:     .res 1          ; editor.s: the cursor's visual column
+.else
+        .exportzp in_userland
 in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel
+.endif
 state:          .res 1          ; 0=STOP, 1=REPL, 2=EDIT
 warm_cont:      .res 1          ; 0=fresh prompt, 1=replay line_buf
 kernal_out:     .res 1          ; nonzero = KERNAL banked out (batch flag)
 ed_dirty:       .res 1          ; buffer modified flag
 dbg_reason:     .res 1          ; DBG_NONE/RTS/BRK/NMI = 0-3 (dbg_reason.inc)
 cur_device:     .res 1          ; floppy device number (default 8)
+
+.ifdef PLATFORM_C64
+        .export in_userland
+.segment "BSS"
+in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = kernel
+.segment "ZEROPAGE"
+.endif
 
 ; ── Current project name ─────────────────────────────────────────────── $5E
 ; 17-byte filename stem (FILENAME_MAX + NUL).  Written by repl.s's

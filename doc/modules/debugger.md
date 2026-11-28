@@ -272,7 +272,9 @@ Callers: as `step_next_pc`.
 | `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
 
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
-([zp.md § Cross-module flags](zp.md#cross-module-flags));
+([zp.md § Cross-module flags](zp.md#cross-module-flags); on c64
+`in_userland` is zp.s's BSS, written absolutely by `_rtu_body` after
+`restore_userland_zp` has made the zero page the user's);
 `dbg_reason`'s values are § `dbg_reason` enum.  `step_bp` (slots 8–9)
 is breakpoints.s's; `reg_*` are asm_line.s's; `kernel_zp_buf` /
 `userland_zp_buf` are mem.s's.

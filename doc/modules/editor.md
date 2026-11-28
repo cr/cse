@@ -147,6 +147,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
 | `cur_project_name` | 17 | shown in the status bar; cleared by `ed_new`; on m65 zp.s's BSS, not the base page |
+| `ed_cur_col` | 1 | cursor visual column (0-based, ≤ `LAST_COL`); c64 ZP `$57` (zp.s: 26 access sites), m65 editor.s's BSS, in `ed_init`'s run |
 | `ed_prompt` | 1 | the open prompt: 0 none, 1 find, 2 go-to (§ Find and go-to); read by `ed_handle_key` and main.s (RUN/STOP, F1–F3), cleared by `refresh_body` (main.md).  c64 ZP `$7C`, m65 zp.s's BSS |
 | `ed_quote` | 1 | F3's quote mode: 0 off (the default, the C= letters are commands), nonzero on — the C= letters type their graphics (§ Keystroke dispatch).  Toggled by main.s (F3); read by `ed_handle_key` and `ed_render_status` (the marker).  c64 ZP `$7E`, m65 zp.s's BSS |
 | `ed_undo` | 1 | what C=+Z can undo: 0 / 1 nothing, 2 a cut, 3 a cut of the last lines, 4 a paste, 5 a move up, 6 a move down (§ Clipboard and line moves, Undo).  Written by `ed_clip_key` and by gap_buffer.s's `gb_insert` / `gb_backspace` (1) and `gb_init` (0).  c64 ZP `$7F`, m65 zp.s's BSS |
@@ -156,8 +157,7 @@ layout](gap_buffer.md#buffer-layout)).
 | Name | Size | Role |
 |------|------|------|
 | `ed_cur_line` | 2 | cursor line (0-based) |
-| `ed_cur_col` | 1 | cursor visual column (0-based, ≤ `LAST_COL`) |
-| `ed_top_line` | 2 | line number at screen row 0 (`ed_cur_line`, `ed_mark1`, `ed_cur_col`, `ed_top_line`: one 7-byte run, `ed_init`'s loop zeroes it) |
+| `ed_top_line` | 2 | line number at screen row 0 (`ed_cur_line`, `ed_mark1`, `ed_top_line` — on m65 with `ed_cur_col` between: one run, `ed_init`'s loop zeroes it; on c64 `ed_init` zeroes the ZP `ed_cur_col` beside the loop) |
 | `ed_save_bytes` | 2 | bytes from last file op |
 | `ed_save_lines` | 2 | lines from last file op (right after `ed_save_bytes`: `_seq_stats` copies disk.s's two counts in one loop) |
 | `_load_overflow` | 1 | sticky flag: set if `gb_insert` failed during `ed_load_source` |
@@ -180,8 +180,8 @@ too, declared inside their `.proc`; CODE is never written
 The cursor moves keep their aimed-for column on the stack, and
 `_ins_capped` its saved `ed_dirty` / `ed_undo`.
 
-**BSS (39 bytes; 60 on m65):** the table's 33 and the six; m65 adds
-`ED_PROMPT` (16), `UNDO_REC` (4) and `rl_end` (1, the column
+**BSS (38 bytes; 60 on m65):** the table's 32 and the six; m65 adds
+`ed_cur_col` (1, zp.s's `$57` on c64), `ED_PROMPT` (16), `UNDO_REC` (4) and `rl_end` (1, the column
 `ed_render_line`'s text ends at: `hl_row`'s lex limit), which the c64 keeps under the
 KERNAL (§ Find and go-to, § Clipboard and line moves).
 

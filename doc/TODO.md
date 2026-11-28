@@ -1119,7 +1119,16 @@ limit 29 952); the m65 base page has 6 free bytes below the stub
 the order to do them; U1 before U2 (U2 needs the flag out of the
 user's page), the rest independent.
 
-- [ ] **U1 — `in_userland` out of the user's zero page (c64).**
+- [x] ~~**U1 — `in_userland` out of the user's zero page (c64).**~~
+  **Done 2026-11-28.**  `in_userland` is zp.s's BSS on c64; `$57` is
+  `ed_cur_col` (decision (2), the operator: the hottest c64 BSS byte,
+  26 sites).  **Measured:** 6510 20 386 → 20 368 B, 6502 20 118 →
+  20 100 B (−18 each: +6 the flag's absolute sites, −24 `ed_cur_col`);
+  m65 unchanged; ZP 0 (the byte changed hands), BSS 0.  Test:
+  test_kernel_transition.py
+  `test_the_users_zero_page_survives_a_break_and_a_resume` (hung in
+  `cse_recover` before).
+  The item as planned:
   *Finding (severe, reproduced):* `in_userland` is CSE zero-page cell
   `$57` (zp.s, the cross-module flags), inside the `$00–$7F` the
   transitions swap.  `cse_brk_handler` reads it (`lda in_userland /
@@ -1455,11 +1464,12 @@ marked.
 
 ### C64
 
-- [ ] **`in_userland` is zero-page `$57`, inside the user's `$00–$7F`.**
-  A program that leaves `$57` = 0 before a BRK is taken for a kernel
+- [x] ~~**`in_userland` is zero-page `$57`, inside the user's `$00–$7F`.**~~
+  ~~A program that leaves `$57` = 0 before a BRK is taken for a kernel
   fault (`cse_recover` on the user's ZP); every program's `$57` reads
   `$80` after a resume and 0 in the image.  Reproduced in C64Emu
-  2026-11-28 (the review).  Phase U, U1.
+  2026-11-28 (the review).~~  Phase U, U1: fixed 2026-11-28 (§ Records
+  › Fixed bugs).
 - [ ] **RUN/STOP+RESTORE during a ZP swap corrupts CSE's zero page.**
   The flag reads 0 for the ~3.5 ms of each swap; the NMI takes the
   kernel path onto a half-swapped page, the session is lost and the
@@ -1484,8 +1494,8 @@ marked.
 
 ### Test gaps
 
-- [ ] **The border's gaps (the review, 2026-11-28; Phase U):** no c64
-  test writes `$02–$7F` through a break and `c`, and no c64 NMI sweep
+- [ ] **The border's gaps (the review, 2026-11-28; Phase U):** ~~no c64
+  test writes `$02–$7F` through a break and `c`~~ (U1, closed), and no c64 NMI sweep
   of the transitions (U1, U2's red tests); no program with its own
   `INMI` (U3); no break with block 6 mapped (U4); **RUN/STOP+RESTORE
   while CBDOS has block 0 mapped to bank 1** — the vector fetch at
@@ -5936,6 +5946,19 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **c64: `in_userland` was zero-page `$57`,
+  inside the user's `$00–$7F`.**  The handlers read it while the
+  program's zero page is live: a program that left `$57` = 0 before a
+  BRK was taken for a kernel fault (`cse_recover` ran on the user's
+  bytes and hung), and `_rtu_body` wrote `$80` into the program's
+  `$57` at every resume.  Now the flag is zp.s's BSS on c64 (m65: the
+  base page, unchanged) and zp.md § What the handlers read states the
+  rule; `$57` is `ed_cur_col`.  Docs: zp.md, main.md, debugger.md,
+  editor.md, memory_design.md, glossary.md.  Test:
+  test_kernel_transition.py
+  `test_the_users_zero_page_survives_a_break_and_a_resume`.  Cost:
+  6510 and 6502 −18 B (U1 +6, `ed_cur_col` −24); m65 0.
 
 - [x] (fixed 2026-11-28) **m65: the monitor showed and edited CSE's
   copy of the swapped cells.**  A CPU address reads "what the
