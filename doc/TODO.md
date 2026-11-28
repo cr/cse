@@ -1578,7 +1578,29 @@ interrupt-handler vocabulary.
   (not `cse_recover`), CSE's ZP intact (fails today: cold start /
   `buf_base` 0).  **Cost (estimated):** 6510 and 6502 +1 B.
 
-- [ ] **V3 — a hold across the break entry (m65).**
+- [x] ~~**V3 — a hold across the break entry (m65).**~~
+  **Done 2026-11-28.**  The operator's Step-2 decisions: the hold
+  alone — no transit mark in the stub (the ~20-instruction capture
+  before its first `MAP` is § 5.4's documented limit, with a reopen
+  condition) — and the tail left to V5.  Step 4 corrected the lead's
+  framing of the second: a `MAP` hold does not drop the NMI, it
+  delivers it at the `EOM`, into the handler's tail; with the m65 flag
+  0 there the delivered NMI refreshed and abandoned the break, so the
+  m65 got the c64's `$40` state after all (both handlers store it,
+  `handler_finalize` clears it, `cse_nmi_handler` returns a `$40` NMI
+  through `stub_back`), which makes the held NMI harmless and the
+  break resumable.  `EOM` left `stub_cold`; `bank_state_swap` has it
+  after the display's capture and before `KCALL SYSFLAGS`; `_main`
+  and `main_loop_top` end the cold and kernel-mode holds.  `IU_TRANSIT`
+  is both platforms'.  **Measured:** m65 29 864 → 29 875 B (+11
+  against ~+8: the `$40` return path's `bvs` + `jmp stub_back`), block
+  117; the stub −1 B (bound unchanged); C64 unchanged.  Tests:
+  test_m65_debugger.py `test_an_nmi_anywhere_in_the_break_entry_is_resumable`
+  (the KERNAL's entry, the held stretch and the tail to the flag's
+  clear, strided; hung at step 1 before) and
+  `test_a_programs_nmi_handler_is_not_reached_during_a_break` (CSE
+  lost at step 55 before); together 0.6 s.
+  The item as planned:
   *Finding (severe, reproduced):* the exit has a `MAP` hold and an
   NMI sweep; the entry has neither.  From `stub_cold`'s `EOM` (step
   ~50 after the program's BRK) to `bank_state_swap`'s end (~110) the
@@ -1678,7 +1700,11 @@ interrupt-handler vocabulary.
   `setup_interrupts`' capture ~12 B, BSS +64), inside their blocks;
   m65 ~+6 B code, BSS +50.  (B): 0 B.
 
-- [ ] **V5 — the break's tail is a transition (c64).**  *Finding
+- [ ] **V5 — the break's tail is a transition (both; was c64).**
+  V3 gave the m65 the `$40` state too, so this item is both
+  platforms': `handler_finalize`'s clear moves to its `txs` on both
+  (the m65 twin V3 deferred here), and `unpatch_all`'s order is
+  shared code.  *Finding
   (moderate, reproduced):* `handler_finalize` clears `in_userland`
   before `unpatch_all` and the hygiene; a kernel NMI there takes
   `cse_refresh` with the breakpoints still patched (`m` shows `00`
@@ -1923,11 +1949,13 @@ marked.
 
 ### m65
 
-- [ ] **The break entry has no hold:** RUN/STOP+RESTORE from the
+- [x] ~~**The break entry has no hold:** RUN/STOP+RESTORE from the
   stub's `EOM` to `bank_state_swap`'s end hangs CSE or resumes with
   the port and map lost; RESTORE alone in the 45 instructions before
   `INMI`'s store runs a program's NMI handler under the CSE map.
-  Reproduced in M65Emu 2026-11-28.  Phase V, V3.
+  Reproduced in M65Emu 2026-11-28.~~  Phase V, V3: fixed 2026-11-28
+  (§ Records › Fixed bugs); the stub's capture before its `MAP` stays
+  a documented limit (userland_contract.md § 5.4).
 - [ ] **The cooldown is not armed after an NMI-caused `;!stk 0` /
   `;!map`** (the held STOP opens the editor).  Mechanism confirmed
   2026-11-28; the symptom is Tier X's.  Phase V, V6.
@@ -6434,6 +6462,21 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: the break entry had no hold.**  The
+  stub's `EOM` ended its `MAP` hold at once, so from there to
+  `bank_state_swap`'s end the program's `INMI`, `IIRQ`, map record and
+  `$D030` were live under the CSE map: RUN/STOP+RESTORE there hung CSE
+  or lost the port and map, RESTORE alone ran a program's NMI handler
+  under CSE's map.  Now the hold runs on into the kernel and ends in
+  `bank_state_swap` once CSE's state is in place (`_main` and
+  `main_loop_top` end the cold and kernel-mode holds), and the NMI the
+  hold delivers meets the `$40` transition state, which the m65 now has
+  as the c64 does, and is ignored.  Docs: platform_layer.md § User
+  transitions *The entry hold*, userland_contract.md § 1 and § 5.4
+  (the pre-`MAP` capture as a limit), mem.md, main.md, debugger.md,
+  zp.md, glossary.md, design_cse_as_kernel.md.  Tests: the entry sweep
+  and the program-owned `INMI` sweep.  Cost: m65 +11 B.  Phase V, V3.
 
 - [x] (fixed 2026-11-28) **c64: a resume ran with interrupts on.**
   `_rtu_body` is reached from `main_loop` with I clear, so an IRQ

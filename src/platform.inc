@@ -100,7 +100,6 @@ DDR_SEED        = $2F           ; the DDR as the KERNAL sets it
 PORT_SEED       = $36           ; the kernel's configuration: KERNAL in, BASIC out
 BANK_IN         = PORT_SEED
 ZP_FILL_END     = $80           ; cold init fills the free ZP up to here
-IU_TRANSIT      = $40           ; in_userland: a ZP-swapping transition (V; asl -> $80)
 ZP_SAVE_LEN     = 128           ; the user ZP swapped at every transition, $00–$7F
 
 ; ── Vectors ──────────────────────────────────────────────────────────
@@ -672,6 +671,13 @@ CIA1_PRB        = $DC01
         sta CPU_PORT
   .endif
 .endmacro
+
+; ── in_userland's third value (main.md § NMI dispatch) ──────────────
+; $80 user code running, 0 the kernel, $40 a transition: a break from
+; its entry to handler_finalize, a resume from _rtu_body to the rti
+; (c64; on m65 PLAT_TO_USER's store).  The NMI handler ignores an NMI
+; in it; the BRK handler takes a BRK in it as a fault.
+IU_TRANSIT      = $40
 
 ; ── The border's segment (build_system.md § Main build) ─────────────
 ; c64: BORDER, the runtime's first segment, below $A000 — the code that

@@ -178,7 +178,7 @@ the kernel and in a program alike, so an accidental press costs
 nothing ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)).
 With RUN/STOP held, the NMI handler dispatches on `in_userland`
 (`bit in_userland`, so bit 7 decides — the flag is `$80` while user
-code runs, 0 in the kernel; on c64 bit 6 marks a transition, `$40`):
+code runs, 0 in the kernel; bit 6 marks a transition, `$40`):
 
 - **userland** — push A/X/Y into the same frame shape a BRK has and
   break into the debugger through the shared capture path
@@ -186,14 +186,14 @@ code runs, 0 in the kernel; on c64 bit 6 marks a transition, `$40`):
 - **kernel** — `cse_refresh`: redraw the REPL (the classic
   RUN/STOP+RESTORE screen recovery).  The debug context, if any, is
   kept.
-- **transition** (c64: the zero-page swap of a break or a resume) —
-  return as RESTORE alone does: a half-swapped zero page is neither
-  mode's, so the NMI waits for the user's next press.
+- **transition** (a break's capture; on c64 also a resume's zero-page
+  swap) — return as RESTORE alone does: a half-made transition is
+  neither mode's, so the NMI waits for the user's next press.
 
 **`in_userland`** is set just before the RTI into user code (the
 shared tail of `return_to_userland` and `restore_userland_state`)
-and cleared at handler entry (on c64 set to `$40` there and cleared
-when the break's capture is done).  IRQ handling does not touch it: an
+and set to `$40` at handler entry, cleared when the break's capture is
+done (`handler_finalize`).  IRQ handling does not touch it: an
 IRQ is not a user↔kernel transition.  Two paths, one flag, no
 deferred state.  Details: [main.md §
 cse_nmi_handler](modules/main.md#cse_nmi_handler).

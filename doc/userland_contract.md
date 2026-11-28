@@ -23,18 +23,19 @@ CSE has two execution modes:
 - **Userland mode** — the CPU is running the user's program.
   `in_userland = $80`.
 
-On c64 a transition between them is a third state, `in_userland =
-$40`: from the break handler's entry to `handler_finalize`, and from
+A transition between them is a third state, `in_userland = $40`:
+from the break handler's entry to `handler_finalize`, and on c64 from
 `_rtu_body`'s entry (the breakpoints patched, then the zero-page swap)
-to the RTI into the program, the kernel is swapping the two zero pages
-and neither mode's state is whole.
+to the RTI into the program, the kernel is moving state between the
+two modes and neither mode's state is whole (on m65 the resume's
+transition is its `MAP` hold instead, and the break's `$40` covers what
+the hold delivers at its end, § 5.4).
 An NMI then is ignored as RESTORE alone is (§ 5.1): RUN/STOP+RESTORE
 during a transition does nothing, and the user presses it again —
 at the prompt, or in the program a moment later; an IRQ waits — a
 break is entered with I set, and a resume sets it first and gives the
 program its own I back with the `rti`.  A transition is never observed
-half done, by the user or by the program's own interrupt handlers.  (m65 has no zero-page swap: its
-transitions switch the base page, and its two states suffice.)
+half done, by the user or by the program's own interrupt handlers.
 
 Transitions:
 
@@ -671,7 +672,9 @@ stated in its terms.
   a handler there would run CSE's bytes — recorded for `IIRQ`, the
   session lost), and at the prompt RESTORE reaches CSE whatever the
   program installed; a program's own NMI handler is reached only
-  while it runs.  A fresh start gives the cold start's.  An NMI handler chains
+  while it runs (the break is held from the stub's `MAP` to the vectors'
+  swap, platform_layer.md § User transitions).  A fresh start gives the
+  cold start's.  An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
   map as the entry left it.
@@ -698,7 +701,17 @@ stated in its terms.
   itself puts back), and an NMI can always occur: a map without the
   KERNAL, the I/O or block 0 — even behind `sei` — cannot be broken
   into while it is current.  The capture runs the Hypervisor's
-  `hyppo_get_mapping`, so a break costs one Hypervisor trap.
+  `hyppo_get_mapping`, so a break costs one Hypervisor trap.  From
+  the stub's switch to the CSE map to the end of the bank state's
+  capture the break is held (`MAP` … `EOM`): no NMI or IRQ is taken,
+  so a program's own NMI handler is reached only while the program
+  runs, and the state `c` resumes is never half captured.  **Limit:**
+  the stub's capture before its first `MAP` — about twenty
+  instructions under the program's map — is not held; a second
+  RUN/STOP+RESTORE (or a program's own CIA2 NMI) arriving there with
+  RUN/STOP held nests a second capture, and the resume may install the
+  premise's port instead of the program's.  Reopen if a program class
+  meets it (an NMI-driven sample player broken into by hand).
 - **`E` and the stack page.**  A break needs the stack in page 1
   (§ 4); CSE sets `E` at every break and runs on the 8-bit stack.
   The program's `E` may be clear: a break captures it in `reg_p`, and

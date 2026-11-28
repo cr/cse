@@ -558,6 +558,101 @@ def test_an_nmi_anywhere_in_the_transition_is_resumable(cse_m65_prg, m65_snapsho
         assert got == [0xFF, 0x34, 0x00, 0xC7], f"NMI at step {k}: {got}"
 
 
+def _entry_steps(emu):
+    """The steps from the program's BRK to handler_finalize's clear of
+    in_userland, less the stub's capture before its first MAP (the
+    documented limit, userland_contract.md § 5.4): the KERNAL's entry,
+    the held stretch and the transition's tail.  Strided every 3rd plus
+    the hold's first and last 30."""
+    c = copy.deepcopy(emu)
+    end, stub = c.sym("handler_finalize") + 2, c.sym("stub_nmi")   # to the flag's clear (V5: its tail)
+    k, held, steps = 0, [], []
+    while c.pc != end:
+        in_stub = stub <= c.pc < 0x2000
+        if not (in_stub and not c.cpu.map_latch):
+            steps.append(k + 1)
+        if c.cpu.map_latch:
+            held.append(k + 1)
+        c.cpu.step()
+        k += 1
+    pick = set(steps[::3]) | set(held[:30]) | set(held[-30:]) | {steps[-1]}
+    return sorted(pick)
+
+
+def test_an_nmi_anywhere_in_the_break_entry_is_resumable(cse_m65_prg, m65_snapshot):
+    """platform_layer.md § User transitions, *The entry hold*: RUN/STOP+
+    RESTORE at a step of the break entry is taken before the stub (a
+    nested break, resumed into the program's BRK), held to the EOM and
+    then ignored (the transition's $40), or ignored in the tail; after
+    `c` the program finds its port, map and $D030 intact and runs to its
+    end.  The stub's capture before its MAP is the documented limit."""
+    base = _installed(cse_m65_prg, m65_snapshot)
+    ready(base)
+    base.memory.write_flat(0x44000, 0xC7)
+    user_code(base, program(**BANKINGS["all three"]), at=CODE)
+    base.write_word(base.cell("brk_pc"), CODE)
+    base.pc = base.sym("return_to_userland")
+    end = CODE + len(program(**BANKINGS["all three"]))
+    while not (CODE <= base.pc < end and base.memory.read_flat(base.pc) == 0x00):
+        base.cpu.step()                                 # at the program's BRK
+    brk = base.pc
+    for k in _entry_steps(base):
+        emu = copy.deepcopy(base)
+        m = emu.memory
+        emu.press_stop()
+        emu.schedule_nmi(k)
+        try:
+            emu.run_until(emu.sym("hygiene_after_userland"), max_cycles=5_000)
+            if m[emu.cell("dbg_reason")] == DBG_NMI:    # nested in the KERNAL's entry
+                emu.release_stop()
+                emu.cpu.sp = 0x100 | m[emu.cell("reg_sp")]
+                run_user(emu, word(emu, "brk_pc"), start="restore_userland_state",
+                         max_cycles=5_000)
+            emu.release_stop()
+            assert m[emu.cell("dbg_reason")] == DBG_BRK, f"NMI at step {k}: {emu.cpu}"
+            emu.write_word(emu.cell("brk_pc"), brk + 2)
+            emu.cpu.sp = 0x100 | m[emu.cell("reg_sp")]
+            resume(emu, max_cycles=5_000)
+        except TimeoutError:
+            raise AssertionError(f"NMI at step {k}: CSE hung at {emu.cpu}") from None
+        assert m[emu.cell("dbg_reason")] == DBG_RTS, f"NMI at step {k}: {emu.cpu}"
+        got = [m.read_flat(0x1700 + i) for i in range(4)]
+        assert got == [0xFF, 0x34, 0x00, 0xC7], f"NMI at step {k}: {got}"
+
+
+def test_a_programs_nmi_handler_is_not_reached_during_a_break(emu):
+    """userland_contract.md § 5.4: a program's own INMI handler is reached
+    only while the program runs.  It chains to the stub; RESTORE alone at
+    each step of the break entry runs it under the program's map (before
+    the stub's MAP) or not at all (held to the swap)."""
+    ready(emu)
+    m = emu.memory
+    old = m.read_flat(0x0318) | m.read_flat(0x0319) << 8
+    user_code(emu, [0x6C, 0x00, 0x32], at=HANDLER)                 # JMP ($3200)
+    user_code(emu, [old & 0xFF, old >> 8], at=0x3200)
+    #   SEI · INMI := HANDLER · BRK · RTS
+    user_code(emu, [0x78, 0xA9, HANDLER & 0xFF, 0x8D, 0x18, 0x03, 0xA9, HANDLER >> 8,
+                    0x8D, 0x19, 0x03, 0x00, 0x42, 0x60], at=CODE)
+    emu.write_word(emu.cell("brk_pc"), CODE)
+    emu.pc = emu.sym("return_to_userland")
+    while emu.pc != CODE + 11:
+        emu.cpu.step()
+    ref, k = copy.deepcopy(emu), 0
+    while m2 := True:
+        ref.cpu.step()
+        k += 1
+        if ref.memory.read_flat(0x0318) | ref.memory.read_flat(0x0319) << 8 != HANDLER:
+            break
+    for s in range(1, k + 1, 3):
+        c = copy.deepcopy(emu)
+        c.schedule_nmi(s)
+        try:
+            c.run_until(c.sym("hygiene_after_userland"), max_cycles=5_000)
+        except TimeoutError:
+            raise AssertionError(f"RESTORE at step {s}: CSE lost at {c.cpu}") from None
+        assert c.memory[c.cell("dbg_reason")] == DBG_BRK, f"RESTORE at step {s}: {c.cpu}"
+
+
 # ── T6 (P2): the program's SYSFLAGS travel with its bank state ─────
 
 SYSFLAGS = 0xFF47

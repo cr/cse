@@ -549,7 +549,25 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   the saved state by `return_to_userland`, so a run starts as `RUN`
   starts a program whatever the last one left.
 
-The transition is atomic from `PLAT_TO_USER`'s hold to `stub_user`'s
+**The entry hold.**  The break is held too: the stub's two `MAP`s
+open a hold that no `EOM` in the stub ends, so from the switch to the
+CSE map through `cse_brk_handler` / `cse_nmi_handler`, `take_break`
+and `save_userland_state` to `bank_state_swap`'s `EOM` — after it has
+put CSE's vectors, map record and `$D030` in place and captured the
+program's — no NMI or IRQ is taken: an NMI there would otherwise find
+the program's `INMI` live under the CSE map (its handler would run
+CSE's bytes) or, taken on the kernel path, refresh on a half-captured
+state with the program's `$D030` live.  The `EOM` precedes the
+`SYSFLAGS` call because a KERNAL routine's `NOP` ends a hold as `EOM`
+does; a break that ends the session (`;!stk 0`, `;!map`) passes the
+same `EOM`; the cold start's hold ends in `_main`, a kernel-mode
+entry's (a fault, RUN/STOP+RESTORE at the prompt) at `main_loop_top`
+at the latest.  What the hold cannot cover is the stub's capture
+before its first `MAP` (~20 instructions under the program's map):
+an NMI there with RUN/STOP held nests a second capture — the limit
+[userland_contract.md § 5.4](userland_contract.md#54-on-m65) states.
+
+The exit is atomic from `PLAT_TO_USER`'s hold to `stub_user`'s
 `EOM`.  The hold is needed: an NMI in the kernel's tail with
 `in_userland` set would record the CSE map and the kernel's transient
 registers as the program's (the stress test found it).  After `EOM` a

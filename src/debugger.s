@@ -401,6 +401,10 @@ bank_state_swap:
         sta um_vic,x
         dex
         bpl @v
+        M45_EOM                 ; the break's hold ends here (the stub's MAP
+                                ;   opened it): CSE's vectors, record and
+                                ;   $D030 are in place; the KERNAL call
+                                ;   below has NOPs, which end a hold too
         sec
         KCALL SYSFLAGS
         sta um_sysflags

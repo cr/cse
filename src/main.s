@@ -208,7 +208,7 @@ prog_fill_job:
 
 ; setup_interrupts: IBRK, INMI -> the stub; the stub's BRK, NMI
 ; targets -> the handlers.
-        .import stub_brk, stub_nmi
+        .import stub_brk, stub_nmi, stub_back
         .importzp stub_brk_target
 vec_new:
         .word stub_brk, stub_nmi
@@ -241,6 +241,7 @@ FK_F2 = * - fk_keys + 1
         sta KEY_REPEAT          ;   KERNAL ignores bit 6 then)
         sta CHARSET_LOCK
 .else
+        M45_EOM                 ; the cold start's hold (stub_cold's MAPs)
         jsr io_cse_keys         ; SYSFLAGS: raw F-keys, Mega+Shift locked
 .endif
 
@@ -502,6 +503,11 @@ cse_refresh:
 ; All are valid entries; main_loop's internal stack use is balanced.
 ; ═════════════════════════════════════════════════════════════
 main_loop_top:
+.ifdef PLATFORM_M65
+        M45_EOM                 ; a kernel-mode entry through the stub (a
+                                ;   fault, RUN/STOP+RESTORE at the prompt)
+                                ;   ends its MAP hold here at the latest
+.endif
         cli                     ; (state = ST_STOP: main_loop leaves)
         ; Warmstart continuation dispatch.  A gate may have set
         ; warm_cont before jumping to a warmstart entry point; honour
@@ -1055,12 +1061,8 @@ cse_brk_handler:
         jmp cse_recover
 
 @userland_brk:
-.ifdef PLATFORM_C64
         lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
-.else
-        lda #0
-.endif
-        sta in_userland
+        sta in_userland         ;   (m65: the one the hold delivers at its EOM)
 
         ; Capture user state (raw Y/X/A/P/PC into reg_*/brk_pc,
         ; snap user ZP, restore kernel ZP; m65: E set and the stack's
@@ -1243,10 +1245,8 @@ take_break = save_userland_state
 ; scr_lo/hi all hit the kernel's ZP view as intended.
 ; ═════════════════════════════════════════════════════════════
 handler_finalize:
-.ifdef PLATFORM_C64
         lda #0                  ; the transition is over
         sta in_userland
-.endif
         jsr unpatch_all
         jsr hygiene_after_userland
         ldx reg_sp
@@ -1302,7 +1302,9 @@ cse_nmi_handler:
         bit in_userland
 .ifdef PLATFORM_C64
         bvs @back               ; a transition: as RESTORE alone
-.endif
+.else
+        bvs @held               ; a transition (the hold delivered it at
+.endif                          ;   its EOM, or the tail): as RESTORE alone
         bmi @userland_nmi
         ; Kernel mode: RUN/STOP+RESTORE wants the view back (m65: the
         ; resident stub's stub_nmi read STOP for every NMI already).
@@ -1310,14 +1312,16 @@ cse_nmi_handler:
         ; `ldx reg_sp / txs`; debug context (if any) is preserved.
         jmp cse_refresh
 
+.ifdef PLATFORM_M65
+@held:  jmp stub_back           ; the KERNAL's frame pulled, rti (the stub
+                                ;   is in both maps; stub_cold's MAPs
+                                ;   re-opened a hold, which the interrupted
+                                ;   code's next EOM or NOP ends)
+.endif
 @userland_nmi:
         ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;
         ; c64: pushed above.
-.ifdef PLATFORM_C64
         lda #IU_TRANSIT         ; until handler_finalize: an NMI is ignored
-.else
-        lda #0
-.endif
         sta in_userland
 
         jsr take_break

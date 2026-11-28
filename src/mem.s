@@ -525,7 +525,7 @@ fu_go:  sta fu_w
 ; ═════════════════════════════════════════════════════════════
 .ifdef PLATFORM_M65
 
-        .export stub_brk, stub_nmi, stub_cold, stub_user, brk_stub
+        .export stub_brk, stub_nmi, stub_cold, stub_user, stub_back, brk_stub
         .importzp in_userland, stub_brk_target
         .assert MAP_CSE_A = 0 && MAP_CSE_Y = 0, error, "stub_cold relies on A = Y = 0"
 
@@ -568,7 +568,11 @@ stub_brk:
         sta HYPPO_TRAP
         clv
 
-; From the loader by jmp with X = 4, interrupts off.
+; From the loader by jmp with X = 4, interrupts off.  The MAP hold the
+; two MAPs open is not ended here: on a break it covers the handler to
+; bank_state_swap's EOM (the program's vectors, map record and $D030
+; are live until then: platform_layer.md § User transitions); the cold
+; start's EOM is _main's, a kernel-mode entry's main_loop_top's.
 stub_cold:
         txa
         pha
@@ -579,8 +583,8 @@ stub_cold:
         M45_MAP
         ldx #MAP_CSE_X          ; A = MAP_CSE_A, Y = MAP_CSE_Y: both 0
         M45_LDZ_IMM MAP_CSE_Z
-        M45_MAP
-        M45_EOM
+        M45_MAP                 ; no EOM: the hold runs on into the kernel
+                                ;   (bank_state_swap's, _main's, main_loop_top's)
         lda #CSE_BP
         M45_TAB
         pla

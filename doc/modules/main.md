@@ -584,7 +584,7 @@ Then:
 1. `in_userland` bit 7 clear (`bit` / `bmi`: 0, or on c64 `$40`, a
    transition, in which no user code runs) → kernel fault → `jmp
    cse_recover`.
-2. `in_userland := $40` (c64; m65 0); `save_userland_state` (debugger.s: `reg_*`,
+2. `in_userland := $40`; `save_userland_state` (debugger.s: `reg_*`,
    `brk_pc`, `reg_sp`, ZP swap); `reg_p &= $DF` (c64; on m65 bit 5 is
    `E`, kept); `brk_pc -= 2`;
    `dbg_reason = DBG_BRK`, `dbg_bp_hit = $FF`.
@@ -604,7 +604,7 @@ Then:
 6. Otherwise (last step landed, or an unplanned user BRK) →
    `handler_finalize`.
 
-`handler_finalize`: on c64 `in_userland := 0` (the transition ends
+`handler_finalize`: `in_userland := 0` (the transition ends
 here: an NMI from the handler's entry to this store is ignored),
 `unpatch_all`, `hygiene_after_userland` (repl.s:
 VIC, colours, SID gates, `$CC`, keyboard buffer, KERNAL screen state),
@@ -616,7 +616,9 @@ it too.
 **On m65** the sequence is the same; the differences are below it:
 the stub has already restored the CSE map and `B = CSE_BP`;
 step 2's `save_userland_state` is reached through `take_break`
-(`see`, the stack page checked, § cse_brk_handler);
+(`see`, the stack page checked, § cse_brk_handler), all of it inside
+the `MAP` hold the stub opened, which `bank_state_swap`'s `EOM` ends
+(platform_layer.md § User transitions, *The entry hold*);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
 nothing; `brk_stub` is the stub's address in `0.1FA1–0.1FFF`; the
 chain's `restore_userland_state` ends in `PLAT_TO_USER`.  The user's
@@ -658,16 +660,20 @@ contract's ([§ 5.1](../userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram
 
 With STOP held the handler tests `in_userland` with `bit`, which
 puts bit 7 in N and bit 6 in V without touching A (the user's, still
-unsaved).  Its values: `$80` userland (`_rtu_body`'s last instruction
-before the RTI), 0 kernel (`end_debug_body`; on c64 `handler_finalize`,
-on m65 both handlers' entries), and on c64 `$40`, a transition (both
-handlers' entries to `handler_finalize`; `_rtu_body` from its entry —
-`patch_all`, the zero-page swap — to its RTI: userland_contract.md § 1):
+unsaved).  Its values: `$80` userland (c64: `_rtu_body`'s last
+instruction before the RTI; m65: inside `PLAT_TO_USER`'s hold), 0
+kernel (`end_debug_body`, `handler_finalize`), and `$40`, a transition
+(both handlers' entries to `handler_finalize`; on c64 also `_rtu_body`
+from its entry — `patch_all`, the zero-page swap — to its RTI:
+userland_contract.md § 1):
 
-- **Transition** (c64, V set): as RESTORE alone — Y, X, A pulled, `rti`
-  back into the transition, which completes.  The user presses again.
+- **Transition** (V set): as RESTORE alone — on c64 Y, X, A pulled,
+  `rti`; on m65 `jmp stub_back`, the KERNAL's frame pulled — back into
+  the transition, which completes.  The user presses again.  On m65
+  this is the NMI the break's `MAP` hold delivers at its `EOM`
+  (platform_layer.md § User transitions, *The entry hold*).
 - **Userland** (RUN/STOP+RESTORE while user code runs): the stack
-  already has the BRK shape, `in_userland := $40` (c64; m65 0),
+  already has the BRK shape, `in_userland := $40`,
   `save_userland_state`, `reg_p &= $CF` (m65 `$EF`: bit 5 is `E`,
   kept), `brk_pc` unchanged (an NMI stacks the exact PC), `dbg_reason
   = DBG_NMI`, `dbg_bp_hit = $FF`, `handler_finalize`.

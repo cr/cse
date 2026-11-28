@@ -105,7 +105,10 @@ KERNAL's map record `0.011C–011F` (`um_kmap`, the CSE map written in
 its place); then `$D030` (`um_d030`, the premise's `$64` in its
 place); the display's selection — `$D020`, `$D021`, `$D070`
 (`um_vic`) — before the hygiene's `vic_reset` and `theme_apply`
-write CSE's; last the program's `SYSFLAGS` (`um_sysflags`)
+write CSE's; then `EOM`, which ends the hold the stub's `MAP`s opened
+(platform_layer.md § User transitions, *The entry hold*); last the
+program's `SYSFLAGS` (`um_sysflags`), a KERNAL call that could not run
+inside the hold
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 Every offset derives from `FRAME_DEPTH`.
 
