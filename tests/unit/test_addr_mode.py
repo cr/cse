@@ -64,7 +64,6 @@ ZPREL = 15
 CASES = [
     ("",               IMP,   0x00, 0x00),
     ("; comment",      IMP,   0x00, 0x00),
-    ("#",              IMP,   0x00, 0x00),  # bare '#' → IMP (not IMM)
     ("A",              ACC,   0x00, 0x00),
     ("A ; comment",    ACC,   0x00, 0x00),
     (" A",             ACC,   0x00, 0x00),  # relative to the operand start
@@ -104,6 +103,14 @@ ERROR_CASES = [
     "$42,Z",       # unknown register
     "$GG",         # bad hex digit
     "// comment",  # // is no comment (assembler_syntax.md): no operand
+    # `;` is the only comment marker (addr_mode.md § Operands): `#` is
+    # the IMM prefix and nothing else
+    "#",           # IMM without a value
+    "#$10 #c",     # after a complete operand
+    "$42,X #c",
+    "($42),Y #c",
+    "$42 #c",
+    "A #c",        # after a bare A
 ]
 
 

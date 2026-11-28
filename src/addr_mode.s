@@ -62,7 +62,7 @@ SC_CR   = $0D   ; carriage return
 SC_A    = $41   ; 'A'  (accumulator)
 SC_X    = $58   ; 'X'
 SC_Y    = $59   ; 'Y'
-SC_HASH = $23   ; '#'  (IMM prefix / trailing comment start)
+SC_HASH = $23   ; '#'  (the IMM prefix)
 SC_LPAR = $28   ; '('
 SC_RPAR = $29   ; ')'
 SC_COMM = $2C   ; ','
@@ -152,11 +152,9 @@ _au_rpar_end:
 _au_iny_check:
         iny
 _au_check_end:
-        jsr _au_ws_end
-        bcs @ok
-        cmp #SC_HASH            ; '#'  (trailing comment, post-operand)
-        bne _au_syn
-@ok:    rts
+        jsr _au_ws_end          ; the operand ends here, or a ';' comment
+        bcc _au_syn             ;   follows (the only comment marker)
+        rts
 
 _au_syn: jmp asm_syntax_error
 
@@ -303,16 +301,14 @@ mode_parse:
         ldx _au_no_acc
         bne @not_acc            ; A still = SC_A; falls through to label parse
         ; Peek at the char after 'A' (relative to the operand start: commit
-        ; the leading whitespace first, so 'A' is at Y=0) — whitespace, '#'
-        ; or an end-of-expression mark → ACC; anything else → label.
+        ; the leading whitespace first, so 'A' is at Y=0) — whitespace or
+        ; an end-of-expression mark → ACC; anything else → label.
         jsr _au_commit          ; 'A' at (asm_ptr),0
         iny
         lda (asm_ptr),y         ; Y=1: char after 'A' (Z set for NUL)
         jsr _au_is_end          ; NUL, CR, LF, ';' (A kept)
         bcs @is_acc
         jsr io_is_blank         ; space, $A0, $09
-        beq @is_acc
-        cmp #SC_HASH
         beq @is_acc
         dey                     ; Y=0: back at 'A' → label parse
         lda #SC_A
@@ -349,11 +345,11 @@ mode_parse:
         jmp _au_check_end       ; validate end (Y advances past trailing ws)
 
 @not_acc:
-        ; ── IMM or trailing comment: '#' ─────────────────────────────────────
+        ; ── IMM: '#' (the only role '#' has) ────────────────────────────────
         cmp #SC_HASH
         bne @not_hash
         jsr _au_next_end        ; past '#'; tolerate space: '# $nn' = '#$nn'
-        bcs @ret_imp            ; '#' at end → treat as comment → IMP
+        bcs @syn                ; '#' with no value
         jsr _au_read_val        ; parse value expression
         ldx #MODE_IMM
         jmp _au_check_end

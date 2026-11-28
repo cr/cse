@@ -2020,14 +2020,18 @@ marked.
   pass 1's `_eval_strict` drops the directive and returns without
   counting, so process_line's line-end check then reports `bad val` at
   the `,`.  Reproduced (asm_src test bundle); `.res nosuch` alone is one.
-- [ ] **Behavioural, the docs disagree — `#` as a trailing comment.**
+- [x] ~~**Behavioural, the docs disagree — `#` as a trailing comment.**
   addr_mode.md says `#` after a complete operand ends it like `;`;
   assembler_syntax.md says `;` is the only comment marker.  The code
   accepts `#` after IMM, ACC, the indexed and indirect forms and ZPREL
   (`_au_check_end`), refuses it after bare ZP/ABS and `($42)`/`[e]`
   (`_au_is_end`): `lda #1 #c` assembles, `lda $12 #c` and `nop #c` are
   errors.  The operator decides which doc states the rule; the code then
-  follows it.
+  follows it.~~  Decided and fixed 2026-11-28 (the operator: `;` only,
+  as the manual says): `#` is the IMM prefix and nothing else — after
+  an operand, after a bare `A` or alone it is `;?syntax`; addr_mode.md
+  follows the manual.  −8 B every build.  Tests: test_addr_mode.py's
+  error cases (five failed before).
 - [ ] **`.res` / `.align` with a forward count write their fill
   although the assembly fails** (`.res fwd` → `;?2: fwd ref`, 8 KB of
   fill at `$2000`); asm_src.md § Design states it, the user docs do

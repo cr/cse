@@ -26,8 +26,8 @@ target, both bytes, and `asm_tmp2` the first, the zero-page byte);
 **Partial-result state** (per testing.md § Principle 13): the
 combined position `asm_ptr + Y` on return points at the first byte
 beyond the recognised operand and its trailing whitespace — NUL (end
-of input), `;`, `#` (a trailing comment), or the post-whitespace
-NUL for the IMP-empty case.  mode_parse itself requires that end
+of input), `;` (a comment), or the post-whitespace NUL for the
+IMP-empty case.  mode_parse itself requires that end
 (`_au_check_end`, else `asm_syntax_error`), so its callers need no
 end-of-operand scan; asm_line does not read Y afterwards.  See
 `tests/unit/test_addr_mode.py::TestModeParseStopContract` for the
@@ -154,11 +154,11 @@ Operand values parsed by `expr_eval_nb` (no-banking variant of
 arithmetic expressions.  ZP vs ABS determined by `expr_wide`:
 narrow (0) → ZP modes, wide (1) → ABS modes.
 
-`#` has two roles.  At the start of the operand it is the IMM prefix
-(whitespace may follow: `# $10` = `#$10`); a `#` followed only by
-whitespace and an end mark is a comment and yields IMP.  After a
-complete operand, and after a bare `A`, `#` ends the operand like `;`
-(a trailing comment).
+`#` is the IMM prefix only, at the start of the operand (whitespace
+may follow: `# $10` = `#$10`); a `#` with no value after it, and a `#`
+after a complete operand or a bare `A`, are `;?syntax`.  `;` is the
+only comment marker ([assembler_syntax.md](../assembler_syntax.md),
+README § Source lines).
 
 Character constants for PETSCII: A=$41, X=$58, Y=$59, #=$23,
 (=$28, )=$29, ,=$2C.  Only these exact bytes are register letters:
