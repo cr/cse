@@ -56,7 +56,8 @@ again; the key that closed the window is consumed (an ESC does not arm
 | `help_row` | 40 | no | one window row, built and then written to the screen |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
-to and from the directory buffer by one DMA copy), cse_io (`io_getc`,
+to and from the directory buffer by one DMA copy; `colour_fill`,
+`theme_fg`: the window in the foreground colour), cse_io (`io_getc`,
 `io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
 and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 (`help_text`, `HELP_LINES`), zp (`scr_width`, `_io_scr`, `rp_ptr`).
@@ -85,9 +86,10 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 - **Scroll marks.**  ` more ` at the right of the top border while
   lines are hidden above, at the right of the bottom border while
   lines are hidden below.
-- **Colours.**  The window writes screen codes only; the colour RAM
-  keeps the theme's single text colour (`restore_colors` paints it
-  whole), so nothing of it needs saving.
+- **Colours.**  The window is drawn in the theme's foreground colour:
+  `colour_fill` paints the colour RAM after the save, and the colour
+  RAM under the window is saved and restored with the screen (§ Saving
+  the screen).
 
 ### Keys
 
@@ -118,7 +120,7 @@ and the saved copy forgotten.
 
 ### The text
 
-`src/help.txt` is the cheat sheet as the user reads it: plain ASCII,
+`src/help.txt` is the cheat sheet as the user reads it: plain text (ASCII and `£`),
 one window line per text line, at most 37 characters, in four
 sections — the REPL commands (every command of
 [repl.md § Commands](repl.md#commands--memory), with its parameters),
@@ -134,7 +136,7 @@ directives' lines start with the command or the directive in an
 `dev/help_text.py` (`make tables`, as the mnemonic tables) writes
 `src/help_text.s`: `HELP_LINES` (the line count) and `help_text`, each
 line a length byte and its screen codes (the lower/upper set: `a–z` →
-`$01–$1A`, `A–Z` → `$41–$5A`, `@` `[` `£` `]` `↑` `←` from their
+`$01–$1A`, `A–Z` → `$41–$5A`, `@` `[` `£` `]` `↑` (or `^`) `←` from their
 PETSCII places, the rest of `$20–$3F` as is).  A line over 37
 characters, or a character the charset has no glyph for (`|`, `\`,
 `{`, `}`, `~`, `` ` ``, the underscore), is refused: the generator stops.  The

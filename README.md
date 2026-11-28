@@ -624,7 +624,7 @@ session.
 **Ending a debug session.**  `a`, `j` and `g` need a clean session;
 while one is stopped at a break they ask first (`;!debug`, then
 `;!asm? y/n` or `;!go? y/n`); `y` ends the session and runs the
-command.  `R` (reset) asks `;!init? y/n` and ends any session.
+command.  `R` (warm start) asks `;!init? y/n` and ends any session.
 
 **Printing from your program.**  The KERNAL's calls work: `jsr $ffd2`
 prints at the REPL's cursor, `jsr $ffe4` reads a key.  A program's
@@ -659,7 +659,7 @@ edits asks `;!load? y/n` first.
 switches to device 9 first.  On the C64 these are the IEC drives.  On
 the MEGA65 units 8 and 9 are usually the internal drive or a mounted
 D81, the others IEC drives.  A directory listing does not touch your
-memory.
+memory; RUN/STOP stops it (`break`).
 
 ## Editor
 
@@ -762,6 +762,7 @@ spot, so it cannot use a label defined further down.
     lda #$42        ; immediate
     lda $42         ; zero page
     lda $42,x       ; zero page,x
+    ldx $42,y       ; zero page,y
     lda $1000       ; absolute
     lda $1000,x     ; absolute,x
     lda $1000,y     ; absolute,y
@@ -778,8 +779,10 @@ The 4510 and 45GS02 modes of the MEGA65 add:
     lda ($02,sp),y  ; stack-relative indirect,y
     phw #$1234      ; 16-bit immediate
     jmp ($1000,x)   ; absolute indirect,x
-    bne faraway     ; branches reach any address: 8- or 16-bit offset, as needed
+    bne faraway     ; a backward branch reaches any address (8- or 16-bit
+                    ;   offset); a forward one is 8-bit
     rmb3 $12        ; the bit instructions carry their bit in the name
+    bbr3 $12,label  ; branch on a zero-page bit: the byte, then the target
     lda [$42],z     ; 45GS02: through a 32-bit pointer
     ldq $1000       ; 45GS02: the quad register Q (A, X, Y, Z)
     adcq $10        ; 45GS02: quad forms are the mnemonic + q
@@ -788,8 +791,9 @@ An immediate operand must fit a byte (0–255, or −128…−1); use
 `#<expr` / `#>expr` to take a byte of a larger value.
 
 **`a` as an operand.**  `asl a`, `lsr a`, `rol a` and `ror a` (and
-`inc a` / `dec a` in the 4510 modes, `asr a` / `neg a` too; on the
-45GS02 also `deq a` / `inq a`) mean the accumulator.  With any other
+`inc a` / `dec a` in the 4510 modes, `asr a` / `neg a` too) mean the
+accumulator; the 45GS02's `deq` and `inq` take the bare form only —
+after them `a` is a label.  With any other
 mnemonic, `a` is an ordinary label.  If you define a label `a`
 and write `asl a`, the accumulator wins and the assembler warns
 `;!a shadow`.
@@ -849,7 +853,8 @@ A directive's arguments end its line; only a comment may follow.
   `.org` also takes a flat address and assembles into that bank
   ([Banks](#banks-and-flat-addresses)).
 - **`.db`** values must fit a byte, `.dw` values a word; a larger
-  one is an error, never truncated.
+  one is an error (its low byte is still written, so the layout
+  holds).
 - **`.str`** emits the characters as typed and does not end the
   string for you — add `, 0` if you want a terminator.
 - **`.res`** and **`.align`** fill with `$00` unless `.res` names a
@@ -965,7 +970,7 @@ prints carries the same form and re-executes in it.
 - `.org 4.2000` assembles into banks 1 (`1.2000`–`1.f6ff`), 4 and 5.
   Labels there have flat values; an instruction can use them within
   its own bank.  After `a`, `g` starts a `main` in a bank.
-- `? 4.2000` answers `$00042000  270336`.
+- `? 4.2000` answers `$00042000  270336` and its characters.
 - CSE never writes into banks 2 and 3, which hold the ROMs, CSE and
   your source text: `;?range`.
 
@@ -997,7 +1002,7 @@ whole map, your source text and CSE included.
     ; zp   0002-007f   126b free
     ; low  02a7-02ff    89b free
     ; low  0334-03ff   204b free
-    ; work 0800-7bff 29696b free
+    ; work 0800-8bff 33792b free
 
 | Region | Address | Use |
 |--------|---------|-----|
@@ -1108,11 +1113,11 @@ leading `;` makes the row a comment, so RETURN on it does nothing.
 
 | Tag | Meaning |
 |-----|---------|
-| `;?syntax` | The command or instruction could not be parsed: unknown mnemonic or addressing mode, extra text after the arguments, a bad `r` field, a missing closing `"` |
+| `;?syntax` | The command or instruction could not be parsed: unknown mnemonic or addressing mode, a branch out of reach, extra text after the arguments, a bad `r` field, a missing closing `"` |
 | `;?cpu` | Mnemonic isn't valid for the current CPU mode (`lax` in mode `6502` on the C64's 6510 build, `taz` in mode `6502` on the MEGA65) |
 | `;?expr <detail>` | Expression error.  `<detail>` is one of: `exp val` (expected a value), `ovfl` (overflow), `exp )` (missing parenthesis), `undef` (undefined symbol), `div0` (divide by zero); on the MEGA65 also `range` (a value too wide for the argument) |
 | `;?bad val` | `b -N` with N not 1–8 |
-| `;?range` | An address outside your memory (`b`); a save of 0 bytes; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` writing into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`; MEGA65: banks 2–3).  On the MEGA65 also a write by `m` or `.` into banks 2–3, a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5, and `h` / `f` / `T` with a CPU START and a flat END |
+| `;?range` | An address outside your memory (`b`); on the MEGA65 a `C` colour out of its range; a save of 0 bytes; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` writing into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`; MEGA65: banks 2–3).  On the MEGA65 also a write by `m` or `.` into banks 2–3, a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5, and `h` / `f` / `T` with a CPU START and a flat END |
 | `;?full` | All 8 breakpoints are in use |
 | `;?cmd` | Unknown REPL command |
 | `;?no ctx` | `c` with no program stopped at a break; `t` / `o` after the program has ended |
@@ -1143,7 +1148,7 @@ line 42), and ends with `; N err` instead of `; ok`.
 
 | Message | Cause |
 |---------|-------|
-| `bad insn` | Unknown mnemonic, addressing mode or directive |
+| `bad insn` | Unknown mnemonic, addressing mode or directive; a branch out of reach |
 | `cpu` | Mnemonic not valid for the CPU mode (same as REPL `;?cpu`) |
 | `undef`, `ovfl`, `exp val`, `exp )`, `div0` | Expression error (as in the REPL's `;?expr`) |
 | `bad val` | A directive's value is missing or unusable (`.const k` without a value, an unknown `.cpu` model, text after a directive's arguments) |
@@ -1173,7 +1178,9 @@ reads: 39 characters on the C64, 79 on the MEGA65.
 
 ## On the MEGA65
 
-CSE runs natively in MEGA65 mode, not GO64.  The disk image holds
+CSE runs natively in MEGA65 mode, not GO64.  It needs MEGA65 ROM
+920413 or newer (Hyppo 1.2+); on an older ROM it prints `cse needs
+MEGA65 ROM 920413+ (Hyppo 1.2+)` and stops.  The disk image holds
 the release's PRG, `cse-m65.prg`, as `cse`, and a small BASIC
 program, `autoboot.c65`, which a MEGA65 boots at reset: it POKEs
 CSE's colours and runs `cse`.  `RUN "CSE"` starts CSE in its built-in

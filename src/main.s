@@ -1278,7 +1278,7 @@ handler_finalize:
 ; clobber it with `lda in_userland` before deciding the dispatch:
 ; the userland path must still push it.  Use `bit in_userland`
 ; instead: bit 7 goes to N, bit 6 to V, independent of A — $80
-; userland, 0 kernel, c64 $40 a transition (main.md § NMI dispatch).
+; userland, 0 kernel, $40 a transition (main.md § NMI dispatch).
 ; ═════════════════════════════════════════════════════════════
 cse_nmi_handler:
         cld                     ; as cse_brk_handler: kernel runs binary

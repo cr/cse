@@ -27,8 +27,8 @@
 ; 1. Store the three normalized letter values in mn_c1 / mn_c2 / mn_c3.
 ; 2. JSR mn7_classify.
 ; 3. On return:
-;      C = 0  →  recognised mnemonic;  A = hash slot (0..$7D)
-;      C = 1  →  not recognised;  A = undefined
+;      C = 0  →  recognised mnemonic;  A = hash slot (0..$7F)
+;      C = 1  →  not recognised;  A = X = the slot too
 ;    On success the caller may index mn7_base_op / mn7_profile
 ;    (exported from mn7_tables.s) with the returned slot.
 ; Clobbers: A, X, Y, mn7_h_tmp.  (A = X = the slot on both exits.)

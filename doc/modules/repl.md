@@ -94,8 +94,8 @@ startup screen).
 rows (zp, the two low fragments, work; m65: the bank table's free
 rows — the two `zp` stretches, low, work and the `ext` banks).  On
 m65 `info_bank` is 0 again on return.
-**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `rp_addr`, `rp_cnt`,
-`rp_save2`, `rp_opc`; with source loaded also
+**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `rp_tmp`, `rp_addr`,
+`rp_cnt`, `rp_save2`, `rp_opc`, `_io_tmp`; with source loaded also
 `ed_save_lines` / `ed_save_bytes`.
 
 The body is cold code, `cmd_info_cold`, in the
@@ -244,11 +244,11 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 `asm_rel16`), asm_err (`asm_err_code`, `asm_pass`), dasm
 (`dasm_insn_pre`, `_dasm_in`, `dasm_buf`), expr (`expr_eval`,
 `expr_error_str`; m65 `expr_eval32`, `expr_bank`, `last_err`), symtab
-(`sym_lookup`), hilite (m65 `hl_row`), breakpoints (`dbg_bp_set`, `dbg_bp_del`,
+(`sym_lookup`), hilite (m65 `hl_row`, `hl_comment`, `hl_string`), breakpoints (`dbg_bp_set`, `dbg_bp_del`,
 `dbg_bp_clear`, `dbg_step_clear`, `bp_table`, `dbg_bp_hit`; m65
 `dbg_bp_set_flat`), debugger (`brk_pc`, `brk_stub`, `step_next_pc`,
 `arm_step_bp`, `step_state`, `step_remaining`, `step_next_lo`,
-`step_next_hi`; m65 `run_bank`, `seed_bank_state`), main
+`step_next_hi`; m65 `run_bank`, `seed_bank_state`, `swap_image`), main
 (`cse_refresh`, `cse_end_debug`, `end_debug_body`), editor (`ed_save_source`, `ed_load_source`,
 `ed_new`, `ed_save_lines`, `ed_save_bytes`), gap_buffer
 (`ed_ensure_init`, `ed_total_lines`, `ed_read_rewind`,
@@ -322,7 +322,12 @@ repeatable ones ([§ Repeat](#repeat)).
 handler's `<(…-1)` / `>(…-1)` bytes at the same index of `@cmd_lo` /
 `@cmd_hi` (the three rows must stay aligned — asserted), write the
 handler (an `@h_<key>` body or a `cmd_…` proc), add the key to
-[§ Free / reserved keys](#free--reserved-keys) and to the user manual.
+[§ Free / reserved keys](#free--reserved-keys) and to the user manual,
+its row to the matching `### Commands — …` table (test_help_text reads
+it) and its line to `src/help.txt` (`make tables`, [help.md](help.md)).
+A command that runs user code takes the debug gate ([§ Gating
+pattern](#gating-pattern)); a rarely used body goes behind `@h_cold`
+(c64 KCODE, [§ `h`, `f`, `T`](#h-f-t)).
 
 **Handler entry contract.**
 - `rp_ptr` points past the command character and the blanks after

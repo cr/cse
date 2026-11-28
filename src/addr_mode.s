@@ -6,7 +6,7 @@
 ; Operand values parsed by expr_eval_nb: $hex, %binary, decimal,
 ; labels, * (PC), and arithmetic expressions.
 ;
-; Whitespace (space $20, tab $A0) is tolerated between tokens.
+; Whitespace (space $20, tab $A0, $09) is tolerated between tokens.
 ; End-of-expression: null ($00), CR ($0D), LF ($0A), ';'.
 ; '#' terminates when it appears after the operand; at the start of the
 ; argument it is the IMM prefix ('#$nn', '# 5') – a '#' followed only by

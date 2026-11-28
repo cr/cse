@@ -37,7 +37,7 @@ column the default class (the padding after the text).  The editor
 passes the column its padding starts at, so the lexer never reads the
 padding (in 80 columns most of a row): a RETURN that redraws the rows
 below costs about 1.8× the drawing, not 3×.
-**Clobbers:** A, Y, `_io_scr`, `_io_col`, the module's BSS.  X kept.
+**Clobbers:** A, Y, Z, `_io_scr`, `_io_col`, the module's BSS.  X kept.
 
 The editor runs it on every source row it draws (from column 0); the
 disassembler's rows — every one: `d`'s, the `.` echo's, the break
@@ -53,7 +53,7 @@ the last.
 **Out:** the colour RAM cells of row X from column A to Y−1 the
 comment colour (`hl_comment`, `hl_pal[5]`) or the string colour
 (`hl_string`, `hl_pal[4]`); no lexing.
-**Clobbers:** A, `_io_scr`, `_io_col`, the module's BSS.  X and Y kept.
+**Clobbers:** A, Z, `_io_scr`, `_io_col`, the module's BSS.  X and Y kept.
 
 `emit_dot` paints a disassembly row's hex bytes with `hl_comment`
 before `hl_row` takes the instruction; `emit_mem` paints an `m` row's
@@ -65,7 +65,7 @@ letter (`AAAA:.`, `AAAA:m`) stay in the foreground.
 statement's first word seen), `hl_beg` (a token's first column),
 `hl_end` (a painted run's end), `hl_x` (the row), `hl_lim` (the text's
 end).
-**Depends on:** cse_io (`_io_row_x`, `scr_width`), screen (`hl_pal`),
+**Depends on:** cse_io (`_io_row_x`), screen (`hl_pal`), zp (`scr_width`),
 zp (`_io_scr`, `_io_col`).
 
 ## The grammar

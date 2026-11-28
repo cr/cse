@@ -8,11 +8,11 @@
 |------|------|
 | [`src/debugger.s`](../../src/debugger.s) | implementation: `dbg_init`, the gate primitives, `brk_stub` (c64), the step-target computation and its state |
 | [`src/dbg_reason.inc`](../../src/dbg_reason.inc) | the `dbg_reason` enum (`DBG_NONE`…`DBG_NMI`), the one definition, included by main.s and repl.s |
-| [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py) | tier-I tests: cold init, kernel↔user transitions, step chains, the command matrix, the warm starts, the no-self-modifying-code guard ([main.md](main.md)) |
-| [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | tier-I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
-| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | tier-X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one each in the VIC-III and VIC-II personality, its map in `um_map`) |
-| [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | tier-X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
-| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | tier-I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection, the stack's page and `E`), the swapped cells as `m` and the step see them (`swap_image`), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
+| [`tests/integration/test_kernel_transition.py`](../../tests/integration/test_kernel_transition.py) | test contract — tier I tests: cold init, kernel↔user transitions, step chains, the command matrix, the warm starts, the no-self-modifying-code guard ([main.md](main.md)) |
+| [`tests/integration/test_step_rom.py`](../../tests/integration/test_step_rom.py) | test contract — tier I tests: step-into-ROM fallback (RAM, `$DFFF`, `$E000`) |
+| [`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py) | test contract — tier X tests (xmega65): a user BRK's snapshot equals M65Emu's; a program's bank state survives a break and a resume; the machine state M65Emu does not model (a program in VIC bank 1, one with its IRQ handler in its region, one each in the VIC-III and VIC-II personality, its map in `um_map`) |
+| [`tests/emulator/test_m65_step.py`](../../tests/emulator/test_m65_step.py) | test contract — tier X tests (xmega65, the newest ROM): a poked 45GS02 program (Q, far, a 16-bit `BRA`, `JMP ($30FF)`) stepped with `t`, each screen M65Emu's |
+| [`tests/integration/test_m65_debugger.py`](../../tests/integration/test_m65_debugger.py) | test contract — tier I tests on the m65 PRG, on the newest ROM — the KERNAL's BRK and NMI entries and SYSFLAGS on each: `far_user` (each row's edges), the workspace bound, the line parser in bank 3, the user-ZP view, the transitions (an NMI at every instruction of a resume) and the bank state (with the KERNAL's map record), the machine state across a break (the I/O personality, the IRQ vector, the display's selection, the stack's page and `E`), the swapped cells as `m` and the step see them (`swap_image`), the 45GS02 step at `asm_cpu` 0 (§ Next-PC, On m65) |
 
 Also in Tier X ([`tests/emulator/test_m65_flat.py`](../../tests/emulator/test_m65_flat.py), owned by repl.md): the banks session, the newest ROM: a bank-4 and a bank-0 breakpoint set and listed flat, a far start hits only bank 4's, both banks restored, each screen M65Emu's.
 
@@ -77,7 +77,7 @@ start installs are the run premise's: `A X Y Z B` = 0, P = `$20`,
 [userland_contract.md § 3 On m65](../userland_contract.md#on-m65-memory-regions)).
 
 ### save_userland_state
-**In:** called (`jsr`) by `cse_brk_handler` / `cse_nmi_handler` with
+**In:** reached by the handlers' `jsr take_break` (the same label on c64; on m65 `take_break` tail-calls this routine) with
 the $FF48-shape frame above the return address: SP+3..SP+8 = Y, X,
 A, P, PCL, PCH; live ZP is the user's.
 **Out:** `reg_y`, `reg_x`, `reg_a`, `reg_p` (raw stacked P) and
@@ -152,7 +152,7 @@ background (CSE's theme) and `$D070` = `$FF` (every return's
 `vic_reset`) — what `RUN` would leave.
 **Clobbers:** A, X, Y (and what the KERNAL's `SYSFLAGS` call clobbers)
 
-Callers: `dbg_init` (falls into it), `return_to_userland`, and
+Callers: `dbg_init` (falls into it), `return_to_userland`, on m65 `take_break`'s session end (through `seed_bank_state`), and
 `repl.s::cmd_step` for a cold preview (exported).
 
 ### restore_userland_state
@@ -211,7 +211,7 @@ every kernel → userland transition is the mirror image of the
 handlers' `save_userland_state` + `unpatch_all`.
 
 ### brk_stub
-**Address:** on c64 a CODE label of debugger.s, exported (imported by
+**Address:** on c64 a `BORDER`-segment label of debugger.s, exported (imported by
 main.s and repl.s); on m65 mem.s's, which debugger.s imports.
 
 `BRK` followed by the signature byte `$42`.  On m65 it is part of
@@ -233,7 +233,8 @@ program — the 6510, the 45GS02 — for the disassembler, and restored).
 second stop for a branch under STEP_INTO; 0 = none (both 0 for BRK).
 **Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `step_save`; on the 6510
 and m65 builds also what `dasm_insn` clobbers (the `_dasm_*` ZP,
-`_dasm_in`, `dasm_buf`)
+`_dasm_in`, `dasm_buf`); on m65 also Z (`FAR_LDA`) and `lens_ptr`
+(`peek_user`)
 
 The table is § Next-PC.  It reads the instruction and its vectors
 at user addresses: `rp_ptr` and `rp_ptr2` are set with `FAR_USER`
@@ -246,6 +247,14 @@ vector in a block mapped onto `0.0000` reads RAM, not the port) and
 through `swap_image` — a vector at a swapped cell (`JMP ($0314)`):
 the program's, which the resume installs, not CSE's.  Callers: `repl.s::cmd_step` (first step)
 and `cse_brk_handler` (each chained step).
+
+### bank_state_swap (m65)
+**In:** none.  **Out:** the bank state swapped — the program's into
+`um_vec`, `um_kmap`, `um_d030`, `um_vic`, `um_sysflags`, CSE's in place
+(§ save_userland_state has the order) — and the break's `MAP` hold
+ended with `EOM`.  **Clobbers:** A, X, Y, and what `SYSFLAGS` clobbers.
+Called by `save_userland_state` (its m65 tail, falling in) and
+`seed_bank_state`; exported, no other module imports it.
 
 ### swap_image (m65)
 **In:** X = a far pointer's base-page offset, translated by
@@ -264,8 +273,9 @@ REPL's CPU lens ([repl.md § Banks](repl.md#banks-m65), *The swapped
 cells*) and `peek_user` read and write through it, so a break's
 `m` shows the value the program had and an edit there is the value
 the resume installs.  `$00` / `$01` are the lens's own redirect
-(`userland_zp_buf`).  A table of five runs (RODATA, 30 bytes): the
-offset, the length, the lens kind, the copy.
+(`userland_zp_buf`).  A table of five runs (RODATA, 35 bytes, seven
+columns of five): the bank, the megabyte, the offset's high and low
+byte, the length, the copy's address low and high.
 
 ### arm_step_bp
 **In:** `step_next_lo`, `step_next_hi`
@@ -595,7 +605,7 @@ user memory the contract gives
 `0.2000–0.BFFF`, `1.2000–1.F6FF`, `4.0000–5.FFFF`; anything else,
 banks 2–3 and the I/O page among it, is `;?range`.  A step arms its
 BRKs at the next PCs' flat addresses under the map in force — the same
-rule, `brk_stub` (`0.1FFE`, at the resident stub's end in CSE's page)
+rule, `brk_stub` (at the resident stub's end in CSE's page, [mem.md § The resident stub](mem.md#the-resident-stub-m65-only))
 exempt as on c64.  Caveat: a step over an instruction that changes the
 map (`MAP`, a store to the CPU port or `$D030`) arms the next BRK
 where the *old* map put the next PC; a breakpoint set under the new

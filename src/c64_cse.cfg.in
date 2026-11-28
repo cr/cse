@@ -5,7 +5,7 @@
 # the runtime start, BSS's start and BUF_FLOOR from the trial link's
 # segment sizes (c64_trial.cfg) and writes
 # build/<profile>/<cpu>/c64_cse.cfg on every build — edit the template.
-# CODE and RODATA load after the LOADER in the PRG and run at RUNTIME,
+# BORDER, CODE and RODATA load after the LOADER in the PRG and run at RUNTIME,
 # just below $D000; KDATA, then KCODE, run in KHIGH under the KERNAL.
 # The loader copies them at boot (doc/build_system.md § Main build
 # pipeline).

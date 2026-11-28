@@ -47,8 +47,8 @@ highlighting palette `hl_pal` from the theme (§ The highlighting
 palette); the mode's
 `scr_size` bytes of colour RAM filled with `theme_fg` by one DMA job
 (`colour_fill`, below).
-**Clobbers:** A, X (m65: A, X, Y, the DMA job, and what `CHROUT`
-clobbers)
+**Clobbers:** A, X (m65: A, X, Y, `sj_tmp`, the DMA job, and what
+`CHROUT` clobbers)
 
 **`theme_apply`** (m65): `restore_colors` without the colour RAM's
 fill — border, background, the KERNAL's text colour, `hl_pal`,
@@ -65,7 +65,7 @@ first, and the resume puts them back
 The colours are palette indices: what they look like is palette bank
 3's entries, which CSE never writes
 ([userland_contract.md § 2 On m65](../userland_contract.md#on-m65)).
-**Clobbers:** as `restore_colors`, but for the DMA job.
+**Clobbers:** A, X, Y, `sj_tmp`, `sj_count`, and what `CHROUT` clobbers.
 
 **`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
 screen address of another row.  **Out:** row X's `scr_width` cells
@@ -96,7 +96,7 @@ theme colour instead of whatever colour BASIC left behind.
 **Out:** `restore_colors` done, screen RAM ($0400, 1024 bytes; m65:
 the mode's `scr_size` bytes, one DMA fill) filled with spaces, cursor
 at row 0 col 0, `io_sync` done.
-**Clobbers:** A, X, Y (m65: also the DMA job, and what `CHROUT` and
+**Clobbers:** A, X, Y (m65: also `sj_tmp`, the DMA job, and what `CHROUT` and
 `PLOT` clobber)
 
 Callers: `main.s` cold init and `refresh_body` (the `cse_refresh`
@@ -322,7 +322,7 @@ never happens while the editor runs (its saved screen is the mode's).
 from (`screen_restore`) `REPL_SCREEN` (`3.B000`), and its colour RAM's
 to or from `REPL_COLOUR` (`2.F000`), by one DMA copy each
 ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
-**Clobbers:** A, X, Y, the DMA job
+**Clobbers:** A, X, Y, `sj_tmp`, the DMA job
 
 The editor's: it saves the REPL screen on entry and restores it on
 exit.  The c64 editor copies with its own `copy_1000`
@@ -333,16 +333,17 @@ exit.  The c64 editor copies with its own `copy_1000`
 **Out:** the same copies as `screen_save` / `screen_restore`, to / from
 the directory buffer instead: the screen at `DIR_BUF` (`2.D000`), the
 colour at `HELP_COLOUR` (`2.E000`).
-**Clobbers:** A, X, Y, the DMA job
+**Clobbers:** A, X, Y, `sj_tmp`, the DMA job
 
 The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 `REPL_SCREEN` already holds the REPL's screen while the editor runs.
 
 ### Memory
 
-**ZP (from zp.s, allocation in [zp.md](zp.md)):** `scr_src` (2; m65
-4, far, the screen's bank) — `scroll_up`'s source row pointer.  The
-destination row pointer is cse_io's transient `_io_scr`.
+**ZP (from zp.s, allocation in [zp.md](zp.md)):** `scr_src` (2) — the
+c64 `scroll_up`'s source row pointer; the destination row pointer is
+cse_io's transient `_io_scr`.  On m65 (4 bytes) no code uses it:
+`scroll_up` copies by DMA.
 
 **BSS (3 bytes; 41 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
@@ -454,7 +455,7 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
 
 - c64: requires `$CC` = 1 (KERNAL cursor disabled).  Set by `io_init`
   (cold init, `cse_recover`) and by `hygiene_after_userland`.
-- `scroll_up`'s row pointers live in CSE's own ZP: the source in
+- c64: `scroll_up`'s row pointers live in CSE's own ZP: the source in
   `scr_src` (zp.s), the destination in cse_io's transient `_io_scr`
   (every reader re-derives it via `_io_scr_setup`).  It never writes
   ZP `$80`–`$FF`, so `$FB`–`$FE` survive every REPL scroll
@@ -464,5 +465,5 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
   jobs) does not touch I.
 - c64: `scroll_up` walks the destination rows in X and takes each
   source row from X + 1, so no row index goes on the stack.  Stack
-  depth during the scroll: the JSR return address only, on both
-  platforms.
+  depth during the scroll: c64 the JSR return address only; m65 one
+  nested JSR more (`rows_from`, `scr_dma`, `_col_copy`).

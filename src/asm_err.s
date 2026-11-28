@@ -31,7 +31,7 @@
 ; addr_mode (which asm_line calls) can reach it without a back-edge
 ; to asm_line.
 ;
-;   _asm_saved_sp (ZP, owned by zp.s) — SP snapshot taken by asm_line
+;   _asm_saved_sp (ZP, owned by zp.s; m65 zp.s's BSS) — SP snapshot taken by asm_line
 ;                                       at entry.  Read by the unwind.
 ;   asm_err_code  (BSS)  — 0/1/2 per the table above.  Written by
 ;                          every entry point; read by asm_src.s and

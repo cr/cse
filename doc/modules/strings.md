@@ -8,6 +8,10 @@
 |------|------|
 | [`src/strings.s`](../../src/strings.s) | implementation |
 
+No test file of its own: the strings are data, checked where they are
+printed — every row a test reads off the screen (repl, log, asm_src
+tests) and `test_help_text.py` for the help text.
+
 ## Interface
 
 No callable routines.  All exports are RODATA labels — NUL-terminated
@@ -30,20 +34,20 @@ UI / debugger / assembler chrome strings consumed by repl.s:
 `str_r_pc`, `str_a`, `str_x`, `str_y`, `str_s`, `str_z`†, `str_b`†,
 `str_lines`, `str_bytes`, `str_long`,
 `str_ok`, `str_blk_eq`,
-`str_color`, `str_cpu`, `str_cpu_err`, `str_stk_warn`, `str_stk_0`†,
-`str_map_warn`† (main.s's `take_break`),
+`str_color`, `str_cpu`, `str_cpu_err`, `str_stk_warn`,
 `str_asm_ing`, `str_load_pfx`, `str_save_pfx`, `str_dots`,
 `str_errors`, `str_dashes`, `str_colon_sp`, `str_pct`,
 `str_ioport`‡, `str_stack`‡, `str_kernal`‡, `str_screen`‡,
 `str_cse_rt`‡, `str_io`‡, `str_main`,
-`str_tag_cpu`, `str_tag_zp`, `str_tag_stk`‡, `str_tag_sys`‡,
+`str_tag_cpu`‡, `str_tag_zp`, `str_tag_stk`‡, `str_tag_sys`‡,
 `str_tag_scr`‡, `str_tag_cse`, `str_tag_work`, `str_tag_low`,
-`str_tag_src`, `str_tag_io`‡, `str_tag_rom`‡, `str_banked`‡,
+`str_tag_src`, `str_tag_io`‡, `str_banked`‡,
 `str_base`†, `str_code`†, `str_data`†, `str_tag_ext`†,
 `s_save_default` (also asm_src).
 
 † m65 only (`emit_reg`'s
-`z:` / `b:`, the m65 `i` rows, `take_break`'s rows); ‡ c64 only (the C64 `i` rows).
+`z:` / `b:`, the m65 `i` rows); ‡ c64 only (the C64 `i` rows; `str_tag_cpu`
+reaches m65 through its alias `str_cpu_err` only).
 
 ##### Gating strings
 
@@ -103,7 +107,9 @@ character.
 
 `err_str_lo`, `err_str_hi` (the table `expr_error_str` indexes by
 `last_err`, [expr.md](expr.md)), and `err_overflow` (asm_src's `ovfl`).
-The other `err_*` strings are reached only through the table.
+The other `err_*` strings are reached only through the table.  On m65
+the table has an eighth entry, rc 7 → `str_range` (`;?expr range`: a
+value outside what a 16-bit consumer takes).
 
 ### Aliases
 
@@ -112,10 +118,10 @@ or suffix/prefix substrings:
 
 | Alias | Points to | Mechanism |
 |-------|-----------|-----------|
-| `str_tag_scr` | `str_screen` | duplicate `"scr"` |
-| `str_cse_rt` | `str_tag_cse` | duplicate `"cse"` |
+| `str_tag_scr` (c64) | `str_screen` | duplicate `"scr"` |
+| `str_cse_rt` (c64) | `str_tag_cse` | duplicate `"cse"` |
 | `str_tag_cse` | `s_manual + 19` | suffix — `"cse"` within `"man: github.com/cr/cse"` |
-| `str_tag_io` | `str_io` | duplicate `"io"` |
+| `str_tag_io` (c64) | `str_io` | duplicate `"io"` |
 | `str_free_suf` | `str_bytes_free` | duplicate `" free"` |
 | `str_cpu_err` | `str_tag_cpu` | duplicate `"cpu"` |
 | `s_bad_val` | `str_bad_val` | duplicate `"bad val"` |
@@ -133,8 +139,13 @@ no ZP, no BSS).  It `.include`s the build's `version.inc`.
 
 ### Rationale
 
-One module holds every user-facing string, so duplicates are visible
-and the corpus is easy to audit and optimise.  Duplicate strings are
+One module holds the user-facing strings, so duplicates are visible
+and the corpus is easy to audit and optimise — but for the strings
+kept beside the cold or KDATA code that alone uses them: the m65 `M` /
+`r` map labels (`str_ml` … `str_k_io`, repl.s's KDATA), `C`'s
+`c_names` and `r`'s `reg_labels` (repl.s), log.s's `str_bank_size`,
+help.s's window labels (screen codes) and loader.s's ROM-version
+message.  Duplicate strings are
 stored once via aliases; short strings that are suffixes of longer
 ones share storage via offset aliases (`label = host + N`).
 
@@ -172,6 +183,11 @@ Always lowercase.  New strings must use the prefix that matches their
 semantic role.
 
 ## Caveats
+
+- `str_flag_ch` is `nv-bdizc` on c64 and `nvebdizc` on m65 (bit 5 the
+  45GS02's `E`, debugger.md § `r`).
+- m65: `str_stk_0` and `str_map_warn` share a page (asserted):
+  `take_break` loads one high byte for both rows.
 
 - `str_flag_ch` has no NUL terminator — it is indexed by bit position,
   not passed to `io_puts`.

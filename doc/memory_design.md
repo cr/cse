@@ -178,7 +178,8 @@ and banking hazards).
 
     $0000-$00FF  Zero page
       $00-$01    CPU I/O port
-      $02-$7F    CSE ZP variables (zp.md; none free)
+      $02-$7F    CSE ZP variables (zp.md; none past the segment's end,
+                 7 held holes)
       $80-$FF    KERNAL work area
     $0100-$01FF  6502 hardware stack (shared CSE + user code)
     $0200-$02A6  KERNAL editor state, input buffer
@@ -206,7 +207,7 @@ The ZP lines are the CSE view.  During a user run the whole of
 $00–$7F is the user's: CSE swaps it out and in at every transition
 ([userland_contract.md § 3](userland_contract.md#3-memory-regions)).
 
-**Runtime start.**  CODE, RODATA and BSS are packed together at the
+**Runtime start.**  BORDER, CODE, RODATA and BSS are packed together at the
 top of main RAM below $D000.  The start address is fixed at link
 time by the build ([build_system.md § Main build pipeline
 pipeline](build_system.md#main-build-pipeline)), so it moves as the
@@ -281,7 +282,7 @@ growing into the vectors fails the link (test_makefile_guards.py checks
 KHIGH ends at or below the vectors and starts above the KBSS blocks,
 in `c64_cse.cfg.in`).  The 6510's KDATA is 681 B and the 6502's
 400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; it holds
-3 116 B, 402 / 683 B free.
+2 973 B, 545 / 826 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
@@ -440,7 +441,7 @@ time, the file is a flat image:
     $07FF-$0800  PRG load address (2 bytes, file header)
     $0801-$080C  BASIC stub "SYS 2061"
     $080D        Loader code (discardable bootstrap)
-      ...        CODE + RODATA payload
+      ...        BORDER + CODE + RODATA payload
       ...        KDATA payload (copied to $EF93+ under the KERNAL;
                    KBSS regions are not in the file)
       ...        KCODE payload (copied right after KDATA)
@@ -658,7 +659,7 @@ hardware and the KERNAL, never assumed
 ## Loader Module (loader.s)
 
 The loader is a **discardable bootstrap** linked into the PRG build
-only: it runs once at startup, moves CODE + RODATA to the runtime
+only: it runs once at startup, moves BORDER + CODE + RODATA to the runtime
 start, zeroes BSS, copies KDATA and KCODE under the KERNAL and jumps to
 `_main`.  After that nothing references it — its bytes are part of
 the workspace.  It does not bank and does not touch KBSS or the

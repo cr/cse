@@ -117,7 +117,7 @@ ldz #$00            ; 4510: Z register
 lda ($fb),z         ; 4510: zero-page indirect adds Z
 lda ($02,sp),y      ; 4510: stack-relative, also written ($02,s),y
 phw #$1234          ; 4510: push word (16-bit immediate)
-bne far_away        ; 8-bit or 16-bit offset, chosen by distance
+bne far_away        ; backward: 8- or 16-bit offset by distance; forward: 8-bit
 ldq ($fb),z         ; 45GS02: 32-bit load into Q (A,X,Y,Z)
 adcq $10            ; 45GS02: Q form, stem + q
 staq $2000          ; 45GS02: same as `stq $2000`
@@ -135,8 +135,9 @@ Branch width and forward references:
 ### Accumulator addressing — bare and explicit forms
 
 ASL, LSR, ROL, ROR (always), INC, DEC (the 4510 and the CMOS mode),
-ASR, NEG and the Q names DEQ, INQ (m65) accept accumulator mode in
-two equivalent forms:
+ASR and NEG accept accumulator mode in
+two equivalent forms:  DEQ and INQ (m65) take the bare form only
+([asm_line.md § ACC mode handling](modules/asm_line.md#acc-mode-handling)).
 
 | Form | Example | Bytes |
 |------|---------|-------|
@@ -498,7 +499,8 @@ the stub starts at $080E or $0811 + len.
 ## Assembly Output
 
 On success the `a` command prints, for example (a `.bas` stub, then
-code at $1000 and data at $2000):
+code at $1000 and data at $2000; on the C64 — on the MEGA65 the rows
+name the bank, `0.2001-200d`, and $1000 is outside the workspace):
 
 ```
 ; asm...
@@ -540,7 +542,7 @@ warning.  The messages:
 ; simple border color cycler
 
 .cpu 6502
-.org $1000
+.org $2000
 
 .const border $d020
 .const delay  4

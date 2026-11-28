@@ -102,7 +102,7 @@ SINK_SIZE  = 3
 ; ── BSS ───────────────────────────────────────────────────────────────────────
 .segment "BSS"
 ; Saved user-code register state — populated by debugger.s on BRK/NMI
-; entry, displayed by repl.s::show_regs, and reloaded into the CPU by
+; entry, displayed by repl.s's cmd_reg (emit_reg), and reloaded into the CPU by
 ; debugger.s before continuing.
 reg_a:         .res 1          ; saved A
 reg_x:         .res 1          ; saved X
@@ -588,7 +588,7 @@ _asm_line_core:
         ; ROR; CMOS DEC, INC) means accumulator mode.  mode_parse
         ; returns MODE_IMP for an empty operand; promote to MODE_ACC here
         ; when the profile accepts ACC.  We reuse `_au_no_acc` (set above
-        ; from the same `mn_modes_lo[asm_pidx] & MODE_ACC_BIT` test that
+        ; from the same `mn_modes_lo[asm_pidx] & (1 << MODE_ACC)` test that
         ; gates the SC_A path in mode_parse) instead of re-reading the
         ; table — same signal, half the bytes.  Profiles that reject ACC
         ; keep MODE_IMP and fall to asm_opcode_lookup, which rejects (the

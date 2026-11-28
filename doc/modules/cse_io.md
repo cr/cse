@@ -8,7 +8,7 @@
 |------|------|
 | [`src/cse_io.s`](../../src/cse_io.s) | implementation |
 | [`tests/unit/test_cse_io.py`](../../tests/unit/test_cse_io.py) | test contract |
-| [`tests/integration/test_m65_terminal.py`](../../tests/integration/test_m65_terminal.py) | tier-I tests on the m65 PRG: `io_geometry` per mode and under a window, output in the mode's bank with the clamp, `io_sync`, the key lookahead and flush |
+| [`tests/integration/test_m65_terminal.py`](../../tests/integration/test_m65_terminal.py) | test contract — tier I tests on the m65 PRG: `io_geometry` per mode and under a window, output in the mode's bank with the clamp, `io_sync`, the key lookahead and flush |
 
 ## Interface
 
@@ -70,13 +70,15 @@ sees all three of `GETIN`'s sources.  `io_getc` takes the
 lookahead first, then `GETIN`.  `IO_KBD_FLUSH` empties the lookahead
 and drains `GETIN` to 0 (on m65 a `jsr io_kbd_flush`).  `io_kbhit`
 returns Z from A, as `IO_KBHIT`'s c64 body `lda $C6` does —
-main_loop's `beq @wait` tests it; X is what `GETIN` leaves (the c64
+main_loop's `beq @wait` tests it; X is what `GETIN` leaves when it is
+called, the caller's when the lookahead already holds a key (the c64
 body loads X = 0).
 
 ### io_kbd_flush (m65)
 **Out:** the lookahead `io_key` empty, `GETIN` drained to 0; A = 0.
 **Clobbers:** what `GETIN` clobbers.  The m65 body of the
-`IO_KBD_FLUSH` macro (used by screen.s).
+`IO_KBD_FLUSH` macro (repl.s's); screen.s's `kernal_screen_reset`
+jumps to it directly.
 
 ### io_cse_keys (m65)
 Reads `SYSFLAGS`, sets CSE's bits `SYSFLAGS_CSE` (bit 5 function keys
@@ -90,7 +92,7 @@ Allocated in zp.s ([zp.md](zp.md)).
 
 | Name | Size | Purpose |
 |------|------|---------|
-| `_io_tmp` | 2 | Scratch: string pointer (`io_puts`), dividend (`io_utoa`), repeat counter (`io_repc`) |
+| `_io_tmp` | 2 (m65: 4, far) | Scratch: string pointer (`io_puts`), dividend (`io_utoa`), repeat counter (`io_repc`) |
 | `_io_scr` | 2 (m65: 4, far) | Screen row pointer, re-derived by `_io_scr_setup` before every use (screen.s reuses it as `scroll_up`'s destination pointer); on m65 its bank is the screen's (`FAR_BANK_SCREEN`) |
 | `_io_col` | m65 only: 4, far | The colour RAM byte of `_io_scr`'s row: set by `_io_scr_setup` (the offset) and `io_geometry` (the bank and megabyte) — § Colour on m65 |
 | `io_colour` | m65 only: 1 | The colour the terminal writes with each cell; `restore_colors` sets it to `theme_fg` |
@@ -184,7 +186,7 @@ SHIFT+SPACE as `$A0`.
   § Colour on m65)
 
 **Does NOT:**
-- Write to color RAM
+- Write to color RAM (c64; m65: `io_colour`, above)
 - Call io_sync
 - Modify CUR_ROW
 - Scroll the screen
@@ -238,7 +240,7 @@ digits, advances CUR_COL by 4 (clamped at 39).
 **Clobbers:** X, Y, `_io_tmp`, `_io_scr`
 
 **Behavior:** Call `io_putc(A)` X times.  If X=0, returns immediately.
-No product module imports it (log.s's tag pad is a loop to column 7).
+Its one caller is repl.s (the `calc` output's two-space pad); log.s's tag pad is a loop to column 7.
 
 ### io_utoa
 
@@ -550,4 +552,5 @@ the REPL's screen output.  The blip's sound is a manual check in VICE.
 - Output never wraps or scrolls: everything past col 39 lands on
   col 39.  Line breaks are screen.s's `newline`.
 - `io_getc` and `io_kbhit` return X = 0, so Z reflects X — test A.
-  On m65 `io_kbhit`'s X is the KERNAL's (`GETIN`); its Z is A's.
+  On m65 `io_kbhit`'s X is the KERNAL's (`GETIN`) when it calls it, the
+  caller's when `io_key` already holds a key; its Z is A's.

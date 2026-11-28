@@ -1206,7 +1206,7 @@ noop:   clc                     ; refused
 
 ; ── render_current_row — render cursor row, mark edited ──────
 ; Common tail used by the @printable and @tab insert paths in
-; ed_handle_key.  Computes scr_row = cur_line - top_line and
+; ed_handle_key.  Computes the row, ed_cur_line - ed_top_line, and
 ; calls ed_render_rows with from=row, to=row+1, then falls
 ; through to ed_mark_edited.
 ; Clobbers: A, X, Y.

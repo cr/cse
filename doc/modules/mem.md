@@ -71,6 +71,9 @@ written before $00, so every data bit latches before the DDR is
 re-applied.
 **Clobbers:** A, X
 
+**On c64** the four primitives are in the `BORDER` segment
+(`SEG_BORDER`): they run with the user's `$01` live
+([build_system.md § Main build pipeline](../build_system.md#main-build-pipeline)).
 **On m65:** the four primitives are not assembled — there is no ZP
 swap (§ Design, *ZP swap on m65*).
 
@@ -381,8 +384,9 @@ visible in both maps because `$0000–$1FFF` is unmapped in both
 The targets are in CSE's base page; the dispatch is `JMP (abs,X)`
 (`M45_JMP_IND_X`).
 
-The three CSE entries share one body, the entry's index kept on the
-stack across `MAP` (which takes every register).  The capture runs
+The three CSE entries share one body, the entry's index kept in
+`stub_x` (CSE's base page) across `MAP` (which takes every register) —
+not on the stack, which a program may have left outside page 1.  The capture runs
 under the program's map with `B = 0`, so its stores into CSE's page
 are absolute (`0.1Fxx`).  It must fit the stub's area,
 `0.1FA0–0.1FFF` (the segment's assert); if it cannot fit,

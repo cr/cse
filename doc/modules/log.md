@@ -22,7 +22,7 @@ below means that set.
 **Out:** cursor after `;` + level char on a fresh row (auto-newlines
 when entered mid-line, so caller does not need one); `Y = LOG_ERR`:
 `fk_chain` = 0
-**Clobbers:** A, X, Y, `_io_scr`; mid-line also newline's clobbers
+**Clobbers:** A, X, Y, `_io_scr` (m65: also `_io_col`); mid-line also newline's clobbers
 
 Opens a log line.  The caller appends content via `io_puts` /
 `io_putdec` / etc., then calls `log_close`.  `rp_tmp`-safe (callers
@@ -40,7 +40,7 @@ row is not); `log_close` puts the foreground back.
 **In:**  none
 **Out:** clears to end of line, then advances to the next row; on
 m65 `io_colour` = `theme_fg` again (before the advance)
-**Clobbers:** A, X, Y, `_io_scr`, newline's clobbers
+**Clobbers:** A, X, Y, `_io_scr` (m65: also `_io_col`), newline's clobbers
 
 ### log_open_puts
 **In:**  Y = level char, A/X = content string pointer
@@ -127,9 +127,11 @@ Used by `cmd_info` for multi-line memory-map displays.
 **On m65** every range is written with its bank, `b.AAAA-BBBB`
 ([glossary.md](../glossary.md)): `info_line_head` prints the digit in
 `info_bank` and `.` before `AAAA`, and the highlight covers columns
-7–17.  `info_bank` is 0 — the program region's bank, so the
-assembler's segment and PRG rows read `0.aaaa-bbbb` — except while
-`cmd_info` writes its rows.
+7–17.  `info_bank` is 0 — the program region's bank, so PRG rows read
+`0.aaaa-bbbb` — except while the assembler writes a segment row (the
+segment's bank, asm_src.s's `_seg_log_close`,
+[asm_src.md](asm_src.md)) and while `cmd_info` writes its rows; both
+set it back to 0.
 
 **State:** m65 only: `info_bank` (BSS, 1 byte, exported).
 

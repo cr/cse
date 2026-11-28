@@ -6,13 +6,13 @@
 ; need.  The linker places this segment at $02 on c64 (c64_cse.cfg.in,
 ; c64_trial.cfg) and at $00 of CSE's base page on m65 (m65_cse.cfg).
 ;
-; c64 total: 126 bytes ($02–$7F), none free (see the tail below).
+; c64 total: 126 bytes ($02–$7F), none past the segment's end (7 held
+; holes, zp.md; see the tail below).
 ; Allocation table and user-ZP rules: doc/modules/zp.md.
 ;
 ; m65: CSE's own base page (0.1F00), shared with no one, so the C64's
-; held holes are not reserved there, and cur_project_name and the cells
-; main.s keeps in the C64's old holes live in BSS (zp.md § The m65 base
-; page): `.ifdef PLATFORM_C64` around each.
+; held holes are not reserved there, and the cells zp.md § The m65 base
+; page lists live in zp.s's BSS: `.ifdef PLATFORM_C64` around each.
 
         .setcpu "6502"
 ZP_S = 1                        ; platform.inc: the m65 cells are defined here
@@ -74,7 +74,7 @@ esc_armed:      .res 1          ; the REPL's last key was ESC: a 4, 5 or 8
 
 ; ── main.s: runtime scratch ───────────────────────────────────────────── $02
         .exportzp rp_ptr, rp_ptr2, rp_tmp, rp_tmp2
-        FAR_PTR rp_ptr          ; scratch pointer (repl.s, debugger.s, mem.s)
+        FAR_PTR rp_ptr          ; scratch pointer (repl, debugger, breakpoints, log, main; help on m65)
         FAR_PTR rp_ptr2         ; scratch pointer (repl.s)
 rp_tmp:         .res 1          ; scratch byte (repl.s)
 rp_tmp2:        .res 1          ; scratch byte (repl.s)
@@ -253,8 +253,9 @@ in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = 
 .endif
 
 ; ── Current project name ─────────────────────────────────────────────── $5E
-; 17-byte filename stem (FILENAME_MAX + NUL).  Written by repl.s's
-; parse_ls_args; read by editor.s (status bar), asm_src.s (;asm "PROJ"
+; 17-byte filename stem (FILENAME_MAX + NUL).  Written by repl.s
+; (parse_ls_args, get_filename: copy_stem_to_project), cleared by
+; editor.s's ed_new; read by editor.s (status bar), asm_src.s (;asm "PROJ"
 ; log line + save-suggestion emitter), and repl.s (logging).  Hosting
 ; here eliminates asm_src→repl and editor→repl back-edges.
 ;
@@ -280,14 +281,14 @@ vec_buf:                .res VEC_SIZE
 
 ; ── Shared output-formatter scratch ──────────────────────────────────── $6F
 ; General repl/log working registers.  Used by:
-;   - repl.s's command handlers (cmd_memory, cmd_disasm, etc.) as
+;   - repl.s's command handlers (cmd_mem, the `d` handler, etc.) as
 ;     general 16-bit address/count scratch;
 ;   - log.s's range-line formatters (seg_line / prg_line / free_line /
 ;     info_line_head / info_line_tail / _range_core) as the calling
 ;     convention for "range start / range end / highlight flag".
 ;
 ; Hosting here keeps asm_src and log free of a back-edge to repl, and
-; ZP addressing makes each of the ~190 access sites 1 byte shorter
+; ZP addressing makes each of the ~240 access sites 1 byte shorter
 ; than BSS would.
         .exportzp rp_addr, rp_cnt, rp_save, rp_save2
         .exportzp rp_next_lo, _info_mode

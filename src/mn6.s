@@ -25,7 +25,7 @@
 ; 2. JSR mn6_classify.
 ; 3. On return:
 ;      C = 0  →  recognised legal NMOS mnemonic;  A = hash slot (0..$3F)
-;      C = 1  →  not recognised;  A = undefined
+;      C = 1  →  not recognised;  A = X = the slot too
 ;    On success the caller may index mn6_base_op / mn6_profile
 ;    (exported from mn6_tables.s) with the returned slot.
 ; Clobbers: A, X, Y, mn6_h_tmp.  (A = X = the slot on both exits.)

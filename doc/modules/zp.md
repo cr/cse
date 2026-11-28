@@ -8,6 +8,11 @@
 |------|------|
 | [`src/zp.s`](../../src/zp.s) | implementation — single source of truth for all ZP allocations |
 
+No test file of its own: the layout is checked at link time (the
+`__ZP_LAST__` asserts in main.s and mem.s), by `dev/audit_doc.py`'s
+numerical audit against the map and by `test_platform_audit.py`'s
+base-page guard.
+
 ## Interface
 
 Every ZP variable in the project is defined and `.exportzp`'d by zp.s.
@@ -27,17 +32,17 @@ every module that `.importzp`s at least one of the block's variables
 |-------|---------|-----------|---------|
 | $02–$07 | runtime scratch | `rp_ptr` (2), `rp_ptr2` (2), `rp_tmp` (1), `rp_tmp2` (1) | `rp_ptr`: repl, main, debugger, breakpoints, log, help (m65); `rp_ptr2`: repl, debugger, log, asm_src; `rp_tmp`: repl, log; `rp_tmp2`: repl |
 | $08 | asm_line error recovery | `_asm_saved_sp` (1) (m65: zp.s's BSS) | written by asm_line (`asm_line` entry), read by asm_err (`asm_error` longjmp) |
-| $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), main's `warm_guard` (1, $0F), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), main's `stop_cooldown` (1, $13), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`asm_cpu`, `warm_guard`, `stop_cooldown`), repl (also `stop_cooldown`) |
+| $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), main's `warm_guard` (1, $0F), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), main's `stop_cooldown` (1, $13), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`warm_guard`, `stop_cooldown`), repl (also `stop_cooldown`) |
 | $21–$22 | — | unallocated (2) — `_as_ptr` until `.res` / `.align` counted in `asm_tmp` / `asm_tmp2` | — |
 | $23 | asm_src | `_as_wsize` (1) | asm_src |
 | $24–$26 | mnemonic classifier inputs | `mn_c1` (1), `mn_c2` (1), `mn_c3` (1) | written by asm_line, read by mn7 / mn6 |
 | $27 | mn7 / mn6 | `mn7_h_tmp` / `mn6_h_tmp` (1, aliased — only one classifier is linked) | mn7 or mn6 |
 | $28–$2B | addr_mode | `asm_ptr` (2), `asm_opr` (2) | addr_mode, asm_line |
 | $2C | main | `main_key` (1) — the key `main_loop` dispatches (m65: zp.s's BSS) | main |
-| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, main, help (m65) |
+| $2D–$30 | cse_io | `_io_tmp` (2), `_io_scr` (2) | `_io_tmp`: cse_io, disk, repl; `_io_scr`: cse_io, screen, log, disk, main, help and hilite (m65) |
 | $31–$32 | disk | `disk_ptr` (2) | disk, editor, repl |
 | $33–$35 | expr | `_ex_tmp` (2), `_ex_digits` (1) (m65: expr.s's BSS) | expr |
-| $36 | main | `run_user_pending` (1) — `MODE_*` (`run_state.inc`, main.md § State; m65: zp.s's BSS) | main, repl |
+| $36 | main | `run_user_pending` (1) — `MODE_*` (`run_state.inc`, [main.md § Owned files](main.md#owned-files); m65: zp.s's BSS) | main, repl |
 | $37–$3E | symtab | `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2), `_st_nptr` (2), `_st_heap` (2) | symtab |
 | $3F–$40 | — | unallocated (2) | — |
 | $41–$48 | dasm | `_dasm_ptr` (2), $43 unallocated (1), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1), `_dasm_mode` (1) | dasm; `_dasm_ptr` also repl |
@@ -59,7 +64,8 @@ took the holes at $0F, $13, $2C and $36).  Compacting them is
 [TODO § Planned / Architecture](../TODO.md#architecture), *ZP
 compaction (c64)*; it changes nothing for user code.
 
-On c64 no byte is free: `ed_undo` takes the last, $7F
+On c64 no byte past the segment's end is free (the 7 held holes
+above are its only spare cells): `ed_undo` takes the last, $7F
 (`__ZP_LAST__` = $80, asserted by main.s, so cold init has no
 free-ZP fill on c64: [main.md § Layer 1](main.md#layer-1-_main-cold-init-one-time-setup), step 10).  Which zero page a user program may use is
 [userland_contract.md § 3](../userland_contract.md#3-memory-regions)'s

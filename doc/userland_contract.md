@@ -23,20 +23,21 @@ CSE has two execution modes:
 - **Userland mode** — the CPU is running the user's program.
   `in_userland = $80`.
 
-A transition between them is a third state, `in_userland = $40`:
-from the break handler's entry to `handler_finalize`'s `txs` (the
-breakpoints unpatched, the hygiene done), and on c64 from
-`_rtu_body`'s entry (the breakpoints patched, then the zero-page swap)
-to the RTI into the program, the kernel is moving state between the
-two modes and neither mode's state is whole (on m65 the resume's
-transition is its `MAP` hold instead, and the break's `$40` covers what
-the hold delivers at its end, § 5.4).
-An NMI then is ignored as RESTORE alone is (§ 5.1): RUN/STOP+RESTORE
-during a transition does nothing, and the user presses it again —
-at the prompt, or in the program a moment later; an IRQ waits — a
-break is entered with I set, and a resume sets it first and gives the
-program its own I back with the `rti`.  A transition is never observed
-half done, by the user or by the program's own interrupt handlers.
+Between them is a third state, `in_userland = $40`, a **transition**:
+the kernel is moving state from one mode to the other and neither is
+whole — a break, from its handler's entry until the breakpoints are
+restored and the hygiene is done; on c64 also a resume, from its first
+step until the RTI into the program (on m65 a resume is held off by a
+`MAP` hold instead, and so is the start of a break: [platform_layer.md
+§ User transitions](platform_layer.md#user-transitions), *The entry
+hold*).  An NMI in a transition is ignored as RESTORE alone is
+(§ 5.1): RUN/STOP+RESTORE does nothing, and the user presses it again
+— at the prompt, or in the program a moment later.  An IRQ waits: a
+break is entered with I set, a c64 resume sets it first (on m65 the
+hold defers it) and the `rti` gives the program its own I back.  CSE's
+own handlers never observe a transition half done; on c64 a program's
+NMI handler that chains (§ 5.1) is still reached in one — an NMI
+cannot be masked — and must therefore use no cell in `$00–$7F`.
 
 Transitions:
 
@@ -74,7 +75,8 @@ The program's bank state (its map, CPU port and `$D030`, and with it
 `SYSFLAGS`, the KERNAL's map record, the display's selection and the
 vectors, § 2 On m65) is captured at the break and installed at the
 resume; nothing else of base page 0
-is swapped, because CSE never writes it.
+is swapped, because CSE's own code never writes it (the KERNAL calls
+CSE makes write the KERNAL's own cells, § 2).
 
 ### Ending a debug session
 
@@ -206,8 +208,10 @@ The four tiers, for a program run under CSE on the MEGA65
   address, and through a `MAP`ped alias of it — wherever the program's
   CPU would reach the cell; a flat address reaches the live cell — and
   `t` / `o` follow its vectors (repl.md § Banks, *The swapped cells*);
-  base page 0 entirely, wherever `B` points — CSE never
-  writes it, so there is no image to swap (the port aside); the user's
+  base page 0 but for the KERNAL's `$02–$09` and `$90–$FA`, which
+  the KERNAL calls CSE makes write (*Clobbered*), wherever `B` points —
+  CSE's own code never writes it, so there is no image to swap (the
+  port aside); the user's
   stack above SP (§ 4); the user's memory: `0.1600–0.1EFF`, the
   program region, bank 1 above the DOS buffers, banks 4 and 5, the
   Attic RAM.
@@ -279,7 +283,7 @@ as `RUN` would.
 | Stack page | $0100–$01FF | Yes — see § 4 (Stack contract) |
 | KERNAL editor state | $0200–$02A6 | **No** |
 | Free | $02A7–$02FF | Yes (89 B) |
-| KERNAL vectors | $0300–$0333 | **No** — CSE hooks live here (but for an NMI handler that chains, § 5.1) |
+| KERNAL vectors | $0300–$0333 | **No**, but by hooking (§ 5, *The compliance principle*): `$0314` is the program's; `$0316` / `$0318` chain to CSE's entries (§ 5.1, § 5.2) |
 | Free (incl. tape buffer) | $0334–$03FF | Yes (204 B; the tape buffer $033C–$03FB is inside it — restore it if the program uses tape) |
 | Screen + sprite ptrs | $0400–$07FF | Clobbered by the REPL (§ 2) |
 | Workspace | $0800–workend | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`, `f`, `T`) |
@@ -545,38 +549,43 @@ for realistic programs, 208 B for the deepest line a source can hold —
 LINE_MAX characters of nesting with an operator pending at every
 level, 200 B on the c64, where a pending operator holds 8 bytes (the
 shared operator engine's two return addresses and the left operand,
-[expr.md](modules/expr.md)).  A `?` of such a line at the prompt takes
-198 B.  On m65 its 208 bytes from `STACK_TOP` reach `$0121`, 7 bytes
-into the KERNAL's page-1 cells (only its BASIC-IRQ paths use
-`0.0120–0127`; the map record is 5 bytes below) — known, not gated.
-Typed at a break, it needs the user's SP above about `$D8`;
-below, it can underrun — known, not gated, and the deepest case only:
-the commands measured above stay within the 64 bytes.
+[expr.md](modules/expr.md)).  On m65 the deepest line (`1&1+1*(` ten
+times, 75 characters) takes 188 B from `STACK_TOP`, lowest byte
+`$0136` — above the KERNAL's page-1 cells (measured, M65Emu,
+2026-11-28).  A `?` of such a line typed at a break needs the user's
+SP correspondingly high; below, it can underrun — known, not gated,
+and the deepest case only: the commands measured above stay within
+the 64 bytes.
 
 **Runtime warning**: on every return from user code,
 `post_run_cleanup` checks `reg_sp`.  When `reg_sp < 64` the REPL
 emits `;!stk N` (N = `reg_sp` in decimal — the bytes left below the
-user's SP) before showing the break result.
+user's SP) before showing the break result.  On m65 the comparison is
+the same 64, though the kernel's bytes must come from above `$0128`
+(§ 3): a break with SP in `$40–$67` gives no warning while the
+kernel's pushes reach the KERNAL's page-1 cells (TODO § Bugs).
 
 User code that recurses to within the budget of stack exhaustion and
 then breaks overflows the page: the kernel's pushes wrap below $0100
-and corrupt the top of the stack page.  The kernel cannot guard
-against it; it can only warn.
+and corrupt the top of the stack page.  The break's own frame cannot
+be stopped; the kernel only warns.
 
 ## 5. Interrupt vector and banking hazards
 
 **The compliance principle.**  CSE is a KERNAL-compliant program: it
-hooks the KERNAL's vectors the way the KERNAL prescribes (the break
-and NMI entries by chaining, on m65 through `VECTOR`), calls the
-KERNAL through its jump table, and leaves the rest of the table as it
+takes over the break and NMI entries outright — it is the debugger,
+and serves every BRK and NMI itself (on m65 it installs them through
+`VECTOR`, and swaps `IIRQ` at every break, § 5.4) — calls the KERNAL
+through its jump table, and leaves the rest of the vector table as it
 found it.  It expects the same of the program it runs.  A compliant
 program *hooks* a vector — keeps the one it found, chains to it for
 everything it does not serve, puts it back before it ends — and may
 do so with any vector; CSE then does its job, because every call CSE
 makes through the table still reaches the KERNAL.  CSE cannot defend
 against a program that *rewrites* a vector instead: the KERNAL
-dispatches CSE's own `CHROUT`, `GETIN` and `SCRORG` through `$0326`,
-`$032A`, and on m65 the whole table, so a vector pointed at the
+dispatches CSE's own calls through the table — on c64 its `GETIN`
+(`$032A`) and the disk commands' (`$031A–$0332`), on m65 every call
+(`CHROUT`, `GETIN`, the disk calls, …) — so a vector pointed at the
 program's code sends CSE into that code at the next break — under
 CSE's banking, where it is not the program's code any more (on m65
 `$2000–$BFFF` is CSE's; on c64 the program's RAM is there, but its
@@ -676,7 +685,7 @@ But if user code combines:
 - Repointing $FFFE or $FFFA to a non-CSE handler that does not bank
   kernal back in,
 
-then an IRQ in that window will execute random ROM bytes (or RAM
+then an IRQ in that window will execute the RAM under the KERNAL (or RAM
 bytes from the user's handler that doesn't know to bank).  This is
 not recoverable by CSE; warm start or hardware reset required.
 
@@ -713,18 +722,11 @@ stated in its terms.
   never runs under CSE's map (where `$2000–$BFFF` is CSE's own code:
   a handler there would run CSE's bytes — recorded for `IIRQ`, the
   session lost), and at the prompt RESTORE reaches CSE whatever the
-  program installed; a program's own NMI handler is reached only
-  while it runs (the break is held from the stub's `MAP` to the vectors'
-  swap, platform_layer.md § User transitions).  A fresh start gives the
-  cold start's.  A program that `MAP`s block 6 onto the I/O itself
-  (megabyte `$FF`, `FFD.3000`) is not a false `;!map`: the upper
-  half's blocks 6 and 7 share one offset and one megabyte, so that
-  map has moved block 7 away from the KERNAL at `3.E000` as well, and
-  a map without the KERNAL cannot take an interrupt (above).  The rest
+  program installed.  A fresh start gives the cold start's.  The rest
   of the table — `IBSOUT`, `IGETIN`, the
   editor's and the file vectors — is the program's throughout: CSE
   calls the KERNAL through them at every break (its `CHROUT` for the
-  screen's charset, `SCRORG`, `SYSFLAGS`), so a program that rewrites
+  screen's charset, among others), so a program that rewrites
   one of them must keep the code it points at reachable and correct
   under the CSE map, or restore the vector before a break (*The
   compliance principle*).  An NMI handler chains
@@ -745,9 +747,14 @@ stated in its terms.
   65.  A break while the program's `MAP` covers block 6
   (`$C000–$DFFF`, hiding the I/O) is taken, but its bank state cannot
   be captured — the Hypervisor's `hyppo_get_mapping` needs the I/O —
-  so it ends the session with `;!map` (`r` and `c` have nothing to
-  show or resume), and the stub's I/O stores (`$D02F` twice, `$D640`)
-  land in the program's RAM behind them.  RUN/STOP+RESTORE needs the I/O at `$D000` as well (the STOP
+  so it ends the session with `;!map` (`c` has nothing to resume, and
+  `r` shows the previous break's registers, § 4), and the stub's I/O
+  stores (`$D02F` twice, `$D640`) land in the program's RAM behind
+  them.  A map with block 6 on the I/O itself (megabyte `$FF`,
+  `FFD.3000`) is no such break: the upper half's blocks 6 and 7 share
+  one offset and one megabyte, so that map has no KERNAL at `$E000`
+  and cannot take an interrupt (above) — unless `$D030` maps the ROM
+  at `$E000` over an unmapped block 7, which is not probed (TODO).  RUN/STOP+RESTORE needs the I/O at `$D000` as well (the STOP
   key is read through `SCANSTOPKEY`, as the KERNAL's interrupt
   handling reads the I/O, in the keyboard column the KERNAL leaves
   selected, `$DC00` = `$7F`, which a program that scans the keyboard
@@ -771,7 +778,8 @@ stated in its terms.
   the resume and a fresh start install what `r` shows.  A
   private stack outside page 1 for programs was weighed in A2
   (2026-11-27) and not built: ~85 bytes for a stack in
-  `0.0000–0.1EFF`, more than CSE's page holds for one anywhere
+  `0.0000–0.1EFF`; a stack anywhere the program maps would need more
+  stub code than CSE's page holds
   ([TODO.md § Ideas](TODO.md#ideas)).
 
 ### 5.5 On m65: memory maps and KERNAL calls
@@ -844,7 +852,7 @@ as a terminal**:
   with subsequent REPL output, naturally flowing into the log.
 - `jsr CHRIN` ($FFCF) reads from the same keyboard queue the REPL
   uses.
-- `jsr GETIN` ($FFE4) likewise non-blocking.
+- `jsr GETIN` ($FFE4) reads the same queue without waiting.
 
 This makes CSE a host environment for "just print debug messages"
 style development.  Typed into the editor (local labels are written
@@ -888,7 +896,8 @@ When user code is `j`/`g`/`c`/`t`/`o`-launched, it can rely on:
 1. The screen is in text mode with the lower/upper-case charset,
    CSE's theme colours (on m65 at a fresh start; a resume gives the
    program's border, background and palette bank back, § 2 On m65),
-   and the KERNAL's IRQ running at the jiffy rate.
+   and the IRQ running (at the jiffy rate, unless the program changed
+   CIA 1's timer or, on c64, `$0314`: § 2, § 5.2).
 2. `JSR $FFD2` (CHROUT) writes to the visible REPL cursor.
 3. CPU registers and ZP $00–$7F are what the previous break left, as
    edited with `r` (registers) and `m`/`.` (ZP).
@@ -901,19 +910,20 @@ When user code is `j`/`g`/`c`/`t`/`o`-launched, it can rely on:
 7. The workspace ($0800–workend) is the user's; CSE writes it only
    when asked.
 
-On m65 items 1 and 5–7 hold as stated, item 1 in the current text
-mode (§ 2 On m65), with the program region (`$2000–$BFFF`) for the
-workspace; item 3 reads base page 0, which CSE never swaps.  User code
-on m65 **must** keep CSE's page (`0.1F00–0.1FFF`), the KERNAL's base
-page (`$02–$09`, `$90–$FA`) and pages (`0.0200–0.15FF`), `IBRK` and
-`INMI`, the KERNAL mapped at `$E000` and block 0 unmapped, and `E` =
-1 at a break (§ 5.4), and call the KERNAL only from the map its map
-record holds (§ 5.5).
+On m65 every item holds, read so: item 1 in the current text mode
+(§ 2 On m65); item 3 for base page 0, which CSE does not swap (the
+port aside); item 7 with the program region (`$2000–$BFFF`) as the
+workspace.  User code on m65 **must** keep CSE's page
+(`0.1F00–0.1FFF`), the KERNAL's base page (`$02–$09`, `$90–$FA`) and
+its rows of `0.0200–0.15FF` (§ 3 *Low memory*), `IBRK` and `INMI`, the
+KERNAL mapped at `$E000` and block 0 unmapped, and the stack in page 1
+(`SPH` = `$01`) at a break (§ 4), and call the KERNAL only from the map
+its map record holds (§ 5.5).
 
 User code **must**:
 
 1. Preserve $80–$FF (except `$FB–$FE`), $0200–$02A6, $0300–$0333
-   (`$0318/$0319` excepted for a handler that chains, § 5.1).
+   (but for a vector it hooks, item 5).
 2. Not overwrite the source text or the CSE runtime (workend+1 to
    $CFFF), nor the RAM under the KERNAL ($E000–$FFFF: CSE's tables
    and cold code); keep nothing in $D000–$D3E7 across opening the

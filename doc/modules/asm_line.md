@@ -143,7 +143,7 @@ form (`aslq a` names the label `a`).
 ### Memory (asm_line.s)
 
 **ZP:** none of its own.  It writes the shared assembler ZP of
-[zp.md](zp.md) (`asm_*`, `mn_c1`–`mn_c3`, `_asm_saved_sp`); the
+[zp.md](zp.md) (`asm_*`, `mn_c1`–`mn_c3`, `_asm_saved_sp` — on m65 zp.s's BSS, [zp.md § The m65 base page](zp.md#the-m65-base-page)); the
 error-category byte `asm_err_code` is BSS of asm_err.s.  `asm_tmp`
 holds the digit suffix from the word scan to zone D / E (`bit << 4 |
 1`, 0 for none — bit 0 is set in every digit-zone opcode, so the

@@ -17,7 +17,7 @@
 segment at `$080D`).  Registers, stack and `$01` are whatever BASIC
 left.
 **Out:** does not return.  Tail-jumps to `_main` after relocation:
-CODE + RODATA at their runtime addresses, BSS zeroed, KDATA and
+BORDER + CODE + RODATA at their runtime addresses, BSS zeroed, KDATA and
 KCODE at their runtime addresses under the KERNAL.  `$01` is unchanged.
 **Clobbers:** A, X, Y; SP (reset to `STACK_TOP`); ZP `$02–$05` (`ptr1`,
 `ptr2`); the LOADER segment's own memory once `_main` reclaims it as
@@ -94,8 +94,9 @@ from `$0800` with `$00`).
 Sequence (LOADER segment, load = run = $080D):
 
 1. Reset the 6502 stack pointer to `STACK_TOP`.
-2. Copy CODE + RODATA from their load position (low memory) to their
-   runtime position (high memory) — backward memcpy, top-down.
+2. Copy BORDER + CODE + RODATA, one block, from their load position
+   (low memory) to their runtime position (high memory; BORDER first,
+   at `__BORDER_RUN__`) — backward memcpy, top-down.
 3. Zero the BSS region.
 4. Copy KDATA and KCODE, the cold code, as one block from their load
    position to their runtime position ($EF93, under the KERNAL bank;
@@ -112,7 +113,7 @@ Only BSS is zeroed.  The rest of the banked RAM under the KERNAL
 editor's prompt and undo record) is not touched by the loader; see
 [memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff).
 
-**Copy direction.**  The two copies (CODE + RODATA, KDATA + KCODE)
+**Copy direction.**  The two copies (BORDER + CODE + RODATA, KDATA + KCODE)
 are both top-down (highest byte first) because CSE always has
 `dst > src` for each (payload lives low, runtime lives high; KDATA
 and KCODE load below their run, `$EF93`+).  Backward
@@ -148,10 +149,10 @@ image in bank 0):
    reaches the loader; at `0.1EF0` and `0.1600` they stay).  The
    loader leaves the bytes in place — user memory — so `RUN "CSE"`
    again in the same session starts in the stub's colours.  It clears
-   the quit marker (`QUIT_HANDOFF`: its first byte, `0.1EFD`,
-   [main.md § Exit path](main.md#exit-path)), so a marker a quit left
-   cannot stop a later boot of the D81.
-3. Copy the `STUB` image to `STUB_BASE`; clear CSE's base page;
+3. Copy the `STUB` image to `STUB_BASE`; clear the quit marker
+   (`QUIT_HANDOFF`, `0.1EFD`: a marker a quit left cannot stop a later
+   boot of the D81, [main.md § Exit path](main.md#exit-path)); clear
+   CSE's base page below the stub (`0.1F00–0.1F9F`, to `ZP_FILL_END`);
    write `_main`'s address into the stub's cold target, which is in
    CSE's base page (`a:BP_ABS(stub_cold_target)`: the loader runs with
    `B = 0`).
@@ -188,6 +189,7 @@ this document.
   build profile.  The m65 body's 45GS02-only instructions come from
   `src/m45_ops.inc` ([platform_layer.md § Raw-byte instructions](../platform_layer.md#raw-byte-instructions)).
 - On m65 nothing the loader writes overlaps the PRG image it reads
-  from: the DMA jobs write only bank 3, the stub copy and the
-  base-page clear only CSE's page `0.1F00–0.1FFF`, below the image at
-  `$2001`.
+  from except the theme patch (step 2), which writes the twelve
+  colours into the image's RODATA on purpose before the DMA reads it:
+  the DMA jobs write only bank 3; the stub copy, the base-page clear
+  and the quit marker (`0.1EFD`) write only below the image at `$2001`.

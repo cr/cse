@@ -1861,7 +1861,7 @@ try_addr_or_err:
 ;     instruction after.  cmd_step on STEP_INTO (`t`) does NOT
 ;     call this — `t` deliberately hangs at user BRK so the
 ;     return-step workflow stops there for inspection.
-;   * cmd_continue (`c`) — skip BRK, then resume.
+;   * `c` (@h_c) — skip BRK, then resume.
 ;
 ; Note: we never execute the BRK opcode itself — the IRQ is
 ; bypassed entirely.  The handler's IRQ vector is not invoked.
@@ -4494,7 +4494,7 @@ inc_ptr1:
         ; Use the multi-level pop-trick (extension of optimization.md
         ; § 36) to escape the entire l/s command without leaving
         ; partial state for callers to act on.  Stack at entry:
-        ;   bottom → [main_loop ret][cmd_l/s ret][parse_ls_args ret]
+        ;   bottom → [main_loop ret][cmd_load/cmd_write ret][parse_ls_args ret]
         ;            [get_filename ret] ← top
         ; Pop the top three frames; log_err's rts pops main_loop's ret.
         ; cmd_load / cmd_write are the dispatch's handlers themselves
@@ -4504,7 +4504,7 @@ inc_ptr1:
         pla                     ; discard get_filename ret hi
         pla                     ; discard parse_ls_args ret lo
         pla                     ; discard parse_ls_args ret hi
-        pla                     ; discard cmd_l/s ret lo
+        pla                     ; discard cmd_load/cmd_write ret lo
         pla                     ; discard cmd_l/s ret hi
         jmp _syntax_err
 .endproc

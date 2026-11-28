@@ -105,8 +105,9 @@ key's zone is how asm_line *parses* it, not only what it encodes:
   zone D's `pidx`, E the next — asm_line's dispatch and digit-suffix
   check.
 - **`ASM_ZONE_G`** (generated) is the first multi-mode `pidx`; the
-  m65 block adds the bounds its dispatch needs (the branch zone's
-  range, `ASM_ZONE_Q`, `ASM_ZONE_H`).
+  m65 block adds `ASM_ZONE_Q` and `ASM_ZONE_H`.  Zone B (`pidx` 1–3)
+  has no constant: it is every fixed `pidx` above 0 and below
+  `ASM_ZONE_D`.
 - The two members of an **extension pair** are adjacent — the
   extension of a key is at `pidx + 1` — and both multi-mode (`JSR` on
   m65: `ABS` → `ABS`/`IND`/`AIX`, in zone G).  The Q profile of a

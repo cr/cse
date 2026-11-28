@@ -123,7 +123,7 @@ check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
 io_blip, io_is_tab, pet_to_scr, scr_lo, scr_hi), mem (c64:
 cold_enter, cold_leave), disk (disk_save_seq, disk_load_seq,
 disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
-screen_restore, colour_fill, row_copy, theme_fg), hilite (m65:
+screen_restore, colour_fill, row_copy, strip_copy, theme_fg), hilite (m65:
 hl_row),
 zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
@@ -140,9 +140,9 @@ layout](gap_buffer.md#buffer-layout)).
 
 | Name | Size | Role here |
 |------|------|-----------|
-| `ed_top_ptr` | 2 | buffer position of the first visible line (reset by `gb_init`, moved by `gb_ensure_room`) |
-| `ed_tmp` | 2 | scratch pointer (indirect addressing) |
-| `ed_scr` | 2 | buffer walk / screen pointer for rendering (indirect addressing) |
+| `ed_top_ptr` | 2 (m65: 4, far) | buffer position of the first visible line (reset by `gb_init`, moved by `gb_ensure_room`) |
+| `ed_tmp` | 2 (m65: 4, far) | scratch pointer (indirect addressing) |
+| `ed_scr` | 2 (m65: 4, far) | buffer walk / screen pointer for rendering (indirect addressing) |
 | `save_ptr` | (2) | alias of `read_ptr`: the scroll copies' source row (`read_ptr` itself: the save's reader) |
 | `ed_dirty` | 1 | buffer modified (cross-module flag: written by gap_buffer.s on every edit and by editor.s; read by repl.s's unsaved-changes gates) |
 | `state` | 1 | `ST_EDIT` / `ST_REPL`, set by `enter_editor` / `leave_editor` |
@@ -250,7 +250,7 @@ Rows 23–24  Context strip: the 2 REPL rows above the prompt
 The status bar (40 columns, all reversed):
 
 ```
-*filename        free:0800-HHHH LLLL,CC
+*filename          free:0800-HHHH LLLL,CC
 0  1-16         19-23 24-27 29-32 33-36 37 38-39
 ```
 
@@ -324,8 +324,9 @@ only the new one:
   to 1–21, render the new top row, retreat `ed_top_ptr` /
   `ed_top_line`.
 
-The editor writes screen RAM only; colour RAM keeps the theme colour
-([screen.md § Design](screen.md#design)).
+On c64 the editor writes screen RAM only; colour RAM keeps the theme
+colour ([screen.md § Design](screen.md#design)); on m65 it writes the
+colour RAM too (§ Highlighting).
 
 ### Mode switching
 
@@ -401,8 +402,8 @@ means: `io_blip`, nothing changes.
 | C=+G / MEGA+G ($A5) | Go to a line: opens the `goto:` prompt (§ Find and go-to). | status |
 | C=+U / MEGA+U ($B8) | Page up (§ Page, top and end).  Refused on line 1. | full redraw + status |
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
-| C=+T / MEGA+T ($A3) | Top: line 1, col 0. | as the view needs + status |
-| C=+E / MEGA+E ($B1) | End: the end of the last line. | as the view needs + status |
+| C=+T / MEGA+T ($A3) | Top: line 1, col 0. | full redraw + status |
+| C=+E / MEGA+E ($B1) | End: the end of the last line. | full redraw + status |
 | C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit. | full redraw + status |
 | anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 

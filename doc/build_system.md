@@ -142,7 +142,7 @@ src/*.s ──ca65──► build/src/*.o ──┐
 
 **Two-pass link.**  The 6502 has no MMU — code must be linked for
 the address where it will actually run.  CSE packs its runtime
-(CODE+RODATA+BSS) at the end of main RAM, ending at $CFFF, to
+(BORDER+CODE+RODATA+BSS) at the end of main RAM, ending at $CFFF, to
 maximize workspace.  The exact start address depends on the total
 size of these segments, which is only known after linking.
 
@@ -156,13 +156,13 @@ in both links.
 `compute_layout.py` reads the sizes from `trial.map` and computes
 
     RUNTIME_START = ($D000 − (BORDER + CODE + RODATA + PAD + BSS)) & $FF00
-    PAD           = (CODE + RODATA) & 1
+    PAD           = (BORDER + CODE + RODATA) & 1
 
 — rounded down to a page boundary, because the editor's and the gap
 buffer's `BUF_END` checks compare the high byte only.  It fills three placeholders of
 `c64_cse.cfg.in` to produce `build/<profile>/<cpu>/c64_cse.cfg`:
-`@@RUNTIME_START@@`, `@@BSS_START@@` (`RUNTIME_START` + CODE +
-RODATA, rounded up to an even address: the BSS segment is
+`@@RUNTIME_START@@`, `@@BSS_START@@` (`RUNTIME_START` + BORDER +
+CODE + RODATA, rounded up to an even address: the BSS segment is
 2-aligned, [disk.md § Caveats](modules/disk.md#caveats); `PAD`
 above is that byte) and `@@BUF_FLOOR@@` (the source/output split of
 the workspace: `$0800` + one ninth of the workspace, rounded down to a
@@ -532,7 +532,7 @@ link instead of overwriting the neighbour:
 
 | Segment(s) | Runs at (CPU view) | Lives in | Bound | Load |
 |---|---|---|---|---|
-| `LOADADDR`, `EXEHDR` | `$2001` | bank 0, the PRG image | — | the file |
+| `LOADADDR`, `EXEHDR` | `$1FFF` (the load address), `$2001` | bank 0, the PRG image | — | the file |
 | `LOADER` | `$200D` | bank 0, the PRG image (discarded) | — | the file |
 | `STUB` | `$1FA0` | `0.1FA0` | `$0060` (to `0.1FFF`) | the file, copied by the loader |
 | `ZEROPAGE` | `$00` (base-page offsets) | CSE's base page `0.1F00` (`B = $1F`) | `$00A0`, below the resident stub (`0.1FA0`) | cleared by the loader |
@@ -731,7 +731,7 @@ blocks:
 - **Runtime floor.**  The PRG size does not see code that moves into
   KCODE (it still loads from the PRG), so the workspace has a gate of
   its own: `RUNTIME_FLOOR` holds each C64 build's runtime start
-  (`RUNTIME_START`, the `CODE` run address in its release map) at or
+  (`RUNTIME_START`, the `BORDER` run address in its release map — the runtime's first segment) at or
   above a floor, `$8C00` on both C64 builds.  It is a ratchet too: a
   won page raises the floor at the round's close, as *Shrink*;
   lowering it is a decision of its own, in a commit of its own, as a

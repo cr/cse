@@ -73,7 +73,7 @@ is dropped and the listing goes on.  With no device, or on an open
 error (on m65 a `LOAD` error), nothing is printed; on c64 a read
 error ends the listing where it is, without the blocks-free line.  No
 file is left open.
-**Clobbers:** A, X, Y, `disk_ptr` (m65), `_io_tmp`, `_io_scr`,
+**Clobbers:** A, X, Y, `disk_ptr` (m65), `_io_tmp`, `_io_scr`, on m65 also Z,
 `fl_buf`, `rp_tmp` (`puts`), and what `newline` clobbers — **none of
 the user's memory**.
 
@@ -115,7 +115,7 @@ OPEN failed or the drive refused the file (its status code is not
 `0x`: write protect, disk full).  `fl_buf` = the drive's status.
 Writes the 2-byte load-address header (the start address,
 little-endian), then `size` bytes from the start address.
-**Clobbers:** A, X, Y, `_io_tmp` (left past the last byte written),
+**Clobbers:** A, X, Y, `_io_tmp` (left past the last byte written), on m65 also Z,
 `open_buf`, `fl_buf`, `disk_seq_bytes` / `disk_seq_lines` (cleared
 at the OPEN)
 
@@ -221,9 +221,11 @@ jump table ([platform_layer.md § Constants](../platform_layer.md#constants),
 
 ### Memory
 
-**ZP** (allocation in [zp.md](zp.md)): `disk_ptr` (2, filename
-pointer, set by the caller and only read; on m65 `list_directory`
-also walks the loaded directory with it), `_io_tmp` (2, cse_io's
+**ZP** (allocation in [zp.md](zp.md)): `disk_ptr` (2; 4 on m65, a far
+pointer: filename pointer, set by the caller and only read; on m65
+`list_directory` also walks the loaded directory with it and sets its
+bank to `DIR_BANK`), `_io_tmp` (2; 4 on m65, a far pointer whose bank
+`disk_save_prg` sets through `FAR_USER`: cse_io's
 scratch: the load / save address), `_io_scr` (cse_io's row pointer:
 `list_directory`'s reverse-video cell), `cur_device` (1, read).  No
 ZP of its own: the user's free `$FB`–`$FE` stay untouched
@@ -251,7 +253,8 @@ KERNAL (the file I/O calls, § Design).
 ## Design
 
 All file I/O uses direct KERNAL calls: SETLFS, SETNAM, OPEN, CLOSE,
-CHKIN, CHKOUT, CHRIN, CHROUT, LOAD, READST, CLRCHN.  SAVE is never
+CHKIN, CHKOUT, CHRIN, CHROUT, LOAD, READST, CLRCHN, LISTEN and UNLSN
+(the device probe), and on m65 SETBNK.  SAVE is never
 called (PRG save writes through CHROUT).
 
 **Device number** comes from `cur_device`, a cross-module byte in
@@ -271,8 +274,11 @@ unchanged: `_open_lfn` (SETLFS with `cur_device`, the m65's SETBNK,
 OPEN — the status channel, the PRG header, LFN 2), `_setlfs` (the
 same without the OPEN, before the PRG `LOAD`), `_close2` (CLOSE 2),
 `_close2_status` (CLRCHN, CLOSE 2, the status read: every LFN 2
-transfer's end) and `_disk_fail` (a failed OPEN's status read and
-error return).
+transfer's end), `_disk_fail` (a failed OPEN's status read and
+error return), `_seq_open` (the SEQ entries' start: the callback
+saved, then `_disk_open_name` with type `s`), `_callback` (`jmp
+(callback)`), `_seq_count` (`disk_seq_bytes` + 1, `disk_seq_lines` + 1
+on a CR; A, X, Y kept) and `_fail_ret` (A = 1, X = 0).
 
 **SEQ I/O uses callbacks** so disk.s never depends on editor.s.  The
 editor passes its insert function for loading and its read function

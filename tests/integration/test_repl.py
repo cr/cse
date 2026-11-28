@@ -47,9 +47,10 @@ class ReplSymbols:
             setattr(self, name, probe.sym(name))
 
     def new_emu(self):
-        """A freshly-loaded emulator, CSE-initialised, with the REPL
-        defaults cold init sets (block_size=$0010, cur_device=8, the
-        6510) and the cursor at row 5 col 0."""
+        """A freshly-loaded emulator, CSE-initialised, with REPL defaults
+        (block_size=$0010 and cur_device=8 as cold init sets them; the
+        6510 mode, which cold init does not set: it starts in 6502) and
+        the cursor at row 5 col 0."""
         emu = C64Emu()
         emu.load_prg(self._prg, self._map)
         emu.init_cse()

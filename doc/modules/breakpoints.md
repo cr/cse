@@ -148,7 +148,7 @@ its target byte saved into the slot's `saved` field, replaced with
 `$00` (BRK opcode), and its patched bit set.  A second `patch_all`
 without an `unpatch_all` in between changes nothing (the saved byte
 stays the user's opcode, never `$00`).
-**Clobbers:** A, X, Y, `rp_ptr`.
+**Clobbers:** A, X, Y, `rp_ptr`; on m65 also Z (`FAR_LDA` / `FAR_STA`).
 
 Iteration order: slot 0 → slot 9 (forward).  The forward order pairs
 with `unpatch_all`'s reverse order so that if a step slot overlaps a
@@ -163,7 +163,7 @@ call at the prompt) leaves the slot still marked and unpatched again
 later, never a program byte lost.  A slot that was never patched — set
 by `b` but not yet run, or disabled — is left alone, so ending a
 session never writes a stale `saved` byte into the user's code.
-**Clobbers:** A, X, Y, `rp_ptr`.
+**Clobbers:** A, X, Y, `rp_ptr`; on m65 also Z (`FAR_LDA` / `FAR_STA`).
 
 Iteration order: slot 9 → slot 0 (reverse).  See `patch_all` for the
 overlap rationale.

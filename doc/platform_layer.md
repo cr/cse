@@ -131,8 +131,10 @@ lacks is absent there, so a stray use fails to assemble.
 | KERNAL internals called directly | `$EA31` (the IRQ body, from the early entry), `$FCE2` (cold start, the fallback); BASIC's warm-start vector `($A002)` | none |
 | KERNAL cells | `ST $90`, the STOP row `$91`, the key count `$C6`, the blink switch `$CC`, `$CE`, the cursor column `$D3`, `$D4`, `$D5`, the cursor row `$D6`, `$D8`, the line-link table `$D9–$F1`, `CHRCOLOR $0286`, `KEY_REPEAT $028A`, the charset lock `$0291` | none, read or written (book 14-13: KERNAL variables are not an interface): `ST` → `READSS` (`READST`); STOP → `SCANSTOPKEY`; the keys → `GETIN`; the cursor → CSE's cells and `PLOT`; the editor's modes and lines → `ESC O`, `HOME HOME`, `PLOT`; the colour → a colour code through `BSOUT`; the charset lock → `SYSFLAGS` bit 7; key repeat → the hardware's, no setting ([§ Terminal](#terminal), A1 in [TODO § M65 slice 2](TODO.md#m65-slice-2--the-mega65-platform-r7-platform-layer)).  One exception: the KERNAL's map record `0.011C–011F`, which holds the CSE map while CSE runs ([§ User transitions](#user-transitions)) |
 | Vector table | `$0316` (`IBRK`), `$0318` (`INMI`) written directly; RAM shadows `$FFFA`/`$FFFE`; `$0314` (`IIRQ`) and the rest of the table untouched — the program's across a break (userland_contract.md § 5, *The compliance principle*) | the KERNAL's table, installed through `VECTOR` at the cold and warm starts; `$0314–$0319` (`IIRQ`, `IBRK`, `INMI`) written directly at every break and resume (the bank state's swap, [§ User transitions](#user-transitions)) |
+| `IU_TRANSIT` (`in_userland`'s transition value, `$40`) | both | both ([userland_contract.md § 1](userland_contract.md#1-mode-model)) |
+| `SEG_BORDER` (the border code's segment) | `BORDER`, the runtime's first segment, below `$A000` ([build_system.md § Main build pipeline](build_system.md#main-build-pipeline)) | `CODE` |
 | `FRAME_DEPTH` | 3 | 5 ([§ Interrupt frame](#interrupt-frame)) |
-| Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `SYM_HEAP_END`, `REPL_SCREEN`, `COLD_ZP`, `ED_PROMPT` and `UNDO_REC` (c64; m65 editor.s's BSS), `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
+| Homes — the names (`HIMEM`, `WORKSTART`, `BASIC_START`, `SYM_TABLE`, `SYM_HEAP`, `SYM_HEAP_END`, `REPL_SCREEN`, `COLD_ZP`, `ED_PROMPT` and `UNDO_REC` (c64; m65 editor.s's BSS), `CSE_BP`, `STUB_BASE`, `BUF_FLOOR`, `BUF_END`, `PROG_LO`, `PROG_HI`; m65 also `THEME_HANDOFF` (`$1EF0`), `QUIT_HANDOFF` (`$1EFD`), `HELP_COLOUR` (`$E000`), `REPL_COLOUR` (`$F000`), `KMAP_REC` (`$011C`)) | values: [memory_design.md § Memory Map — Runtime](memory_design.md#memory-map--runtime-c64-builds) and § Banked layout | values: [memory_design.md § Memory Map — m65](memory_design.md#memory-map--m65-mega65-mode) |
 | `ROM_BASE_HI` (the debugger does not step into ROM) | `$E0` | `$C0` (the interface ROM at `$C000` in the user map) |
 | The workspace's upper bound (`b`, the step gate, the assembler's emit gate: `WORKSTART` ≤ address < the bound) | `buf_base`: the source text's base, dynamic ([gap_buffer.md](modules/gap_buffer.md)) | `HIMEM` (`$C000`): fixed and page-aligned, so a high-byte compare; the source text is not in bank 0 |
 | User ZP | [§ Base page](#base-page) | [§ Base page](#base-page) |
@@ -170,7 +172,7 @@ N/Z (on m65 they follow `A`).
 
 | Platform | `KCALL entry` | `KJMP entry` |
 |---|---|---|
-| c64 | `jsr entry` | `jmp entry` (cse_io.s's `io_sync`, disk.s's final `CLOSE`) |
+| c64 | `jsr entry` | `jmp entry` (cse_io.s's `io_sync`; disk.s's `_open_lfn` (`OPEN`), `_close2` and `floppy_read_status` (`CLOSE`)) |
 | m65 | `jsr kc_<entry>`, the entry's thunk | `jmp kc_<entry>` |
 
 On m65 the jump table needs `B = 0` (book I-3) and CSE runs with its
@@ -588,8 +590,9 @@ its location, [memory_design.md § Memory Map — m65](memory_design.md#memory-m
 ([main.md § setup_interrupts](modules/main.md#setup_interrupts)).
 Contract: afterwards a BRK and an NMI in user or kernel code reach
 `cse_brk_handler` and `cse_nmi_handler`, whatever the memory
-configuration at the moment; the IRQ runs the KERNAL's own handler
-while CSE has the machine (on m65 `IIRQ`, `IBRK` and `INMI` are
+configuration at the moment; while CSE has the machine the IRQ runs
+through `$0314` on c64 — the program's, if it installed one
+([userland_contract.md § 5.2](userland_contract.md#52-irqbrk-vector-03160317-ram-fffe-ram-under-kernal-out)) — and the KERNAL's own handler on m65 (`IIRQ`, `IBRK` and `INMI`
 swapped at each break and resume, [§ User transitions](#user-transitions)); the exit puts
 the KERNAL's defaults back.  c64: direct
 stores into the page-3 vectors and the RAM shadows, from `_main` with

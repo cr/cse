@@ -64,7 +64,7 @@ PATCHED     = $80                       ; flags bit 7: $00 is in memory
 
 ; Unified breakpoint table — 10 slots × SLOT_SIZE (40 / 60 bytes).
 ; patch_all / unpatch_all iterate all 10 in one loop.
-; bp_set / bp_del / bp_clear / bp_find address slots 0–7.
+; dbg_bp_set / dbg_bp_del / dbg_bp_clear / dbg_bp_find address slots 0–7.
 bp_table:      .res (BP_SLOTS + STEP_SLOTS) * SLOT_SIZE
 
 ; `step_bp` = slots 8–9 of bp_table; addressed directly by cmd_step

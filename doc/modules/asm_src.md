@@ -34,7 +34,7 @@ caller's again (`.cpu` never leaks).  The KERNAL is banked in
 **Clobbers:** all
 
 **Exported state (BSS):**
-- `asm_org` (2B) — origin address of the first segment: the default
+- `asm_org` (2B; read by the tests only) — origin address of the first segment: the default
   origin (A/X) if any byte is emitted before the first `.org`/`.bas`,
   else the first `.org`/`.bas` address.
 - `asm_size` (2B) — total bytes laid out across all segments (pass 1;

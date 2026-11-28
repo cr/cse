@@ -46,8 +46,8 @@ K1 design guarantee, [memory_design.md § Design
 Principles](../memory_design.md)): `test_no_self_modifying_code` runs
 one session on the C64 debug build — REPL commands typed, a source
 assembled, opened and edited in the editor, a PRG saved to the virtual
-drive — and checks that no byte of the CODE, RODATA and KCODE segments
-(their run ranges from the map) changed.  It stands for every module
+drive — and checks that no byte of the BORDER, CODE, RODATA and KCODE
+segments (their run ranges from the map) changed.  It stands for every module
 (main.s, editor.s, disk.s alike): CSE's scratch lives in BSS and ZP,
 never in its code.
 
@@ -134,7 +134,7 @@ code), then enters `take_break` (both handlers), which sets `E`
 (`see`: CSE runs on the 8-bit stack whatever the program left): a
 break with `SPH` ≠ `$01` cannot be read (the frame is not in page 1 —
 with `E` set too: the 8-bit stack's page is `SPH`, recorded), so it ends the session — SP back to `STACK_TOP` in
-page 1, `bank_state_swap`, `end_debug_body`,
+page 1, `seed_bank_state` (its `bank_state_swap`, then the premise's seed), `end_debug_body`, `stop_cooldown` armed,
 `hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;
 then the capture: block 6's mask bit still set in `um_map + 2` (the
 stub's miss marker, [mem.md § stub_brk / stub_nmi](mem.md#stub_brk--stub_nmi))
@@ -157,7 +157,7 @@ user map, not through whatever the stub left in `um_map`
 ### cse_nmi_handler
 **In:** entered via $0318 (KERNAL in, after $FE43) or $FFFA (KERNAL
 out): SP+1..SP+3 = P, PCL, PCH; A/X/Y live.
-**Out:** RESTORE alone, or on c64 a transition (`in_userland` =
+**Out:** RESTORE alone, or a transition (`in_userland` =
 `$40`): `rti` to the interrupted code with A, X, Y and P as they were
 ([§ NMI dispatch](#nmi-dispatch)).  Else it does not return: kernel
 mode → `cse_refresh`; userland → `handler_finalize` with `dbg_reason
@@ -170,7 +170,7 @@ CSE_BP`, the KERNAL's frame as for a BRK: SP+1..SP+8 = B, Z, Y, X,
 A, P, PCL, PCH; only with RUN/STOP held at the stub's read (a
 RESTORE alone returns from the stub, [§ NMI dispatch](#nmi-dispatch));
 on the userland path the stub has captured the port and the map, and
-`save_userland_state` the rest of the bank state, as for a BRK.  **Out:** as on c64.  The
+`save_userland_state` the rest of the bank state, as for a BRK.  **Out:** as on c64; a transition (`in_userland` = `$40`) → `EOM`, `jmp stub_back` (the KERNAL's frame pulled, `rti`).  The
 userland path pushes nothing — the frame already has the BRK shape —
 and the user's A is in the frame, not live, so the `bit` / `bmi` test
 is kept only because it is the shared code.  **Clobbers:** everything.
@@ -282,9 +282,9 @@ breakpoint's byte restored); `dbg_reason`, `run_user_pending`,
 (`step_state` / `step_remaining` = 0, step slots zeroed, a breakpoint
 a step disabled enabled again).  Editor state and the breakpoint
 table are kept.
-**Clobbers:** A, X, Y, `rp_ptr`.
+**Clobbers:** A, X, Y, `rp_ptr`; on m65 also Z (`unpatch_all`'s far accesses).
 
-Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`.
+Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`, and on m65 `take_break`'s session end (`;!stk 0`, `;!map`).
 
 ### refresh_body
 **In:** none
@@ -307,6 +307,9 @@ go-to prompt does not outlive the editor's view —
 ([disk.md](disk.md#disk_abort)): an interrupted `l`, `s` or `$` leaves
 no channel or file open.
 **Clobbers:** A, X, Y.
+Order: `state`, `$01`, `kernal_out`, `ed_prompt`, `fk_chain` (m65:
+`esc_armed`, `expr_reset`, `io_cse_keys`), `asm_abort`, `disk_abort`,
+`reset_screen`, the prompt row.
 
 Callers: `cse_recover`, `cse_refresh`.
 
@@ -329,7 +332,8 @@ break panel), `show_prompt`, and into `main_loop` — which leaves for
 **Clobbers:** everything.
 
 Reached from `_main`, `handler_finalize`, `cse_recover`,
-`cse_end_debug` and (falling through) `cse_refresh`.
+`cse_end_debug`, (falling through) `cse_refresh` and on m65
+`take_break`'s session end.
 
 **State** — **BSS (1 byte; none on m65):** the m65 build has no
 `_irq_saved_a`; its `vec_buf` is zp.s's (main.s keeps no mutable byte in
@@ -433,7 +437,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 
 | Step | m65 |
 |---|---|
-| 1 | `io_cse_keys`: `SYSFLAGS` bits 5 and 7 (function keys raw, Mega+Shift locked); key repeat is the hardware's, no setting |
+| 1 | `EOM` first (`stub_cold`'s `MAP` hold ended), then `io_cse_keys`: `SYSFLAGS` bits 5 and 7 (function keys raw, Mega+Shift locked); key repeat is the hardware's, no setting |
 | 2 | absent: quitting is a Hypervisor reset, so BASIC's ZP is never restored and `COLD_ZP` does not exist |
 | 3 | absent: no BASIC ROM to unmap — the CSE map is in place since `stub_cold` |
 | 4 | `setup_interrupts`' m65 body (Interface above) |
@@ -471,10 +475,13 @@ triggering event), not what it does:
 They compose the three body subroutines (Interface above):
 
 ```
-cse_recover:     ldx #STACK_TOP / txs
+cse_recover:     lda warm_guard / bne → PLAT_COLD_START
+                 inc warm_guard
+                 ldx #STACK_TOP / txs
                  jsr hw_reinit_body
                  jsr end_debug_body
                  jsr refresh_body
+                 dec warm_guard
                  jmp main_loop_top
 
 cse_end_debug:   ldx #STACK_TOP / txs
@@ -529,7 +536,7 @@ reads the keyboard again.
 | Key | `fk_keys` | Runs |
 |-----|-----------|------|
 | F1 | `a` RETURN `g` RETURN | assemble, then run at `main` |
-| F2 | `a` RETURN UP RETURN `s` RETURN `g` RETURN | assemble; the save line that `a` printed right above the prompt (the binary, repl.md § Auto-generated save line); `s` (the source); run at `main` |
+| F2 | `a` RETURN UP RETURN `s` RETURN `g` RETURN | assemble; the save line that `a` printed right above the prompt (the binary, [repl.md § Project-name and filename semantics](repl.md#project-name-and-filename-semantics-l-and-s), *Auto-generated save line*); `s` (the source); run at `main` |
 
 A chain ends early — `fk_chain = 0`, the remaining keys dropped — at
 any error row (`log_open` with `LOG_ERR`: an assembly error, a
@@ -587,8 +594,9 @@ D stays in `reg_p` and is restored by the next resume.
 
 Then:
 
-1. `in_userland` bit 7 clear (`bit` / `bmi`: 0, or on c64 `$40`, a
-   transition, in which no user code runs) → kernel fault → `jmp
+1. `in_userland` bit 7 clear (`bit` / `bmi`: 0, or `$40`, a
+   transition — both handlers' entries to `handler_finalize`, on c64
+   also `_rtu_body` — in which no user code runs) → kernel fault → `jmp
    cse_recover`.
 2. `in_userland := $40`; `save_userland_state` (debugger.s: `reg_*`,
    `brk_pc`, `reg_sp`, ZP swap); `reg_p &= $DF` (c64; on m65 bit 5 is
@@ -621,6 +629,8 @@ it runs here (not in `post_run_cleanup`) so clean `j`/`g` exits get
 it too.
 
 **On m65** the sequence is the same; the differences are below it:
+A path that leaves without the capture — a kernel fault, a kernel-mode
+NMI, a transition's NMI — first ends the stub's `MAP` hold with `EOM`;
 the stub has already restored the CSE map and `B = CSE_BP`;
 step 2's `save_userland_state` is reached through `take_break`
 (`see`, the stack page checked, § cse_brk_handler), all of it inside

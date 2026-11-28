@@ -284,7 +284,7 @@ class TestBpCount:
         assert cmd_bp_count(mpu, dbg_syms) == 8
 
 
-# ── Phase B helpers ──────────────────────────────────────────
+# ── patch / unpatch / find helpers ──────────────────────────────────────────
 
 def cmd_bp_patch(mpu, syms):
     mpu.memory[CMD] = 0x05
@@ -304,7 +304,7 @@ def cmd_bp_find(mpu, syms, addr_lo, addr_hi):
     return (flags == 0), slot  # (found?, slot#)
 
 
-# ── Phase B tests ────────────────────────────────────────────
+# ── patch / unpatch / find tests ────────────────────────────────────────────
 
 # Target addresses for patch/unpatch tests — use high memory area
 # that doesn't overlap CODE or BSS.  $3000+ is safe.

@@ -2331,9 +2331,10 @@ pushed by `jsr()` and halts the emulation loop.
 session-scoped `rsyms` fixture resolves the REPL's symbols once
 (`rsyms.exec_line`, `rsyms.line_buf`, `rsyms.cur_addr`, …);
 `rsyms.new_emu()` returns a fresh emulator with the PRG loaded,
-`init_cse()` run, the cursor at row 5 and the REPL defaults the full
-cold init would set (`block_size` = `$0010`, `cur_device` = 8,
-`asm_cpu` = 1 — the 6510).  A command is the text
+`init_cse()` run, the cursor at row 5 and REPL defaults
+(`block_size` = `$0010` and `cur_device` = 8, as cold init sets them;
+`asm_cpu` = 1, the 6510 mode, which cold init does not set — it starts
+in 6502, build_system.md § Builds and CPU sets).  A command is the text
 `read_line` would have produced, run through `exec_line`:
 
 ```python
@@ -2372,19 +2373,11 @@ that image from Python text (`\n` → NUL, lowercase → `$41`–`$5A`,
 everything else unchanged, then NUL + `$FF`); `_run(as_syms, source)`
 writes it, calls `asm_src_test_entry` (workspace `$0800`–`$DFFF`,
 default origin `$0800`) and returns `(org, bytes, error count)` from
-`asm_org`, `asm_size`, `asm_errors`.  The table cases are dicts:
-
-| Key | Meaning |
-|---|---|
-| `name` | the parametrised test id |
-| `source` | the source text |
-| `expect_org` | the origin `asm_org` must hold |
-| `expect_bytes` | the bytes at the origin (a prefix of the output) |
-| `expect_errors` | the exact error count |
-| `expect_min_errors` | (error table) at least this many errors |
-
-`MANUAL_TESTS` cases take `expect_org` / `expect_bytes` /
-`expect_errors`; `ERROR_TESTS` cases `expect_min_errors`.
+`asm_org`, `asm_size`, `asm_errors`.  The tables: `MANUAL_TESTS` is a
+list of `_ok(name, source, org, data)` — a `pytest.param` whose id is
+the name; `test_assemble` requires no error, the origin `org` and the
+bytes `data` as a prefix of the output.  `ERROR_TESTS` is a list of
+`(name, source)`; `test_errors` requires at least one error.
 
 ### Conventions
 
