@@ -34,6 +34,71 @@ is per-session, the project's working state recap.
 
 ---
 
+## Phase U — the userland border, executed (2026-11-28)
+
+The review's fix programme (TODO § Phase U), run in one session as
+eight CDD cycles, one commit each (088065e..): U1 `in_userland` to the
+c64's BSS, U2 the c64 transition state, U3 `INMI` swapped on m65, U4
+the trap-miss marker and `;!map`, U5 the docs sweep, U6 (a), (c), (e);
+(b) deferred to its recording, (d) decided not done.  Sizes: 6510
+20 386 → 20 376 B, 6502 20 118 → 20 108 B, m65 29 824 → 29 864 B;
+every build in its block.  Suite 1 471 → 1 477 tests, ~53 s; Tier X
+41, ~18 s.
+
+### What worked
+
+- **A plan written for a fresh session.**  Each item's evidence,
+  desired state, open decisions and red test were in the TODO text;
+  the session re-read the code against them and asked only the open
+  decisions — in two rounds of questions, not one per item.
+- **Verifying the plan's own claims** (README § The CDD Method,
+  *Agent-finding verification*; *A deferred item is a finding*).
+  Three of the plan's premises did not hold and were caught at Step 2,
+  before any code: U3's "0 code" (the map record shares the vectors'
+  loop), U4's "the upper megabyte, never `$FF`" (MB `$FF` is a legal
+  map: colour RAM and the I/O), and U4's room (the knock's own `$53`
+  is a marker for 3 B, not 5).  Each became a smaller or sounder
+  shape the operator chose.
+- **The red test found the design's gap.**  U2's sweep failed after
+  the planned fix at the steps inside `patch_all`, which the plan had
+  outside the transition: an NMI there refreshed with the breakpoints
+  half patched.  The flag moved to `_rtu_body`'s entry; the sweep,
+  not a review, set the boundary.
+- **A cheap oracle for an interrupt sweep:** the same run without the
+  NMI, compared at the transition's end (both zero pages, the
+  images, the break); only the runs that differ pay for a full
+  resume, and of those only the first and the last of a straight-line
+  stretch (~2.8 s for ~360 runs).
+- **Optimising in passing paid for the fixes.**  `ed_cur_col` took
+  U1's freed ZP byte (−24 B), the `stk_warn` inline (−3 B every
+  build) and U6(a)'s per-byte translation (−3 B against a planned
+  +8): the C64 builds end 10 B smaller than they started, with U1 and
+  U2 in them.
+
+### What didn't work
+
+- **One test shape cost a 300-s hang:** `jsr refresh_body` on M65Emu
+  outside a session did not return within the harness's step bound
+  as expected; the session-level RESTORE (as test_m65_repl.py drives
+  it) was the right shape from the start.
+- **U4 overshot its estimate** (+35 B against ~+22), within the
+  scope-creep bound: the `;!map` path needs its own VIC-IV knock
+  (the stub's missed too), which the plan had not seen.
+
+### Suggested amendments
+
+None new: the three caught premises are the existing rules working.
+
+### Closing summary
+
+The c64's two severe border defects are fixed and swept; the m65's
+vectors, trap miss and two small gaps are closed; the docs carry no
+pre-Phase-S residue the review listed.  Open from the phase: U6(b),
+which waits for an xmega65 recording, and the review's CBDOS NMI
+probe (TODO § Bugs › Test gaps).
+
+---
+
 ## Userland border review (2026-11-28)
 
 Operator-invoked after Phase S and the three fixes that followed it

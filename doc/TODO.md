@@ -1404,7 +1404,20 @@ user's page), the rest independent.
   (read `$85FF`, the port image, before).  **(c) done 2026-11-28**:
   `jsr io_cse_keys` in `refresh_body`; m65 29 861 → 29 864 B (+3, as
   estimated); test `test_a_kernel_nmi_gives_cse_its_own_sysflags`
-  (SYSFLAGS stayed `$00` before).  (a) as planned: `peek_user` tests "is this the port?" on the pointer
+  (SYSFLAGS stayed `$00` before).  **(e) done 2026-11-28** in the
+  doc (the operator: qualify, not compare physical addresses):
+  userland_contract.md § 2 On m65 and repl.md *The swapped cells* say
+  the copy is shown at the cell's own CPU address, an alias `MAP`ped
+  from another block reads CSE's live cell; 0 B.  **(b) deferred**
+  (the operator): no code before the recording — in xmega65, `see`
+  with SPH ≠ `$01` and a `pha`, then read where the byte landed, and
+  whether SPH survives `SEE`; if the 8-bit stack keeps SPH as its page
+  (the 65CE02's reading), the test is right and (b) closes refuted.
+  **(d) decided, not done** (the operator): the § 5.4 limit stays —
+  lifting it needs ~12 B in `STUB`, the base page has 3 left after U4,
+  and demoting ~9 B of base-page cells costs a byte at every access;
+  reopen if the stub's area grows for another reason.
+  (a) as planned: `peek_user` tests "is this the port?" on the pointer
   `FAR_USER` already rewrote (`@vec: FAR_USER rp_ptr` then the
   `rp_ptr+1 = 0 / rp_ptr < 2` test): a `JMP (ind)` through a vector at
   offset `$0000/01` of a mapped window reads the port image and arms
@@ -1483,11 +1496,13 @@ would cost workspace beyond its estimate comes back for a decision.
 
 The queue, in order.
 
-- [ ] **Phase U — the userland border** (§ v1.1 — plan › Phase U,
+- [x] ~~**Phase U — the userland border** (§ v1.1 — plan › Phase U,
   2026-11-28): U1 and U2 first (the c64's `in_userland` out of the
   user's zero page, then the transition state), U3 and U4 (m65), U5
   (the docs sweep), U6.  Each its own CDD cycle; the phase text is
-  written for a fresh session to execute.
+  written for a fresh session to execute.~~  **Done 2026-11-28**
+  (088065e..; [CDD Log](cdd_log.md), *Phase U*), but U6(b), which
+  waits for its xmega65 recording (§ Phase U).
 
 - [ ] **Code Review round: the m65 colour code** (Phase H; the size
   trend's trigger, README § CDD Code Review): hilite.s (new, 304 B) and
@@ -1550,9 +1565,11 @@ marked.
   by the program's `MAP` at a break leaves `um_map` stale and `c`
   installs it (the mechanism of b21c8dc's probe).~~  Phase U, U4:
   fixed 2026-11-28 (§ Records › Fixed bugs).
-- [ ] **Three small ones** (Phase U, U6): `peek_user`'s port test on
-  the translated pointer; `take_break`'s SPH test under `E` = 1; the
-  program's SYSFLAGS live at a kernel NMI before the hold.
+- [ ] **Three small ones** (Phase U, U6): ~~`peek_user`'s port test on
+  the translated pointer~~ (U6a, fixed); `take_break`'s SPH test under
+  `E` = 1 (U6b: unverified, the xmega65 recording first); ~~the
+  program's SYSFLAGS live at a kernel NMI before the hold~~ (U6c,
+  fixed).
 
 ### Both platforms
 
@@ -6012,6 +6029,21 @@ Stale against the code, by document (each item verified both ways).  **Closed 20
   Fixed 2026-11-18: `audit_doc_depends_on.py` check (c) names every imported-from module in the Depends-on block; `dev/check_deps.py` parses the layers from architecture.md § Modules and refuses upward imports; both run in `dev/audit_doc.py`, test `test_check_deps.py`.
 
 ### Fixed bugs
+
+- [x] (fixed 2026-11-28) **m65: a kernel NMI before the resume's hold
+  left the program's `SYSFLAGS` at the prompt** (the function keys
+  expanding BASIC's macros until the next return).  `refresh_body`
+  calls `io_cse_keys`.  Test: test_m65_debugger.py
+  `test_a_kernel_nmi_gives_cse_its_own_sysflags`.  Cost: m65 +3 B.
+  Phase U, U6(c).
+
+- [x] (fixed 2026-11-28) **m65: a step read a mapped vector's bytes
+  from the port image.**  `peek_user` tested for the CPU port on the
+  translated pointer, so `JMP ($4000)` with block 2 mapped to
+  `4.0000` armed the step at `$85FF`.  It now takes the CPU address
+  and translates each byte itself.  Test: test_m65_debugger.py
+  `test_a_step_over_jmp_indirect_reads_a_mapped_vector_not_the_port`.
+  Cost: m65 −3 B.  Phase U, U6(a).
 
 - [x] (fixed 2026-11-28) **m65: a missed `hyppo_get_mapping` went
   undetected.**  With the program's `MAP` covering block 6 the I/O is
