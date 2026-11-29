@@ -118,7 +118,7 @@ table below), the keyboard buffer empty (`$C6` = 0).  m65: `ESC O`
 (quote and insert mode off) and `HOME HOME` (out of a program's
 window) through `BSOUT`, then `io_kbd_flush`.  The typed keys are
 dropped on both platforms.
-**Clobbers:** A, X (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers)
+**Clobbers:** A, X (m65: A, X, Y, and what `CHROUT` clobbers)
 
 The rest of this entry is the c64 body; the m65 body's rationale (no
 line-link table to repair) is
@@ -363,19 +363,18 @@ one), the
 display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
 both megabytes —, `sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
-time), `sj_tmp` (1, `vic_reset`'s table offset, the loops' index, the
-saves' colour-buffer page and the palette's background bit) and
+time), `sj_tmp` (1, `vic_reset`'s table offset, the saves' colour-buffer
+page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 179 bytes):** `theme_defaults` (12, § Theme
+**RODATA (m65 only, 175 bytes):** `theme_defaults` (12, § Theme
 System; exported, the loader patches it), `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
 × 24: `vic_reset`'s recorded register sets, held to
 `tests/fixtures/golden/m65_editor.json` by `test_m65_display.py`, but
-for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset),
-`ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
+for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset).
 
 **Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65
 also io_geometry, io_kbd_flush, `_io_row_x` — the DMA helpers take a

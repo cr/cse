@@ -83,9 +83,9 @@ sj_src:   .res 3                ; a fill's byte in sj_src
 sj_dst:   .res 3
 sj_sub:   .res 1
 sj_mod:   .res 2
-sj_tmp:   .res 1                ; vic_reset's table offset, the loops' index,
-                                ;   the saves' colour-buffer page, the
-                                ;   palette's background bit
+sj_tmp:   .res 1                ; vic_reset's table offset, the saves'
+                                ;   colour-buffer page, the palette's
+                                ;   background bit
 hl_pal:   .res 10               ; a colour per highlighting class (§ The
                                 ;   highlighting palette); 0 the default
 
@@ -146,9 +146,6 @@ vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
         .byte $00, $18, $00, $FF, $E1, $40, $28, $00, $78, $01, $50, $28
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C8, $24, $60, $C0
-; kernal_screen_reset: ESC O (quote and insert mode off), HOME HOME
-ksr_seq:  .byte $1B, $4F, $13, $13     ; numeric: 'O' under -t c64 is $CF
-KSR_LEN = * - ksr_seq
 .endif
 
         .segment "CODE"
@@ -712,14 +709,14 @@ screen_mode_set:
         ; A1: ESC O (quote and insert mode off — first, so what follows
         ; is obeyed), HOME HOME (out of a program's window); the caller's
         ; io_sync then tells the KERNAL CSE's cursor.  No line links.
-        ldx #0
-@seq:   stx sj_tmp
-        lda ksr_seq,x
+        lda #$1B                ; ESC
         KCALL CHROUT
-        ldx sj_tmp
-        inx
-        cpx #KSR_LEN
-        bcc @seq
+        lda #$4F                ; O (numeric: 'O' under -t c64 is $CF)
+        KCALL CHROUT
+        lda #$13                ; HOME
+        KCALL CHROUT
+        lda #$13                ; HOME
+        KCALL CHROUT
         jmp io_kbd_flush        ; and the typed keys dropped (c64: $C6 = 0)
 .endif
 .endproc
