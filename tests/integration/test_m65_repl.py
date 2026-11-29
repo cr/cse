@@ -699,6 +699,11 @@ def test_a_walk_carries_into_the_next_bank(s):
     s.line("4.ffff:d")
     s.find(r"^4\.ffff:\.  ea +eom$")
     assert prompt(s) == "5.0000:"
+    s.type("@ 4.0000")
+    assert prompt(s) == "4.0000:"
+    s.type("d 4.ffff")                            # the address as `d`'s argument
+    s.find(r"^4\.ffff:\.  ea +eom$")
+    assert prompt(s) == "5.0000:", "`d 4.ffff` did not list at its argument"
 
 
 GUARDED = [(3, 0x2000, 1), (1, 0xFFFE, 2), (2, 0x0000, 2), (3, 0xE000, 2), (0, 0xCFF0, 16)]

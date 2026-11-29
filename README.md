@@ -467,7 +467,7 @@ hex digits.
 | `.` | `.` | Disassemble one instruction at current address |
 | `.` | `. HH [HH] ...` | Poke hex bytes at current address: up to 3 on the C64, 5 on the MEGA65 |
 | `.` | `. MNEM [OPERAND]` | Assemble one instruction at current address |
-| `d` | `d` | Disassemble block-size bytes |
+| `d` | `d [ADDR]` | Disassemble block-size bytes at ADDR (an expression, as `j`'s: `d main`, `d $2000`; on the MEGA65 `d 4.2000`), default: current address |
 | `m` | `m [HHHH]` | Hex+character dump of block-size bytes, at `HHHH` (four hex digits) if given; on the MEGA65 any other address expression too (`m main`, `m 4.2000`) |
 | `m` | `m HH [HH] ...` | Write bytes at current address: up to 8 on the C64, 16 on the MEGA65 |
 | `h` | `h START END PATTERN` | Hunt: an `m` row at every address from START to END where the pattern begins, ready to edit.  The pattern is hex bytes and `"text"`, mixed: `h $0800 $7fff a9 "hi" 00` |

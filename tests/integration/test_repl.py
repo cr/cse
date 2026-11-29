@@ -315,6 +315,15 @@ def test_d_at_the_top(rsyms):
     assert "ffff:.  ff a1 a2  isc $a2a1,x" in run(cpu, rsyms, "ffff:d")
 
 
+def test_d_takes_an_address_expression(rsyms):
+    """repl.md § Commands: `d EXPR` lists at the expression (`addr_arg`,
+    as `j`'s argument) and leaves cur_addr after the bytes shown."""
+    cpu = make_cpu(rsyms)
+    cpu.memory[0x1002] = 0xEA
+    assert "1002:.  ea        nop" in run(cpu, rsyms, "d $1000+2")
+    assert get_cur_addr(cpu, rsyms) == 0x1002 + 0x10
+
+
 def test_staged_branch_target_is_the_real_pc(rsyms):
     """A staged `.` line computes a branch target from the user
     address, not from the staging buffer's."""

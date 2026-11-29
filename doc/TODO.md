@@ -1925,7 +1925,7 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 367 B, 6502 20 099 B, m65 29 898 B;
+review (§ Phase V).  PRGs 6510 20 381 B, 6502 20 113 B, m65 29 912 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -1999,6 +1999,22 @@ reproduced live (C64Emu / M65Emu) or confirmed in the source, as
 marked.
 
 ### C64
+
+- [x] ~~**Behavioural, both platforms — `d` took no address while `j`,
+  `@`, `b` and `m` take one**~~ (operator, a MEGA65, 2026-11-29: "`j
+  main`, `m main` accept expressions, `d` does not — why?"; by
+  specification only: repl.md's row said "takes no arguments").
+  **Fixed 2026-11-29:** `d [ADDR]` — the expression `j` takes (`d
+  main`, `d $2000`; m65 `d 4.2000`), bare `d` at `cur_addr` as before;
+  the parse is `addr_arg`, the resident half of the transfers' cold
+  `hft_addr` (`h`, `f`, `T`), which now calls it — one address-argument
+  reader for all four.  +14 B on each build (6510 20 367 → 20 381,
+  6502 20 099 → 20 113, m65 29 898 → 29 912; no block crossed).
+  Tests: test_repl.py `test_d_takes_an_address_expression` (`d
+  $1000+2`); test_m65_repl.py `test_a_walk_carries_into_the_next_bank`
+  gains `d 4.ffff` — both red before.  Note for a later cycle: `m
+  2000` reads four hex digits as hex, `d 2000` (as `j 2000`) as
+  decimal — `m`'s own first-word rule, documented in its row.
 
 - [x] ~~**Behavioural, both platforms — every redraw re-reports the last
   break**~~ (operator, a MEGA65, 2026-11-29: with a session stopped at an

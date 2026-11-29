@@ -732,7 +732,7 @@ RUN/STOP+RESTORE ends it as any command.
 | Key | Name       | Addressed | Example              | Notes                                        |
 |-----|------------|-----------|-----------------------|----------------------------------------------|
 | `.` | asm/disasm | yes       | `1000:. lda #$00`    | Single instruction; full expressions in operands.  See the input-shape matrix. |
-| `d` | disassemble| yes       | `1000:d`              | Disassemble `block_size` bytes.  Takes no arguments; rejects trailing content. |
+| `d` | disassemble| yes       | `1000:d`, `d main`, `d $2000` | Disassemble `block_size` bytes at the expression (`addr_arg`, the address argument the transfers `h`, `f` and `T` read too: on m65 flat when it is, [§ Banks](#banks-m65)), or at `cur_addr` when bare; an expression error lists nothing.  Rejects trailing garbage. |
 | `a` | assemble   | yes       | `a`                   | Assemble the source buffer; the default origin is `cur_addr` ([asm_src.md](asm_src.md)).  Prints `; asm...`, the segment rows, then `; ok` and the executable save row, or `; N err`.  On success `dbg_reason` = DBG_NONE and `cur_addr` = `main` if defined. |
 
 ### Commands — Execution
@@ -908,9 +908,9 @@ runs ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)).
 ### Single-expression command contract
 
 A subset of REPL commands take **exactly one complete expression
-(or none) and nothing else**: `?`, `@`, `B`, `C`, `j`, `t`/`o`,
-`+`/`-`, `b ADDR`, `d` (no arguments), `m` (after the optional
-address and after the last edit byte).
+(or none) and nothing else**: `?`, `@`, `B`, `C`, `j`, `d`, `t`/`o`,
+`+`/`-`, `b ADDR`, `m` (after the optional address and after the
+last edit byte).
 
 For these commands the parser's
 [expr.md § Partial-mode contract](expr.md#partial-mode-contract)

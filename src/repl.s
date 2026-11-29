@@ -1740,6 +1740,26 @@ try_addr_or_err:
         rts
 .endproc
 
+; addr_arg — an address argument into rp_addr (m65: and its space,
+; addr_flat's rule), try_expr's contract: C=1 taken; C=0 and Z=1
+; none (rp_addr as it was), Z=0 an expression error, printed.  `d`
+; (resident) and the transfers' hft_addr (cold code, KCODE) share
+; it, so it is resident: cold code may call resident code.
+addr_arg:
+.ifdef PLATFORM_M65
+        lda #$80
+        sta ta_flat
+.endif
+        jsr try_expr
+        bcc @r
+.ifdef PLATFORM_C64
+        lda expr_val
+        sta rp_addr
+        lda expr_val+1
+        sta rp_addr+1
+.endif
+@r:     rts
+
 ; ───────────────────────────────────────────────────────────
 ; bp_range_check / bp_range_check_step — address-write gates.
 ;
@@ -2975,14 +2995,16 @@ brk_at_cur:
 ;   rp_ptr = args (ignored)
 ; ═══════════════════════════════════════════════════════════
 .proc cmd_disasm
-        ; cmd_disasm takes no inline args; reject garbage at entry
-        ; (pop-trick).  Addressed form `1000:d` sets cur_addr via
-        ; exec_line before this proc runs — rp_ptr on entry points
-        ; at what follows the `d` key and its blanks.
-        ldy #0
-        jsr _require_eoi_or_err
-
+        ; An optional address argument (addr_arg: the expression `j`
+        ; takes, m65 flat when it is), else cur_addr — the addressed
+        ; form `1000:d` set it via exec_line before this proc runs;
+        ; then nothing else on the line (pop-trick).
         jsr load_curaddr
+        jsr addr_arg
+        bcs :+                  ; the argument's address in rp_addr
+        bne @r                  ; an expression error, printed
+:       ldy #0
+        jsr _require_eoi_or_err
 
         ; block_size bytes from addr: count them down (an instruction
         ; may end past the count); stop after one that wraps past $FFFF
@@ -3029,6 +3051,7 @@ brk_at_cur:
         lda rp_addr+1
         sta cur_addr+1
         jmp io_clear_eol
+@r:     rts
 .endproc
 
 ; ═══════════════════════════════════════════════════════════
@@ -3251,18 +3274,8 @@ brk_at_cur:
 ; space, addr_flat's rule).  C=0 done; C=1 an error, printed (no
 ; argument: `;?syntax`).
 hft_addr:
-.ifdef PLATFORM_M65
-        lda #$80
-        sta ta_flat
-.endif
-        jsr try_expr
+        jsr addr_arg
         bcc @no
-.ifdef PLATFORM_C64
-        lda expr_val
-        sta rp_addr
-        lda expr_val+1
-        sta rp_addr+1
-.endif
         clc
         rts
 @no:    bne @err                ; an expression error, printed
