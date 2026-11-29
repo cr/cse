@@ -1925,7 +1925,7 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 378 B, 6502 20 110 B, m65 29 912 B;
+review (§ Phase V).  PRGs 6510 20 326 B, 6502 20 058 B, m65 29 825 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2036,6 +2036,19 @@ marked.
   (`m 2000`, `m 2000 66`) — both red before; the flat-label test and
   thirteen `m HHHH` typings rewritten as `m $HHHH`.  README's `m` row,
   repl.md's row and § Banks.
+
+- [x] ~~**Both platforms — `$ dev` had a decimal parser of its own**~~
+  (the survey after the `m` cycle, 2026-11-29: the one number argument
+  left outside the expression evaluator — a hand-rolled digit loop with
+  its own overflow pin).  **Fixed 2026-11-29:** `$`'s device is
+  `try_expr_or_err`'s expression, as `B`'s — `$ 9`, `$ 8+1`; 4–30 sets
+  `cur_device`, any other value keeps it (256 and up by the high byte),
+  an expression error lists nothing, trailing garbage is `;?syntax`;
+  the digit loop is gone.  −52 B on the C64 builds (6510 20 378 →
+  20 326, 6502 20 110 → 20 058), −87 B on m65 (29 912 → 29 825).
+  Tests: `TestDirDevice` gains `$ 4+5` → 9 (red before) and `$ nosuch`
+  → kept.  repl.md § Directory listing and the single-expression
+  contract's list, README's `$` row.
 
 - [x] ~~**Behavioural, both platforms — every redraw re-reports the last
   break**~~ (operator, a MEGA65, 2026-11-29: with a session stopped at an

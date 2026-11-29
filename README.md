@@ -525,7 +525,7 @@ How a run, a break and a step behave: [Debugging](#debugging).
 |---------|--------|-------------|
 | `l` | `l "proj"` / `l "proj" 0` / `l "proj" $2000` / `l "proj,p"` | Load source (SEQ) or binary (PRG); `0` uses the PRG's own load address |
 | `s` | `s "proj"` / `s "proj" $end` / `s "proj" $start $end` | Save source (SEQ) or binary (PRG) |
-| `$` | `$ [DEVICE]` | Directory listing; DEVICE (decimal 4–30) also becomes the current drive (default 8) |
+| `$` | `$ [DEVICE]` | Directory listing; DEVICE (an expression, 4–30) also becomes the current drive (default 8) |
 
 The names and the address arguments: [Files and disks](#files-and-disks).
 

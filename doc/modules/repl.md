@@ -908,7 +908,7 @@ runs ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)).
 ### Single-expression command contract
 
 A subset of REPL commands take **exactly one complete expression
-(or none) and nothing else**: `?`, `@`, `B`, `C`, `j`, `d`, `t`/`o`,
+(or none) and nothing else**: `?`, `@`, `$`, `B`, `C`, `j`, `d`, `t`/`o`,
 `+`/`-`, `b ADDR`, `m` (after the optional address and after the
 last edit byte).
 
@@ -1099,10 +1099,13 @@ an expression (bare digits are decimal):
 ### Directory listing
 
 `$` lists the directory of the current device, followed by the drive
-status row.  A decimal device number after `$` (optional space) in
-4–30 sets `cur_device` permanently first; any other number keeps the
-current device.  There are no drive commands.  Tests: `TestDirDevice`
-(`tests/integration/test_repl_disk.py`).
+status row.  An optional device after `$` is an expression like every
+other argument's (`try_expr_or_err`, as `B`'s: `$ 9`, `$ 8+1`): a
+value in 4–30 sets `cur_device` permanently first, any other value
+keeps the current device; an expression error (`$ nosuch`) is its
+`;?expr` row and lists nothing; trailing garbage is `;?syntax`
+(§ Single-expression command contract).  There are no drive
+commands.  Tests: `TestDirDevice` (`tests/integration/test_repl_disk.py`).
 
 ### Tab width (build-time constant)
 

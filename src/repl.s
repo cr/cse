@@ -5755,52 +5755,17 @@ cmd_info_full:                  ; `i`: C=0, the full map
         jmp cse_refresh
 @r_cancel:
         jmp nl_clear
-@h_dir: ; $ — directory
-        jsr skip_peek_ptr1
-        cmp #'0'
-        bcc @dir_go
-        cmp #'9'+1
-        bcs @dir_go
-        ; parse decimal device number
-        lda #0
-        sta rp_tmp2                ; dev
-@dev_lp:
-        ldy #0
-        lda (rp_ptr),y
-        cmp #'0'
-        bcc @dev_done
-        cmp #'9'+1
-        bcs @dev_done
-        sec
-        sbc #'0'
-        pha
-        ; dev = dev * 10 + digit.  dev >= 4 before another digit means
-        ; >= 40 (out of range): pin it at $FF instead of letting the
-        ; 8-bit product wrap back into 4-30 (`$ 260` would be 4).
-        lda rp_tmp2
-        cmp #4
-        bcc @dev_mul
-        pla
-        lda #$FF
-        bne @dev_set            ; always
-@dev_mul:
-        asl                     ; *2
-        sta rp_tmp
-        asl                     ; *4
-        asl                     ; *8
-        clc
-        adc rp_tmp                ; *10
-        sta rp_tmp2
-        pla
-        clc
-        adc rp_tmp2
-@dev_set:
-        sta rp_tmp2
-        jsr inc_ptr1
-        jmp @dev_lp
-@dev_done:
-        ; validate: 4-30
-        lda rp_tmp2
+@h_dir: ; $ — directory; an optional device, the expression every
+        ; argument is (try_expr_or_err: trailing garbage is `;?syntax`,
+        ; an error, printed, lists nothing); 4-30 sets cur_device, any
+        ; other value keeps it (repl.md § Directory listing)
+        jsr try_expr_or_err
+        bcs @dev                ; a value
+        beq @dir_go             ; none: the current device
+        rts                     ; an error, printed: nothing listed
+@dev:   lda expr_val+1
+        bne @dir_go             ; 256 and up: kept
+        lda expr_val
         cmp #4
         bcc @dir_go
         cmp #31

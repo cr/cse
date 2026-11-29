@@ -305,12 +305,15 @@ class TestUnterminatedQuote:
 # ── $ ───────────────────────────────────────────────────────────────
 
 class TestDirDevice:
-    """repl.md § `$`: `$ N` with a decimal N in 4-30 selects device N
-    (cur_device) before listing; other numbers keep the current one."""
+    """repl.md § `$`: `$ N` with an expression N in 4-30 selects device N
+    (cur_device) before listing; other values, and an expression error,
+    keep the current one."""
 
     @pytest.mark.parametrize("cmd,dev", [("$", 8), ("$ 4", 4), ("$ 30", 30),
                                          ("$ 3", 8), ("$ 31", 8),
-                                         ("$ 260", 8)])     # not 4: no byte wrap
+                                         ("$ 260", 8),       # not 4: no byte wrap
+                                         ("$ 4+5", 9),       # the expression evaluator
+                                         ("$ nosuch", 8)])
     def test_device_parse(self, emu, cmd, dev):
         emu.attach_drive(9)
         run(emu, cmd)
