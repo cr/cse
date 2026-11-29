@@ -1,14 +1,16 @@
 # CSE — TODO
 
-Open work first: § v1.1 (the release in progress), § Next (the
-queue), § Bugs, § M65 (R7's open items), § CDD amendments pending
-(the amendment inbox), § Planned, § Roadmap and § Ideas.  Closed work
-— the R7 plans and milestone records, the landed amendments, the
-fixed bugs, the done items — is kept under [§ Records](#records) for
-its reasoning; nothing there is open.
+Open work first: § v1.1 (the released plan, its § Status), § v1.2 —
+roadmap (the next release's theme), § Next (the queue), § Bugs, § M65
+(R7's open items), § CDD amendments pending (the amendment inbox),
+§ Planned, § Roadmap and § Ideas.  Closed work — the R7 plans and
+milestone records, the landed amendments, the fixed bugs, the done
+items — is kept under [§ Records](#records) for its reasoning;
+nothing there is open.
 
-**Status:** v1.0 released (both platforms, tag `v1.0`); v1.1 in
-progress on `dev` — § v1.1 — plan › Status has the current state.
+**Status:** v1.1 released 2026-11-29 (both platforms, tag `v1.1`);
+v1.2 on `dev` — § v1.2 — roadmap has the theme and the items, none
+yet in a cycle.
 
 ## v1.1 — plan (branch `dev`, approved 2026-11-24)
 
@@ -2293,6 +2295,195 @@ own CDD cycle with its doc delta, tests and budget commit; its C64
 cost is measured against the budget before it lands, and one that
 would cost workspace beyond its estimate comes back for a decision.
 
+## v1.2 — roadmap (branch `dev`, 2026-11-29)
+
+The operator's choice of 2026-11-29, after v1.1's tag: v1.2 tightens
+the **edit–assemble–debug loop, the assembler first**.  This is a
+roadmap, not yet a plan: no item here has its Step-1 doc delta or its
+cost line — each gets both when its own CDD cycle opens, and the
+order below is a suggestion.  An item that already has an entry in
+§ Planned or § Ideas is pointed at, not copied; it leaves there by
+its cycle as always.
+
+**The constraint is the C64's room.**  At the v1.1 tag the 6510 build
+is 20 214 B against the 79-block budget (20 224 B): 10 bytes.  The
+6502 build has the same shape; the m65 has about 4 K free in its
+window (`3.2000–3.9EFF`).  So every C64 item below needs one of three
+things first: room in KCODE / KHIGH, the size round under § Before the
+features, or an m65-only landing.  The assembler items are disk-code
+heavy (hundreds of bytes each) and will not fit the C64 without the
+round.
+
+### The assembler (the focus)
+
+Where the operator's weight is (2026-11-29).  The goal is source and
+data larger than the gap buffer, split across files, and libraries
+without an object format.
+
+- [ ] **A1. `.inc "file"` — include a source file.**  The file's
+  lines are assembled in the current context — same symbol table,
+  same program counter, same `.cpu` — as if typed at that point, read
+  from disk line by line on both passes (CBM DOS has no seek: a
+  second read, not a buffer; the text never enters the gap buffer, so
+  an included program may be larger than the workspace holds — the
+  C64's real gain).  Nesting: one level at first (an included file
+  may not include).  Open: the error row's line number (`;?N:` is a
+  line of which file — a file tag, `;?lib 12: undef`, or the
+  including line's number); the save-gate interplay (the editor holds
+  one file; an included file is edited by `l` / `s` round trips until
+  `e` learns files); `.inc` of the file being edited (refused).
+  Needs A8.
+
+- [ ] **A2. Separate contexts and exports — libraries.**  A1 alone
+  pours every label of an included file into the 256 slots and
+  clashes on names.  Two shapes, the operator's call:
+  (a) *scoped include* — the included file assembles in its own
+  scope (the entry's scope byte already separates `@` locals; a file
+  scope is one more value), and only its `.export name [, ...]`
+  symbols are visible after, the rest dropped when the file closes
+  (a hash-probed table cannot delete without tombstones or a rebuild
+  between passes — the design question);
+  (b) *the `.const` file* — no new context at all: a library is
+  assembled on its own (A5 writes its binary to disk), and its
+  exported symbols are written as a source file of `.const name
+  value` lines (`.export` marks them, or a REPL command dumps the
+  table) that the client program `.inc`s.  (b) composes with A1 and A5
+  as they are, costs no table semantics, and is how a shipped library
+  would be used anyway; (a) is the cleaner single-source build.  Do
+  (b) first unless (a) falls out of A8's rebuild.
+
+- [ ] **A3. `.incbin "file" [, skip [, count]]` — include a binary
+  file.**  The file's bytes (a PRG's two load-address bytes skipped
+  by default — a flag or the DOS type decides) emitted at the program
+  counter, through the same write guard as `.db`.  Pass 1 needs the
+  byte count: read the file through once per pass (two reads, as A1).
+  On m65 the natural way to put a charset, sprites or samples into a
+  flat segment or the Attic (`.org 4.2000` then `.incbin`).
+
+- [ ] **A4. Binary to source — a REPL import.**  A command that reads
+  a file from disk and inserts it into the source as data rows —
+  `.db` by default, `.dw` / `.dd` (m65) / `.str` / `.scr` on request —
+  at the editor's cursor or the end of the text.  8 bytes a `.db` row
+  on the C64 (`.db $00,$01,…` is 35 of 39 columns), 18 on m65; `.str`
+  / `.scr` fall back to `.db` for bytes outside the quotable range.
+  The inverse of A3 for data the user wants to see and edit in place.
+  Which command: a flag on `l` (`l "sprites" .db`), or its own letter
+  — the operator's call; no new directive.
+
+- [ ] **A5. `.org "file,p/s/u/r"` — a segment to disk.**  A segment
+  whose `.org` names a file writes its bytes to that file as they are
+  emitted on pass 2, in the DOS type given (`p` a PRG with the
+  segment's origin as load address, `s` / `u` raw, `r` as the
+  operator intends), and to memory too when the segment lies in the
+  workspace.  The gain beyond saving: a segment *outside* the
+  workspace — a `$C000` overlay on the C64, a loader for another
+  machine, a bank blob for a D81 — becomes assemblable to disk
+  without a byte written to memory (the write guard refuses the
+  memory write, the file takes the bytes; `;?N: range` is then not an
+  error for a file-bound segment).  Open: the argument shape (`.org`
+  takes an expression today — `.org expr, "file,p"`, or a `.file`
+  directive on the segment; this entry keeps the operator's spelling
+  until the Step-1 delta decides); one open file at a time (KERNAL
+  logical files); a second `.org` of the same name appends or
+  refuses; the save line (`AAAA:s "name"`) suppressed for a segment
+  already on disk.
+
+- [ ] **A6. Conditional assembly — `.if expr` / `.else` / `.endif`**
+  (§ Ideas › Features).  With A1, also `.ifdef name` / `.ifndef name`
+  for include guards; nesting depth a small constant.  Pass
+  mechanics: both passes evaluate the same way, so a condition on a
+  forward reference is `;?N: undef` (the rule needs stating).
+
+- [ ] **A7. `.brk [n]`** (§ Ideas › Features): the 2-byte BRK the
+  debugger's `+2` skip expects, in one directive.  Small; lands in
+  whatever room A1–A6 leave.
+
+- [ ] **A8. Symbol table capacity — the prerequisite for A1 and A2.**
+  256 slots is the wall ([symtab.md](modules/symtab.md) § Caveats).
+  m65: the table and heap sit at `3.9F00–3.AFFF` in the data window;
+  512 or 1024 slots (4 K / 8 K of 8-byte entries) and a heap to match
+  is a layout move in [memory_design.md § Banked
+  layout](memory_design.md#banked-layout-e000ffff), the slot index two
+  bytes.  **The room is the RAM under the monitor ROM** (operator,
+  2026-11-29): `3.0000–3.1FFF`, 8 K the layout table gives to "the
+  ROM" and CSE never calls (its own monitor is the REPL's; `Q` is a
+  Hypervisor reset, which reloads the image — the precedent is the
+  help text's reserve at `3.C000`).  That region cannot join the data
+  window — the window maps `$2000–$BFFF`, and CPU `$0000–$1FFF` holds
+  bank 0's stack and CSE's base page — so it is reached by DMA or a
+  32-bit far pointer, not `(ptr),y`.  Two shapes: (a) the **bulk
+  buffers move there** — the REPL screen save (4000 B, a DMA copy
+  each way) and, if wanted, the help text — and the freed
+  `3.9F00–3.BFFF` (8.25 K, in the window, indexed as today) takes a
+  512-slot table (4 K) and a 4.25 K heap; (b) the table itself goes
+  under the monitor, every probe through `[sym_ptr],Z` — slower, and
+  a second access path in symtab.s.  (a) first.  C64: `$E000–$EEFF` under the KERNAL is fixed by the KERNAL
+  RAM reorg (sym_table, heap, the stacks, KDATA); the lever there is
+  A2(a)'s reclaim — drop a closed scope's unexported symbols — or
+  nothing, and A2(b) instead.  Measure first: how many symbols a real
+  program of the workspace's size defines (the test corpus).
+
+- [ ] **Not in v1.2 — macros** (`.macro` / `.endmacro`, § Ideas ›
+  Features): the biggest cost of the directive family (a text buffer
+  for the body, argument substitution, a nesting stack) for a gain
+  A1 + A6 cover in part.  After the file family lands.
+
+### The loop around it
+
+- [ ] **L1. `e N` — open the editor at line N** (§ Planned › REPL):
+  the assembler's `;?12: undef`, then `e 12`; C=+G's line walk serves
+  it.  A step further: after a failed `a`, land on the first error's
+  line.  With A1, the error's file matters (A1's open question).
+- [ ] **L2. Paging** for `d`, `m`, `$` and assembler messages
+  (§ Planned › Output): the line counter in `newline`, a "more" row,
+  RUN/STOP aborts.  Clears the way for the C64's in-app help
+  (§ Planned › Help) later.
+- [ ] **L3. DOS commands under `$`** (§ Planned › REPL): `$ s:file`,
+  `$ i`; scratching with a confirmation, or its own letter — the
+  operator's call.
+- [ ] **L4. The debugger** (§ Planned › Debugger): the note when `t`
+  steps over a ROM `JSR`; the run time on the `j` / `g` exit panel
+  (the jiffy clock, PAL / NTSC from `$02A6`); the fast trace chain on
+  the C64 (no ZP swap between the steps of `t 100`, ~7 K cycles a
+  step).
+
+### m65 only
+
+The m65's 4 K take these without a size round.
+
+- [ ] **F4–F8 bindings; F9–F14 and the ALT combinations decided**
+  (§ Ideas › Keyboard & input; § M65 › Keys).
+- [ ] **The undo journal with redo** (§ Ideas › Features): the
+  journal in the source bank.
+- [ ] **The rest of the machine state across a break** (§ Ideas › The
+  machine state across a break): the CPU speed put back, the I/O
+  personality put back, the audio DMA paused — ~16–35 B each.
+
+### Before the features
+
+- [ ] **A C64 size round** (§ Planned › Size optimization): the
+  symbol table's struct-of-arrays layout (≈ −50 B, a 5× faster
+  probe — and A8's natural moment), `exec_line`'s shared tails, the
+  `j` / `a` gates merged (~−10 B), the exit through `$FE66` (~−8 B),
+  the ZP compaction (§ Planned › Architecture).  Run as a Code Review
+  round ([cdd-code-review](README.md#cdd-log)); without it the C64
+  takes none of § The assembler.
+- [ ] **The queue v1.1 shipped over** (§ Pre-release): tests-as-corpus
+  and the two probes, `io_puthex2` past the last column, the refused
+  undo of a last-lines cut, the ca65 warning in debugger.s, the doc
+  leftovers.
+
+### Not in v1.2 (the operator, 2026-11-29)
+
+- The `=` command (define / query symbols from the REPL): a new
+  syntax path to maintain for little gain — struck from § Planned ›
+  REPL.
+- Multiple gap buffers / editor tabs: a bit much with the C64 in —
+  filed as an Idea (§ Ideas › Features); A1 and L1 give the
+  multi-file workflow without them.
+- The m65 cartridge, the C128 (R3 / R4) and the C64 cartridge (R5):
+  milestones of their own, not features.
+
 ## Next
 
 The queue, in order.
@@ -3552,7 +3743,9 @@ shape; *project-specific* items belong to CSE alone.
 
 ### REPL
 
-- [ ] `=` command: define/query symbols from REPL.
+- [x] ~~`=` command: define/query symbols from REPL.~~  **Struck
+  2026-11-29** (operator, § v1.2 — roadmap › Not in v1.2): a new
+  syntax path to maintain for little gain.
 
 - [ ] `?` command: for values < 256, show the screen-code character
   interpretation alongside the hex/decimal/binary output.  The PETSCII
@@ -3970,6 +4163,12 @@ Exploratory, not yet scoped.
   for now (operator, 2026-11-25): the ~4 K of headroom in CSE's
   window (`3.2000–3.9EFF`, ~4.1 K free after the v1.1 code review and
   Phase H) is kept for new features.
+- [ ] **Multiple gap buffers / editor tabs** (operator, 2026-11-29,
+  the v1.2 roadmap): more than one source open at once, switched by
+  key.  Set aside — a bit much with the C64 in (a second buffer is
+  workspace lost; the status line, the save gate and `a` would all
+  need a notion of the current file); the multi-file workflow comes
+  from `.inc` and `e N` (§ v1.2 — roadmap, A1 and L1) instead.
 - [ ] `$` command: filter directory listing by filename glob.
 - [ ] `d` command: show ASCII alongside disassembly (like `m`).
 - [ ] `.` command: show help when mnemonic given without operand.
