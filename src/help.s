@@ -50,9 +50,9 @@ help_row:       .res WIDE       ; one window row, built before it is written
 help_col:       .res WIDE       ;   its colours (put_row leaves the foreground)
 help_len:       .res 1          ; help_draw: the line's length (0: a blank row)
 help_split:     .res 1          ;   the index its description begins at, 38 none
-help_new:       .res 1          ;   $FF a section header (the marker on its first
-                                ;   code); colour_row: bit 7 the next token
-                                ;   begins an entry, bit 6 a header's
+help_new:       .res 1          ;   bit 7: the next token begins an entry;
+                                ;   bit 6 with it: a section header's (the
+                                ;   marker on its first code)
 
 .assert HELP_LINES + 2 < 128, lderror, "help.s: help_top must stay below 128"
 
@@ -143,8 +143,9 @@ help_draw:
         lda #SC_VL
         sta help_row
         sta help_row + WIDE - 1
-        sty help_len            ; (Y = 0) a blank row, no header, until
-        sty help_new            ;   the line says otherwise
+        sty help_len            ; (Y = 0) a blank row; no header until
+        lda #$80                ;   the line says one: the first token
+        sta help_new            ;   begins an entry
         txa
         clc
         adc help_top            ; the line's number + 1
@@ -159,15 +160,14 @@ help_draw:
         and #$7F                ;   on the first code a header, later
         cpy #1                  ;   where the description begins
         bne @mark
-        dec help_new            ; $FF
-        bne @st                 ; always
+        ror help_new            ; (C = 1) $C0: a header
+        bmi @st                 ; always
 @mark:  sty help_split
 @st:    sta help_row + 1,y      ; from column 2
         cpy help_len
         bcc @ch
 @adv:   jsr next_line
-@put:   jsr colour_row          ; the text's colours (help.md § The window)
-        jsr put_row
+@put:   jsr colour_row          ; its colours (help.md § The window), the row
         inx
         inx
         cpx scr_height          ; while X + 1 < height - 1
@@ -182,7 +182,50 @@ help_draw:
         jsr bar_more
 :       ldx scr_height
         dex
-        ; fall through
+        bne put_row             ; always (X = height - 1)
+
+; ── colour_row — help_col for the text row help_draw built (help.md
+; § The window, Colours).  The command column — up to the description
+; — holds entries, two or more blanks apart; an entry's first token is
+; in the mnemonics' colour (a header's in the numbers'), its other
+; tokens, a blank apart, in the symbols'; the description — from the
+; marker's index to the line's end — in the comments'; the blanks, and
+; a blank row, keep the foreground.  Then put_row.  Clobbers A, Y,
+; _io_scr, _io_col; X kept.
+colour_row:
+        ldy #1                  ; Y = the text's index, from 1
+@scan:  cpy help_split
+        bcs @desc
+        lda help_row + 1,y
+        cmp #SC_SPACE
+        bne @char
+        cmp help_row,y          ; a blank after a blank: the next token
+        bne @next               ;   begins an entry
+        lda #$80
+        sta help_new
+        bne @next               ; always
+@char:  lda help_row,y          ; after a blank: a token begins
+        cmp #SC_SPACE
+        bne @same
+        lda hl_pal + CL_SYMBOL  ; an entry's other token
+        bit help_new
+        bpl @t
+        lda hl_pal + CL_KEYWORD ; its first
+        bvc @t
+        lda hl_pal + CL_NUMBER  ; a header's
+@t:     lsr help_new            ; the entry's next tokens other ones
+        bpl @put                ; always (N = 0)
+@same:  lda help_col,y          ; inside a token: the colour of its start
+@put:   sta help_col + 1,y
+@next:  iny
+        bne @scan               ; always
+@desc:  lda hl_pal + CL_COMMENT ; Y = help_split: the description, to
+@d:     cpy help_len            ;   the line's end (none: 38 > the length)
+        beq :+
+        bcs put_row             ; the row with its colours
+:       sta help_col + 1,y
+        iny
+        bne @d                  ; always
 
 ; ── put_row — help_row and its colours help_col to screen row X, its
 ; last cell at help_last (the window's cells alone: the screen beside
@@ -214,55 +257,6 @@ col_clear:
 @c:     sta help_col,y
         dey
         bpl @c
-        rts
-
-; ── colour_row — help_col for the text row help_draw built (help.md
-; § The window, Colours).  The command column — up to the description
-; — holds entries, two or more blanks apart; an entry's first token is
-; in the mnemonics' colour (a header's in the numbers'), its other
-; tokens, a blank apart, in the symbols'; the description — from the
-; marker's index to the line's end — in the comments'; the blanks, and
-; a blank row, keep the foreground.  Clobbers A, Y; X kept.
-colour_row:
-        txa
-        pha
-        sec
-        ror help_new            ; bit 7: the first token begins an entry,
-        ldy #1                  ;   bit 6 (from $FF) a header's; Y = the
-@scan:  cpy help_split          ;   text's index, from 1
-        bcs @desc
-        lda help_row + 1,y
-        cmp #SC_SPACE
-        bne @char
-        cmp help_row,y          ; a blank after a blank: the next token
-        bne @next               ;   begins an entry
-        lda #$80
-        sta help_new
-        bne @next               ; always
-@char:  lda help_row,y          ; after a blank: a token begins
-        cmp #SC_SPACE
-        bne @same
-        lda hl_pal + CL_SYMBOL  ; an entry's other token
-        bit help_new
-        bpl @t
-        lda hl_pal + CL_KEYWORD ; its first
-        bvc @t
-        lda hl_pal + CL_NUMBER  ; a header's
-@t:     lsr help_new            ; the entry's next tokens other ones
-        tax
-@same:  txa                     ; the token's colour
-        sta help_col + 1,y
-@next:  iny
-        bne @scan               ; always
-@desc:  lda hl_pal + CL_COMMENT ; Y = help_split: the description, to
-@d:     cpy help_len            ;   the line's end (none: 38 > the length)
-        beq :+
-        bcs @r
-:       sta help_col + 1,y
-        iny
-        bne @d                  ; always
-@r:     pla
-        tax
         rts
 
 ; ── next_line — rp_ptr past the line it points at.  Clobbers A, Y.

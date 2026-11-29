@@ -56,7 +56,7 @@ again; the key that closed the window is consumed (an ESC does not arm
 | `help_col` | 40 | no | its colours, written with it; the foreground between rows (`col_clear`) |
 | `help_len` | 1 | no | `help_draw`: the line's length, 0 for a blank row |
 | `help_split` | 1 | no | `help_draw`: the line's index at which its description begins (the marker), 38 none |
-| `help_new` | 1 | no | `help_draw`: `$FF` for a section header (the marker on its first code), else 0; `colour_row`: bit 7 while the next token begins an entry, bit 6 a header's |
+| `help_new` | 1 | no | bit 7 while the next token begins an entry (`$80` at a line's start and after two blanks), bit 6 with it a section header's (`$C0`: the marker on its first code) |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
 to and from the directory buffer by one DMA copy; `hl_pal`: the
