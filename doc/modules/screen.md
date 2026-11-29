@@ -27,7 +27,10 @@ pointers or by DMA.
 **Out:** `theme_border` / `theme_bg` / `theme_fg` = the build-time
 `THEME_BOR` / `THEME_BG` / `THEME_FG`, copied from `theme_defaults`.
 m65: the twelve bytes from `theme_border` on — the theme, then
-`hl_user` — = `theme_defaults` (§ Theme System).
+`hl_user` — = `theme_defaults` (§ Theme System), and the DMA job's
+constant options after them (`sj_opt`: the F018B format and the two
+megabyte option codes; the megabytes are each job's): cold init and
+`hw_reinit_body` run it before any screen DMA.
 **Clobbers:** A, X
 
 Called by `main.s` cold init and by `hw_reinit_body` (the
@@ -372,16 +375,18 @@ colour display.  BSS, not RODATA, so it stays writable on a CRT build
 (TODO.md § R5), where RODATA lives in ROM.  m65: the theme, then
 `hl_user` (9, right after it: `C` and `theme_init` index the twelve as
 one), the
-display's DMA job `scr_job` (18: `sj_opt` 6 — the F018B format and
-both megabytes —, `sj_cmd` 1, `sj_count`
+display's DMA job `scr_job` (18, right after `hl_user`: `sj_opt` 6 —
+the F018B format and both megabytes, the codes `theme_init`'s —,
+`sj_cmd` 1, `sj_count`
 2, `sj_src` 3, `sj_dst` 3, `sj_sub` 1, `sj_mod` 2; one job at a
 time), `sj_tmp` (1, `vic_reset`'s table offset, the saves' colour-buffer
 page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (3 bytes; 175 on m65):** `theme_defaults` (3, the build's
-theme, `theme_init`'s source; m65 12, § Theme System; exported, the
-loader patches it), and on m65 `hl_colour` (10), `hl_reads` (20:
+**RODATA (3 bytes; 179 on m65):** `theme_defaults` (3, the build's
+theme, `theme_init`'s source; m65 16, the twelve of § Theme System —
+exported, the loader patches them — and `sj_opt`'s four constant
+bytes), and on m65 `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
@@ -426,8 +431,8 @@ loader overwrites it from the boot stub's POKEs when they are there
 `autoboot.c65` writes the marker `$C5` to `0.1EF0` and the twelve
 values to `0.1EF1`–`0.1EFC`, then runs `cse`
 ([build_system.md § The m65 builds](../build_system.md#the-m65-builds)).
-`theme_init` copies the table; the theme bytes and `hl_user` follow
-each other in BSS (asserted), one copy.
+`theme_init` copies the table; the theme bytes, `hl_user` and the DMA
+job's options follow each other in BSS (asserted), one copy.
 
 | Name          | Code | Border | Bg     | Fg     |
 |---------------|------|--------|--------|--------|

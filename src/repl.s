@@ -2051,11 +2051,12 @@ addr_arg:
         inc c_pass
         bne @pass               ; always
 @rest:  lda #$FF                ; the highlight colours not given: the rules
-@r:     cpx #3
+        bne @r_end              ; always (none past the twelfth: screen.s's
+@r:     cpx #3                  ;   DMA options follow hl_user)
         bcc @r_nx               ; (a theme byte not given stays)
         sta theme_border,x
 @r_nx:  inx
-        cpx #12
+@r_end: cpx #12
         bcc @r
         jsr restore_colors
 @show:  ldx #0                  ; an info line a colour

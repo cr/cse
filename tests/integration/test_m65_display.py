@@ -8,7 +8,8 @@ Contract source: [doc/modules/screen.md § Interface](../../doc/modules/screen.m
 The debug m65 PRG installed on the newest post-boot snapshot; the VIC
 set, kernal_screen_reset and SYSFLAGS on every ROM's.  A mode is set
 as screen_mode_set sets it; screen.s's routines are called with
-B = CSE_BP.
+B = CSE_BP, after theme_init (cold init's order: it writes the DMA
+job's constant options).
 
 - vic_reset writes the mode's recorded VIC-IV register set back
   (tests/fixtures/golden/m65_editor.json, vic_modes; 80 x 50's $D05B
@@ -38,9 +39,12 @@ BSOUT, PLOT, SCRORG, SYSFLAGS = 0xFFD2, 0xFFF0, 0xFFED, 0xFF47
 ESC = 0x1B
 COLOUR = 0xFF80000
 def _emu(prg, snapshot):
+    """The PRG installed, then theme_init as cold init runs it before any
+    screen routine: the theme, and the DMA job's constant options."""
     emu = M65Emu(snapshot)
     emu.install_prg(*prg)
     emu.rom = snapshot["state"]["rom"]
+    call(emu, "theme_init")
     return emu
 
 

@@ -146,11 +146,14 @@ vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
         .segment "RODATA"
 ; the theme CSE starts with (§ Theme System): border, background,
 ; foreground; m65: then hl_user's nine ($FF: by the rules) — the loader
-; overwrites it from the boot stub's POKEs (loader.md)
+; overwrites them from the boot stub's POKEs (loader.md) — and the DMA
+; job's constant options (sj_opt: the F018B format, the option codes of
+; both megabytes; scr_dma writes the megabytes)
 theme_defaults:
         .byte THEME_BOR, THEME_BG, THEME_FG
 .ifdef PLATFORM_M65
         .res 9, $FF
+        .byte DMA_OPT_F018B, DMA_OPT_SRC_MB, 0, DMA_OPT_DST_MB
 .endif
 THEME_LEN = * - theme_defaults
 
@@ -162,7 +165,7 @@ THEME_LEN = * - theme_defaults
 ; before restore_colors.  Clobbers A, X.
 ; ═════════════════════════════════════════════════════════
 .proc theme_init
-        ldx #THEME_LEN - 1      ; the theme (m65: then hl_user, in a row)
+        ldx #THEME_LEN - 1      ; the theme (m65: then hl_user, sj_opt, in a row)
 @c:     lda theme_defaults,x
         sta theme_border,x
         dex
@@ -172,6 +175,7 @@ THEME_LEN = * - theme_defaults
         .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2, error, "the theme bytes in a row"
 .ifdef PLATFORM_M65
         .assert hl_user = theme_border + 3, error, "the twelve theme bytes in a row"
+        .assert sj_opt = theme_border + 12, error, "theme_init: sj_opt after hl_user"
 .endif
 
 .ifdef PLATFORM_M65
@@ -314,20 +318,15 @@ _fill_a:                        ; (A the byte, Y the megabyte)
 ; ── scr_dma — run scr_job (m65) ──────────────────────────────────────
 ; In: X = the command (DMA_FILL / DMA_COPY), Y = the destination's
 ; megabyte, and at scr_dma_mb A = the source's (scr_dma: 0); sj_count,
-; sj_src, sj_dst set.  The options' end, sj_sub and sj_mod are 0 — BSS,
-; and nothing writes them.  Clobbers A.
+; sj_src, sj_dst set.  The options' codes are theme_init's (it runs
+; before any job); their end, sj_sub and sj_mod are 0 — BSS, and nothing
+; writes them.  Clobbers A.
 scr_dma:
         lda #0
 scr_dma_mb:
         sta sj_opt+2
         stx sj_cmd
         sty sj_opt+4
-        lda #DMA_OPT_F018B
-        sta sj_opt
-        lda #DMA_OPT_SRC_MB
-        sta sj_opt+1
-        lda #DMA_OPT_DST_MB
-        sta sj_opt+3
         lda #BANK_CSE           ; the job is BSS: the data window, bank 3
         sta DMA_LIST_BANK
         lda #>scr_job
