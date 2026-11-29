@@ -2153,26 +2153,45 @@ the pre-release bug batch) — 14 files, `make size-trend` quiet
 (6510 +30, 6502 +28, m65 +42 B against the 5c92dec baseline).  The
 pressure: the 6510 is 2 B under its 79 blocks.  Surveyed read-only,
 each item checked against the live body; behaviour byte for byte,
-**no contract loosening**.  **The delta — the operator's go needed:**
+**no contract loosening**.  **Done 2026-11-29** (operator: "Go, all
+four"; 8411405, fc8671c, 12bd328, 098c236): each commit clean-built
+and checked in a scratch worktree (verify.sh), the suite (1 534, ~57 s)
+and the editor and m65 guard tests per item, Tier X 41 at the close.
 
-- [ ] **E1 — the three column stores through `_cap_col`** (editor.s,
+  | Item | 6510 | 6502 | m65 | estimate |
+  |---|---|---|---|---|
+  | E1 the column stores | −6 | −6 | −9 | −9 (`ed_cur_col` is ZP on the C64: 2-byte stores) |
+  | E2 `_find_here` | −7 | −7 | −7 | −7 |
+  | E3 the copy's `_goto` | −3 | −3 | −3 | −3 |
+  | E4 `far_bp_ok`'s front | 0 | 0 | −3 | −8 (the front's own test) |
+  | **Total** | **−16** | **−16** | **−22** | −19 / −19 / −27 |
+
+  PRGs 6510 20 222 → 20 206 B (18 B under 79 blocks), 6502 19 947 →
+  19 931, m65 29 611 → 29 589; no block won, the budgets and the C64
+  runtime floor (`$8D00`) as they were; the size baseline re-recorded.
+  E2 landed as a global tail, `_find_here`, after `_to_match` (ca65
+  cannot name a scope before its definition).  Cycles: LEFT, RIGHT and
+  DEL inside a line +12 a key (E1), the prompt's open one `visual_col`
+  walk more (E2).  The surveyed delta:
+
+- [x] **E1 — the three column stores through `_cap_col`** (editor.s,
   resident; *second implementations*): LEFT, RIGHT and DEL inside a
   line end in `jsr visual_col · sta ed_cur_col`, `_cap_col`'s own
   first half; their column is never past `LAST_COL` (LEFT and DEL
   narrow, RIGHT is guarded), so `jsr _cap_col` does the same.  −9 B on
   every build (3 × 3), resident on the C64 (the runtime floor's
   margin); +12 cycles a key.
-- [ ] **E2 — the prompt's open takes `_to_match`'s tail** (editor.s,
+- [x] **E2 — the prompt's open takes `_to_match`'s tail** (editor.s,
   KCODE on the C64; *second implementations*): the open stores
   `gap_hi` in `PR_POS` with the same ten bytes `_to_match`'s `@col`
   does; a named entry there (`_to_match::here`: `PR_POS` := `gap_hi`,
   then `_cap_col`) serves both — at the open `_cap_col` recomputes the
   column the cursor already has (≤ `LAST_COL`).  −7 B every build.
-- [ ] **E3 — the copy's refusal shares the success path's `_goto`**
+- [x] **E3 — the copy's refusal shares the success path's `_goto`**
   (editor.s; *layout*): `jsr _goto · plp · bcs :+ · rts · : jmp
   _view_fix` — `_view_fix` returns C=1, the success's answer; the
   refusal skips it as now.  −3 B every build.
-- [ ] **E4 — `far_bp_ok` as a front of `far_write_ok`** (mem.s, m65;
+- [x] **E4 — `far_bp_ok` as a front of `far_write_ok`** (mem.s, m65;
   *contract shape*): the megabyte-`$FF` test only breakpoints need moves
   into `far_bp_ok`'s own head (`lda 3,x · cmp #$0F · bne · lda 2,x ·
   cmp #$F0 · bcc far_write_ok · rts`), and the carry-mode entries
@@ -2209,11 +2228,12 @@ review (§ Phase V); on 2026-11-29 the hardware round's fixes (the y/n
   the four-wide mnemonic column, the redraw, editor-refusal, `;!stk` and
   micro-race fixes (§ Bugs), H17, the help popup's colours, and H18,
   every theme in the boot stub (default CONCRETE).
-PRGs 6510 20 222 B, 6502 19 947 B, m65 29 611 B (budgets 79 / 78 /
-116 blocks since the code review's close, 2026-11-29; the 6510 is 2 B
-under its 79 after the pre-release fixes); workspace
+PRGs 6510 20 206 B, 6502 19 931 B, m65 29 589 B (budgets 79 / 78 /
+116 blocks since the code review's close, 2026-11-29; the 6510 18 B
+under its 79 after Code review 3); workspace
 34 048 B on both C64 builds (the runtime floor `$8D00`).  Done
-2026-11-29: Code review 2 (§ Code review 2, −155 / −160 / −578 B).
+2026-11-29: Code review 2 (§ Code review 2, −155 / −160 / −578 B) and
+Code review 3 on the pre-release changes (−16 / −16 / −22 B).
 Open: A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
 on the device; on a real MEGA65 the walk of § M65 › The first

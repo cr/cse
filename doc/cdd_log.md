@@ -34,6 +34,47 @@ is per-session, the project's working state recap.
 
 ---
 
+## Code review 3 — the pre-release changes (2026-11-29)
+
+Operator-invoked ("Activate the code review skill for the changed
+files"; "Go, all four") on the source changed since Code review 2:
+the write guard, the editor's capped column and find position, the
+m65 cursor read-back and the pre-release bug batch.  A single-scope
+round by the lead, no worktree agents; −16 / −16 / −22 B, the 6510
+from 2 B to 18 B under its 79 blocks.  No module lost 5 %: no size
+escape.  Record: TODO § v1.1 — plan › Code review 3.
+
+### What worked
+
+- **A fix's new helper is a review's first lead.**  Three of the four
+  items were the fixes' own helpers met by older code that did their
+  first half (`_cap_col` against three `visual_col` stores) or their
+  whole (`PR_POS` stored twice).  A fix adds a body; the next look asks
+  who already did part of it.
+- **verify.sh per commit** caught nothing this time and cost a minute.
+
+### What didn't
+
+- **Estimates by instruction count missed the zero page.**  E1's three
+  stores were 2-byte ZP stores on the C64, not 3: −6, not −9.  E4's
+  front needs its own test: −3, not −8.  The survey should read the
+  listing's bytes, not count instructions.
+- **verify.sh is zsh** (`${(s:;:)…}`); `bash verify.sh` fails at once.
+  The skill's text should say how to run it.
+
+### Suggested amendments
+
+- None for the Corpus.  The skill's cse.md: run verify.sh with zsh;
+  estimate from the listing's bytes.
+
+### Closing summary
+
+Four commits (8411405, fc8671c, 12bd328, 098c236), each clean-verified;
+PRGs 20 206 / 19 931 / 29 589 B; budgets and floor unchanged; the size
+baseline re-recorded.
+
+---
+
 ## CDD Maintenance and Quality pass at the v1.1 close (2026-11-29)
 
 Operator-invoked: "One final CDD Maintenance and Quality pass."  The
