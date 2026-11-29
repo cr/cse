@@ -545,7 +545,7 @@ a break may occur.  The 64 bytes hold the BRK frame (6 bytes: 3 CPU,
 call chain, and the REPL commands typed at a break (`m`, `.`, `d`,
 `r`, stepping), with margin.  Measured from `reg_sp`, the break and
 the commands typed at it (`r`, `@`, `m`, `d`, `.`, `?`, `t`, `b`) take
-36 bytes on c64 and 32 on m65, the deepest an expression (`?`):
+38 bytes on c64 and 34 on m65, the deepest an expression (`?`):
 `TestKernelStackBudget` (test_kernel_transition.py) and
 `test_break_path_stays_within_64_bytes` (test_m65_repl.py) gate the 64.
 On m65 the 64 bytes come out of the 200 above `$0128` (§ 3).
@@ -559,9 +559,9 @@ LINE_MAX characters of nesting with an operator pending at every
 level, 200 B on the c64, where a pending operator holds 8 bytes (the
 shared operator engine's two return addresses and the left operand,
 [expr.md](modules/expr.md)).  On m65 the deepest line (`1&1+1*(` ten
-times, 75 characters) takes 188 B from `STACK_TOP`, lowest byte
-`$0136` — above the KERNAL's page-1 cells (measured, M65Emu,
-2026-11-28).  A `?` of such a line typed at a break needs the user's
+times, 75 characters) takes 190 B from `STACK_TOP`, lowest byte
+`$0134` — above the KERNAL's page-1 cells (measured, M65Emu,
+2026-11-29).  A `?` of such a line typed at a break needs the user's
 SP correspondingly high; below, it can underrun — known, not gated,
 and the deepest case only: the commands measured above stay within
 the 64 bytes.

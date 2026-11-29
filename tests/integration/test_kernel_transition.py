@@ -134,12 +134,20 @@ class Session:
     def w(self, name):
         return self.e.read_word(self.e.sym(name))
 
-    def call(self, name, **regs):
-        """jsr a routine from the idle main_loop, then put PC/SP back."""
-        e = self.e
-        pc, sp = e._cpu.pc, e._cpu.sp
-        e.jsr(e.sym(name), **regs)
+    def at_idle(self, fn):
+        """Run `fn` (a jsr() from the idle main_loop), then put PC and SP
+        back — and the stack's top two bytes, where C64Emu's jsr() plants
+        its sentinel: the idle iteration's return address to
+        main_loop_top's loop (main.md § Layer 4)."""
+        e, ram = self.e, self.e._mem.ram
+        pc, sp, top = e._cpu.pc, e._cpu.sp, ram[0x01FE:0x0200]
+        fn()
         e._cpu.pc, e._cpu.sp = pc, sp
+        ram[0x01FE:0x0200] = top
+
+    def call(self, name, **regs):
+        """jsr a routine from the idle main_loop (at_idle)."""
+        self.at_idle(lambda: self.e.jsr(self.e.sym(name), **regs))
 
     def idle(self, max_steps=3_000_000):
         """Through the emulator's run loop, so its traps (the virtual
@@ -187,10 +195,7 @@ def session(cse_prg):
 
 
 def _insert_source(s, text):
-    e = s.e
-    pc, sp = e._cpu.pc, e._cpu.sp
-    e.insert_text(text)
-    e._cpu.pc, e._cpu.sp = pc, sp
+    s.at_idle(lambda: s.e.insert_text(text))
 
 
 def _brk_session(s):

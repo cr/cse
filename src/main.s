@@ -465,7 +465,8 @@ cse_exit_to_basic:
 ; RETURN in the REPL (main_loop) and a gate's replay (main_loop_top,
 ; warm_cont) alike: run_user_pending cleared first, so the dispatch
 ; after exec_line sees only what this command set — MODE_JUMP a fresh
-; start (the sentinel), MODE_RESUME a resume; else the next prompt.
+; start (the sentinel), MODE_RESUME a resume; else the next prompt,
+; and back to the caller (main_loop's, main_loop_top's loop).
 run_line:
         lda #0
         sta run_user_pending
@@ -474,8 +475,7 @@ run_line:
         beq @no_run
         jmp run_user
 @no_run:
-        jsr show_prompt
-        jmp main_loop
+        jmp show_prompt
 
 ; ── cse_refresh — user asked for the view back ──────────────
 ; Keeps the debug session, so SP goes to reg_sp (the user's SP at the
@@ -496,7 +496,9 @@ cse_refresh:
 ;   * cse_recover and cse_end_debug (both SP = STACK_TOP) — warmstart
 ;     `jmp`s; cse_refresh (SP = reg_sp) falls through directly above.
 ;   * `_main`'s final jmp (SP = STACK_TOP).
-; All are valid entries; main_loop's internal stack use is balanced.
+; All are valid entries.  Its loop calls main_loop, one iteration (a
+; key, or a key chain's), whose stack use is balanced: every key's
+; handler returns, most by a tail call.
 ; ═════════════════════════════════════════════════════════════
 main_loop_top:
         cli                     ; (state = ST_STOP: main_loop leaves)
@@ -511,7 +513,8 @@ main_loop_top:
         beq @check_post_run
         lda #0
         sta warm_cont           ; consume
-        beq run_line            ; (always) replay the gated command
+        jsr run_line            ; replay the gated command
+        jmp @loop
 
 @check_post_run:
         ; Post-run cleanup if we just came back from userland.
@@ -531,10 +534,14 @@ main_loop_top:
         sta run_user_pending    ; consume
 @prompt:
         jsr show_prompt
+@loop:  jsr main_loop
+        jmp @loop
 
-; main_loop body — regular iteration.  Entered from main_loop_top
-; (above) or from the RETURN-key branch below via `jmp main_loop`
-; after a non-execution command.
+; main_loop — one iteration, called by main_loop_top's loop: a key
+; (or a key chain's) handled; every handler returns, most by a tail
+; call (a command that runs the program leaves through run_user, a
+; redraw through cse_refresh, Q through cse_exit_to_basic: each resets
+; SP itself).
 ;
 ; RUN/STOP handling (STOP in REPL enters editor; STOP in editor leaves):
 ; a single `stop_cooldown` flag covers both the post-NMI stale-STOP
@@ -591,16 +598,16 @@ main_loop:
         cmp #'8'
         bne @no_esc
 @mode:  jsr screen_mode_set
-        jmp cse_refresh
+        jmp cse_refresh         ; (SP reset: this frame is dropped)
 @no_esc:
         lda main_key            ; HELP: the help popup, in either state
         cmp #KEY_HELP           ;   (help.md); C = 1 when RUN/STOP closed
         bne @no_help            ;   it — the key still held must not
         jsr help_popup          ;   toggle the editor
-        bcc :+
+        bcc @done
         lda #1
         sta stop_cooldown
-:       jmp main_loop
+        rts
 @no_help:
 .endif
 
@@ -614,13 +621,14 @@ main_loop:
         lda state
         cmp #ST_REPL
         bne @stop_edit
-        jsr enter_editor
-        jmp main_loop
+        jmp enter_editor
 @stop_edit:                     ; state = ST_EDIT (0 left in main_loop)
         lda ed_prompt           ; a prompt open: RUN/STOP is the editor's,
         bne @to_editor          ;   which ends it (editor.md § Find and go-to)
-        jsr leave_editor
-        jmp main_loop
+        jmp leave_editor
+.ifdef PLATFORM_M65
+@done:  rts                     ; (in the keys' branch range; c64: DEL's)
+.endif
 @not_stop:                      ; A = main_key
         ldx ed_prompt           ; a prompt open: every key is its own,
         bne @to_editor          ;   F1-F3 too (main.md § Keyboard)
@@ -637,31 +645,28 @@ main_loop:
         sta ed_quote
         lda state               ; the REPL: silent; the editor: the
         cmp #ST_EDIT            ;   status bar's marker
-        bne :+
-        jsr ed_render_status
-:       jmp main_loop
+        bne @done
+        jmp ed_render_status
 @chain: stx fk_chain            ; F1 / F2: the chain's first key next
         lda state
         cmp #ST_EDIT
         bne :+
         jsr leave_editor        ; from the editor: to the REPL first
 :       jsr show_prompt         ; a fresh prompt on the cursor's row
-        jsr io_clear_eol
-        jmp main_loop
+        jmp io_clear_eol
 @no_fkey:
         lda state
         cmp #ST_EDIT
         bne @repl_mode
 @to_editor:
         lda main_key
-        jsr ed_handle_key
-@main:  jmp main_loop
+        jmp ed_handle_key
 
 @repl_mode:
         lda main_key
 .ifdef PLATFORM_M65
         cmp #$09                ; TAB: nothing in the REPL, not a printable
-        beq @main               ; (main.md § REPL mode keys; the editor's tab)
+        beq @done               ; (main.md § REPL mode keys; the editor's tab)
 .endif
 
         cmp #CH_ENTER
@@ -767,11 +772,13 @@ main_loop:
         lda #$20
         ldy LAST_COL
         FAR_STA _io_scr
-        jmp main_loop
+.ifdef PLATFORM_C64
+@done:
+.endif
+        rts
 
 @reject:                        ; (in every key's branch range)
-        jsr io_blip
-        jmp main_loop
+        jmp io_blip
 @not_ins:
 
         cmp #CH_CURS_UP
@@ -779,8 +786,7 @@ main_loop:
         lda IO_CY
         beq @reject
         dec IO_CY
-        jsr io_sync
-        jmp main_loop
+        jmp io_sync
 @not_up:
 
         cmp #CH_CURS_DOWN
@@ -789,8 +795,7 @@ main_loop:
         cmp LAST_ROW
         bcs @reject
         inc IO_CY
-        jsr io_sync
-        jmp main_loop
+        jmp io_sync
 @not_down:
 
         cmp #CH_CURS_LEFT
@@ -798,7 +803,7 @@ main_loop:
         lda IO_CX
         beq @reject
         dec IO_CX
-        jmp main_loop
+        rts
 @not_left:
 
         cmp #CH_CURS_RIGHT
@@ -807,22 +812,21 @@ main_loop:
         cmp LAST_COL
         bcs @reject
         inc IO_CX
-        bne @to_main            ; (always: IO_CX <= LAST_COL)
+        rts
 @not_right:
 
         cmp #CH_HOME
         bne @not_home
         lda #0
         sta IO_CX
-@to_main:
-        jmp main_loop
+        rts
 @not_home:
 
 .ifdef PLATFORM_M65
         cmp #CH_ESC             ; ESC only arms: the next key may pick a
         bne @not_esc            ;   mode; the screen is kept (main.md)
         inc esc_armed           ; 0 → 1
-        bne @to_main            ; (always)
+        rts
 @not_esc:
 .endif
         cmp #CH_CLR             ; CLR: the redraw (the C64's $1B, CTRL+[,
@@ -833,8 +837,7 @@ main_loop:
         cmp LAST_COL
         bcs @reject
         lda main_key
-        jsr io_putc
-        jmp main_loop
+        jmp io_putc
 
 ; ═════════════════════════════════════════════════════════════
 ; setup_interrupts — install all four vectors.

@@ -330,11 +330,12 @@ display's.
 **Out:** does not return — `cli`, then: `warm_cont` set → consume
 it and replay `line_buf` as RETURN runs it (`run_line`, § Layer 4:
 `exec_line`, the dispatch of its `run_user_pending`, else
-`show_prompt` and `main_loop`); otherwise `post_run_cleanup` if
+`show_prompt`), then the loop; otherwise `post_run_cleanup` if
 `run_user_pending` is nonzero — the pass is the return from userland
 a `j`/`g`/`c`/`t`/`o` started (the `;!stk` warning, the step's end,
-the break panel), and the flag is consumed — `show_prompt`, and into
-`main_loop` — which leaves for `cse_exit_to_basic` first thing when
+the break panel), and the flag is consumed — `show_prompt`, and the
+loop: `jsr main_loop` again and again, one key an iteration;
+`main_loop` leaves for `cse_exit_to_basic` first thing when
 `state = ST_STOP`.  A pass with the flag clear — `cse_refresh`,
 `cse_recover`, `cse_end_debug`, `_main` — shows the prompt alone:
 a live session's `dbg_reason` is not a reason to print its panel
@@ -492,7 +493,7 @@ cse_recover:     lda warm_guard / bne → PLAT_COLD_START
                  jsr end_debug_body
                  jsr refresh_body
                  dec warm_guard
-                 jmp main_loop_top
+                 beq main_loop_top     ; (always: 1 → 0)
 
 cse_end_debug:   ldx #STACK_TOP / txs
                  jsr end_debug_body
@@ -524,15 +525,19 @@ entry point keeps (editor state, breakpoint table) are
 
 #### Layer 4: `main_loop` (event loop)
 
-`main_loop_top` (Interface above) is the iteration entry after any
-non-local transfer; `main_loop` is the per-key loop.  RETURN runs
-`read_line`, then `run_line`: `exec_line` with `run_user_pending = 0`
-first; after `exec_line` returns:
+`main_loop_top` (Interface above) is the loop's entry after any
+non-local transfer; `main_loop` is one iteration of it, called: a key
+(or a key chain's) dispatched to its handler, which returns — most by
+a tail call (`jmp enter_editor`, `jmp ed_handle_key`, `jmp io_sync`,
+…), so every key's handler runs one return address (2 bytes) below
+the loop's SP.  RETURN runs `read_line`, then `run_line`: `exec_line`
+with `run_user_pending = 0` first; after `exec_line` returns:
 
 - `run_user_pending` ≠ 0 → `jmp run_user` with it in A: `MODE_JUMP`
   a fresh start (the `brk_stub` sentinel is pushed), `MODE_RESUME` a
-  resume;
-- otherwise `show_prompt` and the next key.
+  resume (the iteration's return address is dropped with the rest of
+  the kernel's frames: `run_user` switches SP to `reg_sp`);
+- otherwise `show_prompt`, and back to the loop for the next key.
 
 **The key chain.**  F1 and F2 (§ Keyboard) type
 their commands: the key sets `fk_chain` to its chain in `fk_keys`
@@ -579,7 +584,8 @@ that never happened.
 ### Longjmp SP convention
 
 `main_loop` never resets SP; each entry to `main_loop_top` sets it
-once and the loop's own stack use is balanced:
+once and the loop's own stack use is balanced (each iteration a `jsr`
+that returns):
 
 | Entry | SP |
 |---|---|
@@ -842,8 +848,8 @@ Handled by `ed_handle_key`.  See [editor.md](editor.md).
 - `cse_brk_handler`'s longjmp to `main_loop_top` discards the
   kernel's frames below `reg_sp` that led to the userland transfer.
   By design: `run_user` / `restore_userland_state` are the
-  last statement of `main_loop`'s control flow — there is nothing to
-  return to.
+  last statement of a `main_loop` iteration's control flow — there is
+  nothing to return to.
 - An NMI in kernel mode abandons whatever CSE was doing (an assembly,
   a disk command, a scroll); `refresh_body` banks the KERNAL in and
   clears `kernal_out` so the redraw works from any bank-out window.
