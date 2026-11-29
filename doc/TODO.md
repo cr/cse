@@ -2283,7 +2283,9 @@ to § Records.
     `far_write_ok` with A = 0 on `asm_pc`, A and X preserved around
     it (callers loop on X), `_oor` on C=1 as today.  mem.s is below
     asm_src.s (architecture.md: layers 1 and 4; asm_src already
-    imports mem).
+    imports mem); the `.import far_write_ok` and asm_src.md's
+    Depends-on clause land together — the Depends-on audit keeps
+    them in step, so the clause waits for the import.
   - Messages unchanged: `;?range`, `;?N: range`, `;!range`.
   - Comments: mem.s's header, repl.s's `bp_range_check` block (the
     "user memory" and `WORKSTART` sentences), `bp_flat_ok`'s header,
