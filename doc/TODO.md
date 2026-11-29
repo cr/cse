@@ -2557,14 +2557,6 @@ to § Records.
   `test_a_refused_copy_keeps_the_undo_and_the_mark` reads one byte
   (`cell`), not the word.  Own CDD cycle.
 
-- [ ] **Behavioural — a refused undo of a last-lines cut drops the
-  clipboard and sets `ed_dirty`** (fidelity prover C, live with a
-  poked undo record; a key sequence that reaches it not shown).
-  `@u_eof` inserts a CR before `@put`; in a full buffer the insert
-  grows into the clipboard and drops it, `@put` is refused, the CR
-  taken back.  editor.md: a refused undo changes nothing.  Reach first,
-  then fix.
-
 - [x] **Behavioural — the save line of a one-byte segment saves 8 K**
   — **fixed 2026-11-29** in `s`: an end equal to the start is one byte
   (inclusive), only an end below it a length; 0 B (the comparison's
@@ -2669,6 +2661,21 @@ to § Records.
   acknowledges the latch.
 
 ### Latent
+
+- [ ] **Latent — a refused undo of a last-lines cut drops the
+  clipboard and sets `ed_dirty`** (fidelity prover C, live with a
+  poked undo record; a key sequence that reaches it not shown).
+  `@u_eof` inserts a CR before `@put`; in a full buffer the insert
+  grows into the clipboard and drops it, `@put` is refused, the CR
+  taken back.  editor.md: a refused undo changes nothing.  Reach first,
+  then fix.
+  **Not reached by keys (2026-11-29):** the sequence that should reach
+  it — a full buffer (TestClipboardFullBuffer's), the mark, UP, C=+X
+  of the last two lines, C=+Z — is refused before the CR's insert (the
+  documented refusal, editor.md § Undo: "the room the cut freed can be
+  a page short") and keeps the clipboard; only the prober's poked undo
+  record passes the check and reaches the insert.  Fix when a key
+  sequence reaches it (a room check before `@u_eof`'s `gb_insert`).
 
 - [ ] **`io_puthex2` writes past the last column.**  It stores its two
   digits at Y and Y + 1 with no bound, so a hex pair started in the
