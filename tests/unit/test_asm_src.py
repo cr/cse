@@ -219,9 +219,12 @@ def test_errors(as_syms, source):
     assert _run(as_syms, source)[2] >= 1
 
 
-def test_res_with_a_symbol_defined_nowhere_is_one_error(as_syms):
-    """TODO § Bugs (fixed 2026-11-21): reported once, on pass 0."""
-    assert _run_mem(as_syms, ".org $c000\n.res nosuch")[0] == 1
+@pytest.mark.parametrize("line", [".res nosuch", ".res nosuch, 1", ".align nosuch"])
+def test_a_directive_with_a_symbol_defined_nowhere_is_one_error(as_syms, line):
+    """asm_src.md § `.res`: reported once, on pass 0 — and the rest of
+    the line not a second error (`.res nosuch, 1` was `bad val` at the
+    `,` too, the Maintenance pass of 2026-11-28)."""
+    assert _run_mem(as_syms, ".org $c000\n" + line)[0] == 1
 
 
 def test_label_after_branch(as_syms):

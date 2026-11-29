@@ -328,14 +328,18 @@ _eval_strict:
 ; ── _vocal_fwd_err ─────────────────────────────────────────────────────────
 ; `fwd ref` on pass 0 too: asm_pass is 1 for the emit_error call.  On
 ; pass 1 nothing — reported and counted on pass 0 already (a symbol
-; defined nowhere too).
+; defined nowhere too) — but the directive counts as having reported,
+; so process_line's line-end check leaves the rest of the line alone
+; (`.res nosuch, 1` is one error).
 _vocal_fwd_err:
         lda asm_pass
-        bne @r
+        bne @p1
         inc asm_pass
         jsr _fwd_ref_err
         dec asm_pass
-@r:     rts
+        rts
+@p1:    dec _dir_errs           ; asm_errors no longer matches it
+        rts
 
 ; ── emit_align ─────────────────────────────────────────────────────────────
 ; .align boundary   In: expr_ptr = operand start

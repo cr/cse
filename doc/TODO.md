@@ -2584,7 +2584,12 @@ to § Records.
 
 ### Bugs — C64
 
-- [ ] **Behavioural — `.res nosuch, 1` is two errors, not one**
+- [x] **Behavioural — `.res nosuch, 1` is two errors, not one** —
+  **fixed 2026-11-29**: `_vocal_fwd_err`'s pass-1 path marks the
+  directive as having reported (`dec _dir_errs`), so the line-end check
+  leaves the rest alone; +3 B.  Test: `test_a_directive_with_a_symbol_defined_nowhere_is_one_error`
+  (`.res nosuch`, `.res nosuch, 1`, `.align nosuch`).  The original
+  entry:
   (asm_src.md § `.res`: a symbol defined nowhere is reported once):
   pass 1's `_eval_strict` drops the directive and returns without
   counting, so process_line's line-end check then reports `bad val` at
