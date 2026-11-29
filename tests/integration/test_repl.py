@@ -319,7 +319,8 @@ def test_d_takes_an_address_expression(rsyms):
     """repl.md § Commands: `d EXPR` lists at the expression (`addr_arg`,
     as `j`'s argument) and leaves cur_addr after the bytes shown."""
     cpu = make_cpu(rsyms)
-    cpu.memory[0x1002] = 0xEA
+    for a in range(0x1002, 0x1012 + 3):     # NOPs: the PRG image's bytes
+        cpu.memory[a] = 0xEA                #   there move with the layout
     assert "1002:.  ea        nop" in run(cpu, rsyms, "d $1000+2")
     assert get_cur_addr(cpu, rsyms) == 0x1002 + 0x10
 

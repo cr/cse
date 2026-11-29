@@ -609,15 +609,15 @@ Then:
    transition — both handlers' entries to `handler_finalize`, on c64
    also `_rtu_body` — in which no user code runs) → kernel fault → `jmp
    cse_recover`.
-2. `in_userland := $40`; `save_userland_state` (debugger.s: `reg_*`,
-   `brk_pc`, `reg_sp`, ZP swap); `reg_p &= $DF` (c64; on m65 bit 5 is
-   `E`, kept); `brk_pc -= 2`;
-   `dbg_reason = DBG_BRK`, `dbg_bp_hit = $FF`.
+2. `in_userland := $40`; `save_userland_state` (debugger.s: `reg_*`
+   — on c64 `reg_p`'s bit 5 cleared; on m65 bit 5 is `E`, kept —
+   `brk_pc`, `reg_sp`, `dbg_bp_hit = $FF`, ZP swap); `brk_pc -= 2`;
+   `dbg_reason = DBG_BRK`.
 3. `brk_pc == brk_stub` → the user's top-level RTS popped the
    sentinel: `brk_pc := cur_addr`, `dbg_reason = DBG_RTS`,
    `handler_finalize`.  This is the only site that sets `DBG_RTS`.
-4. `dbg_bp_find(brk_pc)` hits → `dbg_bp_hit = slot`,
-   `handler_finalize`.
+4. `dbg_bp_hit := dbg_bp_find(brk_pc)` (the slot, `$FF` on a miss);
+   a hit → `handler_finalize`.
 5. Stepping (`step_state ≠ 0`), `step_remaining ≠ 0` and `brk_pc`
    equals step slot 8 or 9 (m65: `dbg_step_find`, the break's
    physical byte against the step slots') → chain: `unpatch_all`,
@@ -636,15 +636,15 @@ NMI from the handler's entry to this store is ignored, so a kernel
 refresh never finds a breakpoint still patched or the hygiene undone —
 SP := `reg_sp`, `jmp main_loop_top`.  Hygiene runs before the `txs`
 so its `jsr`s cannot overwrite the user's stack above `reg_sp`, and
-it runs here (not in `post_run_cleanup`) so clean `j`/`g` exits get
-it too.
+it runs here, on every return from user code, before `main_loop_top`'s
+`post_run_cleanup`.
 
 **On m65** the sequence is the same; the differences are below it:
 A path that leaves without the capture — a kernel fault, a kernel-mode
 NMI, a transition's NMI — first ends the stub's `MAP` hold with `EOM`;
 the stub has already restored the CSE map and `B = CSE_BP`;
 step 2's `save_userland_state` is reached through `take_break`
-(`see`, the stack page checked, § cse_brk_handler), all of it inside
+(`see`; the stack page checked before it, § cse_brk_handler), all of it inside
 the `MAP` hold the stub opened, which `bank_state_swap`'s `EOM` ends
 (platform_layer.md § User transitions, *The entry hold*);
 `save_userland_state` also captures `reg_z` and `reg_b` and swaps
@@ -705,9 +705,10 @@ userland_contract.md § 1):
   (platform_layer.md § User transitions, *The entry hold*).
 - **Userland** (RUN/STOP+RESTORE while user code runs): the stack
   already has the BRK shape, `in_userland := $40`,
-  `save_userland_state`, `reg_p &= $CF` (m65 `$EF`: bit 5 is `E`,
-  kept), `brk_pc` unchanged (an NMI stacks the exact PC), `dbg_reason
-  = DBG_NMI`, `dbg_bp_hit = $FF`, `handler_finalize`.
+  `save_userland_state` (on c64 `reg_p`'s bit 5 cleared, `dbg_bp_hit
+  = $FF`), `reg_p &= $EF` (on m65 bit 5 is `E`, kept), `brk_pc`
+  unchanged (an NMI stacks the exact PC), `dbg_reason = DBG_NMI`,
+  `handler_finalize`.
 - **Kernel** (RUN/STOP+RESTORE at the prompt, in the editor, or
   during a command): `jmp cse_refresh` — the interrupted kernel work
   is abandoned, the REPL is redrawn, a debug session is kept.

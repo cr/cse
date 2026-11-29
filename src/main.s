@@ -417,8 +417,7 @@ cse_recover:
         jsr refresh_body
 
         dec warm_guard                  ; 1 → 0
-
-        jmp main_loop_top
+        beq main_loop_top               ; (always: Z from the dec)
 
 @hard_fail:
         PLAT_COLD_START         ; the machine's cold start — last resort
@@ -518,7 +517,7 @@ main_loop_top:
         ; Post-run cleanup if we just came back from userland.
         ; run_user_pending is non-zero iff a command (j/g/c/t/o) set
         ; it on this cycle — the "just returned from userland" signal,
-        ; on clean brk_stub exits (dbg_reason = 0) as after a break or
+        ; on clean brk_stub exits (DBG_RTS) as after a break or
         ; a step chain (its steps resume inside the handler, so the
         ; flag is still set at the chain's end).  A live session's
         ; dbg_reason is not the signal: cse_refresh (CLR, R, the
@@ -562,18 +561,12 @@ main_loop:
 
 @wait:  ; Poll for release (clears cooldown) or a buffered key.
         ;
-        ; PLATFORM-SPECIFIC (C64 KERNAL):
-        ;   Reads $91 directly — the C64 KERNAL keyscan maintains
-        ;   this as a STOP-key shadow ($7F = down, $FF = up).  We
-        ;   avoid KERNAL STOP ($FFE1) here despite it being a
-        ;   stable entry point, because $F6ED (its default target)
-        ;   clears $C6 when STOP is down as a side effect — which
-        ;   would swallow every CH_STOP (and any typed-ahead keys)
-        ;   before we can read them.
-        ;
-        ; R3 (universal C64/C128 binary) will need to abstract this
-        ;   into a leaf function — other kernals may not expose the
-        ;   same shadow layout.  See TODO.md § R3.
+        ; IO_STOP_DOWN (platform.inc): on c64 the KERNAL keyscan's
+        ;   STOP-key shadow STKEY ($91: $7F = down) read directly — not
+        ;   KERNAL STOP ($FFE1), whose $F6ED clears the key buffer's
+        ;   count $C6 while STOP is down, which would swallow every
+        ;   CH_STOP (and any typed-ahead keys) before we read them;
+        ;   on m65 the KERNAL's SCANSTOPKEY.
         IO_STOP_DOWN
         beq @still_down
         lda #0
@@ -586,10 +579,10 @@ main_loop:
         jsr cursor_hide
 @key:
 .ifdef PLATFORM_M65
-        lda esc_armed           ; ESC 4 / 5 / 8: the mode switch; any
-        beq @no_esc             ; key ends the sequence.  ESC is armed
-        lda #0                  ; in the REPL only, so the editor
-        sta esc_armed           ; never switches (D-P2-9)
+        lsr esc_armed           ; ESC 4 / 5 / 8: the mode switch; any
+        bcc @no_esc             ; key ends the sequence (1 -> 0).  ESC
+                                ; is armed in the REPL only, so the
+                                ; editor never switches (D-P2-9)
         lda main_key
         cmp #'4'
         beq @mode
@@ -1068,43 +1061,36 @@ cse_brk_handler:
         bne @off
 .endif
 
-        ; Capture user state (raw Y/X/A/P/PC into reg_*/brk_pc,
-        ; snap user ZP, restore kernel ZP; m65: E set and the stack's
-        ; page checked first, take_break).
+        ; Capture user state (Y/X/A/P/PC into reg_*/brk_pc, c64: the
+        ; ZP exchange; m65: E set first, take_break — the stack's page
+        ; was checked above).
         jsr take_break
 
-        ; BRK-specific fixup:
-        ;   reg_p: clear bit 5 (transport); keep bit 4 (B=1 marker).
-        ;   m65: bit 5 is the 45GS02's E, kept (debugger.md § `r`).
-        ;   brk_pc: subtract 2 (CPU pushed brk_addr + 2).
-.ifdef PLATFORM_C64
-        lda reg_p
-        and #%11011111
-        sta reg_p
-.endif
+        ; BRK-specific fixup (reg_p's bit 4, the B=1 marker, is kept;
+        ; c64: its bit 5 cleared by the capture, m65: bit 5 is the
+        ; 45GS02's E, kept — debugger.md § `r`):
+        ;   brk_pc: subtract 2 (CPU pushed brk_addr + 2), kept in Y / X.
         lda brk_pc
         sec
         sbc #2
         sta brk_pc
+        tay
         lda brk_pc+1
         sbc #0
         sta brk_pc+1
+        tax
 
-        ; Default classification: DBG_BRK, no slot.
+        ; Default classification: DBG_BRK (dbg_bp_hit: the capture's $FF).
         lda #DBG_BRK
         sta dbg_reason
-        lda #$FF
-        sta dbg_bp_hit
 
         ; Clean exit via brk_stub?  User's top-level RTS popped the
         ; sentinel, landing at brk_stub where this BRK fired.  Promote
         ; to DBG_RTS (alive-but-terminal) and reset brk_pc := cur_addr
         ; so the display layer shows a user-meaningful address.
-        lda brk_pc
-        cmp #<brk_stub
+        cpy #<brk_stub
         bne @not_clean
-        lda brk_pc+1
-        cmp #>brk_stub
+        cpx #>brk_stub
         bne @not_clean
         lda cur_addr
         sta brk_pc
@@ -1112,16 +1098,14 @@ cse_brk_handler:
         sta brk_pc+1
         lda #DBG_RTS
         sta dbg_reason
-        jmp handler_finalize
+@fin:   jmp handler_finalize
 
 @not_clean:
-        ; User-visible bp hit?
-        lda brk_pc
-        ldx brk_pc+1
+        ; User-visible bp hit?  (A = its slot, $FF on a miss.)
+        tya
         jsr dbg_bp_find
-        bcs @not_bp
         sta dbg_bp_hit
-        jmp handler_finalize
+        bcc @fin
 
 @not_bp:
         ; Step BRK match?  (c64: step_bp = bp_table + 32; last 2 slots.)
@@ -1135,8 +1119,7 @@ cse_brk_handler:
         lda brk_pc              ; the break's physical byte against the
         ldx brk_pc+1            ;   step slots' (breakpoints.md)
         jsr dbg_step_find
-        bcc @chain
-        jmp handler_finalize
+        bcs @fin                ; not a step slot's
 .else
         ldx #4                  ; the two step slots, 4 bytes apart
 @slot:  lda step_bp,x
@@ -1187,15 +1170,16 @@ cse_brk_handler:
 
 ; ── take_break — the handlers' userland path into save_userland_state
 ; (jsr'd: the frame lies above one return address, as save_userland_state
-; expects; it is tail-called).  m65: E set first (CSE runs on the 8-bit
-; stack whatever the program left; the program's E is in the frame's P),
-; then the stack's page: a frame outside page 1 cannot be read; then the
-; capture: block 6's mask bit still set in um_map + 2, the stub's miss
-; marker, means the program's MAP hid the I/O and hyppo_get_mapping did
-; not run.  Either break ends the session — SP back to STACK_TOP in page
-; 1, CSE's bank state, the hygiene, ";!stk 0" or ";!map"
-; (userland_contract.md § 4, § 5.4).  c64: the same label as
-; save_userland_state.
+; expects; it is tail-called).  m65: the handlers have checked the
+; stack's page before the jsr (a frame outside page 1 cannot be read,
+; nor a return address pushed onto it: take_break_off); then E set
+; (CSE runs on the 8-bit stack whatever the program left; the program's
+; E is in the frame's P); then the capture: block 6's mask bit still
+; set in um_map + 2, the stub's miss marker, means the program's MAP
+; hid the I/O and hyppo_get_mapping did not run.  Either break ends
+; the session — SP back to STACK_TOP in page 1, CSE's bank state, the
+; hygiene, ";!stk 0" or ";!map" (userland_contract.md § 4, § 5.4).
+; c64: the same label as save_userland_state.
 .ifdef PLATFORM_M65
 take_break:
         M45_SEE
@@ -1208,11 +1192,11 @@ take_break:
         lda #VIC4_KEY1
         sta VIC_KEY
         lda #<str_map_warn      ; ";!map"
-        jmp :+
+        .byte $2C               ; BIT abs: skip the lda (reads $xxA9, xx
+                                ;   = <str_stk_0: not I/O, asserted)
 take_break_off:                 ; from the handlers: SPH not 1 (E as the
-        M45_SEE                 ;   program left it)
-        lda #<str_stk_0         ; ";!stk 0"
-:
+        lda #<str_stk_0         ;   program left it) ";!stk 0"
+        M45_SEE                 ; (the ;!map path's SEE again: idempotent)
         ldy #1                  ; the stack back in page 1, at the top
         M45_TYS
         ldx #STACK_TOP
@@ -1231,6 +1215,7 @@ take_break_off:                 ; from the handlers: SPH not 1 (E as the
         ldx #>str_map_warn
         jsr log_warn
         jmp main_loop_top
+        .assert <str_stk_0 < $D0 || <str_stk_0 > $DF, error, "take_break's BIT reads I/O"
 .else
 take_break = save_userland_state
 .endif
@@ -1245,11 +1230,9 @@ take_break = save_userland_state
 ; Hygiene runs BEFORE txs because after txs the stack pointer is
 ; at user's reg_sp — any jsr would push its return address into
 ; the slot the user's top-level RTS would have popped.  It runs
-; HERE (not in post_run_cleanup) so that clean `j`/`g` exits —
-; where dbg_reason=0 and step_state=0, so post_run_cleanup is
-; skipped — still get their colours / VIC / $CC / kbd-buffer
-; reset.  save_userland_state has already restored the kernel's
-; ZP by this point, so hygiene's reads of theme_* /
+; HERE, on every return from user code, before main_loop_top's
+; post_run_cleanup.  save_userland_state has already put the kernel's
+; ZP back by this point, so hygiene's reads of theme_* /
 ; scr_lo/hi all hit the kernel's ZP view as intended.
 ; ═════════════════════════════════════════════════════════════
 handler_finalize:
@@ -1343,21 +1326,16 @@ cse_nmi_handler:
         jsr take_break
 
         ; NMI-specific fixup:
-        ;   reg_p: clear bits 4 and 5 (both transport; no BRK semantics;
-        ;   m65: bit 5 is E, kept).
+        ;   reg_p: clear bit 4 (transport; no BRK semantics; c64: bit 5
+        ;   cleared by the capture, m65: bit 5 is E, kept).
         ;   brk_pc: unchanged (NMI pushes exact PC).
+        ;   dbg_bp_hit: the capture's $FF.
         lda reg_p
-.ifdef PLATFORM_C64
-        and #%11001111
-.else
         and #%11101111
-.endif
         sta reg_p
 
         lda #DBG_NMI
         sta dbg_reason
-        lda #$FF
-        sta dbg_bp_hit
         jmp handler_finalize
 
 ; ═════════════════════════════════════════════════════════════

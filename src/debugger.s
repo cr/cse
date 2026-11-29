@@ -96,6 +96,7 @@ STEP_CPU = ASM_CPU_6510         ; the C64's NMOS CPU, illegal opcodes too
         ; From breakpoints.s (L3, strictly-downward):
         .import patch_all
         .import step_bp
+        .import dbg_bp_hit              ; save_userland_state's $FF
         .import dbg_step_clear
 .ifdef PLATFORM_M65
         .import step_bp_arm             ; breakpoints.s: a flat step slot
@@ -279,8 +280,10 @@ vic_sel:                        ; the display's selection, um_vic's order
 ;   SP+8: PChi (CPU push)
 ;
 ; Effects:
-;   * reg_y/reg_x/reg_a/reg_p populated from stack bytes (raw — caller
-;     applies the P mask appropriate to BRK vs NMI).
+;   * reg_y/reg_x/reg_a/reg_p populated from stack bytes (reg_p raw
+;     but on c64 its bit 5, the transport bit, cleared — the caller
+;     applies the B mask appropriate to BRK vs NMI).
+;   * dbg_bp_hit = $FF (no slot; the BRK handler's lookup sets it).
 ;   * brk_pc populated with the raw stacked PC (caller adjusts −2
 ;     for BRK; leaves as-is for NMI).
 ;   * reg_sp = user's pre-interrupt SP = current SP + 8 (m65 + 10).
@@ -305,30 +308,36 @@ save_userland_state:
         ; the interrupt frame.  tsx gives SP at function entry (after
         ; the jsr push); on c64 the frame is at SP+3..SP+8.
         tsx
-        lda _SUS_P - 3,x
-        sta reg_y
-        lda _SUS_P - 2,x
-        sta reg_x
-        lda _SUS_P - 1,x
-        sta reg_a
-        lda _SUS_P,x
-        sta reg_p
-        lda _SUS_P + 1,x
-        sta brk_pc
-        lda _SUS_P + 2,x
-        sta brk_pc+1
 .ifdef PLATFORM_M65
         lda _SUS_P - 4,x        ; the KERNAL's frame: B Z above Y X A
         sta reg_z
         lda _SUS_P - 5,x
         sta reg_b
 .endif
+        ldy #2                  ; Y X A: reg_y reg_x reg_a (contiguous)
+@yxa:   lda _SUS_P - 3,x
+        sta reg_a,y
+        inx
+        dey
+        bpl @yxa                ; X: SP + 3, past them
+        lda _SUS_P - 3,x
+.ifdef PLATFORM_C64
+        and #%11011111          ; bit 5: transport (m65: E, kept)
+.endif
+        sta reg_p
+        lda _SUS_P - 3 + 1,x
+        sta brk_pc
+        lda _SUS_P - 3 + 2,x
+        sta brk_pc+1
+        lda #$FF                ; no breakpoint slot yet
+        sta dbg_bp_hit
 
         ; 2. reg_sp = user's pre-interrupt SP = current SP + the jsr
-        ;    return address + the frame + the CPU's P PCL PCH (c64: 8).
+        ;    return address + the frame + the CPU's P PCL PCH (c64: 8);
+        ;    X is SP + 3.
         txa
         clc
-        adc #_SUS_RET + FRAME_DEPTH + 3
+        adc #_SUS_RET + FRAME_DEPTH + 3 - 3
         sta reg_sp
 
         ; 3. Swap ZP: the user's live ZP into userland_zp_buf, the

@@ -79,15 +79,20 @@ start installs are the run premise's: `A X Y Z B` = 0, P = `$20`,
 **In:** reached by the handlers' `jsr take_break` (the same label on c64; on m65 `take_break` tail-calls this routine) with
 the $FF48-shape frame above the return address: SP+3..SP+8 = Y, X,
 A, P, PCL, PCH; live ZP is the user's.
-**Out:** `reg_y`, `reg_x`, `reg_a`, `reg_p` (raw stacked P) and
-`brk_pc` (raw stacked PC) captured; `reg_sp` = SP + 8 = the user's SP
+**Out:** `reg_y`, `reg_x`, `reg_a`, `reg_p` (the stacked P; on c64
+its bit 5, the transport bit, cleared) and `brk_pc` (raw stacked PC)
+captured; `dbg_bp_hit` = `$FF` (no slot: the BRK handler's lookup
+sets one); `reg_sp` = SP + 8 = the user's SP
 before the interrupt; c64: `zp_exchange` — `userland_zp_buf` = the
 user's ZP, live ZP = the kernel's, as the resume's exchange left it in
 the buffer (`$00 = $2F`, `$01 = $36`).  The stack is only read.
 **Clobbers:** A, X, Y
 
-Masking P and the BRK `brk_pc − 2` are the calling handler's job,
-because they differ by source ([main.md § BRK dispatch](main.md#brk-dispatch)).
+Masking P's B bit (the NMI's) and the BRK `brk_pc − 2` are the
+calling handler's job, because they differ by source
+([main.md § BRK dispatch](main.md#brk-dispatch)); the c64's bit 5 is
+cleared here for both.  Y, X, A are read by one loop (`reg_a x y` are
+contiguous, asserted at `dbg_init`).
 
 **On m65:** the frame is the KERNAL's, SP+3..SP+10 = B, Z, Y, X, A,
 P, PCL, PCH; `reg_z` and `reg_b` are captured as well (P − 4, P − 5),
