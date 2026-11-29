@@ -369,6 +369,21 @@ def test_esc_alone_only_arms(s):
     assert (s.width, s.height) == (80, 25)
 
 
+def test_esc_mode_with_a_session_shows_the_prompt_alone(s):
+    """main.md § main_loop_top: a redraw is not a return from userland —
+    ESC 5 with a live session clears the screen and prompts; the break
+    panel is not printed again, the session is kept and `c` resumes."""
+    s.poke(0x3000, [0xA2, 0x07, 0x00, 0x00, 0xE8, 0x60])   # LDX #7; BRK; INX; RTS
+    s.type("j $3000")
+    assert s.v("dbg_reason") == DBG_BRK
+    s.mode("5")
+    rows = s.rows()
+    assert rows[s.height - 1] == "3002:" and all(t == "" for t in rows[:-1]), \
+        "the redraw printed the break panel again:\n" + s.screen()
+    s.type("c")
+    assert s.v("dbg_reason") == DBG_RTS and s.v("reg_x") == 8
+
+
 @pytest.mark.parametrize("key,panel", [("8", 3), ("4", 4)])
 def test_break_panel_and_t_re_print(s, key, panel):
     """The panel is tag, `r` (one row in 80 columns, two in 40) and

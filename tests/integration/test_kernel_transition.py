@@ -965,6 +965,8 @@ def test_clr_keeps_the_session(session):
     s.type("j $1000")
     assert s.v("dbg_reason") == DBG_BRK
     s.keys(b"\x93")
+    assert not re.search(r"^; brk", s.screen(), re.M), \
+        "the redraw printed the break panel again (main.md § main_loop_top)"
     s.type("c")
     assert s.v("warm_guard") == 0
     assert s.v("dbg_reason") == DBG_RTS

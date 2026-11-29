@@ -1925,7 +1925,7 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 372 B, 6502 20 104 B, m65 29 903 B;
+review (§ Phase V).  PRGs 6510 20 367 B, 6502 20 099 B, m65 29 898 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2000,8 +2000,8 @@ marked.
 
 ### C64
 
-- [ ] **Behavioural, both platforms — every redraw re-reports the last
-  break** (operator, a MEGA65, 2026-11-29: with a session stopped at an
+- [x] ~~**Behavioural, both platforms — every redraw re-reports the last
+  break**~~ (operator, a MEGA65, 2026-11-29: with a session stopped at an
   NMI, ESC 4 / 5 / 8 print `; nmi at …`, the `r` row and the next
   instruction again, as if the program had been broken into once more;
   round 1 saw the same from RUN/STOP+RESTORE at the prompt, `; brk 1
@@ -2020,7 +2020,17 @@ marked.
   consumed is the cycle's Step 2 question).  Desired: a redraw shows
   the prompt alone, the session kept (`r` shows the registers), and
   README's two sentences on the redrawn panel go.  Both platforms:
-  the same dispatch on c64 (CLR, the NMI at the prompt).
+  the same dispatch on c64 (CLR, the NMI at the prompt).  **Fixed
+  2026-11-29:** `@check_post_run` tests `run_user_pending` alone — the
+  two `ora`s went; every return from userland (a break, a clean exit,
+  a step chain's end: its steps resume inside the handler, the flag
+  still set) carries the flag, every redraw reaches the pass with it
+  consumed (main.md § main_loop_top, § cse_refresh; README's two
+  places).  −5 B on each build (6510 20 372 → 20 367, 6502 20 104 →
+  20 099, m65 29 903 → 29 898; no block crossed).  Tests: C64
+  `test_clr_keeps_the_session` asserts no `; brk` row after CLR; m65
+  `test_esc_mode_with_a_session_shows_the_prompt_alone` (ESC 5 at a
+  break: the prompt alone, `c` resumes) — both red before.
 
 - [ ] **Behavioural, both platforms — refused editor operations change
   state** (the Maintenance pass 2026-11-28, reproduced in C64Emu; editor.md

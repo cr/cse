@@ -521,18 +521,19 @@ main_loop_top:
 @check_post_run:
         ; Post-run cleanup if we just came back from userland.
         ; run_user_pending is non-zero iff a command (j/g/c/t/o) set
-        ; it on this cycle — so it's our "just returned from userland"
-        ; signal even on clean brk_stub exits where dbg_reason=0 and
-        ; step_state=0.  Without it the clean-exit regs display in
-        ; post_run_cleanup would be skipped.
-        lda dbg_reason
-        ora step_state
-        ora run_user_pending
+        ; it on this cycle — the "just returned from userland" signal,
+        ; on clean brk_stub exits (dbg_reason = 0) as after a break or
+        ; a step chain (its steps resume inside the handler, so the
+        ; flag is still set at the chain's end).  A live session's
+        ; dbg_reason is not the signal: cse_refresh (CLR, R, the
+        ; prompt's NMI, m65 ESC 4 / 5 / 8) reaches this pass with the
+        ; flag clear and shows the prompt alone, not the panel again
+        ; (main.md § main_loop_top).
+        lda run_user_pending
         beq @prompt
         jsr post_run_cleanup
         lda #0
-        sta run_user_pending    ; consume; don't re-display on next
-                                ; main_loop_top entry (e.g. ESC warm).
+        sta run_user_pending    ; consume
 @prompt:
         jsr show_prompt
 

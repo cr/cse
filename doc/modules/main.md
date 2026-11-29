@@ -326,9 +326,14 @@ display's.
 it and replay `line_buf` as RETURN runs it (`run_line`, § Layer 4:
 `exec_line`, the dispatch of its `run_user_pending`, else
 `show_prompt` and `main_loop`); otherwise `post_run_cleanup` if
-`dbg_reason`, `step_state` or `run_user_pending` is nonzero (the
-break panel), `show_prompt`, and into `main_loop` — which leaves for
-`cse_exit_to_basic` first thing when `state = ST_STOP`.
+`run_user_pending` is nonzero — the pass is the return from userland
+a `j`/`g`/`c`/`t`/`o` started (the `;!stk` warning, the step's end,
+the break panel), and the flag is consumed — `show_prompt`, and into
+`main_loop` — which leaves for `cse_exit_to_basic` first thing when
+`state = ST_STOP`.  A pass with the flag clear — `cse_refresh`,
+`cse_recover`, `cse_end_debug`, `_main` — shows the prompt alone:
+a live session's `dbg_reason` is not a reason to print its panel
+again (a redraw is not a break; `r` shows where the program stopped).
 **Clobbers:** everything.
 
 Reached from `_main`, `handler_finalize`, `cse_recover`,
@@ -500,9 +505,10 @@ to `STACK_TOP` ([platform_layer.md § Stack](../platform_layer.md#stack)).
 user's stack above it (the `brk_stub` sentinel and whatever the
 program pushed) stays intact under the kernel's own calls, and
 `c`/`t`/`o` resume correctly after CLR or RUN/STOP+RESTORE at the
-prompt.  With no session `reg_sp` is `STACK_TOP`.  On the next
-`main_loop_top` pass a live session's break panel is shown again
-(`post_run_cleanup`).
+prompt.  With no session `reg_sp` is `STACK_TOP`.  The next
+`main_loop_top` pass shows the prompt alone — not the break panel
+again: `run_user_pending` is clear, the session is kept and `r` shows
+its registers (§ main_loop_top).
 
 `cse_recover` also resets the REPL globals (`reset_globals`:
 `cur_addr`, `block_size`, `cur_device`) and the step state; the
