@@ -621,8 +621,10 @@ b -N            delete slot N (1-8)
 b *             delete all
 ```
 
-`b ADDR` requires `$0800 ≤ addr < clip_base` on c64 (m65: user
-memory, below; else `;?range`) and reuses the slot that already holds
+`b ADDR` requires `$0800 ≤ addr < clip_base` on c64 (m65: a byte the
+write guard takes a breakpoint on — not CSE's page, the DOS buffers,
+banks 2–3 or the I/O megabyte, [repl.md § Banks](repl.md#banks-m65);
+else `;?range`) and reuses the slot that already holds
 the address; a full table is `;?full`, a slot number outside 1–8
 `;?bad val`.  Output: `; bp 1: $1010` (set, list), `; bp 3: $----`
 (empty slot), `; bp 1 del`, `; bp clr`.  Breakpoints persist across

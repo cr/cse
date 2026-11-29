@@ -439,7 +439,7 @@ Errors are `;?<tag>` (LOG_ERR), warnings `;!<tag>` (LOG_WARN), info
 | `;?expr <detail>` | expression error (`exp val`, `ovfl`, `exp )`, `undef`, `div0`; on m65 `range` — a value outside what the command takes, [§ Banks](#banks-m65)) |
 | `;?cpu` | `.` mnemonic refused by the CPU mode |
 | `;?cmd` | unknown command key |
-| `;?range` | `b ADDR` outside the workspace; PRG `s` of size 0.  On m65 also: a write by `.` or `m` into `2.0000–3.FFFF`, in either space; a flat start outside the far window for `j`, `g` or a cold `t`/`o` ([§ Far starts](#far-starts)); a flat `b` outside user memory.  `h`/`f`/`T`: END below START (m65: also the flat-length rules); `f`/`T` into CSE's memory (c64 `clip_base`–`$CFFF`, `$E000`–`$FFFF`; m65 banks 2–3) ([§ `h`, `f`, `T`](#h-f-t)) |
+| `;?range` | `b ADDR` outside the workspace (c64) or where the write guard refuses a breakpoint (m65, [§ Banks](#banks-m65)); PRG `s` of size 0.  On m65 also: a write by `.` or `m` where the guard refuses it, in either space; a flat start outside the far window for `j`, `g` or a cold `t`/`o` ([§ Far starts](#far-starts)).  `h`/`f`/`T`: END below START (m65: also the flat-length rules); `f`/`T` into CSE's memory (c64 `clip_base`–`$CFFF`, `$E000`–`$FFFF`; m65 the write guard's regions) ([§ `h`, `f`, `T`](#h-f-t)) |
 | `;?full` | `b ADDR` with all 8 breakpoint slots in use |
 | `;?bad val` | `b -N` with N not 1–8 |
 | `;?no ctx` | `c` without a resumable session; `t`/`o` after the session ended |
@@ -723,7 +723,8 @@ code, the source text or the RAM under the KERNAL is refused** before
 any byte is written (`;?range`): on the C64 a destination reaching
 `clip_base–$CFFF` (the source text and CSE) or `$E000–$FFFF` (the RAM
 under the KERNAL, where a write lands — a run wrapping past `$FFFF`
-reaches it); on m65 a byte in banks 2–3, checked at the destination's
+reaches it); on m65 a byte the write guard refuses ([§ Banks](#banks-m65):
+CSE's page, the DOS buffers, banks 2–3), checked at the destination's
 start and at every 4 K page edge after it (the CPU map translates per
 page).  Page 1 (the shared stack) and `$0200`–`$03FF` (KERNAL state,
 CSE's vectors) are not guarded, as with `m`.  `m` and `.` keep their
@@ -766,7 +767,7 @@ The debug-session gates of these commands, `t`/`o`, `a` and `R` are
 |-----|-----------|-----------|-----------------|------------------------------------------|
 | `r` | registers | —         | `r` or `r a:05 x:07` | Bare = show.  Fields by label in any order and subset: `a:XX` `x:XX` `y:XX` `s:XX` `pc:XXXX` (hex digits), on m65 also `z:XX` `b:XX` and the map halves `ml:XXXX` `mh:XXXX` ([§ The map in `r` and `M`](#the-map-in-r-and-m)), and the 8-character flags field (`nv-bdizc`; uppercase = set, lowercase / `-` / `.` = clear; bit 5 stays 0; on m65 `nvebdizc`, bit 5 the 45GS02's `E`, [debugger.md § `r`](debugger.md#r)).  The whole line is checked before anything is applied; a bad field is `;?syntax`. |
 | `M` | map (m65) | —       | `M`, `M mb:0000 d030:64` | The program's map: one `; map` row per run of 4 K pages with one translation and kind, then the editable row `M mb:LLUU d030:XX`.  Fields `mb:LLUU` (4 hex digits, the megabyte selectors) and `d030:XX` (2) in any order; the whole line is checked first, then applied, then the map listed; a bad field is `;?syntax`.  See [§ The map in `r` and `M`](#the-map-in-r-and-m). |
-| `b` | breakpoint| —         | `b $1020`, `b main`, `b -1`, `b *`, `b` | Set (expression; must be in the workspace, else `;?range`; an address already set reuses its slot), delete slot 1–8, clear all, list the 8 user slots.  An expression error is its `;?expr` row alone; trailing garbage is `;?syntax`.  See [breakpoints.md](breakpoints.md). |
+| `b` | breakpoint| —         | `b $1020`, `b main`, `b -1`, `b *`, `b` | Set (expression; c64: must be in the workspace, m65: where the write guard takes a breakpoint, [§ Banks](#banks-m65); else `;?range`; an address already set reuses its slot), delete slot 1–8, clear all, list the 8 user slots.  An expression error is its `;?expr` row alone; trailing garbage is `;?syntax`.  See [breakpoints.md](breakpoints.md). |
 | `t` | trace     | —         | `t` or `t 5`    | Step into, count = expression (default 1).  No session: cold preview.  Rejects trailing garbage. |
 | `o` | trace over| —         | `o` or `o 5`    | Step over (a `jsr` runs to completion), otherwise as `t`. |
 
@@ -1069,8 +1070,11 @@ the same for `t 100` as for `t 1`.
 `bp_range_check` (the `b` gate) is the strict form.  On c64
 `WORKSTART` ≤ addr < `clip_base`, the workspace
 ([platform_layer.md § Constants](../platform_layer.md#constants)).
-On m65 addr ≥ `WORKSTART`, then `bp_cpu_ok` takes it through the
-program's bank state to its physical byte, which must be user memory
+On m65 `bp_cpu_ok` takes the address through the program's bank state
+to its physical byte, and `bp_flat_ok` asks `far_write_ok` with A ≠ 0
+(a breakpoint's write): refused in CSE's page, the DOS buffers, banks
+2–3 and megabyte `$FF` — the write guard, [§ Banks](#banks-m65) —
+anywhere else taken, `0.1600` and the Attic RAM included
 ([debugger.md § `b`](debugger.md#b)).
 
 ### Splash screen
@@ -1299,11 +1303,24 @@ so a program that maps `$2000–$3FFF` onto `0.0000` sees its copy at
 (`ffd.3020`, `0.0314`: CSE's theme and vectors).  `d`, the assembler
 and `l` / `s` reach the live cells.
 
-**A write into CSE's or the KERNAL's banks is refused.**  `m`, `.`
-and the assembler do not write a byte whose flat address is in
-`2.0000–3.FFFF` — in either space (`$E000` in the standard map is
-`3.E000`): CSE keeps those banks writable, and they hold the KERNAL,
-CSE and the source text.  The row answers `;?range`.
+**The write guard.**  Reads are never refused: `m`, `d`, `h` and `?`
+show every flat address.  A write — `m` with bytes, `.`, `f`, `T`,
+the assembler — is refused where it would stop CSE: CSE's page
+`0.1F00–0.1FFF`, the DOS buffers `1.0000–1.1FFF`, and banks 2–3
+(`2.0000–3.FFFF`: the former ROM image, which CSE keeps writable and
+which holds CBDOS, the interface ROM, the KERNAL, CSE and the source
+text) — in either space (`$E000` in the standard map is `3.E000`).  A
+breakpoint (`b`, a step's BRK) is refused there too and in megabyte
+`$FF` (the I/O, the colour RAM: a `$00` never reads back as a BRK);
+the step keeps its `brk_stub` exemption.  Everything else takes a
+write and a breakpoint — all of bank 0 but CSE's page (`b $1600`,
+`.org $c000`), bank 1 above the DOS buffers, banks 4 and 5, the Attic
+RAM (`.org 800.0000`).  The row answers `;?range` (the assembler
+`;?N: range`, a step `;!range`), nothing written.  The rule's one
+definition is mem.s's `far_write_ok`
+([memory_design.md § The write guard](../memory_design.md#the-write-guard-m65));
+`cur_write_ok` / `run_write_ok` (`m`, `.`), `dest_ok` (`f`, `T`),
+`bp_flat_ok` (`b`, the step) and asm_src.s's `_emit_byte` call it.
 
 #### Far starts
 

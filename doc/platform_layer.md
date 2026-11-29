@@ -417,10 +417,13 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   `cmd_dot`, `dot_assemble`);
   the debugger's sites (`brk_pc`, the step engine) take CPU addresses
   and keep `FAR_USER`.  **`far_write_ok`** (mem.s, m65; X = the
-  pointer) answers whether a set far pointer may be written: C=1 in
-  `2.0000–3.FFFF`, the ROM banks CSE keeps writable — the REPL's `m`,
-  `.` and `.`'s assembly refuse such a write with `;?range`, in
-  either space.
+  pointer, A ≠ 0 for a breakpoint's write) answers whether a set far
+  pointer may be written: C=1 in CSE's page `0.1F00–0.1FFF`, the DOS
+  buffers `1.0000–1.1FFF` and banks 2–3, for a breakpoint also in
+  megabyte `$FF` — every writer (`m`, `.`, `f`, `T`, the assembler,
+  `b`, the step) refuses such a write with `;?range`, in either space
+  ([memory_design.md § The write guard](memory_design.md#the-write-guard-m65));
+  reads are never refused.
 
   The translation is made where the pointer is set, for the page of
   the address it is set to.  An access that runs past the page's end

@@ -105,7 +105,7 @@ scanner helpers `expr_skip_ws`, `expr_adv`, `expr_add_y`,
 `sym_stamp`), gap_buffer (`define_ws_syms`, `ed_read_line`,
 `ed_read_rewind`, `clip_base`), log (`log_open`, `log_close`, `seg_line`,
 `puts_imm`; on m65 also `info_bank`), mem (`kernal_bank_out`,
-`kernal_bank_in`), cse_io (`io_is_blank`, `pet_to_scr`, `io_puts`,
+`kernal_bank_in`; on m65 `far_write_ok`, the emit gate), cse_io (`io_is_blank`, `pet_to_scr`, `io_puts`,
 `io_putc`, `io_putdec`, `io_puthex4`, `io_clear_eol`, `io_utoa`,
 `dec_buf`), screen
 (`newline`), strings (`str_tag_org`, `str_range`, `str_cpu_err`,
@@ -126,7 +126,7 @@ directive uses them rather than writing memory or printing itself.
 ### _emit_byte
 The single gate for every output byte — instruction bytes and data.
 **In:** A = byte; `asm_pc`, `asm_pass`, `_pc_wrap`, `clip_base`
-(gap_buffer.s, c64).
+(gap_buffer.s, c64); on m65 `far_write_ok` (mem.s).
 **Out:** on pass 1, when `asm_pc` is in the workspace
 (`workstart`..`workend`, the range `bp_range_check` accepts — on the c64
 `WORKSTART` ≤ `asm_pc` < `clip_base`, the clipboard's start below the
@@ -147,10 +147,13 @@ bytes (`asm_pc+2/+3`) are the segment's bank — 0 for a CPU segment,
 set by `.org` from its 28-bit value, by each pass start from
 `asm_def_bank`, and to 0 by `.bas` (an `.org` to bank 0's
 `BASIC_START`) —
-and `_emit_byte` stores through it.  The gate: megabyte 0 only —
-bank 0 `$2000–$BFFF` (`WORKSTART`..`HIMEM` − 1), bank 1
-`$2000–$F6FF`, or the whole of bank 4 or 5
-([assembler_syntax.md § Directives](../assembler_syntax.md#directives)).
+and `_emit_byte` stores through it.  The gate is the write guard,
+mem.s's `far_write_ok` with A = 0: refused in CSE's page
+`0.1F00–0.1FFF`, the DOS buffers `1.0000–1.1FFF` and banks 2–3,
+written anywhere else — all of bank 0 but CSE's page, bank 1 above
+the DOS buffers, banks 4 and 5, the Attic RAM
+([assembler_syntax.md § Directives](../assembler_syntax.md#directives),
+[memory_design.md § The write guard](../memory_design.md#the-write-guard-m65)).
 A label's value is `asm_pc`'s 32 bits.  `.org` also sets `expr_bank`
 ([expr.md § 32-bit values](expr.md#32-bit-values-m65)) to the
 segment's bank, so the 16-bit consumers take that bank's values as

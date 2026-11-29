@@ -270,11 +270,13 @@ any other is refused (`;?N: range` for an operand,
 a value from −$FFFF to −1 is its low word in bank 0, as the 16-bit
 consumers take it (`.org $3000-$10000` is `.org $3000`).
 
-The emit gate admits, besides the program region `$2000–$BFFF` of
-bank 0, a flat segment in bank 1 from `1.2000` to `1.F6FF` and in
-banks 4 and 5 whole (`4.0000–5.FFFF`; the user memory of
-[userland_contract.md § 3](userland_contract.md)); any other byte is
-`;?N: range`, written nowhere.  A flat segment wraps at the end of its
+The emit gate is the write guard
+([memory_design.md § The write guard](memory_design.md#the-write-guard-m65)):
+a byte goes anywhere but CSE's page `0.1F00–0.1FFF`, the DOS buffers
+`1.0000–1.1FFF` and banks 2–3 — so a segment may sit in bank 0 from
+`$0002` up (`.org $1600`, `.org $c000`), in bank 1 above the DOS
+buffers, in banks 4 and 5, or in the Attic RAM (`.org 800.0000`); a
+refused byte is `;?N: range`, written nowhere.  A flat segment wraps at the end of its
 bank as a CPU segment does at `$FFFF` (later bytes refused), never
 into the next bank.  The segment line names the bank as `i`'s rows
 do (`; org  4.2000-2011   18b`); the save suggestion covers bank 0's

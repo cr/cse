@@ -658,6 +658,54 @@ ESC 4 / ESC 5 / ESC 8.  The base, width and height are read from the
 hardware and the KERNAL, never assumed
 ([platform_layer.md § Display](platform_layer.md#display)).
 
+### The write guard (m65)
+
+Reads are never refused: `m`, `d`, `h`, `?` and the disassembler show
+every flat address — banks 2–3, the I/O, the Attic RAM.  The regions
+table above says what a program *should* use; CSE's own commands
+write wherever the user asks, the rows the program should leave alone
+included (the KERNAL's cells, the shared top page `0.FF00`, the I/O),
+because the author of a machine-code program knows the machine.  A
+**write** — `m` with bytes, `.`, `f`, `T`, the assembler's output —
+is refused only where it would stop CSE itself:
+
+| Refused for every write | Why |
+|---|---|
+| `0.1F00–0.1FFF`, CSE's page | every break and return runs through the base page and the resident stub |
+| `1.0000–1.1FFF`, the DOS buffers | the disk: `l`, `s`, `$`, saving one's work |
+| `2.0000–3.FFFF`, banks 2–3 whole | the former ROM image, which CSE keeps writable — CBDOS, the interface ROM, the KERNAL, CSE's code and data, the source text and CSE's buffers.  A write into the unused part of the source bank would not break CSE, but there is room everywhere else ([TODO § Ideas › Features](TODO.md#features)) |
+
+A **breakpoint** (`b`, a step's BRK) is a write of `$00` that must
+read back as a BRK when the program runs there, so it is refused in
+the same regions and in megabyte `$FF` — the I/O registers and the
+colour RAM, where a written byte never reads back as code.  A step
+whose BRK would land in a refused region answers `;!range` and keeps
+the session (`o` steps over a KERNAL call; `t` into one is refused);
+the step's one exemption is `brk_stub` in CSE's page, so a step across
+the program's final `RTS` works.
+
+Every other flat address takes a write and a breakpoint: all of bank
+0 but CSE's page — the zero page, the stack, the KERNAL's pages, the
+screen, `0.1600–0.1EFF`, `0.C000–0.FFFF` —, bank 1 above the DOS
+buffers, banks 4 and 5, the Attic RAM.  An address with no RAM behind
+it (banks 6–7 on a 384 K machine, megabytes 1–7 and 9–`$FE`) takes a
+write that lands nowhere: CSE does not pretend to know the machine's
+RAM size.  A CPU address is translated through the program's bank
+state before the test (`m e000 00` under the standard map is
+`3.E000`, refused; `m c000 00` writes `0.C000`).  The answer is
+`;?range` (`;?N: range` from the assembler, `;!range` for a step),
+nothing written.
+
+One predicate is the rule's one definition, mem.s's `far_write_ok`
+([mem.md § far_write_ok](modules/mem.md#far_write_ok-m65-only)): the
+REPL's `cur_write_ok` (`m`, `.`, `f`, `T`), `bp_flat_ok` (`b`, the
+step) and the assembler's `_emit_byte` call it, and the test contract
+tries every writer against every row (test_m65_repl.py, the refusal
+matrix).  The C64 keeps its workspace rule
+([userland_contract.md § 3](userland_contract.md#3-memory-regions):
+`clip_base` bounds the writes of the assembler and the breakpoints,
+`$E000–$FFFF` the transfers; `m` and `.` are not guarded).
+
 ## Loader Module (loader.s)
 
 The loader is a **discardable bootstrap** linked into the PRG build

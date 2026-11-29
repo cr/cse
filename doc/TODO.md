@@ -2239,20 +2239,92 @@ to § Records.
 
 ### Severe (block the tag)
 
-- [ ] **Behavioural, severe — CSE's own page `0.1F00–0.1FFF` is
-  writable by `m`, `.`, `f` and `T`** (the Maintenance pass's edge
-  probe, 2026-11-29; reproduced live in M65Emu by the prober and the
-  lead).  `m $1f00` and sixteen `00` are accepted; the next `j` to a
-  `brk` never returns to `main_loop` (pc `$FADA`); `f $1f00 $1fff 00`
-  stops M65Emu at a hypervisor trap.  userland_contract.md § On m65
-  lists CSE's page (its base page and the resident stub) as "**No** —
-  overwriting it breaks every break and return"; `far_write_ok`
-  (mem.s), which `cur_write_ok`, `run_write_ok`, `lens_poke` and
-  `dest_ok`'s m65 branch call, refuses banks 2–3 only (repl.md's
-  `;?range` rows say "banks 2–3", the guard as built).  Desired: a
-  write or a run touching `0.1F00–0.1FFF` is `;?range`, nothing
-  written; repl.md's rows name it.  Own CDD cycle; Escape Analysis
-  (the contract's row had no test).
+- [ ] **The m65 write guard — one rule, every writer** (operator,
+  2026-11-29: "the fewer guardrails the better, only where truly
+  supportive; everything is readable; forbid only what will never
+  work as expected").  **Step 1 done** (the docs state the rule:
+  memory_design.md § The write guard — the owner of the table —,
+  userland_contract.md § 3 On m65, mem.md § far_write_ok, repl.md
+  § Banks / § Error reporting / the `b` row / the step gate,
+  debugger.md § `b`, asm_src.md § _emit_byte, assembler_syntax.md
+  § Directives, platform_layer.md § Far memory, README § Banks, §
+  Breakpoints, § Your program's rules, § Errors).  **The rule:** reads
+  are never refused; a write (`m` bytes, `.`, `f`, `T`, the
+  assembler) is refused in CSE's page `0.1F00–0.1FFF`, the DOS
+  buffers `1.0000–1.1FFF` and banks 2–3 whole; a breakpoint (`b`, a
+  step's BRK) there and in megabyte `$FF`; everything else is
+  written — bank 0 from `$0002` (`.org $1600`, `b $1600`, `.org
+  $c000`, `0.FF00`), bank 1 above the DOS buffers, banks 4–5, the
+  Attic; nonexistent memory takes a write that lands nowhere.  The
+  far-start window (`$2000–$7FFF` of banks 1, 4, 5) stays: the
+  hardware's.  **Closes the severe bug** found by the Maintenance
+  pass's edge probe (2026-11-29, live in M65Emu): `m $1f00` and
+  sixteen `00` were accepted and the next `j` never returned to
+  `main_loop` (pc `$FADA`); `f $1f00 $1fff 00` stopped M65Emu at a
+  hypervisor trap — `far_write_ok` refused banks 2–3 only, while the
+  contract's row said "No".  Escape Analysis: the contract's "No"
+  rows had no refusal test — amendment A18 (§ CDD amendments pending)
+  lands with this cycle's matrix.
+
+  **DDD delta (doc vs code):**
+  - mem.s `far_write_ok`: today C=1 for banks 2–3 in megabyte 0; the
+    docs want A = 0 / A ≠ 0 (a command's / a breakpoint's write), C=1
+    for bank 0 page `$1F`, bank 1 pages `$00–$1F`, banks 2–3, and for
+    a breakpoint megabyte `$FF`; clobbers A (today none).
+  - repl.s `bp_flat_ok`: today its own three-region test (0.2000–
+    0.BFFF, 1.2000–1.F6FF, banks 4–5, megabyte 0 only); the docs want
+    `far_write_ok` with A ≠ 0.  `bp_range_check` (m65): today `cpx
+    #>WORKSTART` before `bp_cpu_ok`; the docs want no lower bound
+    (`b $1600`).  `bp_range_check_step`'s `brk_stub` exemption stays.
+  - repl.s `cur_write_ok` / `run_write_ok` / `lens_poke` / `dest_ok`:
+    the same callers, A = 0 before each `far_write_ok`.
+  - asm_src.s `_emit_byte` (m65): today its own bank tests (bank 0
+    `$2000–$BFFF`, bank 1 `$2000–$F6FF`, banks 4–5); the docs want
+    `far_write_ok` with A = 0 on `asm_pc`, A and X preserved around
+    it (callers loop on X), `_oor` on C=1 as today.  mem.s is below
+    asm_src.s (architecture.md: layers 1 and 4; asm_src already
+    imports mem).
+  - Messages unchanged: `;?range`, `;?N: range`, `;!range`.
+  - Comments: mem.s's header, repl.s's `bp_range_check` block (the
+    "user memory" and `WORKSTART` sentences), `bp_flat_ok`'s header,
+    asm_src.s's `_emit_byte` header, platform.inc's `BANK_SRC` /
+    `BANK_CSE` notes if they state the rule.
+
+  **TDD (Step 3), the refusal matrix** — test_m65_repl.py replaces
+  `test_writes_into_the_rom_banks_are_refused` with one parametrized
+  matrix: writers × rows, each row a flat address and the verdict —
+  `0.1EFF` ok, `0.1F00` no, `0.1FFF` no, `0.2000` ok, `0.0002` ok,
+  `0.FF00` ok, `1.1FFF` no, `1.2000` ok, `1.F700` ok, `2.0000` no,
+  `2.4000` no (the source region), `3.D000` no, `3.FFFF` no, `4.0000`
+  ok, `5.FFFF` ok, `800.0000` ok (M65Emu's sparse store holds it),
+  `FFD.3020` ok for a write and no for `b` — and the writers `m` with
+  bytes, `.` (`nop`), `f`, `T` (the destination), `.org` + `a`, `b`
+  (flat), plus the CPU-space cases under the standard map: `m 1f00
+  00` no, `m e000 00` no (`3.E000`), `m c000 00` ok (`0.C000`), `b
+  $1600` ok, `b $e000` no, `b $d020` no (the I/O).  Every refusal:
+  `;?range` (the assembler `;?N: range`), the bytes unchanged (read
+  back by `fpeek`); every acceptance: the byte written.  A step case:
+  `t` into `jsr CHROUT` is `;!range` and keeps the session (exists:
+  check it still passes).  Rewrite test_m65_debugger.py's `WS` table
+  (`test_breakpoint_gates_take_the_program_region_only`,
+  `test_emit_gate_writes_the_program_region_only`: the rows above
+  instead of the program region; `test_step_gate_also_takes_brk_stub`
+  stays), test_m65_asm_src.py's
+  `test_the_gate_refuses_other_banks_and_writes_nothing` (its orgs
+  `1.1FFF` no, `1.F700` now ok, `2.4000` no, `6.0000` now accepted
+  with the byte landing in M65Emu's sparse store — assert no `;?range`
+  there).  Tier X test_m65_flat.py's `@ 3.2000` / `M 00` refusal
+  stays.  Red first: the new matrix fails today on `0.1F00` (accepted),
+  `1.1FFF` (accepted by `m`), `0.1600`'s `b` and `.org $1600`
+  (refused), `0.FF00`, `800.0000`.
+  **Cost line:** m65 about −15 B (`bp_flat_ok` −25, the emit gate's
+  tests −14, `far_write_ok` +20, `lda #0/#1` at five sites +10); both
+  C64 builds 0 B (every change is under `PLATFORM_M65`; the c64
+  PRGs byte-identical, compared).  Suite and Tier X; the budget 116
+  unchanged.
+  **Step 5:** the comments above; this entry's measured line; the
+  README's § Banks example list checked live (`b $1600`, `.org
+  $c000`, `m 3.d000 00` refused).
 
 - [ ] **Behavioural, severe — a program's output is overwritten when the
   prompt is not on the bottom row** (the manual prover, 2026-11-29;

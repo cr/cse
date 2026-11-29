@@ -343,19 +343,32 @@ page, `0.1F00–0.1FFF`: CSE's page.
 | Stack page | `0.0100–0.01FF` | § 4 — the stack's, from `$01EF` down to `$0128`; `0.0100–0.0127` are KERNAL cells (the map record `0.011C–011F` among them, § 5.5) |
 | KERNAL and BASIC 65 variables, screen | `0.0200–0.15FF` | **In part, while CSE runs** — the book gives the whole block to the ROM (14-11) and guarantees none of it (14-13); BASIC 65's parts are free while CSE runs, the KERNAL's never: [*Low memory*](#low-memory-m65) below |
 | Free for programs | `0.1600–0.1EFF` | Yes — the book's guaranteed free area (14-14); CSE touches it only at its edges, before a program runs (the boot stub's colours at `0.1EF0–0.1EFC`, read at the load) and at `Q` (the quit marker `0.1EFD–0.1EFE`) |
-| CSE's page | `0.1F00–0.1FFF` | **No** — CSE's base page and resident stub; overwriting it breaks every break and return |
+| CSE's page | `0.1F00–0.1FFF` | **No** — CSE's base page and resident stub; overwriting it breaks every break and return.  CSE refuses to write it (*The write guard*, below) |
 | Program region | `0.2000–0.BFFF` | Yes — the user's; CSE writes it only when asked (`a`, `m`, `.`, `l`, `f`, `T`).  `workstart` = `$2000`, `workend` = `$BFFF` |
 | Interface ROM | `$C000–$CFFF` | **No** — the KERNAL needs it there |
 | I/O | `$D000–$DFFF` | Yes |
 | KERNAL | `$E000–$FFFF` | **No** — must stay mapped while interrupts can occur |
 | RAM behind ROM, I/O and KERNAL | `0.C000–0.FEFF` | Yes, through flat access or `MAP` — the rest of BASIC 65's program text and its scalar variables when BASIC runs; CSE does not use it |
 | Shared top page | `0.FF00–0.FFFF` | **Not handed over** — reserved (book 14-11): the page shared across maps and bank switches by vectors, interrupt handlers and trampolines.  CSE does not use it; a program that does takes on those intricacies itself |
-| DOS buffers | `1.0000–1.1FFF` | **No** — the KERNAL's |
+| DOS buffers | `1.0000–1.1FFF` | **No** — the KERNAL's; CSE refuses to write them |
 | Bank 1 | `1.2000–1.F6FF` | Yes — BASIC 65's arrays and strings when BASIC runs; CSE never touches it |
 | Colour RAM window, reserved | `1.F700–1.FFFF` | through the screen only |
-| ROM banks | `2.0000–3.FFFF` | **No** — CBDOS, the interface ROM, the KERNAL, and CSE's code, data and source text |
+| ROM banks | `2.0000–3.FFFF` | **No** — CBDOS, the interface ROM, the KERNAL, and CSE's code, data and source text; CSE refuses to write them |
 | Banks 4, 5 | `4.0000–5.FFFF` | Yes — BASIC 65's bitmap graphics when BASIC runs; CSE never touches them (bitmaps, double buffering); in 80 × 50 the KERNAL's screen is at `4.0800–4.179F` |
 | Attic RAM | `800.0000`+ | Yes — CSE never touches it |
+
+**The write guard (m65).**  The table says what a program should
+use; CSE's commands write wherever the user asks, the rows marked
+**No** included, because the author of a machine-code program knows
+the machine.  Reads are never refused.  A write — `m` with bytes, `.`,
+`f`, `T`, the assembler — and a breakpoint are refused only where
+they would stop CSE itself: CSE's page `0.1F00–0.1FFF`, the DOS
+buffers `1.0000–1.1FFF`, banks 2–3 whole; a breakpoint also in
+megabyte `$FF`, where a `$00` never reads back as a BRK.  The table
+with its reasons, the exemptions and the C64's rule:
+[memory_design.md § The write guard](memory_design.md#the-write-guard-m65);
+the one definition is mem.s's `far_write_ok`
+([mem.md](modules/mem.md#far_write_ok-m65-only)).
 
 A run started at a flat address
 (`j 4.2000`) **starts as `JSRFAR` starts a subroutine**: the same

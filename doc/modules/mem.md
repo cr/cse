@@ -165,13 +165,18 @@ read and write targets to xmega65's; an I/O page's `FFD.3xxx` counts
 as the colour RAM the CPU reached at `$D800+`.
 
 ### far_write_ok (m65 only)
-**In:** X = a far pointer's base-page offset.
-**Out:** C=1 when it addresses `2.0000–3.FFFF` — the ROM banks CSE
-keeps writable (the KERNAL, CSE, the source text) — in megabyte 0;
-else C=0.  Its caller is the REPL's write guard (`cur_write_ok`,
-[repl.md § Banks](repl.md#banks-m65)); the rule is
-[platform_layer.md § Far memory](../platform_layer.md#far-memory)'s.
-**Clobbers:** N, Z (A, X, Y preserved).
+**In:** X = a far pointer's base-page offset; A = 0 for a command's
+write, A ≠ 0 for a breakpoint's (`b`, a step's BRK).
+**Out:** C=1 when CSE refuses to write the byte — in megabyte 0 CSE's
+page `0.1F00–0.1FFF`, the DOS buffers `1.0000–1.1FFF` and banks 2–3
+(`2.0000–3.FFFF`); for a breakpoint also megabyte `$FF` (the I/O and
+the colour RAM, where a `$00` never reads back as a BRK); else C=0.
+The m65 write guard's one definition
+([memory_design.md § The write guard](../memory_design.md#the-write-guard-m65));
+its callers are the REPL's `cur_write_ok` (`m`, `.`, `f`, `T`),
+`bp_flat_ok` (`b`, the step) and the assembler's `_emit_byte`
+([asm_src.md](asm_src.md#_emit_byte)).  Reads are never guarded.
+**Clobbers:** A, flags (X, Y preserved).
 
 ### The resident stub (m65 only)
 

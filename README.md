@@ -630,8 +630,9 @@ in 40.  A bad field is `;?syntax` and changes nothing.  Edit a shown
 `r` row on screen and press RETURN to set it.
 
 **Breakpoints.**  Eight slots.  `b ADDR` must name an instruction in
-your memory — the workspace, and on the MEGA65 also banks 1, 4 and 5
-(`b 4.2005`).  Anything else is `;?range`.
+your memory — on the C64 the workspace; on the MEGA65 any RAM CSE
+writes (`b 4.2005`, `b $1600`), but not the I/O.  Anything else is
+`;?range`.
 
 **RUN/STOP+RESTORE** breaks into the debugger while your code is
 running.  Pressed at the REPL prompt or in the editor, it redraws the
@@ -986,12 +987,19 @@ prints carries the same form and re-executes in it.
   from the first instruction.  It works for `$2000`–`$7fff` of banks
   1, 4 and 5.
 - `b 4.2005` sets a breakpoint on that byte, whatever maps it.
-- `.org 4.2000` assembles into banks 1 (`1.2000`–`1.f6ff`), 4 and 5.
-  Labels there have flat values; an instruction can use them within
-  its own bank.  After `a`, `g` starts a `main` in a bank.
+- `.org 4.2000` assembles into a bank: bank 1 above the DOS buffers,
+  banks 4 and 5, the attic RAM — and bank 0 anywhere but CSE's page
+  (`.org $1600`, `.org $c000`).  Labels there have flat values; an
+  instruction can use them within its own bank.  After `a`, `g`
+  starts a `main` in a bank.
 - `? 4.2000` answers `$00042000  270336` and its characters.
-- CSE never writes into banks 2 and 3, which hold the ROMs, CSE and
-  your source text: `;?range`.
+- Everything is readable.  CSE refuses to **write** — by `m`, `.`,
+  `f`, `T`, the assembler or a breakpoint — only where a write would
+  stop CSE itself: its own page `$1f00`–`$1fff`, the DOS buffers
+  `1.0000`–`1.1fff`, and banks 2 and 3, which hold the ROMs, CSE and
+  your source text.  The answer is `;?range`, nothing written.  A
+  breakpoint is also refused in the I/O, where a `brk` byte never
+  reads back.
 
 `M` lists your program's memory map — a row for every stretch that
 maps alike — and ends with a row you can edit and re-execute.  For a
@@ -1092,6 +1100,18 @@ GETIN, the disk calls) normally, and a final `rts` returns to CSE.
 | `$0200`–`$02a6` and `$0300`–`$0333`, KERNAL state and vectors | `$0200`–`$15ff`, the KERNAL's pages |
 | the source text and CSE, from `workend`+1 to `$cfff`, and the RAM under the KERNAL | CSE's page `$1f00`–`$1fff`, the DOS buffers `1.0000`–`1.1fff`, banks 2 and 3 |
 
+**What CSE refuses to write.**  Everything is readable: `m`, `d`,
+`h` and `?` show any address, CSE and the ROMs included.  A write by
+`m`, `.`, `f`, `T` or the assembler, and a breakpoint, are refused
+with `;?range` only where they would break CSE itself — on the C64
+the source text and CSE above `workend`, and for `f`/`T` the RAM
+under the KERNAL; on the MEGA65 CSE's page `$1f00`–`$1fff`, the DOS
+buffers `1.0000`–`1.1fff` and banks 2 and 3, and for a breakpoint
+the I/O, where a `brk` byte never reads back.  Everything else, the
+KERNAL's own cells included, is yours to write when you know what you
+are doing.  The full table with the reasons:
+[doc/memory_design.md § The write guard](doc/memory_design.md#the-write-guard-m65).
+
 **On every platform**
 
 - **The stack** is yours to use normally; balance your pushes and
@@ -1136,7 +1156,7 @@ leading `;` makes the row a comment, so RETURN on it does nothing.
 | `;?cpu` | Mnemonic isn't valid for the current CPU mode (`lax` in mode `6502` on the C64's 6510 build, `taz` in mode `6502` on the MEGA65) |
 | `;?expr <detail>` | Expression error.  `<detail>` is one of: `exp val` (expected a value), `ovfl` (overflow), `exp )` (missing parenthesis), `undef` (undefined symbol), `div0` (divide by zero); on the MEGA65 also `range` (a value too wide for the argument) |
 | `;?bad val` | `b -N` with N not 1–8 |
-| `;?range` | An address outside your memory (`b`); on the MEGA65 a `C` colour out of its range; a save of 0 bytes; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` writing into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`; MEGA65: banks 2–3).  On the MEGA65 also a write by `m` or `.` into banks 2–3, a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5, and `h` / `f` / `T` with a CPU START and a flat END |
+| `;?range` | An address outside your memory (`b`); on the MEGA65 a `C` colour out of its range; a save of 0 bytes; `h` / `f` / `T` with an END below START or a range over 64 K; `f` / `T` writing into CSE's memory (C64: the source text, CSE, `$e000`–`$ffff`; MEGA65: CSE's page, the DOS buffers, banks 2–3).  On the MEGA65 also a write by `m` or `.` into those, a breakpoint there or in the I/O, a start in a bank outside `$2000`–`$7fff` of banks 1, 4 and 5, and `h` / `f` / `T` with a CPU START and a flat END |
 | `;?full` | All 8 breakpoints are in use |
 | `;?cmd` | Unknown REPL command |
 | `;?no ctx` | `c` with no program stopped at a break; `t` / `o` after the program has ended |
