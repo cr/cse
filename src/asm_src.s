@@ -42,7 +42,9 @@ SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp
 .ifdef PLATFORM_M65
         .import         far_write_ok                        ; mem.s: the emit gate
 .endif
+.ifdef PLATFORM_C64
         .importzp       kernal_out                          ; zp.s
+.endif
         .import         io_puts, io_putc, io_putdec, io_puthex4, io_clear_eol, newline
         .import         io_utoa, dec_buf                    ; cse_io.s (newline: screen.s)
         .import         log_open, log_close, seg_line, puts_imm   ; log.s
@@ -1348,8 +1350,10 @@ asm_set_cpu:
         ; With the flag set after, the inner sym_define / sym_lookup /
         ; asm_line bank helpers all become no-ops for the duration.
         jsr kernal_bank_out
+.ifdef PLATFORM_C64
         lda #1
         sta kernal_out
+.endif
 
         ; Pass 0 collects labels/constants, pass 1 emits code; each
         ; starts at _def_org with the default segment open, re-records
@@ -1379,8 +1383,10 @@ asm_set_cpu:
 .endif
 
         ; Bank in KERNAL — clear flag FIRST so the bank_in actually fires.
+.ifdef PLATFORM_C64
         lda #0
         sta kernal_out
+.endif
         jsr kernal_bank_in
 
         lda _cpu_save           ; .cpu never leaks out of the assembly

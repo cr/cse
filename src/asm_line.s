@@ -409,7 +409,9 @@ _asm_line_core:
         lda mn_base_op,x
         sta asm_base
         lda mn_profile,x
-        sta asm_prof
+.if .defined(SET_EXT) .or .defined(CPU_6510) .or .defined(MEGA_SUPPORT)
+        sta asm_prof            ; (read by the CPU-mode gate's sets below;
+.endif                          ;   the plain 6502 reads it on no path)
         and #$3F
         sta asm_pidx            ; raw profile index (bits 5:0; 7:6 = cat)
 

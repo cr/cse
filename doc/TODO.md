@@ -2534,7 +2534,12 @@ to § Records.
   all 256 pairs match `colours()`.  README § Themes promises the drop
   for any background `C` accepts.
 
-- [ ] **Write-only on one build** (S3, the Maintenance pass): `kernal_out`
+- [x] **Write-only on one build** — **fixed 2026-11-29**: `kernal_out`
+  is c64 only (the cell, its export, imports and three stores; the m65
+  base page ends at `$97`, 8 bytes below the stub); the 6502's
+  `asm_prof` store is guarded; `DEFAULT_CPU` missing is a `.fatal`.
+  m65 29 621 → 29 611 B, 6502 19 949 → 19 947, 6510 unchanged.  The
+  original entry: (S3, the Maintenance pass): `kernal_out`
   is read only under `.ifdef PLATFORM_C64` (mem.s) — on m65 its base-page
   byte `$8C` and three stores are dead (`.ifdef` them: one base-page byte
   freed); ~~`scr_src` is unused on m65~~ (gated to the C64 in e3a75f6,

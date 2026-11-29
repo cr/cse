@@ -107,7 +107,10 @@
         .importzp um_map                ; zp.s: the stub's miss marker
         .import expr_reset              ; expr.s: no bank, no 32-bit opt-in
 .endif
-        .importzp dbg_reason, kernal_out, cur_device    ; zp.s
+        .importzp dbg_reason, cur_device    ; zp.s
+.ifdef PLATFORM_C64
+        .importzp kernal_out            ; zp.s (m65: no KERNAL to bank)
+.endif
         .import brk_pc, dbg_bp_hit
         .import reg_p, reg_sp
         .import last_cmd, cold_preview_done, step_cleanup
@@ -298,7 +301,7 @@ FK_F2 = * - fk_keys + 1
 
         ; ── 9. CPU mode default ──
 .ifndef DEFAULT_CPU
-  DEFAULT_CPU = 1
+        .fatal "DEFAULT_CPU: the Makefile defines it (build_system.md)"
 .endif
         lda #DEFAULT_CPU
         jsr asm_set_cpu         ; and the REPL's CPU asm_abort restores
@@ -1397,7 +1400,9 @@ refresh_body:
         ; the ROM.  The interrupted batch is abandoned.
         BANK_KERNEL
         lda #0
+.ifdef PLATFORM_C64
         sta kernal_out
+.endif
         sta run_user_pending    ; a command's dispatch the NMI pre-empted is
                                 ;   dropped: the redraw is no return from
                                 ;   userland (main.md § main_loop_top; the

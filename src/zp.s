@@ -227,7 +227,10 @@ run_user_pending:       .res 1
 ; writer/reader table.  c64: in_userland is zp.s's BSS, below — the
 ; handlers read it while the user's $00-$7F is live (zp.md § What the
 ; handlers read) — and its byte, $57, is editor.s's ed_cur_col.
-        .exportzp state, warm_cont, kernal_out
+        .exportzp state, warm_cont
+.ifdef PLATFORM_C64
+        .exportzp kernal_out
+.endif
         .exportzp ed_dirty, dbg_reason, cur_device
 .ifdef PLATFORM_C64
         .exportzp ed_cur_col
@@ -239,7 +242,9 @@ in_userland:    .res 1          ; $80 = user code running (bit 7: bit/bmi), 0 = 
 .endif
 state:          .res 1          ; 0=STOP, 1=REPL, 2=EDIT
 warm_cont:      .res 1          ; 0=fresh prompt, 1=replay line_buf
-kernal_out:     .res 1          ; nonzero = KERNAL banked out (batch flag)
+.ifdef PLATFORM_C64
+kernal_out:     .res 1          ; nonzero = KERNAL banked out (batch flag; m65: no
+.endif                          ;   KERNAL to bank, mem.s reads it on c64 only)
 ed_dirty:       .res 1          ; buffer modified flag
 dbg_reason:     .res 1          ; DBG_NONE/RTS/BRK/NMI = 0-3 (dbg_reason.inc)
 cur_device:     .res 1          ; floppy device number (default 8)

@@ -143,10 +143,11 @@ The KERNAL needs nothing of CSE's base page
 
 The m65 base page is CSE's own (`0.1F00–0.1F9F`, the resident stub
 above it): it is shared with no one, so its layout is not the C64's.
-Beside the C64's cells (but `scr_src`, c64 only) it holds the 15 far
+Beside the C64's cells (but `scr_src` and `kernal_out`, c64 only:
+the m65 scrolls by DMA and has no KERNAL to bank) it holds the 15 far
 pointers of 4 bytes (30 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 31 bytes of its own; its last byte is `$98`, 7 bytes below the
+and 31 bytes of its own; its last byte is `$97`, 8 bytes below the
 stub (`$A0`; the bound is m65_cse.cfg's).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -236,7 +237,7 @@ read the flag first, while it is ([§ What the handlers read](#what-the-handlers
 | `in_userland` (c64: BSS) | `$80` user code running, `0` kernel, `$40` a transition (userland_contract.md § 1) | debugger.s `_rtu_body` (`$40` at its entry, before `patch_all` and, c64, the ZP swap; `$80` on entry to user code: c64 `PLAT_TO_USER`'s `asl`, m65 inside `PLAT_TO_USER`); main.s `cse_brk_handler`, `cse_nmi_handler` (`$40`), `handler_finalize` (`0`, at its end: after `unpatch_all` and the hygiene), `end_debug_body` (`0`) | main.s `cse_brk_handler` (`bit`/`bmi`: kernel fault vs user BRK), `cse_nmi_handler` (`bit`: `bmi` userland, `bvs` a transition); m65 mem.s's resident stub (`stub_brk`, `bit`/`bpl`: capture the bank state or not) |
 | `state` | `ST_STOP` 0, `ST_REPL` 1, `ST_EDIT` 2 | main.s `reset_globals`, `refresh_body` (`ST_REPL`); editor.s `enter_editor`, `leave_editor`; repl.s `exec_line` (`Q` → `ST_STOP`) | main.s `main_loop_top`, `main_loop` |
 | `warm_cont` | `1` replay `line_buf`, `0` fresh prompt | repl.s `exec_line` (`a` end-debug gate), `cmd_jmp` (`j`/`g` end-debug gate) (`1`); main.s `main_loop_top` (`0`, consumed) | main.s `main_loop_top` |
-| `kernal_out` | `0` none; `1` a batch holds the KERNAL out; `2` `cold_enter`'s (c64) | asm_src.s `asm_assemble` (`1` around both passes, `0` after); mem.s `cold_enter` (`2`), `cold_leave` (`0`); main.s `refresh_body` (`0`) | mem.s `kernal_bank_out`, `kernal_bank_in` (no-op while set), `cold_enter`, `cold_leave` ([mem.md § Banking protocol](mem.md#banking-protocol)) |
+| `kernal_out` (c64) | `0` none; `1` a batch holds the KERNAL out; `2` `cold_enter`'s | asm_src.s `asm_assemble` (`1` around both passes, `0` after); mem.s `cold_enter` (`2`), `cold_leave` (`0`); main.s `refresh_body` (`0`) | mem.s `kernal_bank_out`, `kernal_bank_in` (no-op while set), `cold_enter`, `cold_leave` ([mem.md § Banking protocol](mem.md#banking-protocol)) |
 | `ed_dirty` | nonzero: buffer modified since load/save | gap_buffer.s `gb_init` (`0`), `gb_insert`, `gb_backspace`, `gb_delete` (`1`); editor.s `ed_clip_key` (`1`), `enter_editor`, `ed_save_source`, `ed_load_source` (`0`), `_ins_capped` (its value back when it takes a refused character out) | editor.s `ed_render_status`, `_ins_capped`; repl.s `warn_if_unsaved`, `cmd_load` |
 | `dbg_reason` | enum in `src/dbg_reason.inc` (owner [debugger.md](debugger.md)) | debugger.s `dbg_init`; main.s `cse_brk_handler`, `cse_nmi_handler`, `end_debug_body`; repl.s `cmd_step`, `exec_line` (`a` success → `0`) | main.s `main_loop_top`; repl.s `warn_if_debug`, `show_break_result`, `hygiene_after_userland`, `cmd_jmp`, `cmd_step`, `exec_line` (`a` gate, `c`), `post_run_cleanup` |
 | `cur_device` | floppy device number, 4–30 (cold-init 8) | main.s `reset_globals`; repl.s `exec_line` (`$ N`) | disk.s (the device for `SETLFS` and `LISTEN`); repl.s `exec_line` (`$`) |
