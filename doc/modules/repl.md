@@ -1414,8 +1414,10 @@ border, background, foreground, one loop over screen.s's three theme
 bytes (in that order, asserted) — and applies them at once
 (`restore_colors`: border, background, colour RAM; on m65 also the
 highlighting palette, [screen.md § The highlighting
-palette](screen.md#the-highlighting-palette-m65) — the rows already
-coloured keep their colours until they are drawn again); anything after
+palette](screen.md#the-highlighting-palette-m65) — and the colour RAM
+refilled with the new text colour, so every row on the screen takes
+it, the highlighting of rows drawn before included; a row drawn after
+is highlighted again); anything after
 the digits other than spaces / `;` is `;?syntax` and changes nothing.
 Every form ends with `; color: BGF` (border, background, foreground).
 Tests: `TestColorApply`, the `C0x` case of

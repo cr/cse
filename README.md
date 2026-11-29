@@ -276,7 +276,9 @@ them:
 Edit that last line in place and press RETURN to try other colours —
 border and background `00`–`ff`, the rest `00`–`1f` (`10`–`1f` are
 the MEGA65's second sixteen).  Give fewer bytes, `C 00 06 0e`, and CSE
-picks the highlighting for the new colours itself.
+picks the highlighting for the new colours itself.  `C` repaints the
+whole screen in the new text colour; the rows you list or edit after
+it are highlighted again.
 
 **Your own default on the MEGA65.**  The disk boots `autoboot.c65`, a
 small BASIC 65 program that hands CSE its twelve colours and then

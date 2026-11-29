@@ -2557,7 +2557,10 @@ to § Records.
 
 ### Decisions (the operator's)
 
-- [ ] **Decide — `C` on m65 repaints every row in the new foreground**
+- [x] **Decide — `C` on m65 repaints every row in the new foreground**
+  — **decided 2026-11-29** (operator: the docs follow the code): one
+  flat repaint; repl.md § `C` and README § Themes say so.  The
+  original entry:
   (the deep read of screen.md, live: after `d $2000`, `C 00 06 0e`
   leaves every row 14).  repl.md § `C` says the rows already coloured
   keep their colours until they are drawn again; `cmd_color` calls
