@@ -2144,6 +2144,50 @@ commit clean-built and checked in a scratch tree, the suite (1 501,
   new module; amendment C8 below asks for it after a new module's
   first phase.  Recorded in the [CDD Log](cdd_log.md), 2026-11-29.
 
+### Code review 3 — the pre-release changes (operator, 2026-11-29)
+
+A single-scope round (README § CDD Code Review) on the source changed
+since Code review 2's close (5c92dec..12c2433: the write guard, the
+editor's capped column and find position, the m65 cursor read-back,
+the pre-release bug batch) — 14 files, `make size-trend` quiet
+(6510 +30, 6502 +28, m65 +42 B against the 5c92dec baseline).  The
+pressure: the 6510 is 2 B under its 79 blocks.  Surveyed read-only,
+each item checked against the live body; behaviour byte for byte,
+**no contract loosening**.  **The delta — the operator's go needed:**
+
+- [ ] **E1 — the three column stores through `_cap_col`** (editor.s,
+  resident; *second implementations*): LEFT, RIGHT and DEL inside a
+  line end in `jsr visual_col · sta ed_cur_col`, `_cap_col`'s own
+  first half; their column is never past `LAST_COL` (LEFT and DEL
+  narrow, RIGHT is guarded), so `jsr _cap_col` does the same.  −9 B on
+  every build (3 × 3), resident on the C64 (the runtime floor's
+  margin); +12 cycles a key.
+- [ ] **E2 — the prompt's open takes `_to_match`'s tail** (editor.s,
+  KCODE on the C64; *second implementations*): the open stores
+  `gap_hi` in `PR_POS` with the same ten bytes `_to_match`'s `@col`
+  does; a named entry there (`_to_match::here`: `PR_POS` := `gap_hi`,
+  then `_cap_col`) serves both — at the open `_cap_col` recomputes the
+  column the cursor already has (≤ `LAST_COL`).  −7 B every build.
+- [ ] **E3 — the copy's refusal shares the success path's `_goto`**
+  (editor.s; *layout*): `jsr _goto · plp · bcs :+ · rts · : jmp
+  _view_fix` — `_view_fix` returns C=1, the success's answer; the
+  refusal skips it as now.  −3 B every build.
+- [ ] **E4 — `far_bp_ok` as a front of `far_write_ok`** (mem.s, m65;
+  *contract shape*): the megabyte-`$FF` test only breakpoints need moves
+  into `far_bp_ok`'s own head (`lda 3,x · cmp #$0F · bne · lda 2,x ·
+  cmp #$F0 · bcc far_write_ok · rts`), and the carry-mode entries
+  (`sec` · `.byte $24` · `clc`) and the `@hi` block go.  −8 B m65.
+- **Totals:** 6510 −19, 6502 −19, m65 −27 B — 6510 20 222 → ~20 203
+  (21 B under 79 blocks), no block crossed.
+- **Execution:** the lead, one commit per item, no worktree agents (four
+  items in two files); suite, Tier X and the C64 byte check per the
+  method; the size baseline re-recorded at the close.
+- **Surveyed and kept:** the m65 handlers' two depth tests (a `jsr`
+  cannot share them: the check runs before any push); the emit gate's
+  `pha · txa · pha` (its callers loop on X, which `far_write_ok`'s
+  pointer takes); `theme_apply`'s `hl_grp` table (4 B against ~10 of
+  arithmetic); `_vocal_fwd_err`'s `@p1` (4 B, no shared tail in reach).
+
 ### Status
 
 **Status (2026-11-29):** A1, A2, B1–B9, C, D, E, F, G, H done, and
