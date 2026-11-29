@@ -2461,6 +2461,32 @@ without an object format.
   showing the unit when given.  This is the directory feature that
   matters, and it is cheap; it lands with A1.
 
+- [ ] **D3. Stretch — a disk editor, and assembling to raw blocks.**
+  (The operator's question, 2026-11-29: stupid?  No.)  The disk
+  editor is nearly free, because `m` already is one over a 256-byte
+  buffer: what is missing is **two block commands**, read a block into
+  memory and write a block from memory — CBM DOS's `U1` / `U2`
+  (`B-R` / `B-W`) through a buffer channel (`#`) and the command
+  channel, on every drive CSE meets: the 1541 / 1571 / 1581, CMD and
+  SD2IEC on a mounted image (not on its FAT), and CBDOS on the m65's
+  D81 (1581-derived; to verify in xmega65).  Shape: `$ r T S [ADDR]`
+  and `$ w T S [ADDR]` under L3's `$` (default: the current address),
+  the 256 bytes then viewed with `m`, edited with `m`'s edit row,
+  disassembled with `d`, patched with `.`, written back.  disk.s has
+  no block code today (`_open_lfn` + `CHRIN` / `CHROUT` loops, ~120 B
+  in KCODE; the T/S geometry is the user's: 21 / 19 / 18 / 17 sectors
+  a 1541 track, 40 a D81 track).  **Assembling to raw blocks** then
+  composes: assemble to the workspace, `$ w`; or, as A5's third
+  target, `.org "T/S"` writes the segment's 256-byte pages to
+  consecutive sectors (the sector list the user's — no BAM, no
+  chaining; the write guard refuses the memory copy as for a file).
+  The uses are real: a boot sector (the m65 KERNAL's `BOOT_SYS` loads
+  one at `0.0400`, userland_contract.md § 3), a custom loader's
+  blocks, drive code — whose sibling is the **1541's RAM as a
+  target** (`M-W` uploads, `M-E` runs; `.org "drive"`), the classic
+  fast-loader workflow, an Idea until D3 lands.  Stretch: after the
+  file family, and on the C64 only after the size round.
+
 ### The loop around it
 
 - [ ] **L1. `e N` — open the editor at line N** (§ Planned › REPL):
