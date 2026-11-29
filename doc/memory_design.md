@@ -248,7 +248,7 @@ The ordering rule for batch callers is in
     $E000-$E5FF  KBSS   symbol table (256 slots × 6 B = 1536 B)
     $E600-$EEFF  KBSS   symbol name heap (2304 B)
     $EF00-$EF7E  KBSS   cold-init ZP snapshot (127 B, $01-$7F)
-    $EF7F-$EF8E  KBSS   the editor's prompt (16 B: its text, length, key)
+    $EF7F-$EF8E  KBSS   the editor's prompt (16 B: its text, length, key, find position)
     $EF8F-$EF92  KBSS   the editor's undo record (4 B: a line and a word)
     $EF93-$FFF9  KHIGH  KDATA lookup tables, then KCODE cold code (4199 B)
     $FFFA-$FFFB  NMI vector shadow → cse_nmi_handler

@@ -101,15 +101,19 @@ CH_STOP      = 3
 CH_ESC       = $1B              ; the MEGA65's ESC
 
 ; The prompt (editor.md § Find and go-to): ed_prompt = P_FIND or
-; P_GOTO while one is open; its text (PETSCII, as typed), length and
-; key in ED_PROMPT — on the c64 under the KERNAL (platform.inc), where
-; only the cold code reads them; on m65 BSS, below.
+; P_GOTO while one is open; its text (PETSCII, as typed), length, key
+; and the find position (the current match, which a hidden one leaves
+; right of the capped cursor) in ED_PROMPT — on the c64 under the
+; KERNAL (platform.inc), where only the cold code reads them; on m65
+; BSS, below.
 P_FIND   = 1
 P_GOTO   = 2
 PR_MAX   = 12                   ; the find's characters (the go-to's: 5)
 PR_TEXT  = ED_PROMPT
 PR_LEN   = ED_PROMPT + PR_MAX
 PR_KEY   = ED_PROMPT + PR_MAX + 1
+PR_POS   = ED_PROMPT + PR_MAX + 2   ; 2 B: the find position, an address after the gap
+        .assert PR_MAX + 4 <= 16, error, "ED_PROMPT holds 16 bytes"
 
 ; ── Zero page ────────────────────────────────────────────────
 .importzp gap_lo, gap_hi, buf_base, ed_top_ptr, read_ptr, ed_tmp, ed_scr
@@ -1107,6 +1111,23 @@ line_vwidth:
 .endproc
 
 
+; ── _cap_col — ed_cur_col := the cursor's column, at most LAST_COL
+; (editor.md § Long lines, *The capped column*): past it — a long
+; line's hidden part — the line's start, then right to LAST_COL, so the
+; gap and the column stay in step and the cursor rests on the '>'.
+; Find, END and the DEL join place the cursor by a byte, not a column.
+; Clobbers A, X, Y.
+.proc _cap_col
+        jsr visual_col
+        cmp WIDTH
+        bcs @cap                ; past LAST_COL
+        sta ed_cur_col
+        rts
+@cap:   jsr ed_home
+        lda LAST_COL
+        jmp advance_to_vcol
+.endproc
+
 ; ── advance_to_vcol — move cursor right to target column ──────
 ; Input: A = target visual column
 ; Clobbers: A, X, Y
@@ -1792,6 +1813,10 @@ _goto:  lda cb_sl
         sta ed_prompt
         lda #0
         sta PR_LEN
+        lda gap_hi              ; the find position: the cursor's byte
+        sta PR_POS
+        lda gap_hi+1
+        sta PR_POS+1
         jsr _sel_redraw         ; the mark's inversion gone (the policy
         jsr _sel_snap           ;   cleared it), and nothing left for the
         jsr _pr_draw            ;   key's end to redraw over the field
@@ -1870,8 +1895,7 @@ _goto:  lda cb_sl
         tax
         jsr _to_line            ; the last line
         jsr _line_end
-        jsr visual_col
-        sta ed_cur_col
+        jsr _cap_col            ; a long last line: its '>'
         jmp _view_fix
 .endproc
 
@@ -2038,14 +2062,16 @@ _goto:  lda cb_sl
         .byte $07, $0F, $14, $0F, $3A    ; goto:
 .endproc
 
-; ── _search — A = 0: the first match of PR_TEXT at the cursor or after
-; it, 1: after it; wrapping from the text's end to its start, the gap
-; stepped over.  C=1 found, cb_s = the match.  Clobbers A, X, Y, cb_t,
-; ed_tmp.
+; ── _search — A = 0: the first match of PR_TEXT at the find position
+; (PR_POS) or after it, 1: after it; wrapping from the text's end to its
+; start, the gap stepped over.  Not from the cursor: a match in a long
+; line's hidden part leaves the capped cursor left of it, and RETURN
+; would find it again (editor.md § Find).  C=1 found, cb_s = the match.
+; Clobbers A, X, Y, cb_t, ed_tmp.
 .proc _search
-        ldx gap_hi
+        ldx PR_POS
         stx cb_s
-        ldx gap_hi+1
+        ldx PR_POS+1
         stx cb_s+1
         tax
         beq :+
@@ -2132,8 +2158,11 @@ _goto:  lda cb_sl
 .endproc
 
 ; ── _to_match — the cursor to cb_s, a byte of the text: the gap moved
-; there byte by byte, ed_cur_line counting the CRs crossed, then the
-; column.  Clobbers A, X, Y.
+; there byte by byte, ed_cur_line counting the CRs crossed; the match,
+; now at gap_hi, is the find position; then the column, capped (a
+; hidden match: the cursor on the '>', left of it — the bytes after the
+; gap keep their addresses, so PR_POS stays the match).  Clobbers A, X,
+; Y.
 .proc _to_match
         lda cb_s                ; after the gap, or before it?
         cmp gap_hi
@@ -2173,9 +2202,11 @@ _goto:  lda cb_sl
         dec ed_cur_line+1
 :       dec ed_cur_line
         jmp @left
-@col:   jsr visual_col
-        sta ed_cur_col
-        rts
+@col:   lda gap_hi              ; the find position: the match
+        sta PR_POS
+        lda gap_hi+1
+        sta PR_POS+1
+        jmp _cap_col
 .endproc
 .segment "CODE"
 
@@ -2284,16 +2315,9 @@ _goto:  lda cb_sl
         bne :+
         dec ed_cur_line+1
 :       dec ed_cur_line
-        jsr visual_col          ; the join point's column
-        pha
-
-        ; Restore the cursor to the join point.
-        jsr ed_home
-        pla                     ; at most the last column (a wider
-        cmp WIDTH               ;   previous line: editor.md § Long lines)
-        bcc :+
-        lda LAST_COL
-:       jsr advance_to_vcol
+        jsr _cap_col            ; the join point, at most the last column
+                                ;   (a wider previous line: editor.md
+                                ;   § Long lines, *The capped column*)
         ; Adjust the viewport if the cursor moved above it.  For
         ; a single DEL at col 0 this can only happen when the
         ; user was on the topmost visible line (ed_cur_line was

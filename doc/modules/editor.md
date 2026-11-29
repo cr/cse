@@ -211,8 +211,8 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the thirteen C= keys (`clip_keys`: B X C K J V F G U D T E Z) through a jump table (§ Clipboard and line moves, § Find and go-to, § Page, top and end) |
 | `ed_prompt_key` | A = the key | — | the open prompt's key (§ Find and go-to); it blips a refusal itself |
 | `_pr_draw` | — | — | the prompt field: the keyword and the text typed, status cols 1–17 |
-| `_search` | A = 0 from the cursor, 1 after it | C=1 found, `cb_s` = the match | the find's text, wrapping, the gap stepped over (`_next`, `_match`) |
-| `_to_match` | `cb_s` | — | the cursor there, `ed_cur_line` counting the CRs crossed, then `ed_cur_col` |
+| `_search` | A = 0 from the find position (`PR_POS`), 1 after it | C=1 found, `cb_s` = the match | the find's text, wrapping, the gap stepped over (`_next`, `_match`) |
+| `_to_match` | `cb_s` | — | the cursor there, `ed_cur_line` counting the CRs crossed, then `ed_cur_col` capped (§ Long lines, *The capped column*); `PR_POS` := `cb_s` |
 | `_mark_policy` / `_mark_clear` | A = the key (kept) / — | — | the mark kept (the first 10 of `ed_keys`) or cleared |
 | `_select` | — | `sel_lo`, `sel_hi` | the selected lines: the mark's to the cursor's, or the cursor's |
 | `_sel_row` | `rl_row`, `ed_tmp` = the row drawn | — | `ed_render_line`'s tail: the row inverted when its line is within `sel_lo` … `sel_hi` |
@@ -401,7 +401,7 @@ means: `io_blip`, nothing changes.
 | C=+U / MEGA+U ($B8) | Page up (§ Page, top and end).  Refused on line 1. | full redraw + status |
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | full redraw + status |
-| C=+E / MEGA+E ($B1) | End: the end of the last line. | full redraw + status |
+| C=+E / MEGA+E ($B1) | End: the end of the last line, at most col 39 (§ Long lines: on a long last line the cursor rests on its `>`). | full redraw + status |
 | C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit — the cursor where it was. | full redraw + status |
 | anything else | Ignored, no blip, nothing changes — the mark included (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
@@ -605,13 +605,23 @@ invariant — so no other code needs to check it:
 | RETURN mid-line | Smart indent (§ Tab character): `$0D` + `$A0`.  When the tab would make the new line wider than 39 — the rest moves right to the tab stop: a 39-column line split at col 1 would become 46 — the new line opens without its tab (`ed_cur_col` = 0); the rest then starts at col 0, no further right than it was. |
 | Smart colon | Removes one tab: the line only narrows. |
 | DEL inside a line | One byte goes: the line narrows or keeps its width (a tab after it absorbs the column). |
-| DEL at col 0 (join) | Always joins — no split, no blip (below); the joined line may be long.  The cursor goes to the join point, at most col 39. |
+| DEL at col 0 (join) | Always joins — no split, no blip (below); the joined line may be long.  The cursor goes to the join point, at most col 39 (the capped column, below). |
+| Find (a match) | The cursor goes to the match, at most col 39: a match in a long line's hidden part leaves the cursor on the line's `>` (col 39), which tells the user the match is there (§ Find and go-to). |
+| END (C=+E) | The last line's end, at most col 39: on a long last line, its `>`. |
 | Load from SEQ | Verbatim, no width check: a file's lines may be long (§ Warnings). |
 | `enter_editor` seed, `ed_new` | One tab (`TAB_WIDTH` columns) / an empty buffer. |
 | Cut, paste, swap | Whole lines move, each keeping its bytes and so its width; the cursor goes to col 0 (cut, paste) or keeps its column on its own line (swap). |
 | RIGHT | Refused when the step would end past col 39: the column after it is `ed_cur_col` + the width of the byte it crosses (a tab crosses up to `TAB_WIDTH` columns at once — from col 32 a tab would land on col 40, the next screen row). |
 | LEFT, HOME | Toward col 0 only. |
 | UP, DOWN | `advance_to_vcol(ed_cur_col)`: stops at the line's end or before a byte that would overshoot, so never past the column it left. |
+
+**The capped column.**  Find, END and the DEL join place the cursor
+at a byte of the text, not by a column; the column that byte has may
+be past 39 on a long line.  One rule places all three: when it is,
+the cursor goes to the line's start and then right to col 39
+(`advance_to_vcol(LAST_COL)`), so the gap and `ed_cur_col` stay in
+step and the cursor is on the `>`.
+
 | Entering after a mode change | A column past the last one puts the cursor at its line's start (§ On m65). |
 
 **Long lines.**  A line wider than 39 columns is rendered clipped: a
@@ -631,7 +641,7 @@ table with a case that fits and a case that would pass the cap, from
 a load, checked whole — the buffer, the cursor's line and column, the
 KERNAL cursor, `>` on exactly the long rows, a refusal's blip with the
 buffer and `ed_dirty` as before — on the c64; m65, whose caps are the
-same code with `LAST_COL` 79, runs three of its cases in 80 columns
+same code with `LAST_COL` 79, runs four of its cases in 80 columns
 and the 40-column long line.
 
 **Rationale — joins and loads keep long lines.**  A DEL join or a
@@ -757,17 +767,25 @@ is typed.  The prompt is a mode of `ed_handle_key`: `ed_prompt`
 (the usual policy); the cursor stays in the text throughout.
 
 **Find.**  The text typed is searched as typed, byte for byte (no
-case folding), from the cursor on, wrapping from the end of the text
-to its start; a match never spans a line (the text holds no CR).
+case folding), from the *find position* on, wrapping from the end of
+the text to its start; a match never spans a line (the text holds no
+CR).  The find position is the cursor's byte when the prompt opens
+and the current match after every move to one — not the cursor,
+which a match in a long line's hidden part leaves left of it, on the
+line's `>` (§ Long lines, *The capped column*): a search from the
+cursor would find that match again, and RETURN would never get past
+it.  It is an address after the gap, which the gap's moves to the
+left leave in place.  Two hidden matches on one line look alike — the
+cursor on the same `>` — and RETURN steps from the one to the other.
 Searching reads the gap buffer in place (the bytes after the gap,
 then those before it, stepping over the gap), without moving it.
 
 | Key | Effect |
 |-----|--------|
-| printable ($20–$7E, $C1–$DA) | Appended when the text has fewer than 12 characters.  The cursor stays when the longer text still matches at it, else goes to its next match.  Refused (the text unchanged) when there is none, or the text is full. |
+| printable ($20–$7E, $C1–$DA) | Appended when the text has fewer than 12 characters.  The cursor stays when the longer text still matches at the find position, else goes to its next match.  Refused (the text unchanged) when there is none, or the text is full. |
 | DEL | The last character dropped; the cursor stays (the shorter text matches there too).  Refused on an empty text. |
-| RETURN | The next match after the cursor; the cursor stays when the one at it is the only one.  With nothing typed: the find ends. |
-| a cursor key, HOME, RUN/STOP, ESC ($1B, the MEGA65's) | The find ends; the cursor stays at the match.  The key does nothing more. |
+| RETURN | The next match after the find position; the cursor stays when the current match is the only one.  With nothing typed: the find ends. |
+| a cursor key, HOME, RUN/STOP, ESC ($1B, the MEGA65's) | The find ends; the cursor stays at the match (on the `>` for a hidden one).  The key does nothing more. |
 | any other | Refused. |
 
 **Go to.**  Digits, at most 5; DEL drops the last (refused with none).
@@ -779,7 +797,8 @@ was.  Any other key is refused.
 A move by either (`_to_line`, then the match's column) is followed
 by `_view_fix` — the view moves as little as it can — and a full
 redraw.  The typed text, its length and the key being handled are
-`ED_PROMPT`'s 16 bytes (`PR_TEXT`, `PR_LEN`, `PR_KEY`),
+`ED_PROMPT`'s 16 bytes (`PR_TEXT`, `PR_LEN`, `PR_KEY`, `PR_POS`: the
+find position),
 which the cold code alone reads: on the C64 under the KERNAL
 ([memory_design.md § Banked layout](../memory_design.md#banked-layout-e000ffff));
 on m65 BSS.  RETURN parses the

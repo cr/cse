@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 TAB, HOME, INS, DEL, RETURN = 0xA0, 0x13, 0x94, 0x14, 0x0D
 UP, DOWN, RIGHT = 0x91, 0x11, 0x1D
+FIND, END = 0xBB, 0xB1                       # C=+F / C=+E (MEGA+F / MEGA+E)
 GT = 0x3E                                    # the overflow indicator '>'
 TAB_WIDTH = 8
 
@@ -57,6 +58,7 @@ def cases(cap):
     t, sp = bytes([TAB]), b" "
     X = lambda n: b"X" * n                   # noqa: E731
     long = b"Y" * (cap + 6)
+    hid = b"Y" * (cap + 3)                    # a long line's text up to a hidden column
     to_end = bytes([RIGHT]) * (cap + 1)      # RIGHT until refused (nav: its blips not counted)
     return [
         # printable, INS, TAB: measured after the insert
@@ -107,6 +109,18 @@ def cases(cap):
              0, cap, False, 0),
         # a long line cannot grow
         Case("a long line refuses a printable", long, b"", b"X", long, 0, 0, True, 0),
+        # find and END place the cursor at a byte: the capped column (a
+        # match in the hidden part rests on the '>'), and the find goes on
+        # from the match, not from the capped cursor (editor.md § Find); the
+        # fitting cases are editor_clip.py's ("find as typed", "end")
+        Case("find a hidden match rests on the '>'", hid + b"QYY", b"", bytes([FIND]) + b"Q",
+             hid + b"QYY", 0, cap, False, 0),
+        Case("RETURN steps past a hidden match", hid + b"QYQY\rQ", b"",
+             bytes([FIND]) + b"Q" + bytes([RETURN]) * 2, hid + b"QYQY\rQ", 1, 0, False, 0),
+        Case("RETURN on the one hidden match keeps it", hid + b"QYY", b"",
+             bytes([FIND]) + b"Q" + bytes([RETURN]), hid + b"QYY", 0, cap, False, 0),
+        Case("END on a long last line rests on the '>'", b"AB\r" + long, b"", bytes([END]),
+             b"AB\r" + long, 1, cap, False, 0),
     ]
 
 

@@ -2362,8 +2362,46 @@ to § Records.
   right (`IO_CY` is the KERNAL's `$D6`).  Own CDD cycle; Escape
   Analysis.
 
-- [ ] **Behavioural, severe — find (C=+F) and END (C=+E) put the
-  cursor past the line cap** (the Maintenance pass's edge probe,
+  **Plan (2026-11-29).**  The cause also covers the screen editor's
+  reset: `kernal_screen_reset`'s HOME HOME homes the KERNAL's cursor,
+  then `io_sync` pushes the stale `io_cy` out.  (1) Docs: repl.md and
+  main.md's hygiene step on m65 — before `kernal_screen_reset`, the
+  KERNAL's cursor read back with `PLOT` (C = 1) into `io_cx` /
+  `io_cy`; platform_layer.md § Terminal: the C64's cursor cells are
+  the KERNAL's, the m65's are read back at every return;
+  userland_contract.md § 6's caveat: a program that leaves a KERNAL
+  window reports its row inside it.  (2) Tests (red first):
+  test_m65_repl.py — after `x`, a program printing three lines: all
+  three on screen, `; rts` below, in 80 × 25, 40 × 25 and 80 × 50; a
+  `t` over one `CHROUT` off the bottom row.  (3) Code: `PLOT` with
+  C = 1, X → `io_cy`, Y → `io_cx`, in `hygiene_after_userland`'s m65
+  branch before `kernal_screen_reset`; ~10 B m65, C64 byte-identical.
+  The hardware walk checks it (PLOT's read form recorded only in the
+  emulators).
+
+- [x] **Behavioural, severe — find (C=+F) and END (C=+E) put the
+  cursor past the line cap** — **fixed 2026-11-29**: one helper,
+  `_cap_col` (the cursor's column, past `LAST_COL` the line's start and
+  `advance_to_vcol(LAST_COL)`), places find, END and the DEL join (its
+  own copy gone); a hidden match rests on the `>`.  The find position
+  `PR_POS` (2 B in `ED_PROMPT`'s spare bytes, no new BSS) — set at the
+  prompt's open and at every match — is where `_search` starts, so
+  RETURN steps past a hidden match.  Every other store to
+  `ed_cur_col` audited: left moves, narrowing edits or guarded steps.
+  **Measured:** 6510 20 192 → 20 213 B, 6502 19 919 → 19 940, m65
+  29 514 → 29 534 (+21 / +21 / +20; C64 resident +4, KCODE +17; the
+  runtime start stays `$8D00`; the 6510 is 11 B under its 79 blocks).
+  Tests: editor_cap.py — a hidden match on the `>`, RETURN stepping past
+  two hidden matches to the next line, RETURN on the one hidden match,
+  END on a long last line (m65: the first, at 79); test_editor.py — a
+  200-column last line, C=+E in main_loop, the user's `$0800–$08FF`
+  untouched while idle and after leaving.  Suite 1 521 in 58.4 s,
+  Tier X 41.  **Escape Analysis:** (1) captured by those cases, red
+  before; (2) the gate miss: editor.md's entry-point table lacked find
+  and END (Phase C added both after the table), so the matrix had no
+  row for them — the table is the matrix's index, a key that places
+  the cursor needs a row; (3) the step miss: Phase C's Step 1 added the
+  keys without walking § Long lines' table.  The original entry: (the Maintenance pass's edge probe,
   2026-11-29; reproduced live by the prober and the lead).  On a line
   wider than the screen (loaded), `_to_match`'s `@col` and
   `ed_clip_key`'s `@end` store `visual_col` in `ed_cur_col` unclamped
@@ -2376,6 +2414,33 @@ to § Records.
   § Long lines: no key puts the cursor past col 39 (`LAST_COL`), the
   hidden part cannot be reached; its entry-point table has no row for
   find or END.  Own CDD cycle; Escape Analysis.
+
+  **Plan (operator, 2026-11-29: "automatic cursor positioning maxes
+  out at the last visible column, leaving it on the marker of a very
+  long line so the user knows the match occurred in the invisible
+  part; ensure find doesn't loop because the cursor was placed left of
+  the actual match").**  (1) Docs: editor.md § Long lines gets rows for
+  find and END — the cursor at the match's column / the line's end, at
+  most `LAST_COL`, on the `>` of a long line when the match is hidden;
+  the DEL join named as the same rule.  editor.md § Find: the search
+  runs from the *find position* — the cursor's byte when the prompt
+  opens, the current match after each move — not from the cursor,
+  which a hidden match leaves left of it; two hidden matches on one
+  line look alike (the cursor on the same `>`).  (2) Tests (red
+  first): editor_cap.py rows for find and END, a fit and an over-cap
+  case each, checked whole; the C64 probe's case (a 200-column last
+  line, C=+E, the user's `$0810` untouched while idle and after
+  RUN/STOP+RESTORE); an m65 case in 80 columns; the find position: two
+  hidden matches and a third on a later line, three RETURNs visit the
+  second, then the later line; one hidden match, RETURN keeps it.  (3)
+  Code: one helper, the column from the gap capped (`visual_col`; past
+  `LAST_COL`, `ed_home` and `advance_to_vcol(LAST_COL)`), called by
+  find, END and the DEL join (its own copy goes); `find_pos` (2 B BSS)
+  set at the prompt's open and at each match, `_search` starting from
+  it.  Every store to `ed_cur_col` audited for a third site.  Cost:
+  C64 near 0 resident (the editor's find and END are cold code), m65
+  a few bytes.  Rider: editor_seq.py's model keeps the mark on a
+  refused key (§ Test gaps).
 
 ### Bugs — m65
 
@@ -2487,7 +2552,10 @@ to § Records.
 
 ### Test gaps
 
-- [ ] **The editor's sequence model clears the mark on a refused key**
+- [x] **The editor's sequence model clears the mark on a refused key**
+  — **fixed 2026-11-29**: `Model.key` restores the mark when the key
+  is refused; the hand-run search, seeds 0–11 at 40 lines × 200 steps,
+  passes.  The original entry:
   (the edge probe, 2026-11-29): `editor_seq.Model.key` drops the mark
   before it knows the key is refused, so seeds 3 and 11 of the wider
   hand-run search fail where the editor is right (editor.md: a refused

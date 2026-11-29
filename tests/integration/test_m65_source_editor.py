@@ -186,7 +186,8 @@ def test_workend_is_the_program_regions_end(s):
 CAP_CASES = [c for c in cases(79) if c.name in (
     "printable at the end, would pass",              # RIGHT stops at 79, the refusal there
     "TAB before text, would pass",                   # the tab stop's jump past 79
-    "DEL join under a long line")]                   # the cursor clamped at 79
+    "DEL join under a long line",                    # the cursor clamped at 79
+    "find a hidden match rests on the '>'")]         # the capped column at 79, bank 2
 
 
 @pytest.mark.parametrize("case", CAP_CASES, ids=[c.name for c in CAP_CASES])

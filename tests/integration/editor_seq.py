@@ -58,7 +58,16 @@ class Model:
         return b"\r".join(self.lines)
 
     def key(self, k, col):
-        """Apply key `k` (the cursor at `col`); True when it is refused."""
+        """Apply key `k` (the cursor at `col`); True when it is refused.
+        A refused key changes nothing, the mark included (editor.md
+        § Keystroke dispatch: the refused exit restores it)."""
+        mark = self.mark
+        refused = self._key(k, col)
+        if refused:
+            self.mark = mark
+        return refused
+
+    def _key(self, k, col):
         L = self.lines
         if k not in KEEP_MARK:
             self.mark = None

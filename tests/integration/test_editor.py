@@ -635,7 +635,7 @@ class TestDirtyMarker:
 
 
 # ── The line cap: editor.md § Long lines and the overflow indicator, its
-# contract matrix (editor_cap.py; m65 runs three of its cases).  Escape
+# contract matrix (editor_cap.py; m65 runs four of its cases).  Escape
 # Analysis 2026-11-21 (TODO § Records › Fixed bugs): the width was checked
 # before the insert, so a character before a tab pushed the line past 39. ─
 
@@ -707,6 +707,24 @@ class C64Ed(Ed):
 @pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
 def test_the_line_cap(cse_prg, case):
     C64Ed(cse_prg).check(case)
+
+
+def test_end_on_a_long_last_line_leaves_the_users_memory_alone(session):
+    """editor.md § Long lines: no key puts the cursor past col 39.  The
+    escape (the Maintenance pass, 2026-11-29): END stored a 200-column
+    line's end as the column, and the idle cursor's reverse bit landed at
+    row 21 + 200 — the user's byte at $0810 — through main_loop."""
+    from test_kernel_transition import put_source
+    s, m = session, session.e.memory
+    for a in range(0x0800, 0x0900):
+        m[a] = 0x11                                     # a program's bytes
+    put_source(s, b"".join(b"L%02d\r" % k for k in range(30)) + b"Y" * 200)
+    s.keys(b"\x03")                                    # STOP: the editor
+    s.keys(bytes([0xB1]))                              # C=+E: the end
+    assert s.v("ed_cur_col") == 39
+    assert [a for a in range(0x0800, 0x0900) if m[a] != 0x11] == []
+    s.keys(b"\x03")                                    # and out
+    assert [a for a in range(0x0800, 0x0900) if m[a] != 0x11] == []
 
 
 # ── The clipboard and the line moves: editor.md § Clipboard and line
