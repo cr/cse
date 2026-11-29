@@ -2165,8 +2165,9 @@ review (§ Phase V); on 2026-11-29 the hardware round's fixes (the y/n
   the four-wide mnemonic column, the redraw, editor-refusal, `;!stk` and
   micro-race fixes (§ Bugs), H17, the help popup's colours, and H18,
   every theme in the boot stub (default CONCRETE).
-PRGs 6510 20 192 B, 6502 19 919 B, m65 29 569 B (budgets 79 / 78 /
-116 blocks since the code review's close, 2026-11-29); workspace
+PRGs 6510 20 222 B, 6502 19 947 B, m65 29 611 B (budgets 79 / 78 /
+116 blocks since the code review's close, 2026-11-29; the 6510 is 2 B
+under its 79 after the pre-release fixes); workspace
 34 048 B on both C64 builds (the runtime floor `$8D00`).  Done
 2026-11-29: Code review 2 (§ Code review 2, −155 / −160 / −578 B).
 Open: A3 (further landings, a routine at a
