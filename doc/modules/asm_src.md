@@ -105,7 +105,7 @@ scanner helpers `expr_skip_ws`, `expr_adv`, `expr_add_y`,
 `sym_stamp`), gap_buffer (`define_ws_syms`, `ed_read_line`,
 `ed_read_rewind`, `clip_base`), log (`log_open`, `log_close`, `seg_line`,
 `puts_imm`; on m65 also `info_bank`), mem (`kernal_bank_out`,
-`kernal_bank_in`; on m65 `far_write_ok`, the emit gate), cse_io (`io_is_blank`, `pet_to_scr`, `io_puts`,
+`kernal_bank_in`), cse_io (`io_is_blank`, `pet_to_scr`, `io_puts`,
 `io_putc`, `io_putdec`, `io_puthex4`, `io_clear_eol`, `io_utoa`,
 `dec_buf`), screen
 (`newline`), strings (`str_tag_org`, `str_range`, `str_cpu_err`,
