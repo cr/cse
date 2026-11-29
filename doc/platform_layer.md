@@ -139,7 +139,7 @@ lacks is absent there, so a stray use fails to assemble.
 | The workspace's upper bound (`b`, the step gate, the assembler's emit gate: `WORKSTART` ≤ address < the bound) | `buf_base`: the source text's base, dynamic ([gap_buffer.md](modules/gap_buffer.md)) | `HIMEM` (`$C000`): fixed and page-aligned, so a high-byte compare; the source text is not in bank 0 |
 | User ZP | [§ Base page](#base-page) | [§ Base page](#base-page) |
 | `STACK_TOP` | [§ Stack](#stack) | [§ Stack](#stack) |
-| Screen geometry | `SCREEN $0400`, `COLOR_RAM $D800`, `SCREEN_WIDTH 40`, `SCREEN_HEIGHT 25` and the sizes derived from them (the editor's 22 rows, its status columns, the 1000-, 920-, 880- and 80-byte copies) | run-time state: `io_geometry` reads it from `SCRORG` and `$D060–$D063` after every mode change ([§ Display](#display), *The geometry*) |
+| Screen geometry | `SCREEN $0400`, `COLOR_RAM $D800`, `SCREEN_WIDTH 40`, `SCREEN_HEIGHT 25` and the sizes derived from them (the editor's 22 rows, its status columns, the 1000-, 920-, 880- and 80-byte copies) | run-time state: `io_geometry` reads it from `SCRORG` and `$D062` (the screen's bank) after every mode change ([§ Display](#display), *The geometry*) |
 | VIC | `$D011`, `$D015`, `$D016`, `$D018`, `$D019`, `$D01A`, `$D020`, `$D021`; the VIC bank in `$DD00` (bits 1–0) | VIC-IV: the register set the KERNAL leaves for each text mode, recorded per mode and ROM (`m65_editor.json`), which `vic_reset` writes back ([§ Display](#display)); `$D020` / `$D021` as on c64 |
 | SID | `$D400`, `$D401`, `$D404`, `$D40B`, `$D412`, `$D418` | the same |
 | BASIC format | `SYS` token `$9E`, `REM` token `$8F` | the same in BASIC 65 |
@@ -172,7 +172,7 @@ N/Z (on m65 they follow `A`).
 
 | Platform | `KCALL entry` | `KJMP entry` |
 |---|---|---|
-| c64 | `jsr entry` | `jmp entry` (cse_io.s's `io_sync`; disk.s's `_open_lfn` (`OPEN`), `_close2` and `floppy_read_status` (`CLOSE`)) |
+| c64 | `jsr entry` | `jmp entry` (disk.s's `_open_lfn` (`OPEN`), `_close2` and `floppy_read_status` (`CLOSE`)) |
 | m65 | `jsr kc_<entry>`, the entry's thunk | `jmp kc_<entry>` |
 
 On m65 the jump table needs `B = 0` (book I-3) and CSE runs with its
@@ -660,15 +660,15 @@ for the inline sites in other modules two `platform.inc` cells
 
 | Name | c64 | m65 |
 |---|---|---|
-| `io_init` | `$CC ← 1` (the KERNAL's blink off) | nothing: the KERNAL keeps its blink off for code started by `SYS` (book I-21); CSE draws its own cursor |
-| `io_sync` | `KJMP PLOT` with C = 0 | the same; `PLOT` is relative to the editor's window, which CSE keeps at the full screen (`kernal_screen_reset`) |
+| `io_init` | `$CC ← 1` (the KERNAL's blink off) | `io_geometry` (it falls into it); the KERNAL keeps its blink off for code started by `SYS` (book I-21); CSE draws its own cursor |
+| `io_sync` | `KCALL PLOT` with C = 0, the KERNAL banked in around it (`$01` saved and restored) | `KJMP PLOT` with C = 0; `PLOT` is relative to the editor's window, which CSE keeps at the full screen (`kernal_screen_reset`) |
 | `io_getc` / `io_kbhit` | `GETIN`; `$C6` | `KCALL GETIN` — its three sources: a function-key macro, the KERNAL buffer `ADDKEY` feeds, the hardware typing queue (book I-30s, F-3); `io_kbhit` through a one-key lookahead that `GETIN` fills (no KERNAL means peeks), which `io_getc` takes first |
 | `IO_CX`, `IO_CY` (the cursor cells; main, repl, editor, log, disk, screen, cse_io) | `$D3`, `$D6` | CSE's own two cells in its base page — no KERNAL cell is read or written on m65 (book 14-13); `io_sync` tells the KERNAL |
 | `IO_STOP_DOWN` (main_loop's STOP-held test) | `lda $91` · `cmp #$7F` | `KCALL SCANSTOPKEY` · `cmp #$7F`: A = `$7F` while STOP is held, `$FF` otherwise (recorded), no side effects |
 | `IO_KBHIT` (main_loop's inline peek, help.s's `help_wait`; A ≠ 0 and Z clear when a key waits) | `lda $C6` | `jsr io_kbhit` (the lookahead; Z from A) |
 | `STOP_KEY_UP` (`cse_nmi_handler`'s STOP test; C = 1 while RUN/STOP is up; clobbers A, X; the I/O visible) | CIA1's matrix read directly (column 7 on `$DC00`, row 7 = bit 7 of `$DC01`), port A put back — not the IRQ's `$91`, stale under a program that runs with interrupts off | — : the resident stub reads the key through `KCALL_B0 SCANSTOPKEY` ([main.md § NMI dispatch](modules/main.md#nmi-dispatch)) |
 | `IO_KBD_FLUSH` (repl's drains) | `sta $C6` (A = 0) | `GETIN` until it answers 0 (recorded: empty answers A = 0, C = 0), the lookahead emptied |
-| `scr_lo` / `scr_hi`, the width | RODATA tables of `SCREEN` + 40·row; `COLS = 40` | run-time tables and width from `SCRORG` after `HOME HOME`: A / Z the top-left address, X + 1 columns, Y + 1 rows (recorded: X / Y are the window's right column and bottom row, not the book's width and height); the bank from `$D062` (80 × 50: 4) |
+| `scr_lo` / `scr_hi`, the width | RODATA tables of `SCREEN` + 40·row; `WIDTH` = `#SCREEN_WIDTH` (40) | run-time tables and width from `SCRORG` after `HOME HOME`: A / Z the top-left address, X + 1 columns, Y + 1 rows (recorded: X / Y are the window's right column and bottom row, not the book's width and height); the bank from `$D062` (80 × 50: 4) |
 | `io_blip` | SID voice 1 | the same |
 | The MEGA65's keys (TAB, HELP, F9–F14, ALT / MEGA / CTRL combinations) | — | the PETSCII the hardware typing queue presents (`$D619`) and `GETIN` passes on unchanged with the macros off (recorded: `tests/fixtures/m65_keys.json`, from xemu's tables): TAB `$09`, passed on as is, HELP `$84` (it opens the help popup, [help.md](modules/help.md)), ESC `$1B` (it arms the mode switch, `ESC 4` / `5` / `8`), F9 / F11 / F13 `$10 $16 $19`, F10 / F12 / F14 (shifted) `$15 $17 $1A` — the codes of CTRL + P, V, Y, U, W, Z, so `GETIN` cannot tell them apart; the ALT combinations have no PETSCII.  `$D60A`'s modifier bits: SHIFT left / right 0 / 1, CTRL 2, MEGA 3, ALT 4, NO SCROLL 5, CAPS LOCK 6 (book F-3).  With the macros on (the run premise) `GETIN` expands a function key into its BASIC macro |
 
@@ -680,7 +680,7 @@ cse_io.s's geometry, and two macros.
 | Name | c64 | m65 |
 |---|---|---|
 | `vic_reset` | VIC-II registers to CSE's text mode, VIC bank 0 (`$DD00` bits 1–0 = %11) | the current mode's VIC-IV register set, as the KERNAL leaves it after `ESC 4` / `5` / `8` (recorded per ROM: a RODATA table per mode; 80 × 50's `$D05B` the hardware's `$00`, which xemu does not record, screen.md § vic_reset), HOTREG (`$D05D`) first, then the hot registers, then the derived ones, the character pointer `$D068–$D06A` (not left to the re-derivation, which takes the VIC bank from `$DD00`) and `$D070` = `$FF` (CSE's text in palette bank 3) among them; sprites off; then `$0E` through `BSOUT`, because `$D018`'s hot write reset the character pointer to the upper-case set.  The screen's content kept — a program's `BSOUT` output stays visible, as on c64.  `$D01A` the table's recorded `$E1` (the KERNAL's raster IRQ enabled, as it leaves it), not 0 |
-| `restore_colors` | border, background, `CHRCOLOR`, a 1 K fill of `$D800–$DBFF` | border and background as on c64; the text colour as a colour code through `BSOUT`; `io_colour` = `theme_fg`; the colour RAM of the current mode — width × height bytes from the colour-RAM offset the VIC-IV names — filled by one DMA job (`colour_fill`) |
+| `restore_colors` | border, background, `CHRCOLOR`, a 1 K fill of `$D800–$DBFF` | border and background as on c64; the text colour as a colour code through `BSOUT`; `io_colour` = `theme_fg`; `hl_pal` from the theme; the colour RAM of the current mode — width × height bytes from offset 0 (`$FF80000`, every mode's) — filled by one DMA job (`colour_fill`) |
 | `kernal_screen_reset` | the KERNAL's screen-editor cells re-seeded, `$C6` = 0 | `ESC O`, `HOME HOME`, `IO_KBD_FLUSH` (A1; below) — then the caller's `io_sync`, on both |
 | `reset_screen` | colours, clear, home | the same: the screen's width × height bytes in the mode's bank filled by one DMA job, then home |
 | `scroll_up`, `newline`, `cursor_show` / `hide` | through `scr_lo`/`scr_hi` | the same, through far pointers with the screen's bank; `scroll_up` moves the rows with one DMA copy and one fill, and the colour RAM's rows the same way |

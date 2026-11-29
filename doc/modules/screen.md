@@ -39,7 +39,8 @@ fault recovery also drops colours set with the REPL's `C` command
 back to the build default (m65: the boot stub's, when it ran).
 
 ### restore_colors
-**In:** none (reads `theme_border`, `theme_bg`, `theme_fg`)
+**In:** none (reads `theme_border`, `theme_bg`, `theme_fg`; m65 also
+`hl_user`)
 **Out:** VIC border ($D020) and background ($D021) set; the KERNAL
 text colour `$0286` (the colour CHROUT writes) = `theme_fg`; all 1024
 bytes of colour RAM from $D800 filled with `theme_fg`.  m65: border
@@ -165,9 +166,10 @@ CHROUT.
 Test:
 [tests/integration/test_screen.py](../../tests/integration/test_screen.py)
 `TestKernalScreenReset`, against the real C64 KERNAL ROM: the reset
-state, and `test_then_plot_lands_on_the_row` — PLOT recovered from both
-corruptions (a logical-line one, which put PLOT(10,5) on row 9 col 45,
-and a page one, a flat `$80` fill).
+state, and `test_then_plot_lands_on_the_row` — PLOT recovered from one
+poison carrying both corruptions: every other row a continuation
+(alone, it puts PLOT(10,5) on row 9 col 45) and every row's page lost
+(as a flat `$80` fill does: `$0490`).
 
 ### vic_reset
 **In:** none
@@ -221,7 +223,8 @@ only handles the mode registers.
 ### The highlighting palette (m65)
 
 `hl_pal` (BSS, 10 bytes, exported) holds one colour per highlighting
-class, recomputed by `restore_colors` whenever the theme is applied
+class, recomputed by `theme_apply` (`restore_colors`' first half)
+whenever the theme is applied
 (cold start, `C`, the warm starts, the return from a program), from the
 current `theme_bg` and `theme_fg` — nothing is kept per named theme, so
 a `C` colour gets the same rules.  Seven classes have an accent, two a
@@ -247,8 +250,9 @@ MEGA65 default palette's RGB (four bits a channel), the squared
 distance between the two colours is more than 25.  On CONCRETE, the
 m65's default (a dark grey background), every accent is taken.  The
 accents give way on: a cyan background (mnemonics), light blue and
-light grey (labels, symbols), yellow and orange (numbers; BRUCELEE and
-ORANGE among the named themes), light red (error lines).  The rule is
+light grey (labels, symbols), yellow and orange (numbers and warning
+lines; BRUCELEE and ORANGE among the named themes), light red (error
+lines).  The rule is
 applied ahead of time, per background colour:
 `hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
 bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
@@ -307,7 +311,7 @@ a test uses ([testing.md § Test-only surface](../testing.md#test-only-surface))
 **Out:** `IO_CX` = 0, `IO_CY` incremented.  At the last row
 (`LAST_ROW`, c64 24) it scrolls up 1 and stays on that row instead.
 Calls `io_sync` (its tail is `cursor_row`).
-**Clobbers:** what `scroll_up` clobbers
+**Clobbers:** what `scroll_up` and `cursor_row` clobber
 
 ### cursor_row
 **In:** A = a row
@@ -320,7 +324,7 @@ The tail of `newline` and `reset_screen`, exported for main.s's
 ### cursor_show / cursor_hide
 **In:** none (uses `IO_CY`, `IO_CX`)
 **Out:** screen byte at cursor XOR'd with $80 (toggles reverse)
-**Clobbers:** A, X, Y, `_io_scr` (m65: also Z)
+**Clobbers:** A, X, Y, `_io_scr` (m65: also Z, `_io_col`)
 
 `cursor_hide` is aliased to `cursor_show` — same toggle operation.
 Callers: `main_loop` (around each key read) and the REPL's
@@ -385,8 +389,9 @@ page and the palette's background bit) and
 
 **RODATA (3 bytes; 179 on m65):** `theme_defaults` (3, the build's
 theme, `theme_init`'s source; m65 16, the twelve of § Theme System —
-exported, the loader patches them — and `sj_opt`'s four constant
-bytes), and on m65 `hl_colour` (10), `hl_reads` (20:
+exported, the loader patches them — and `sj_opt`'s four bytes: the
+three option codes and the source megabyte's slot, which `scr_dma`
+writes every job), and on m65 `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
@@ -397,12 +402,16 @@ for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset).
 **Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65
 also io_geometry, io_kbd_flush, `_io_row_x` — the DMA helpers take a
 row's address, bank and colour offset from it), zp (_io_scr; c64
-scr_src; m65 `_io_col`, `io_colour`), KERNAL (m65: `CHROUT` directly).
+scr_src; m65 `_io_col`, `io_colour`, `scr_width`), m65 the geometry in
+cse_io's BSS (`scr_height`, `scr_last_row`, `scr_size`, through
+platform.inc's operand defines), KERNAL (m65: `CHROUT` directly).
 
 ## Theme System
 
 Three BSS bytes control the color scheme: `theme_border`,
-`theme_bg`, `theme_fg`.  Values are C64 color indices 0–F.
+`theme_bg`, `theme_fg`.  Values are C64 color indices 0–F (m65: `C`
+takes border and background 0–255, the others 0–31; the palette rule
+is defined for backgrounds 0–15, § Bugs in TODO).
 
 **Build-time selection:** `make THEME=NAME` or `make THEME=BGF`
 (three hex nybbles: border, background, foreground).  The default is
@@ -423,9 +432,10 @@ m65 `C` takes up to twelve bytes: the three, then the nine highlight
 colours into `hl_user` (§ The highlighting palette).
 
 **The m65's default theme is the user's** (Phase H14).  The defaults
-are a RODATA table, `theme_defaults` (12 bytes: border, background,
+are a RODATA table, `theme_defaults` (16 bytes: border, background,
 foreground, then the nine highlight colours, `$FF` for "by the
-rules"); built from `THEME` with every highlight colour `$FF`.  The
+rules", then `sj_opt`'s four bytes; the loader patches the first
+twelve); built from `THEME` with every highlight colour `$FF`.  The
 loader overwrites it from the boot stub's POKEs when they are there
 ([loader.md § The m65 sequence](loader.md#design)): the D81's
 `autoboot.c65` writes the marker `$C5` to `0.1EF0` and the twelve

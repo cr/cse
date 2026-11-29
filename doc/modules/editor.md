@@ -166,7 +166,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_mark1` | 2 | the mark's line + 1; 0 = no mark (so the BSS-zero cold state has none); right after `ed_cur_line` |
 | `rl_row` | 1 | `ed_render_line`'s row (`_sel_row`) |
 | `sel_lo`, `sel_hi` | 2 + 2 | the selected lines (`_select`) |
-| `sel_l0`, `sel_m0` | 2 + 2 | `ed_cur_line` and `ed_mark1` when the key began (`_sel_redraw`), in their order |
+| `sel_l0`, `sel_m0` | 2 + 2 | `ed_cur_line` and `ed_mark1` when the key began (`_sel_redraw`), in their order; a refused or ignored key's exit restores `ed_mark1` from `sel_m0`, and `_view_fix` writes `$FF` to `sel_m0+1` to force the redraw |
 | `cb_line` | 2 | `_to_line`'s target; paste: the line count before |
 | `cb_sl`, `cb_col` | 2 + 1 | the cursor's place (`_here` / `_goto`) |
 | `cb_s` | 2 | a start in the text (`_sel_bytes`, the swaps) |
@@ -379,16 +379,16 @@ means: `io_blip`, nothing changes.
 
 | Key | Action | Redraw |
 |-----|--------|--------|
-| SHIFT+SPACE ($A0), the MEGA65's TAB ($09) | Tab: insert the key's own byte, `ed_cur_col` advances to the next `TAB_WIDTH` column.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
+| SHIFT+SPACE ($A0), the MEGA65's TAB ($09) | Tab: insert the key's own byte, `ed_cur_col` advances to the next `TAB_WIDTH` column.  Refused if the line would be wider than 39 columns after it (the width it would have, measured before the insert: `_ins_capped`, § Long lines), or the buffer is full. | cursor row + status |
 | LEFT | `gb_cursor_left`, `ed_cur_col` recomputed (`visual_col`; a tab is crossed in one step).  Refused at col 0 — LEFT does not wrap to the previous line. | status pos |
 | RIGHT | `gb_cursor_right`, `ed_cur_col` recomputed.  Refused at a CR (no wrap), at EOF, or when the step would put the cursor past col 39 (a tab is crossed in one step, so from col 32 a tab would land on col 40, the next screen row). | status pos |
 | UP | `ed_cursor_up`: home → left over the CR → home → `advance_to_vcol(old col)`.  Refused on line 1. | scroll down if above the viewport, else status pos |
 | DOWN | `ed_cursor_down`: to the line's end and right past the CR → `advance_to_vcol(old col)`.  Refused on the last line. | scroll up if below the viewport, else status pos |
 | HOME | `gb_home`: start of the current line, col 0 | status pos |
 | DEL | `gb_backspace` (a tab goes in one step).  At col 0 of a later line: join with the previous line, the cursor at the join point — at most col 39, when the previous line is wider (loaded) — and the viewport follows if the cursor leaves it.  At col 0 of line 1: refused. | cursor row to bottom + status |
-| INS | `gb_insert($20)` then `gb_cursor_left`: opens a space at the cursor, cursor stays.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full. | cursor row + status |
+| INS | `_ins_capped($20)` then `gb_cursor_left`: opens a space at the cursor, cursor stays.  Refused if the line would be wider than 39 columns after it (the width it would have, measured before the insert: `_ins_capped`, § Long lines), or the buffer is full. | cursor row + status |
 | RETURN | Smart indent (§ Tab character).  Refused if the buffer is full. | previous row to bottom; on the bottom row a scroll, then the two bottom rows (the split line's halves) + status |
-| printable ($20–$7E, $C1–$DA; in quote mode also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
+| printable ($20–$7E, $C1–$DA; in quote mode also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (the width it would have, measured before the insert: `_ins_capped`, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
 | C=+B / MEGA+B ($BF) | Set the mark on the cursor's line; on the marked line, clear it (§ Clipboard and line moves). | full redraw (the selection inverted) |
 | C=+X / MEGA+X ($BD) | Cut: the selected lines into the clipboard.  Refused when the clipboard would reach below the buffer's floor — the cursor and the mark as before. | full redraw + status |
 | C=+C / MEGA+C ($BC) | Copy: the selected lines into the clipboard.  Refused if they cannot get the space — the mark and the undo as before. | full redraw (the selection cleared) |

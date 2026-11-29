@@ -567,7 +567,7 @@ and the deepest case only: the commands measured above stay within
 the 64 bytes.
 
 **Runtime warning**: on every return from user code,
-`post_run_cleanup` checks `reg_sp`.  When `reg_sp < 64` the REPL
+`post_run_cleanup` checks `reg_sp`.  When the headroom is below 64 the REPL
 emits `;!stk N` (N = the headroom in decimal — the bytes left below
 the user's SP: `reg_sp` on c64; on m65 `reg_sp − $28`, the bytes above
 the KERNAL's page-1 cells of § 3, `STACK_FLOOR` in platform.inc, and

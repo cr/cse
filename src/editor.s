@@ -858,7 +858,8 @@ _line_back:                     ; ed_scr back to its line's start
 .endproc
 
 ; ── _copy_row — screen row X copied to ed_scr's row, the whole width
-; (m65: its colours too).  Clobbers A, Y, save_ptr.  X kept.
+; (m65: its colours too).  Clobbers A, Y, save_ptr (m65: also _io_scr,
+; _io_col and the DMA job: row_copy).  X kept.
 .proc _copy_row
 .ifdef PLATFORM_M65
         txa                     ; one DMA job for the row, one for its

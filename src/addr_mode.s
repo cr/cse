@@ -123,8 +123,8 @@ asm_skip_ws:
 ; ─── _au_ws_end / _au_is_end ─────────────────────────────────────────────────
 ; _au_is_end: is A (N/Z from it) an end of the expression — NUL, LF, CR,
 ; ';'?  C=1 yes, C=0 no.  A, X, Y kept.
-; '#' is NOT tested here; it is handled separately in _au_check_end and
-; at the start of mode_parse (where it is the IMM prefix).
+; '#' is NOT an end: it is the IMM prefix at the start of mode_parse
+; alone (assembler_syntax.md: ';' is the only comment marker).
 _au_next_end:
         iny
 _au_ws_end:
@@ -143,7 +143,7 @@ _au_is_end:
         rts
 
 ; ─── _au_check_end ───────────────────────────────────────────────────────────
-; Skip whitespace, then require end-of-expression (null, LF, CR, ';', '#').
+; Skip whitespace, then require end-of-expression (null, LF, CR, ';').
 ; Jumps to asm_syntax_error if any other (non-comment) character follows.
 ; Ends every successfully-parsed operand: X (the mode) kept.
 _au_rpar_end:

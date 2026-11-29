@@ -86,7 +86,8 @@ sets one); `reg_sp` = SP + 8 = the user's SP
 before the interrupt; c64: `zp_exchange` — `userland_zp_buf` = the
 user's ZP, live ZP = the kernel's, as the resume's exchange left it in
 the buffer (`$00 = $2F`, `$01 = $36`).  The stack is only read.
-**Clobbers:** A, X, Y
+**Clobbers:** A, X, Y (m65: and what `SYSFLAGS` clobbers, through
+`bank_state_swap`)
 
 Masking P's B bit (the NMI's) and the BRK `brk_pc − 2` are the
 calling handler's job, because they differ by source
@@ -159,7 +160,7 @@ background (CSE's theme) and `$D070` = `$FF` (every return's
 `vic_reset`) — what `RUN` would leave.
 **Clobbers:** A, X, Y (and what the KERNAL's `SYSFLAGS` call clobbers)
 
-Callers: `dbg_init` (falls into it), `run_user` (`MODE_JUMP`), on m65 `take_break`'s session end (through `seed_bank_state`), and
+Callers: `dbg_init` (falls into it), `run_user` (`MODE_JUMP`), on m65 `main.s::take_break_off` (the `;!stk 0` / `;!map` session end, through `seed_bank_state`), and
 `repl.s::cmd_step` for a cold preview (exported).
 
 ### restore_userland_state
@@ -212,9 +213,9 @@ The resume door: `MODE_RESUME` (`c`, `t`, `o` in a session whose
 sentinel is already on the user stack) and the handler's step chain.
 A resume pushes no sentinel — the one from the session's fresh start
 is still in place; pushing another would creep the stack by 2 bytes
-per resume.  SP := `reg_sp` is a no-op on the `main_loop` path (the
-handler left SP there) and a correction on the chain path (SP was
-BRK-frame deep) or after `r s:XX`.
+per resume.  SP := `reg_sp` drops the `main_loop` iteration's return
+address on the `run_line` path (SP is 2 below `reg_sp` there) and
+corrects the chain path (SP was BRK-frame deep) or after `r s:XX`.
 
 Both doors put the ZP swap and `patch_all` inside the primitive, so
 every kernel → userland transition is the mirror image of the
@@ -243,8 +244,8 @@ program — the 6510, the 45GS02 — for the disassembler, and restored).
 second stop for a branch under STEP_INTO; 0 = none (both 0 for BRK).
 **Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`; on the 6510
 and m65 builds also what `dasm_insn` clobbers (the `_dasm_*` ZP,
-`_dasm_in`, `dasm_buf`); on m65 also Z (`FAR_LDA`) and `lens_ptr`
-(`peek_user`)
+`_dasm_in`, `dasm_buf`); on m65 also Z (`FAR_LDA`), `lens_ptr` and
+`rp_tmp` (`peek_user` → `peek_far`)
 
 The table is § Next-PC.  It reads the instruction and its vectors
 at user addresses: `rp_ptr` and `rp_ptr2` are set with `FAR_USER`
@@ -288,7 +289,8 @@ the pointer as it was.  The lens kind is not consulted: a flat address
 never passes through `swap_image`.
 **Clobbers:** A, Y.
 
-The copies are this module's (`um_d030` in CSE's base page): the
+The copies are this module's BSS (`um_vic`, `um_vec`, `um_kmap`) and
+zp.s's `um_d030` in CSE's base page: the
 REPL's CPU lens ([repl.md § Banks](repl.md#banks-m65), *The swapped
 cells*) and `peek_user` read and write through it, so a break's
 `m` shows the value the program had and an edit there is the value
@@ -332,7 +334,7 @@ Callers: as `step_next_pc`.
 `zp_exchange` has made the zero page the user's);
 `dbg_reason`'s values are § `dbg_reason` enum.  `step_bp` (slots 8–9)
 is breakpoints.s's; `reg_*` are asm_line.s's; `userland_zp_buf` is
-mem.s's.
+mem.s's (c64; on m65 zp.s's base-page cells `$06–$07`).
 
 **Depends on:** asm_line (`reg_a`, `reg_x`, `reg_y`, `reg_sp`,
 `reg_p`; `reg_z`, `reg_b` on m65), mem (c64: `zp_exchange`,
@@ -381,7 +383,7 @@ bcs @resumable       ; DBG_BRK or DBG_NMI
 | `a`, after an error-free assembly | `DBG_NONE` |
 
 Every consumer — the break panel, the command gates,
-`hygiene_after_userland`, `main_loop_top` — reads `dbg_reason` alone;
+`hygiene_after_userland` — reads `dbg_reason` alone;
 no consumer re-classifies a break from `brk_pc` or from opcodes
 (`brk_skip_user`'s opcode peek only decides whether to skip a user
 BRK).

@@ -2,7 +2,7 @@
 ; Owner: doc/modules/main.md
 ;
 ; Included by every module that writes or tests `state` (main.s,
-; editor.s, repl.s) or `run_user_pending` (main.s, repl.s).  ca65
+; editor.s, repl.s) or `run_user_pending` (main.s, debugger.s, repl.s).  ca65
 ; equates do not cross .import, so the values live here once instead
 ; of in each module.  See doc/modules/main.md § Interface.
 

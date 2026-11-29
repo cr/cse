@@ -309,8 +309,8 @@ For colours of your own, find them with `C` in CSE, quit (`Q`), then
 POKEs to the bytes `C` showed, and `DSAVE "@AUTOBOOT.C65"`.  For
 another named theme, change line 40's GOSUB to that theme's line
 number.  Keep line 30, the marker: without it CSE starts in its
-built-in colours (CONCRETE), as it does when you `RUN "CSE"` by
-hand.
+built-in colours (CONCRETE), as `RUN "CSE"` by hand does on a
+machine the boot stub has not run on since power-on.
 
 <table>
 <tr>
@@ -559,10 +559,11 @@ unsaved edits.  Any key other than `y` cancels.
 machine into BASIC 65, as at power-on: your program in bank 0
 survives, the source text does not.
 
-Colour values are hex digits `0`–`f`, the sixteen colours of the C64
-on every platform, written together: `C 6` sets the text colour;
-`C 06` background and text; `C 0e6` border, background and text.
-`C` alone shows the current three (`; color: fc1`).
+On the C64, colour values are hex digits `0`–`f`, written together:
+`C 6` sets the text colour; `C 06` background and text; `C 0e6`
+border, background and text.  `C` alone shows the current three
+(`; color: fc1`).  On the MEGA65 `C` takes up to twelve bytes
+([§ Themes](#themes)).
 
 **Recovering the display.**  If your program has trashed the
 screen, press SHIFT+CLR/HOME at the REPL prompt to redraw the CSE
@@ -709,8 +710,8 @@ that is the current screen mode (switch modes at the REPL prompt).
 The command key is C= on the C64 and MEGA on the MEGA65 — the same
 key in the same place.
 
-**Smart indent.**  New lines start with a tab.  Typing `:` slides
-the current line to column 0 — labels are recognised by the colon
+**Smart indent.**  New lines start with a tab.  Typing `:` removes
+the line's leading tab, so a label moves to the left edge — labels are recognised by the colon
 and move to the left edge automatically.  A colon after a `;` (in a
 comment) leaves the line where it is.  RETURN after a colon also
 strips the gutter from the label line.
@@ -1019,7 +1020,7 @@ whole map, your source text and CSE included.
     ; zp   0002-007f   126b free
     ; low  02a7-02ff    89b free
     ; low  0334-03ff   204b free
-    ; work 0800-8bff 33792b free
+    ; work 0800-8cff 34048b free
 
 | Region | Address | Use |
 |--------|---------|-----|
@@ -1204,7 +1205,9 @@ MEGA65 ROM 920413+ (Hyppo 1.2+)` and stops.  The disk image holds
 the release's PRG, `cse-m65.prg`, as `cse`, and a small BASIC
 program, `autoboot.c65`, which a MEGA65 boots at reset: it POKEs
 CSE's colours and runs `cse`.  `RUN "CSE"` starts CSE in its built-in
-colours.
+colours on a machine the boot stub has not run on since power-on;
+after it has, the colours it left at `$1ef0` stay, and CSE starts in
+them again.
 
 - **Your colours, by default.**  `C` shows and sets all twelve of
   CSE's colours, and `autoboot.c65` makes them the ones CSE starts

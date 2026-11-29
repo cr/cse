@@ -116,7 +116,7 @@ screen and colour RAM pointers), help_text (`help_text`,
   commands too, not options.  Where the description begins, and which
   lines are headers, are the generator's markers in the text (§ The
   text); the text keeps the alternatives two blanks apart (`esc
-  4/5/8` and `mega+b/x/c/v` are one token each, the operators two
+  4/5/8` and `mega+b/x/c/v` are one token each, the operators four
   lines of their own).
 
 ### Keys
@@ -129,7 +129,7 @@ screen and colour RAM pointers), help_text (`help_text`,
 | any other | Ignored |
 
 The window opens at the first line every time.  When the text fits
-the scroll keys only blip; the 70 lines of the current text scroll in
+the scroll keys only blip; the 72 lines of the current text scroll in
 every mode (80 × 50 shows 48).
 
 ### Saving the screen
@@ -153,13 +153,13 @@ and the saved copy forgotten.
 one window line per text line, at most 37 characters, in four
 sections, each under a header that ends in a colon (`repl:`, `keys:`,
 `directives:`, `expressions:` — the colon marks it as a header to the
-eye; it is coloured as a first token) — the REPL commands (every command of
+eye; its name is in the numbers' amber, § The window) — the REPL commands (every command of
 [repl.md § Commands](repl.md#commands--memory), with its parameters),
 the keys (RUN/STOP, ESC 4 / 5 / 8, SHIFT+CLR, HELP, the editor's
 MEGA keys, F1–F3), the directives (every one of
 [assembler_syntax.md § Summary](../assembler_syntax.md#summary), with
 its arguments), the expression syntax (number formats, flat
-addresses, operators, `*`, labels), separated by blank lines — 70
+addresses, operators, `*`, labels), separated by blank lines — 72
 lines.  The commands' and the
 directives' lines start with the command or the directive in an
 18-column command column, the description after it: the description

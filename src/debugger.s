@@ -292,7 +292,8 @@ vic_sel:                        ; the display's selection, um_vic's order
 ;   * c64: live ZP ⇄ userland_zp_buf (zp_exchange): the user's ZP into
 ;     the buffer, the kernel's live again (zone is now kernel-usable).
 ;
-; Clobbers: A, X, Y.  Stack contents preserved (caller may still need
+; Clobbers: A, X, Y (m65: and what SYSFLAGS clobbers, bank_state_swap).
+; Stack contents preserved (caller may still need
 ; to reference them via tsx; save_userland_state only reads).
 ;
 ; The frame offsets derive from FRAME_DEPTH (platform_layer.md
@@ -425,11 +426,10 @@ bank_state_swap:
 ;   * c64: live ZP ⇄ userland_zp_buf (zp_exchange): the kernel's ZP
 ;     into the buffer until the next save_userland_state, the user's
 ;     live.
-;   * Switch SP to user's reg_sp.  This is a no-op on the normal
-;     main_loop path (SP already equals reg_sp by invariant —
-;     handler_finalize longjmps SP to reg_sp before jumping to
-;     main_loop_top, and main_loop's stack use is balanced).  It
-;     fires as a correction on:
+;   * Switch SP to user's reg_sp.  On the main_loop path it drops
+;     main_loop_top's `jsr main_loop` return address (SP is 2 below
+;     reg_sp there: handler_finalize longjmps SP to reg_sp before
+;     main_loop_top).  It also corrects:
 ;       (a) the step-chain path (SP was BRK-frame-deep);
 ;       (b) after the user edited reg_sp via `r sp:XX`.
 ;   * Push RTI frame (P, PChi, PClo).
@@ -877,7 +877,7 @@ brk_stub:
 ; A := the byte at CPU address rp_ptr as user code sees it: $00-$7F
 ; come from the user's ZP image (userland_zp_buf — the live ZP is the
 ; kernel's while CSE runs), everything else is read live.  Clobbers: Y
-; (m65: X too).
+; (m65: X, Z, lens_ptr and rp_tmp too: far_user, peek_far).
 ;
 ; m65: the image is the CPU port's two bytes (platform_layer.md
 ; § Base page), tested on the CPU address; every other byte is

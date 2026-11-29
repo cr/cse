@@ -76,7 +76,7 @@ esc_armed:      .res 1          ; the REPL's last key was ESC: a 4, 5 or 8
         .exportzp rp_ptr, rp_ptr2, rp_tmp, rp_tmp2
         FAR_PTR rp_ptr          ; scratch pointer (repl, debugger, breakpoints, log, main; help on m65)
         FAR_PTR rp_ptr2         ; scratch pointer (repl.s)
-rp_tmp:         .res 1          ; scratch byte (repl.s)
+rp_tmp:         .res 1          ; scratch byte (repl.s, log.s; m65 peek_far)
 rp_tmp2:        .res 1          ; scratch byte (repl.s)
 
 ; ── asm_line.s: error recovery ────────────────────────────────────────── $08

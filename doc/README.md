@@ -917,7 +917,8 @@ should have scheduled the round earlier.  (4) *The step miss*: which
 Method step should have asked — the Step 1 cost line, a port's
 *structural review pending*.  It ends in a catalog entry or an
 amendment, recorded in the [CDD Log](#cdd-log).  First instance: the
-v1.1 code review ([CDD Log](cdd_log.md), 2026-11-26).
+v1.1 code review of 2026-11-26; second: Code review 2 (2026-11-29),
+both in the [CDD Log](cdd_log.md).
 
 **Process:**
 

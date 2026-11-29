@@ -282,7 +282,7 @@ growing into the vectors fails the link (test_makefile_guards.py checks
 KHIGH ends at or below the vectors and starts above the KBSS blocks,
 in `c64_cse.cfg.in`).  The 6510's KDATA is 681 B and the 6502's
 400 B (`make size` lists them), so KCODE has 3 518 / 3 799 B; it holds
-2 973 B, 545 / 826 B free.
+2 983 B, 535 / 816 B free.
 
 **Cold code (KCODE).**  Code that runs seldom and calls no KERNAL
 routine — nor anything that does — lives in the RAM under the KERNAL,
@@ -414,7 +414,9 @@ The contract is **64 bytes** of headroom below the user's SP
 ([userland_contract.md § Kernel stack
 budget](userland_contract.md#kernel-stack-budget), which also gives
 the measured depths).  On every return from user code
-`post_run_cleanup` warns `;!stk N` when `reg_sp` is below 64.
+`post_run_cleanup` warns `;!stk N` when the headroom below the user's
+SP is below 64 (`reg_sp`; on m65 `reg_sp − $28`, above the KERNAL's
+page-1 cells).
 
 ### Cost
 
@@ -422,8 +424,8 @@ Stack handling per user-entry:  ~20 cycles (push sentinel, push RTI frame, RTI)
 Stack handling per user-exit:   ~20 cycles (BRK hardware + KERNAL push + handler entry)
 
 No copy of the stack page, no bank toggles around a stack swap.  On
-c64 the cost of a transition is the ZP swap: two 128-byte copies of
-$00–$7F (about 3.6k cycles); on m65 it is two `MAP` switches and a
+c64 the cost of a transition is the ZP swap: one 128-byte exchange of
+$00–$7F with `userland_zp_buf` (`zp_exchange`, about 2.9k cycles); on m65 it is two `MAP` switches and a
 `B` switch — no swap ([platform_layer.md § Base page](platform_layer.md#base-page)) —
 and, at every break, the resident stub's VIC-IV knock and
 `hyppo_get_mapping` (a Hypervisor trap,

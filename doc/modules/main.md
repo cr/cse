@@ -7,7 +7,7 @@
 | File | Role |
 |------|------|
 | [`src/main.s`](../../src/main.s) | implementation (6502 assembly) |
-| [`src/run_state.inc`](../../src/run_state.inc) | the run states (`ST_STOP`, `ST_REPL`, `ST_EDIT`) and `run_user_pending`'s modes (`MODE_NONE`, `MODE_JUMP`, `MODE_RESUME`), the one definition, included by main.s, editor.s and repl.s |
+| [`src/run_state.inc`](../../src/run_state.inc) | the run states (`ST_STOP`, `ST_REPL`, `ST_EDIT`) and `run_user_pending`'s modes (`MODE_NONE`, `MODE_JUMP`, `MODE_RESUME`), the one definition, included by main.s, debugger.s, editor.s and repl.s |
 
 **Test coverage** — skip-reason pattern A (out-of-tier) per
 [testing.md § Principles](../testing.md#principles), item 9.  No dedicated test file
@@ -130,10 +130,12 @@ m65 tail, `bank_state_swap` (the vectors, the KERNAL's map record,
 base page 0 untouched (no swap).  The userland path first
 tests the stack's page in the handler itself (`tsy`: a `jsr` onto a
 stack outside page 1 would write where the CSE map puts CSE's own
-code), then enters `take_break` (both handlers), which sets `E`
-(`see`: CSE runs on the 8-bit stack whatever the program left): a
-break with `SPH` ≠ `$01` cannot be read (the frame is not in page 1 —
-with `E` set too: the 8-bit stack's page is `SPH`, recorded), so it ends the session — SP back to `STACK_TOP` in
+code), then, with `SPH` = `$01`, enters `take_break` (both handlers),
+which sets `E` (`see`: CSE runs on the 8-bit stack whatever the
+program left); a break with `SPH` ≠ `$01` cannot be read (the frame is
+not in page 1 — with `E` set too: the 8-bit stack's page is `SPH`,
+recorded), so the handler branches to `take_break_off`, which ends the
+session — `see`, SP back to `STACK_TOP` in
 page 1, `seed_bank_state` (its `bank_state_swap`, then the premise's seed), `end_debug_body`, `stop_cooldown` armed,
 `hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;
 then the capture: block 6's mask bit still set in `um_map + 2` (the
@@ -284,7 +286,7 @@ a step disabled enabled again).  Editor state and the breakpoint
 table are kept.
 **Clobbers:** A, X, Y, `rp_ptr`; on m65 also Z (`unpatch_all`'s far accesses).
 
-Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`, and on m65 `take_break`'s session end (`;!stk 0`, `;!map`).
+Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`, and on m65 `take_break_off` (`;!stk 0`, `;!map`).
 
 ### refresh_body
 **In:** none
@@ -312,7 +314,7 @@ go-to prompt does not outlive the editor's view —
 ([disk.md](disk.md#disk_abort)): an interrupted `l`, `s` or `$` leaves
 no channel or file open.
 **Clobbers:** A, X, Y.
-Order: `state`, `$01`, `kernal_out`, `ed_prompt`, `fk_chain` (m65:
+Order: `state`, `$01`, `kernal_out`, `run_user_pending`, `ed_prompt`, `fk_chain` (m65:
 `esc_armed`, `expr_reset`, `io_cse_keys`), `asm_abort`, `disk_abort`,
 `reset_screen`, the prompt row.
 
@@ -344,7 +346,7 @@ again (a redraw is not a break; `r` shows where the program stopped).
 
 Reached from `_main`, `handler_finalize`, `cse_recover`,
 `cse_end_debug`, (falling through) `cse_refresh` and on m65
-`take_break`'s session end.
+`take_break_off`.
 
 **State** — **BSS (1 byte; none on m65):** the m65 build has no
 `_irq_saved_a`; its `vec_buf` is zp.s's (main.s keeps no mutable byte in
@@ -594,6 +596,7 @@ that returns):
 | `cse_refresh` | `reg_sp` (`STACK_TOP` without a session) |
 | `cse_recover` | `STACK_TOP` |
 | `cse_end_debug` | `STACK_TOP` |
+| `take_break_off` (m65: a break that ends the session) | `STACK_TOP` |
 
 The kernel runs on the user's stack page below `reg_sp`, so the
 user's frames — the `brk_stub` sentinel among them — survive a break

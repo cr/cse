@@ -9,7 +9,7 @@
 | [`src/zp.s`](../../src/zp.s) | implementation — single source of truth for all ZP allocations |
 
 No test file of its own: the layout is checked at link time (the
-`__ZP_LAST__` asserts in main.s and mem.s), by `dev/audit_doc.py`'s
+`__ZP_LAST__` assert in main.s), by `dev/audit_doc.py`'s
 numerical audit against the map and by `test_platform_audit.py`'s
 base-page guard.
 
@@ -30,7 +30,7 @@ every module that `.importzp`s at least one of the block's variables
 
 | Range | Section | Variables | Used by |
 |-------|---------|-----------|---------|
-| $02–$07 | runtime scratch | `rp_ptr` (2), `rp_ptr2` (2), `rp_tmp` (1), `rp_tmp2` (1) | `rp_ptr`: repl, main, debugger, breakpoints, log, help (m65); `rp_ptr2`: repl, debugger, log, asm_src; `rp_tmp`: repl, log; `rp_tmp2`: repl |
+| $02–$07 | runtime scratch | `rp_ptr` (2), `rp_ptr2` (2), `rp_tmp` (1), `rp_tmp2` (1) | `rp_ptr`: repl, main, debugger, breakpoints, log, help (m65); `rp_ptr2`: repl, debugger, log, asm_src; `rp_tmp`: repl, log, debugger (m65, `peek_far`); `rp_tmp2`: repl |
 | $08 | asm_line error recovery | `_asm_saved_sp` (1) (m65: zp.s's BSS) | written by asm_line (`asm_line` entry), read by asm_err (`asm_error` longjmp) |
 | $09–$20 | assembler I/O | `asm_pc` (2), `asm_out` (2), `asm_cpu` (1), `asm_len` (1), main's `warm_guard` (1, $0F), `asm_prof` (1), `asm_pidx` (1), `asm_base` (1), main's `stop_cooldown` (1, $13), `asm_mode` (1), `asm_tmp` (1), `asm_tmp2` (1), `sym_name` (2), `sym_val` (2; m65 4), `sym_wide` (1), `expr_ptr` (2), `expr_val` (2; m65 4), `expr_wide` (1) | asm_line, asm_src, addr_mode, opcode_lookup, expr, symtab, gap_buffer, dasm (`asm_cpu`), debugger (`asm_cpu`), main (`warm_guard`, `stop_cooldown`), repl (also `stop_cooldown`) |
 | $21–$22 | — | unallocated (2) — `_as_ptr` until `.res` / `.align` counted in `asm_tmp` / `asm_tmp2` | — |
@@ -45,7 +45,7 @@ every module that `.importzp`s at least one of the block's variables
 | $36 | main | `run_user_pending` (1) — `MODE_*` (`run_state.inc`, [main.md § Owned files](main.md#owned-files); m65: zp.s's BSS) | main, repl |
 | $37–$3E | symtab | `_st_hash` (1), `_st_idx` (1), `_st_ptr` (2), `_st_nptr` (2), `_st_heap` (2) | symtab |
 | $3F–$40 | — | unallocated (2) | — |
-| $41–$48 | dasm | `_dasm_ptr` (2), $43 unallocated (1), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1), `_dasm_mode` (1) | dasm; `_dasm_ptr` also repl |
+| $41–$48 | dasm | `_dasm_ptr` (2), $43 unallocated (1), `_dasm_mne` (2), `_dasm_wptr` (1), `_dasm_midx` (1), `_dasm_mode` (1) | dasm; `_dasm_ptr` and `_dasm_mode` also repl |
 | $49–$56 | editor / gap buffer | `gap_lo` (2), `gap_hi` (2), `buf_base` (2), `ed_top_ptr` (2), `read_ptr` (2), `ed_tmp` (2), `ed_scr` (2) | editor, gap_buffer |
 | $57 | editor | `ed_cur_col` (1) — the cursor's visual column, read and written on every editor key (26 sites, so ZP on c64); m65 editor.s's BSS | editor |
 | $58–$5D | **cross-module flags** | `state` (1), `warm_cont` (1), `kernal_out` (1), `ed_dirty` (1), `dbg_reason` (1), `cur_device` (1); `in_userland` is BSS on c64 | see [Cross-module flags](#cross-module-flags) |

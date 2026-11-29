@@ -121,7 +121,7 @@ compared before each store).  On c64 CSE's ZP is full (`__ZP_LAST__`
 reads (`far_user`) or writes (`far_user_w`) that address — for an I/O
 page byte 1 rewritten to the register window's offset (`$3x`);
 `lens_kind` (BSS) = `LENS_RAM` 0, `LENS_MAPPED` 1, `LENS_ROM` 2,
-`LENS_IO` 3 for the address's 4 K page (the constants platform.inc's, which debugger.md's `swap_image` reads too; [platform_layer.md § Far
+`LENS_IO` 3 for the address's 4 K page (the constants platform.inc's, which the REPL's map row reads too; [platform_layer.md § Far
 memory](../platform_layer.md#far-memory)).
 **Clobbers:** nothing — A, X, Y and P preserved.
 
@@ -235,6 +235,9 @@ and masks, one `EOM`), every register, P and SP the user's.
 exit ([debugger.md](debugger.md)).
 **Clobbers:** — (the BRK's own frame).
 
+**BSS (128 bytes; 7 on m65):** `userland_zp_buf` (c64), `far_user`'s seven
+(m65), in the table below.
+
 **State:**
 
 | Variable | Size | Segment | Purpose |
@@ -245,7 +248,7 @@ exit ([debugger.md](debugger.md)).
 | `um_map` | 6 | CSE's base page, `$00–$05` (m65) | the user's `MAP` setting as `hyppo_get_mapping` writes it — the trap writes at a page start, so these are the page's first six bytes |
 | `userland_zp_buf` (m65) | 2 | CSE's base page (m65) | the user's CPU port, `$00` and `$01`: the stub writes it under the user map, where only bank 0 is visible |
 | `um_d030` | 1 | CSE's base page (m65) | the user's `$D030` |
-| `lens_kind`, `fu_w`, `fu_page`, `fu_hi`, `fu_lo`, `fu_mb`, `fu_cfg` | 7 (m65) | BSS | `far_user`'s: the translation's kind (`LENS_RAM` / `LENS_IO` / …, read by `swap_image`), the write lens, and the half, page and port it decoded (§ far_user) |
+| `lens_kind`, `fu_w`, `fu_page`, `fu_hi`, `fu_lo`, `fu_mb`, `fu_cfg` | 7 (m65) | BSS | `far_user`'s: the translation's kind (`LENS_RAM` / `LENS_IO` / …, read by the REPL, `repl.s`'s map row), the write lens, and the half, page and port it decoded (§ far_user) |
 
 On m65 `userland_zp_buf` is the
 captured CPU port (§ Design, *ZP swap on m65*).

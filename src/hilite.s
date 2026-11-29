@@ -50,8 +50,8 @@ hl_lim: .res 1                  ; the column the lex stops at
 
 ; ── hl_row — the colours of row X from column Y on, by the grammar
 ; (hilite.md), to column A (the text's end; WIDTH for the whole row);
-; from A to the row's end the default colour.  Clobbers A, Y, _io_scr,
-; _io_col.  X kept.
+; from A to the row's end the default colour.  Clobbers A, Y, Z, _io_scr,
+; _io_col, hilite's BSS.  X kept.
 hl_row:
         sta hl_lim
         stx hl_x

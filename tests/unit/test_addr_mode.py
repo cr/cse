@@ -103,7 +103,7 @@ ERROR_CASES = [
     "$42,Z",       # unknown register
     "$GG",         # bad hex digit
     "// comment",  # // is no comment (assembler_syntax.md): no operand
-    # `;` is the only comment marker (addr_mode.md § Operands): `#` is
+    # `;` is the only comment marker (assembler_syntax.md; addr_mode.md § Design): `#` is
     # the IMM prefix and nothing else
     "#",           # IMM without a value
     "#$10 #c",     # after a complete operand

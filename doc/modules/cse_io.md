@@ -28,7 +28,8 @@ run-time geometry (`WIDTH`, `LAST_COL`, `HEIGHT`, `LAST_ROW`):
 `io_putc` clamps at the current last column, `io_clear_eol` clears to
 it.  Every routine that reads or writes through a far pointer
 (`FAR_STA` / `FAR_LDA`: the output routines, `io_puts`) also clobbers
-Z.
+Z, and every one that sets the row through `_io_scr_setup` (the output
+routines) also `_io_col`.
 
 ### io_geometry (m65)
 **In:** none.  **Out:** `HOME HOME` sent (the full screen is the
@@ -102,11 +103,11 @@ Allocated in zp.s ([zp.md](zp.md)).
 | Name | Size | Purpose | Consumers |
 |------|------|---------|-----------|
 | `dec_buf` | 6 | `io_utoa` output: 5 PETSCII digits + NUL at [5] | **Exported** — `io_putdec` / `io_putdec_pd` print from it; asm_src.s reads it directly after `io_utoa` (the `.bas` SYS line). |
-| `scr_height`, `scr_last_row`, `scr_ed_rows`, `scr_ed_last`, `scr_bank` | 1 each | m65 only: the geometry ([§ io_geometry](#io_geometry-m65)) | **Exported** — screen.s, help.s, repl.s, the platform.inc macros. |
+| `scr_height`, `scr_last_row`, `scr_ed_rows`, `scr_ed_last`, `scr_bank` | 1 each | m65 only: the geometry ([§ io_geometry](#io_geometry-m65)) | **Exported** — screen.s, help.s, main.s and repl.s by name; every module through platform.inc's operand defines (`HEIGHT`, `LAST_ROW`, `ED_ROWS`, `ED_LAST`). |
 | `scr_size` | 2 | m65 only: width × height | **Exported** — as above. |
 | `scr_lo`, `scr_hi` | 50 each | m65 only: the row tables, filled by `io_geometry` (RODATA on c64, below) | **Exported** — as on c64. |
 
-Total 6 bytes; on m65 113.
+**BSS (6 bytes; 113 on m65):** the table above.
 
 ### KERNAL Locations Used
 
@@ -123,7 +124,7 @@ Total 6 bytes; on m65 113.
 
 | Name | Size | Contents | Consumers |
 |------|------|---------|-----------|
-| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, main.s, repl.s and (m65) help.s. |
+| `scr_lo[25]` | 25 | c64: low bytes of $0400 + row×40 for rows 0–24 (m65: BSS, above) | **Exported** — imported by screen.s, editor.s, main.s and repl.s. |
 | `scr_hi[25]` | 25 | High bytes of same | **Exported** — same importers as `scr_lo`. |
 | `dec_pow_lo[5]` | 5 | Powers of 10, high to low: <10000, <1000, <100, <10, <1 (the index is `dec_buf`'s digit position) | **Exported**, no importer; only `io_utoa` uses them. |
 | `dec_pow_hi[5]` | 5 | Powers of 10: >10000, >1000, >100, >10, >1 | **Exported** — as `dec_pow_lo`. |
@@ -362,13 +363,14 @@ re-initialises it.
 
 **In:** `CUR_ROW` ($D6)
 **Out:** `_io_scr` / `_io_scr+1` = `scr_lo[CUR_ROW] | (scr_hi[CUR_ROW] << 8)`
-**Clobbers:** A, X.  Preserves Y.
+**Clobbers:** A, X (m65: also `_io_col`).  Preserves Y.
 
 Populates the `_io_scr` ZP pointer with the screen-RAM address of
 the current row.  The leading underscore marks it as a shared
 internal helper rather than a user-facing API entry point — it is
-exported because screen.s (`cursor_show`) and log.s
-(`info_line_tail`'s highlight) use it instead of duplicating the
+exported because screen.s (`cursor_show`), log.s
+(`info_line_tail`'s highlight) and main.s (`main_loop`'s DEL / INS)
+use it instead of duplicating the
 two-byte load.  The io_putc / io_puthex* /
 io_clear_eol family calls it before every write.
 
@@ -383,7 +385,7 @@ Call `io_sync` after changing CUR_ROW to update line pointers.
 **Depends on:** KERNAL (GETIN $FFE4, PLOT $FFF0; on m65 also CHROUT,
 SCRORG, SYSFLAGS), zp (`_io_tmp`, `_io_scr`; on m65 also the cursor
 and geometry cells `io_cx`, `io_cy` (`IO_CX` / `IO_CY`), `scr_width`,
-`scr_last_col`, `io_key`)
+`scr_last_col`, `io_key`, `_io_col`, `io_colour`)
 
 ## Design
 

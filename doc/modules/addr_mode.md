@@ -179,7 +179,7 @@ caller (asm_line) before the call:
 | anything else (`#`, `(`, digit, `$`, `*`, …) | normal parse | normal parse |
 
 "Exactly `A` followed by end-of-expr" means: optional leading
-whitespace, `A`, then whitespace, `#`, or an end-of-expression mark —
+whitespace, `A`, then whitespace or an end-of-expression mark —
 NUL, CR, LF, `;` (the same set `_au_is_end` tests).  The test is
 relative to wherever the operand starts, not to offset 0 of the
 argument string.
@@ -239,8 +239,9 @@ use (`;?N: bad insn` otherwise).
   `$hex`, `%binary`, decimal, characters (`"c"`), labels, `*`
   (m65 also `H.AAAA`), and operators.
 - Whitespace: space ($20) and the tabs $A0 and $09 (`io_is_blank`).
-- End-of-expression (`_au_is_end`): NUL, CR ($0D), LF ($0A), `;`;
-  after an operand also `#` (`_au_check_end`).  A, X, Y kept.
+- End-of-expression (`_au_is_end`): NUL, CR ($0D), LF ($0A), `;`; the
+  same set after an operand (`_au_check_end`), where a `#` is
+  `;?syntax`.  A, X, Y kept.
 - On syntax error: `jmp asm_syntax_error` (in asm_err.s) — writes
   `asm_err_code=0`.  `asm_syntax_error` is the same entry as
   `asm_error` on every build.

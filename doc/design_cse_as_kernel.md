@@ -54,8 +54,8 @@ the user left free below its SP.
 ## 3. User entry and exit
 
 **Cold init enters the REPL directly.**  After `setup_interrupts`
-and the rest of the one-time setup, cold init draws the splash,
-records the kernel's SP and jumps to `main_loop_top` — the same
+and the rest of the one-time setup, cold init draws the splash and
+jumps to `main_loop_top` with SP = `STACK_TOP` — the same
 point every warm start and every break ends at.
 
 **Commands that run user code** (`j`, `g`, `c`, `t`, `o`) do not

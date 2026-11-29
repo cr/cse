@@ -515,8 +515,9 @@ ca65 assembles it with `-t c64`, as the C64 builds: the target
 selects ca65's string translation to PETSCII, which MEGA65 mode
 shares, and cse sets its CPU with `.setcpu` in every module.
 
-**Modules.**  The C64 builds' modules, plus three of its own: `help.s`
-and `help_text.s` (the HELP popup, [help.md](modules/help.md)) and
+**Modules.**  The C64 builds' modules, plus four of its own: `help.s`
+and `help_text.s` (the HELP popup, [help.md](modules/help.md)),
+`hilite.s` (the syntax highlighting, [hilite.md](modules/hilite.md)) and
 `kc_thunks.s` (the KERNAL-call thunks,
 [platform_layer.md § KERNAL calls](platform_layer.md#kernal-calls)).
 
@@ -594,11 +595,10 @@ uncompressed.
   boots from the default disk at reset, and the PRG as `cse` — the
   stub first, so `LOAD "*"` (and xmega65's `-autoload`) take it too.  The stub
   is BASIC 65: `dev/m65_autoboot.py` writes
-  `build/release/m65/autoboot.bas` for the build's `THEME` and
-  `petcat -w65` tokenises it, from `STUB_THEME` (CONCRETE, the PRG's
-  own default; a name of
-  the map or a code, as `THEME`) and the Makefile's `_THEME_MAP` (every
-  named theme).  Its lines: the quit check, the marker POKE, `gosub
+  `build/release/m65/autoboot.bas` from `STUB_THEME` (CONCRETE, the
+  PRG's own default; a name of the map or a code, as `THEME`) and the
+  Makefile's `_THEME_MAP` (every named theme), and `petcat -w65`
+  tokenises it.  Its lines: the quit check, the marker POKE, `gosub
   1000`, `RUN "cse"`; at line 1000 the `default` subroutine — the
   stub's theme, one POKE a line with a REM naming the colour, the place
   to edit one's own; from line 1200 one short subroutine per named
@@ -753,7 +753,8 @@ blocks:
   KCODE (it still loads from the PRG), so the workspace has a gate of
   its own: `RUNTIME_FLOOR` holds each C64 build's runtime start
   (`RUNTIME_START`, the `BORDER` run address in its release map — the runtime's first segment) at or
-  above a floor, `$8C00` on both C64 builds.  It is a ratchet too: a
+  above a floor, `$8D00` on both C64 builds (since Code review 2,
+  d673728).  It is a ratchet too: a
   won page raises the floor at the round's close, as *Shrink*;
   lowering it is a decision of its own, in a commit of its own, as a
   budget raise is.

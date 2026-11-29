@@ -19,8 +19,9 @@
 ;     megabyte, saved_byte, flags].  flags bit 0 = enabled, bit 7 =
 ;     patched (set by patch_all, cleared by unpatch_all).
 ;   * `dbg_bp_hit`: slot number of the last breakpoint that fired
-;     ($FF when none).  Written by the BRK/NMI handlers and
-;     end_debug_body in main.s, and by dbg_bp_del / dbg_bp_clear
+;     ($FF when none).  Written by save_userland_state ($FF, every
+;     break), the BRK handler and end_debug_body in main.s, and by
+;     dbg_bp_del / dbg_bp_clear
 ;     here; read by repl.s (break panel, `t`/`o`, `c`).  Lives here
 ;     because its semantics index into bp_table.
 ;   * `bp_init`: zeros the table and sets dbg_bp_hit = $FF (dbg_bp_clear

@@ -26,9 +26,9 @@ BLOCK = 256
 
 # build → (release PRG, budget in whole 256-byte blocks)
 BUDGET = {
-    "c64-6502":   (ROOT / "build/release/6502/cse-6502.prg", 78),   # ≤ 20 224 B
-    "c64-6510":   (ROOT / "build/release/6510/cse.prg",      79),   # ≤ 20 480 B
-    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  116),   # ≤ 30 208 B (2026-11-29: the editor's refusals)
+    "c64-6502":   (ROOT / "build/release/6502/cse-6502.prg", 78),   # ≤ 19 968 B
+    "c64-6510":   (ROOT / "build/release/6510/cse.prg",      79),   # ≤ 20 224 B
+    "m65-45gs02": (ROOT / "build/release/m65/cse-m65.prg",  116),   # ≤ 29 696 B (2026-11-29: Code review 2)
 }
 
 
@@ -52,8 +52,8 @@ def test_release_prg_within_budget(release_built, build):
 
 # build → (release map, runtime-start floor).  build_system.md § Size
 # gate, *Runtime floor*: the PRG size does not see code that moves into
-# KCODE, so each C64 build's runtime start (CODE's run address, page-
-# aligned by compute_layout.py) is held at or above its floor — the
+# KCODE, so each C64 build's runtime start (BORDER's run address, the
+# runtime's first segment, page-aligned by compute_layout.py) is held at or above its floor — the
 # workspace is $0800 up to it.  A ratchet: a won page raises the floor
 # at a round's close; lowering it is a commit of its own.
 RUNTIME_FLOOR = {

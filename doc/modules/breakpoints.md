@@ -79,9 +79,10 @@ calls `dbg_bp_set` (on m65 only user memory, which starts at
 
 `dbg_bp_hit` (1 byte) names the user slot (0–7) of the breakpoint the
 last break stopped at, `$FF` for none.  Writers: `bp_init`,
-`dbg_bp_del` (of that slot), `dbg_bp_clear`, and in `main.s` the BRK
-handler (the slot `dbg_bp_find` matched, else `$FF`), the NMI handler
-and `end_debug_body` (`$FF`).  Readers (`repl.s`): the break panel
+`dbg_bp_del` (of that slot), `dbg_bp_clear`,
+`debugger.s::save_userland_state` (`$FF`, every break), and in
+`main.s` the BRK handler (the slot `dbg_bp_find` matched, `$FF` on a
+miss) and `end_debug_body` (`$FF`).  Readers (`repl.s`): the break panel
 (`; brk N at $PC`), `t`/`o` (disable that slot for the step), `c`
 (delete that slot before resuming).
 

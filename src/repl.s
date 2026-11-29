@@ -552,7 +552,7 @@ lens_stage:
 
 ; lens_peek — zp_peek in CPU space: A = the byte the program's CPU
 ; reads at rp_addr + Y (16-bit, wrapping; the user-ZP image at $00/$01).
-; Preserves Y.  Clobbers X.
+; Preserves Y.  Clobbers X (and Z, rp_tmp: peek_far).
 lens_peek:
         jsr lens_at_y           ; C=1: X = the port image's index
         bcc @far
@@ -5868,8 +5868,8 @@ step_cleanup:
 
 ; ═══════════════════════════════════════════════════════════
 ; post_run_cleanup — called from main_loop_top after a userland
-; break has longjmped back (dbg_reason != 0, step_state != 0, or
-; run_user_pending != 0).
+; break has longjmped back, when run_user_pending != 0 (a redraw
+; shows the prompt alone: main.md § main_loop_top).
 ;
 ; Note: KERNAL/VIC hygiene (`hygiene_after_userland`) runs
 ; unconditionally in `handler_finalize` on EVERY return from
@@ -5886,8 +5886,8 @@ step_cleanup:
 ; ═══════════════════════════════════════════════════════════
 ; User-side stack headroom contract (userland_contract.md § 4) — its
 ; one definition; post_run_cleanup is its only reader.  Measured: the
-; break and the commands typed at it take 36 B on c64, 32 B on m65
-; (TestKernelStackBudget); the rest is the margin for deeper
+; break and the commands typed at it take 38 B on c64, 34 B on m65
+; (TestKernelStackBudget; test_m65_repl.py); the rest is the margin for deeper
 ; expressions.  Exported for the test harness's label lookup.
         .export kernel_stack_budget
 kernel_stack_budget = 64

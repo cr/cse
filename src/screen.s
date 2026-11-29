@@ -48,7 +48,7 @@ SCR_H     = SCREEN_HEIGHT
 ; ── Theme (BSS — defaults applied by theme_init at startup) ─
 ; Build-time selection: -DTHEME_BOR=x -DTHEME_BG=x -DTHEME_FG=x
 ; where x is a C64 color index 0-F.  The Makefile always passes them
-; (default THEME=CLOUDY, fc1); the fallback below (RADIOACTIVITY,
+; (default THEME=CLOUDY, fc1; m65 CONCRETE, fbf); the fallback below (RADIOACTIVITY,
 ; cb5) applies only to a build without the flags.
 ;
 ; BSS (not RODATA) because the `C BFS` REPL command rewrites
@@ -97,14 +97,15 @@ hl_pal:   .res 10               ; a colour per highlighting class (§ The
 ; the highlighting palette (screen.md § The highlighting palette): per
 ; class its accent (colours 16-31 as bold + (the colour - 16); never 0),
 ; and the backgrounds it is taken on, a bit each: the RGB rule applied
-; ahead of time (test_m65_display.py derives both).  0: the foreground.
+; ahead of time (test_m65_theme.py checks them against the generator's
+; colours()).  0: the foreground.
 HL_CLASSES = 10
 HL_BOLD    = $40
 hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 0, 14
            .byte 10, HL_BOLD | 2, 0
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
-                                ;   comments 12, symbols 14 (light blue);
-                                ;   the log's ;? 10, ;! 18, ; 12 (log.md)
+                                ;   comments 0 (a grey chosen at run time), symbols 14 (light
+                                ;   blue); the log's ;? 10, ;! 18, ; the grey (log.md)
 hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $00, $FF, $FF, $7F, $00   ; bg 0-7
            .byte $00, $3F, $FF, $FE, $FF, $00, $3F, $FB, $FE, $00   ; bg 8-15
 ; the comments' and info lines' grey (classes 5, 9): a foreground at
@@ -367,7 +368,7 @@ _scr_dst:
 ; § Screen save); screen_stash / screen_unstash the same to / from the
 ; directory buffer: the screen at DIR_BUF (2.D000), the colour at
 ; HELP_COLOUR (2.E000) (the help popup's, help.md § Saving the screen).
-; Clobbers A, X, Y.
+; Clobbers A, X, Y, sj_tmp, _io_scr, _io_col.
         .assert <REPL_SCREEN = 0 && <DIR_BUF = 0, error, "_scr_buf: page-aligned buffers"
         .assert <HELP_COLOUR = 0 && <REPL_COLOUR = 0, error, "_col_buf: page-aligned buffers"
 ; The four entries share their loads: C = 1 from the screen (a save),
@@ -417,7 +418,8 @@ _scr_copy:
 
 ; ── strip_copy — the saved REPL rows X and X + 1 (REPL_SCREEN and
 ; REPL_COLOUR) to the screen's last two rows, with their colours: one
-; DMA job each (m65: the editor's context strip).  Clobbers A, X, Y.
+; DMA job each (m65: the editor's context strip).  Clobbers A, X, Y,
+; _io_scr, _io_col.
 strip_copy:
         jsr _io_row_x           ; _io_col = the row's offset: its place
         lda _io_col             ;   in a save
@@ -444,7 +446,8 @@ strip_copy:
 
 ; ── row_copy — screen row X to the row whose screen address is A/Y
 ; (lo/hi), the width, with its colours: one DMA job each (m65: the
-; editor's row scrolls, hilite.md).  Clobbers A, X, Y.
+; editor's row scrolls, hilite.md).  Clobbers A, X, Y, _io_scr,
+; _io_col.
 row_copy:
         sta sj_dst
         sty sj_dst+1
@@ -666,7 +669,7 @@ screen_mode_set:
 ;                              (single-physical-line logical).
 ;   $D8        INSRT   ← 0     no insert-mode pending.
 ;   $CE        GDBLN   ← 0     no char-under-cursor cached.
-;   $D9..$F1   LDTB1   ← $80   line-link table: every row is the
+;   $D9..$F1   LDTB1   ← $80 | scr_hi[r]   line-link table: every row is the
 ;             (25 B)           start of its own logical line
 ;                              (matches the just-cleared screen).
 ;
@@ -725,8 +728,9 @@ screen_mode_set:
 
 ; ═════════════════════════════════════════════════════════
 ; scroll_up — scroll screen RAM up one row, the last row cleared
-; Color RAM is static (initialized once, never scrolled).  The
-; cursor cells are newline's (its one caller) to set.
+; Color RAM: c64 static (restore_colors fills it once, nothing scrolls
+; it); m65 scrolled with the screen.  The cursor cells are newline's
+; (its one caller) to set.
 ; ═════════════════════════════════════════════════════════
 .proc scroll_up
 .ifdef PLATFORM_M65
@@ -817,4 +821,5 @@ cursor_row:
 ; cursor_hide is identical
 cursor_hide = cursor_show
 
-; Color RAM is static: restore_colors fills it, nothing scrolls it.
+; Color RAM: c64 static (restore_colors fills it, nothing scrolls it);
+; m65 scroll_up moves it with the rows.

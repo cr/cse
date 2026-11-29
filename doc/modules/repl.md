@@ -8,7 +8,9 @@ dispatches to the command's handler.  It also owns the break panel
 that follows a run of user code and the cleanup that runs after it.
 Hex parsing helpers (`_hex_val`, `is_hex_at_ptr1` — C=0 a digit —,
 `hex2_at_ptr1` / `pair_at_ptr1` for a byte pair, `parse_hex2_ptr1` /
-`parse_hex4_ptr1`, `_hex_val_to_char`) are local to repl.s.
+`parse_hex4_ptr1`, `is_hex4_at_ptr1` for the `AAAA:` prefix's shape,
+`hex_val_at_ptr1`, `is_eow_at_ptr1_y`, `_hex_val_to_char`) are local to
+repl.s.
 
 The REPL is the body of CSE's ISR-style kernel.  `main_loop`
 ([main.md](main.md)) calls `read_line` / `exec_line` /
@@ -364,6 +366,13 @@ pattern](#gating-pattern)); a rarely used body goes behind `@h_cold`
   subroutine it would drop the wrong frame.
   `parse_filename`'s unterminated-quote path drops three frames
   (`get_filename`, `parse_ls_args`, `cmd_load`/`cmd_write`).
+- `addr_arg` — `try_expr` in its address mode into `rp_addr` (m65:
+  also `rp_flat` / `rp_bank`, `addr_flat`'s rule); the same C/Z
+  results, no end-of-line check.  `m`, `d` and the transfers'
+  `hft_addr` call it; resident, because cold code calls it.
+- `try_addr_or_err` (m65) — `try_expr_or_err` for an address argument
+  (`@`, `b`, `j`, `g`, a cold `t`/`o`'s start); the c64 handlers call
+  `try_expr_or_err`.
 - `_syntax_err` — the shared `;?syntax` tail (`jmp` or `jsr`).
 
 ### Repeat
@@ -913,9 +922,10 @@ runs ([main.md § Layer 4](main.md#layer-4-main_loop-event-loop)).
 ### Single-expression command contract
 
 A subset of REPL commands take **exactly one complete expression
-(or none) and nothing else**: `?`, `@`, `$`, `B`, `C`, `j`, `d`, `t`/`o`,
+(or none) and nothing else**: `?`, `@`, `$`, `B`, `j`, `d`, `t`/`o`,
 `+`/`-`, `b ADDR`, `m` (after the optional address and after the
-last edit byte).
+last edit byte).  `C`, whose digits are not an expression, checks its
+line's end the same way.
 
 For these commands the parser's
 [expr.md § Partial-mode contract](expr.md#partial-mode-contract)
@@ -924,7 +934,7 @@ is a footgun: `expr_eval` returns success on `"1x"` with
 callers (`$10,x`) but wrong for a single-expression command.  The
 caller **must** enforce end of input after a successful parse:
 
-1. Skip trailing whitespace (`$20`, `$A0`).
+1. Skip trailing whitespace (`$20`, `$A0`, `$09`: `io_is_blank`).
 2. Verify the next byte is NUL or `;`.  Anything else is garbage.
 3. On garbage: `;?syntax`, no state change.
 
@@ -1208,7 +1218,7 @@ flat when `main` is (the prompt `4.2000:`), and `g` far-starts it as
 address's bank as its low word (`4.2000:. jmp 4.2010` is `4c 10 20`,
 `dot_bank` sets `expr_bank` around `dot_assemble`), any other above
 `$FFFF` is `;?expr range`, nothing written (the same-bank rule).  The
-address arguments of `@`, `j`, `b`, `m`, `h`, `f` and `T` are 32-bit
+address arguments of `@`, `j`, `b`, `m`, `d`, `h`, `f` and `T` are 32-bit
 expressions ([expr.md § 32-bit values](expr.md#32-bit-values-m65)), so
 `@ main`, `j main` and `b loop+3` follow a flat label, `@ 4.2000+$10`
 is `4.2010`, and `m buf+$10` works.  The argument is a **flat
@@ -1223,12 +1233,13 @@ the operator's rule, 2026-11-29: a number reads the same in every
 argument); a label of two hex letters is written in parentheses (`m
 (ab)`).  One reader serves every address argument — `addr_arg` for
 `m`, `d` and the transfers, `try_addr_or_err` (the same with the
-end-of-line check) for `@`, `b`, `j` and `t`/`o`: `try_expr` in its
+end-of-line check) for `@`, `b`, `j`, `g` and a cold `t`/`o`'s start
+(a step's count is `try_expr_or_err`): `try_expr` in its
 address mode evaluates with `expr_eval32`, and `addr_flat` applies the
 rule into `rp_addr`, `rp_flat` and `rp_bank`.  A row's prefix (`4.2000:`) is read by its
 shape, by `parse_flat_ptr1`.  The commands that take a 16-bit value
 only (`B`, `+`, `-`, `t N`, and `l`'s and `s`'s address arguments)
-answer `;?expr range` above `$FFFF`; `d` takes no address.
+answer `;?expr range` above `$FFFF`.
 
 On m65 an address is in one of two spaces, told apart by a dot
 ([glossary.md](../glossary.md), *CPU address*, *flat address*):
@@ -1491,11 +1502,12 @@ paths; each starts at column 0 and ends with `io_clear_eol`.
   first byte; an instruction whose bytes cross a page edge is written
   where that first byte translates (`m` and the `.` pokes translate
   every byte, § Banks).
-- **Expression arguments:** `@`, `j`, `+`, `-`, `b`, `s`, `l`, `t`,
-  `o`, `B`, `h`, `f`, `T`, `?` take full expressions (`$hex`, decimal,
+- **Expression arguments:** `@`, `j`, `m`, `d`, `+`, `-`, `b`, `s`,
+  `l`, `t`, `o`, `B`, `$`, `h`, `f`, `T`, `?` take full expressions (`$hex`, decimal,
   `%binary`, symbols, operators).  Bare digits are decimal — hex needs
   `$`, and hex digits are lowercase ([expr.md](expr.md)).  The `AAAA:`
   prefix, `.`/`m` byte pairs, `h`/`f` pattern bytes, `r` and `M`
   fields and `C` digits are plain hex.
-  `m`'s address is plain hex on c64; on m65 it is an expression, four
-  hex digits staying a CPU address ([§ Banks](#banks-m65)).
+  `m`'s first word is the edit bytes when it is two hex digits, else
+  its address — an expression on both platforms (`m 2000` is decimal;
+  [§ Banks](#banks-m65)).
