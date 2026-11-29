@@ -97,12 +97,6 @@ hl_pal:   .res 10               ; a colour per highlighting class (§ The
 ; ahead of time (test_m65_display.py derives both).  0: the foreground.
 HL_CLASSES = 10
 HL_BOLD    = $40
-; the theme the m65 starts with (§ Theme System): border, background,
-; foreground, then hl_user's nine ($FF: by the rules) — the loader
-; overwrites it from the boot stub's POKEs (loader.md)
-theme_defaults:
-        .byte THEME_BOR, THEME_BG, THEME_FG
-        .res 9, $FF
 hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 0, 14
            .byte 10, HL_BOLD | 2, 0
                                 ; labels 14, 24 turquoise, 18 amber, 20 lime,
@@ -149,32 +143,35 @@ vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
         .byte $1B, $C8, $24, $60, $C0
 .endif
 
+        .segment "RODATA"
+; the theme CSE starts with (§ Theme System): border, background,
+; foreground; m65: then hl_user's nine ($FF: by the rules) — the loader
+; overwrites it from the boot stub's POKEs (loader.md)
+theme_defaults:
+        .byte THEME_BOR, THEME_BG, THEME_FG
+.ifdef PLATFORM_M65
+        .res 9, $FF
+.endif
+THEME_LEN = * - theme_defaults
+
         .segment "CODE"
 
 ; ═════════════════════════════════════════════════════════
 ; theme_init — apply build-time theme defaults to BSS
 ; Called from main.s cold init and hw_reinit_body (cse_recover),
-; before restore_colors.
+; before restore_colors.  Clobbers A, X.
 ; ═════════════════════════════════════════════════════════
 .proc theme_init
-.ifdef PLATFORM_C64
-        lda #THEME_BOR
-        sta theme_border
-        lda #THEME_BG
-        sta theme_bg
-        lda #THEME_FG
-        sta theme_fg
-.else
-        ldx #12 - 1             ; the theme, then hl_user (in a row)
+        ldx #THEME_LEN - 1      ; the theme (m65: then hl_user, in a row)
 @c:     lda theme_defaults,x
         sta theme_border,x
         dex
         bpl @c
-.endif
         rts
 .endproc
+        .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2, error, "the theme bytes in a row"
 .ifdef PLATFORM_M65
-        .assert theme_bg = theme_border + 1 && theme_fg = theme_border + 2 && hl_user = theme_border + 3, error, "the twelve theme bytes in a row"
+        .assert hl_user = theme_border + 3, error, "the twelve theme bytes in a row"
 .endif
 
 ; ═════════════════════════════════════════════════════════

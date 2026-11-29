@@ -25,10 +25,10 @@ pointers or by DMA.
 ### theme_init
 **In:** none
 **Out:** `theme_border` / `theme_bg` / `theme_fg` = the build-time
-`THEME_BOR` / `THEME_BG` / `THEME_FG`.  m65: the twelve bytes from
-`theme_border` on — the theme, then `hl_user` — = `theme_defaults`
-(§ Theme System).
-**Clobbers:** A (m65: A, X)
+`THEME_BOR` / `THEME_BG` / `THEME_FG`, copied from `theme_defaults`.
+m65: the twelve bytes from `theme_border` on — the theme, then
+`hl_user` — = `theme_defaults` (§ Theme System).
+**Clobbers:** A, X
 
 Called by `main.s` cold init and by `hw_reinit_body` (the
 `cse_recover` warmstart), each time before `restore_colors` — so a
@@ -380,8 +380,9 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the saves' colour-buffer
 page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (m65 only, 175 bytes):** `theme_defaults` (12, § Theme
-System; exported, the loader patches it), `hl_colour` (10), `hl_reads` (20:
+**RODATA (3 bytes; 175 on m65):** `theme_defaults` (3, the build's
+theme, `theme_init`'s source; m65 12, § Theme System; exported, the
+loader patches it), and on m65 `hl_colour` (10), `hl_reads` (20:
 ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
