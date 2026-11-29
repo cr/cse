@@ -608,10 +608,10 @@ main_loop:
         lda #1
         sta stop_cooldown
         rts
-@no_help:
+@no_help:                       ; A = main_key
+.else
+        lda main_key            ; (cursor_hide took A)
 .endif
-
-        lda main_key
         cmp #CH_STOP
         bne @not_stop
         lda stop_cooldown
