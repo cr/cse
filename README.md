@@ -570,7 +570,7 @@ border, background and text.  `C` alone shows the current three
 ([§ Themes](#themes)).
 
 **Recovering the display.**  If your program has trashed the
-screen, press SHIFT+CLR/HOME at the REPL prompt to redraw the CSE
+screen, press RUN/STOP+RESTORE at the REPL prompt to redraw the CSE
 display, or type `x` to clear it.  An active debug session is kept:
 the redraw shows the prompt alone, and `r` shows where the program
 stopped.
@@ -584,8 +584,8 @@ stopped.
 | Printable keys | Type over the character at the cursor, up to the column before the last |
 | DEL | Delete left; never deletes into an `AAAA:` prompt (on the MEGA65 a `4.2000:` one too) |
 | INS | Open a space at the cursor |
-| HOME | Cursor to column 0 |
-| SHIFT+CLR/HOME | Redraw the CSE display |
+| HOME | Cursor to the start of the row, after its `AAAA:` prompt |
+| SHIFT+CLR/HOME | Clear the row to an empty prompt |
 | RUN/STOP | Switch to the editor |
 | RUN/STOP+RESTORE | Break into running code; at the prompt, redraw |
 | RESTORE alone | Nothing, anywhere — it is easy to hit by accident; RUN/STOP+RESTORE breaks and redraws |
@@ -1137,7 +1137,7 @@ are doing.  The full table with the reasons:
 - **The screen** is CSE's between runs: CSE restores its colours,
   character set and cursor on return, so a picture your program
   drew does not survive a break.  If your program cleared or
-  repainted the screen, `x` clears it and SHIFT+CLR/HOME redraws it.
+  repainted the screen, `x` clears it and RUN/STOP+RESTORE redraws it.
 
 **On the MEGA65, a program that changes the memory map** keeps the
 KERNAL at `$e000` and the first 8 K unmapped whenever interrupts are

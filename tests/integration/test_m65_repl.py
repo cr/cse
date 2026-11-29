@@ -693,6 +693,33 @@ def test_del_keeps_a_flat_prompt(s):
     assert prompt(s) == want and s.v("io_cx") == len(want)
 
 
+def test_home_goes_after_a_flat_prompt(s):
+    """main.md § REPL mode keys: HOME rests after a flat prompt's `:`
+    (column 7 on `4.2000:`), at column 0 on a row without a prompt."""
+    s.type("@ 4.2000")
+    s.keys(b"MM")                               # "4.2000:mm"
+    s.keys(bytes([0x13]))                       # HOME
+    assert prompt(s) == "4.2000:mm" and s.v("io_cx") == 7
+    r = s.v("io_cy")
+    s.write_row(r, "; a note, no prompt")
+    s.e.memory[s.cell("io_cx")] = 12
+    s.keys(bytes([0x13]))
+    assert s.v("io_cx") == 0
+
+
+def test_clr_clears_the_row_to_an_empty_prompt(s):
+    """main.md § REPL mode keys: CLR rewrites the cursor's row as the
+    prompt show_prompt writes (the flat current address with its bank)
+    and blanks the rest; the other rows are untouched — no redraw."""
+    s.type("@ 4.2000")
+    s.keys(b"MM")
+    r, before = s.v("io_cy"), s.rows()
+    s.keys(bytes([0x93]))                       # CLR
+    after = s.rows()
+    assert prompt(s) == "4.2000:" and s.v("io_cx") == 7
+    assert after[:r] == before[:r] and after[r + 1:] == before[r + 1:]
+
+
 def test_a_flat_prefix_edits_and_dumps_the_bank(s):
     s.line("4.2000:m 11 22")
     assert fpeek(s, 4, 0x2000, 2) == [0x11, 0x22]

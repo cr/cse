@@ -2207,6 +2207,51 @@ and the editor and m65 guard tests per item, Tier X 41 at the close.
   pointer takes); `theme_apply`'s `hl_grp` table (4 B against ~10 of
   arithmetic); `_vocal_fwd_err`'s `@p1` (4 B, no shared tail in reach).
 
+### HOME and CLR in the REPL (operator, 2026-11-29)
+
+HOME goes to the column after the row's address prompt (col 5 on an
+`AAAA:` row; on m65 a flat `H.AAAA:` row's, the prompt found as DEL
+finds it), col 0 on a row without one.  CLR (SHIFT+CLR/HOME) makes
+the cursor's row an empty prompt: the prompt as `show_prompt` writes
+it (the current address; on m65 with the bank prefix), the rest of
+the row cleared, the cursor after the colon — one row, not the
+redraw.  The redraw stays RUN/STOP+RESTORE's (on m65 also ESC
+4 / 5 / 8's, and `R`'s).  The operator's decisions (2026-11-29): the
+row, not the redraw, which already ended on an empty bottom-row
+prompt; the current address, not the row's own; nothing new in the
+README or the help beyond their existing rows kept true.
+
+**Delta (Step 1):** main.md § REPL mode keys (HOME, CLR), § cse_refresh
+(CLR dropped from its callers), § Four-layer architecture's entry
+table, § Longjmp SP convention; memory_design.md's warm-start table;
+README § REPL keys' two rows, § Recovering the display and § Your
+program's rules (RUN/STOP+RESTORE redraws); help.txt's `shift+clr`
+line.  **Code:** main.s — DEL's prompt-shape scan (`_io_scr_setup`,
+then X = the column after the `:`, or 0) becomes a subroutine DEL and
+HOME share; CLR is `jsr show_prompt` then `jmp io_clear_eol`.
+**Cost line:** about +9 B on each C64 build (HOME +2, CLR +3, the
+subroutine's `jsr` / `rts` +4), m65 the same; the 6510 has 18 B
+under 79 blocks.  **Tests (Step 3):** test_kernel_transition.py —
+HOME on an `AAAA:` row → col 5, on a plain row → col 0; CLR on a row
+with text → `AAAA:` of the current address and blanks, cursor col 5,
+the other rows unchanged, a session's `dbg_reason` kept;
+`test_clr_keeps_the_session` becomes RUN/STOP+RESTORE's (the redraw
+path CLR left).  test_m65_repl.py — HOME on a `4.2000:` row → col 7;
+CLR with a flat current address → `4.2000:` alone.  Tier X unchanged.
+
+**Done 2026-11-29.**  **Measured:** 6510 20 206 → 20 214 B (+8), 6502
+19 931 → 19 939 (+8), m65 29 589 → 29 601 (+12: main.s +8, the help
+line's four more characters); budgets 79 / 78 / 116 unchanged, the
+6510 10 B under its 79.  The estimate's +9 was +8: HOME's `lda #0`
+/ `sta` to the shared `jsr` / `stx` is +1, not +2.  A first build
+measured +11: the edit had left DEL's own `jsr _io_scr_setup` in
+front of `jsr prompt_col` — found by comparing the old and new
+listings before the record was written, not by a test (the setup
+twice is harmless), the lesson being that the measurement, not the
+estimate, is what the record explains.  Suite 1 540 (+6), Tier X 41.
+**Found, not in the cycle:** every C64 assembly of debugger.s prints
+`No reference to unnamed label` (§ Pre-release › Docs).
+
 ### Status
 
 **Status (2026-11-29):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -2227,10 +2272,11 @@ review (§ Phase V); on 2026-11-29 the hardware round's fixes (the y/n
   831a8df), `d [ADDR]`, `m` and `$` on the shared address expression,
   the four-wide mnemonic column, the redraw, editor-refusal, `;!stk` and
   micro-race fixes (§ Bugs), H17, the help popup's colours, and H18,
-  every theme in the boot stub (default CONCRETE).
-PRGs 6510 20 206 B, 6502 19 931 B, m65 29 589 B (budgets 79 / 78 /
-116 blocks since the code review's close, 2026-11-29; the 6510 18 B
-under its 79 after Code review 3); workspace
+  every theme in the boot stub (default CONCRETE), and HOME / CLR in
+  the REPL (§ HOME and CLR in the REPL).
+PRGs 6510 20 214 B, 6502 19 939 B, m65 29 601 B (budgets 79 / 78 /
+116 blocks since the code review's close, 2026-11-29; the 6510 10 B
+under its 79 after HOME and CLR); workspace
 34 048 B on both C64 builds (the runtime floor `$8D00`).  Done
 2026-11-29: Code review 2 (§ Code review 2, −155 / −160 / −578 B) and
 Code review 3 on the pre-release changes (−16 / −16 / −22 B).
@@ -2770,6 +2816,12 @@ to § Records.
   caller can reach the last column.
 
 ### Docs
+
+- [ ] **A ca65 warning on every C64 assembly of debugger.s** (seen
+  2026-11-29, since 969cace at the latest): the unnamed label `:` at
+  debugger.s:597 is referenced only under `PLATFORM_M65` (the prefixed
+  opcode's `bne :+`), so the C64 builds print `No reference to unnamed
+  label`.  A `:` inside the m65 block silences it at 0 B.
 
 - [ ] **The 2026-11-29 Maintenance pass's leftovers:** src/help.txt's
   `d` line without `[addr]` (help.txt is the PRG's text: a cycle with

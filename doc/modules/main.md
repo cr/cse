@@ -220,8 +220,8 @@ in kernel code (`in_userland` bit 7 clear).
 
 ### cse_refresh
 **In:** jumped to by `cse_nmi_handler` (NMI in kernel mode),
-`main_loop` (CLR, i.e. SHIFT+CLR/HOME, in the REPL; on m65 also ESC
-4 / 5 / 8, after `screen_mode_set`) and `repl.s`'s `R` (after
+on m65 `main_loop` (ESC 4 / 5 / 8, after `screen_mode_set`) and
+`repl.s`'s `R` (after
 `end_debug_body`).
 **Out:** does not return.  SP = `reg_sp` (the user's SP at the
 break, `STACK_TOP` without a session), `refresh_body`, falls through into
@@ -487,7 +487,7 @@ triggering event), not what it does:
 |-------------|--------|--------------|
 | `cse_recover` | CSE internal fault (BRK in kernel code) | `cse_brk_handler` with `in_userland` bit 7 clear |
 | `cse_end_debug` | the user chose to end the debug session | `a`, `j`/`g` gates (`warm_cont = 1`, replay) |
-| `cse_refresh` | the user asked for the view back | NMI in kernel mode; CLR in the REPL; m65 ESC 4 / 5 / 8; `R` |
+| `cse_refresh` | the user asked for the view back | NMI in kernel mode; m65 ESC 4 / 5 / 8; `R` |
 
 They compose the three body subroutines (Interface above):
 
@@ -516,7 +516,7 @@ to `STACK_TOP` ([platform_layer.md § Stack](../platform_layer.md#stack)).
 `cse_refresh` keeps the session, so it resets SP to `reg_sp`: the
 user's stack above it (the `brk_stub` sentinel and whatever the
 program pushed) stays intact under the kernel's own calls, and
-`c`/`t`/`o` resume correctly after CLR or RUN/STOP+RESTORE at the
+`c`/`t`/`o` resume correctly after RUN/STOP+RESTORE at the
 prompt.  With no session `reg_sp` is `STACK_TOP`.  The next
 `main_loop_top` pass shows the prompt alone — not the break panel
 again: `run_user_pending` is clear, the session is kept and `r` shows
@@ -836,9 +836,9 @@ editor ignores them.  The codes are the same on both platforms
 | RETURN | `read_line` the cursor row, `exec_line`, then the userland dispatch or `show_prompt` (§ Layer 4). |
 | DEL | Backspace, shifting the rest of the row left.  Refused at col 0, or on an address prompt's row up to the column after the command character's: below col 6 on an `AAAA:cmd` row (`:` in col 4).  On m65 the prompt is found by its shape — hex digits and `.` from col 0, then `:` in cols 4–8 — so a flat `H.AAAA:cmd` row (`:` in col 6, up to col 8 for a three-digit bank) is kept whole too. |
 | INS | Right-shift the row from the cursor, opening a space there (any column, 0 included); the character pushed into the last column (39; m65 `LAST_COL`) is dropped, that column stays blank.  Only the cursor row changes. |
-| HOME | Cursor to col 0 of the current row. |
+| HOME | Cursor to the column after an address prompt's `:` on the cursor's row — col 5 on an `AAAA:` row (`:` in col 4; on m65 a flat `H.AAAA:` row's `:` in cols 4–8, the prompt found by its shape as DEL finds it — main.s's `prompt_col`), col 0 on a row without one. |
 | TAB (m65) | Nothing: `$09` reaches the REPL untranslated and is not a printable character (in the editor it is a tab, [editor.md § Tab character](editor.md#tab-character)).  SHIFT+SPACE types `$A0`, a printable. |
-| CLR (SHIFT+CLR/HOME) | `cse_refresh`: redraw the REPL screen, prompt on the bottom row; a debug session is kept.  ESC (`$1B`; on the C64 CTRL+[) does not redraw: on the C64 it is typed as any other control code, on m65 it arms the mode switch (below). |
+| CLR (SHIFT+CLR/HOME) | The cursor's row becomes an empty prompt: `show_prompt` writes the prompt from col 0 — `AAAA:` of the current address, the one RETURN on an empty row uses; on m65 with the bank prefix ([repl.md § Banks](repl.md#banks-m65)) — and `io_clear_eol` blanks the rest of the row; the cursor rests after the `:`.  Only that row changes; a debug session is untouched.  The screen redraw is RUN/STOP+RESTORE's (`cse_refresh`, § NMI dispatch; on m65 also ESC 4 / 5 / 8's).  ESC (`$1B`; on the C64 CTRL+[) does not redraw: on the C64 it is typed as any other control code, on m65 it arms the mode switch (below). |
 | ESC 4 / 5 / 8 (m65) | ESC only arms `esc_armed`, the screen kept; a `4`, `5` or `8` as the next key switches the mode (`screen_mode_set`: 40 × 25, 80 × 50, 80 × 25) and jumps to `cse_refresh` — the screen cleared, the prompt on the mode's last row.  Any other key ends the sequence and is handled as usual.  ESC is armed in the REPL only, so the editor never switches. |
 
 #### Editor mode keys

@@ -960,17 +960,21 @@ class TestWarmStartResetTable:
                 s.w("gap_lo"), s.w("gap_hi")) == kept_bytes
 
 
-def test_clr_keeps_the_session(session):
+def test_the_redraw_keeps_the_session(session):
     """main.md § Layer 3: cse_refresh keeps the debug session — SP goes
     to reg_sp, so the user's stack (the brk_stub sentinel) survives
-    CLR/HOME and `c` finishes the program."""
-    s = session
+    RUN/STOP+RESTORE at the prompt and `c` finishes the program."""
+    s, e = session, session.e
     for i, b in enumerate((0xA9, 0x05, 0xA2, 0x07, 0xE8, 0x60)):
-        s.e.memory[0x1000 + i] = b      # LDA #5; LDX #7; INX; RTS
+        e.memory[0x1000 + i] = b        # LDA #5; LDX #7; INX; RTS
     s.type("b $1004")
     s.type("j $1000")
     assert s.v("dbg_reason") == DBG_BRK
-    s.keys(b"\x93")
+    e.press_stop()
+    e.press_restore()
+    e.run_steps(200)
+    e.release_stop()
+    s.idle()
     assert not re.search(r"^; brk", s.screen(), re.M), \
         "the redraw printed the break panel again (main.md § main_loop_top)"
     s.type("c")
@@ -1188,6 +1192,59 @@ class TestReplDelKey:
     def test_del_refused(self, session, col, colon):
         text, got, cx = self._row(session, col, colon)
         assert got == text and cx == col
+
+
+class TestReplHomeClrKeys:
+    """main.md § REPL mode keys: HOME goes after an `AAAA:` prompt's
+    colon (col 5), to col 0 on a row without one; CLR makes the cursor's
+    row an empty prompt of the current address, the rest blank, the
+    cursor after the colon — that row alone, no redraw."""
+
+    def _row(self, s, colon):
+        e = s.e
+        row = e.memory[0xD6]
+        base = 0x0400 + row * 40
+        text = [0x01 + (i % 26) for i in range(40)]
+        if colon:
+            text[4] = 0x3A
+        for i, c in enumerate(text):
+            e.memory[base + i] = c
+        e.memory[0xD3] = 20
+        return row, text
+
+    @pytest.mark.parametrize("colon,want", [(True, 5), (False, 0)])
+    def test_home_goes_after_the_prompt(self, session, colon, want):
+        s, e = session, session.e
+        row, text = self._row(s, colon)
+        s.keys(b"\x13", max_steps=200_000)             # HOME
+        assert e.memory[0xD3] == want
+        assert [e.memory[0x0400 + row * 40 + i] & 0x7F for i in range(40)] == text
+
+    def test_clr_makes_the_row_an_empty_prompt(self, session):
+        s, e = session, session.e
+        row, _ = self._row(s, True)
+        above = 0x0400 + (row - 1) * 40
+        for i in range(40):
+            e.memory[above + i] = 0x01 + (i % 26)
+        before = [e.screen_text(r) for r in range(25)]
+        s.keys(b"\x93", max_steps=200_000)             # CLR
+        after = [e.screen_text(r) for r in range(25)]
+        assert after[row].rstrip() == f"{s.w('cur_addr'):04x}:"
+        assert e.memory[0xD3] == 5
+        assert after[:row] == before[:row] and after[row + 1:] == before[row + 1:]
+
+    def test_clr_keeps_the_session(self, session):
+        s, e = session, session.e
+        for i, b in enumerate((0xA9, 0x05, 0xA2, 0x07, 0xE8, 0x60)):
+            e.memory[0x1000 + i] = b    # LDA #5; LDX #7; INX; RTS
+        s.type("b $1004")
+        s.type("j $1000")
+        panel = s.screen()
+        s.keys(b"\x93", max_steps=200_000)             # CLR
+        assert s.v("dbg_reason") == DBG_BRK
+        assert s.screen().count("; brk") == panel.count("; brk") == 1
+        s.type("c")
+        assert s.v("dbg_reason") == DBG_RTS and s.v("reg_x") == 8
 
 
 class TestQueryUserOutcomes:

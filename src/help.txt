@@ -36,7 +36,7 @@ R    Q            reset / quit
 keys:
 run/stop          editor / repl
 esc 4/5/8         40x25 80x50 80x25
-shift+clr         redraw the repl
+shift+clr         clear row to prompt
 help              this help
 mega+b/x/c/v      mark cut copy paste
 mega+k  mega+j    line/block up/down

@@ -7,7 +7,7 @@
 ;   setup_interrupts — vectors → CSE handlers (before any bank-out)
 ;   cse_recover    — internal CSE fault (unexpected BRK in kernel)
 ;   cse_end_debug  — user-initiated debug-session termination
-;   cse_refresh    — screen recovery (NMI-in-kernel, CLR, R cmd; m65:
+;   cse_refresh    — screen recovery (NMI-in-kernel, R cmd; m65:
 ;                    ESC 4/5/8 after the mode switch)
 ;   main_loop_top   — iteration top (handler longjmp target)
 ;
@@ -530,7 +530,7 @@ main_loop_top:
         ; on clean brk_stub exits (DBG_RTS) as after a break or
         ; a step chain (its steps resume inside the handler, so the
         ; flag is still set at the chain's end).  A live session's
-        ; dbg_reason is not the signal: cse_refresh (CLR, R, the
+        ; dbg_reason is not the signal: cse_refresh (R, the
         ; prompt's NMI, m65 ESC 4 / 5 / 8) reaches this pass with the
         ; flag clear and shows the prompt alone, not the panel again
         ; (main.md § main_loop_top).
@@ -696,47 +696,7 @@ main_loop:
 
         cmp #CH_DEL
         bne @not_del
-        jsr _io_scr_setup       ; _io_scr = the cursor's row
-.ifdef PLATFORM_C64
-        ldx #0                  ; DEL needs IO_CX > 0, or > 5 on a line
-        ldy #4                  ;   with ':' in column 4 (the `.`
-        FAR_LDA _io_scr         ;   command's address prompt)
-        cmp #$3A
-        bne :+
-        ldx #5
-:
-.else
-        ; DEL needs IO_CX > 0, or past the column after an address
-        ; prompt's ':' — the prompt found by its shape, hex digits and
-        ; '.' from column 0, then ':' in columns 4-8 (`AAAA:`, `H.AAAA:`
-        ; up to `HHH.AAAA:`; main.md § REPL mode keys)
-        ldy #$FF
-@pr:    iny
-        cpy #9
-        bcs @no_pr
-        FAR_LDA _io_scr
-        and #$7F                ; (the cursor's reverse bit)
-        beq @no_pr              ; '@'
-        cmp #$2E                ; '.'
-        beq @pr
-        cmp #$3A
-        beq @colon
-        cmp #$07                ; 'a'-'f' ($01-$06)
-        bcc @pr
-        cmp #$30                ; '0'-'9'
-        bcc @no_pr
-        cmp #$3A
-        bcc @pr
-@no_pr: ldy #0
-@colon: cpy #4
-        bcs :+
-        ldy #0                  ; ':' before column 4: no prompt
-:       tya
-        tax                     ; X = the colon's column (or 0)
-        beq :+
-        inx
-:
-.endif
+        jsr prompt_col          ; X = the column after a prompt's ':', or 0
         cpx IO_CX
         bcs @reject
         dec IO_CX
@@ -824,8 +784,8 @@ main_loop:
 
         cmp #CH_HOME
         bne @not_home
-        lda #0
-        sta IO_CX
+        jsr prompt_col          ; after the row's prompt, else column 0
+        stx IO_CX
         rts
 @not_home:
 
@@ -836,15 +796,62 @@ main_loop:
         rts
 @not_esc:
 .endif
-        cmp #CH_CLR             ; CLR: the redraw (the C64's $1B, CTRL+[,
-        bne @default            ;   is typed as any control code)
-        jmp cse_refresh
+        cmp #CH_CLR             ; CLR: the row becomes an empty prompt (the
+        bne @default            ;   C64's $1B, CTRL+[, is typed as any
+        jsr show_prompt         ;   control code; the redraw is the NMI's)
+        jmp io_clear_eol
 @default:
         lda IO_CX
         cmp LAST_COL
         bcs @reject
         lda main_key
         jmp io_putc
+
+; ── prompt_col — the cursor row's address prompt: X = the column after
+; its ':' (DEL stops there, HOME goes there), 0 on a row without one.
+; _io_scr = the cursor's row on return.  Clobbers: A, Y.
+prompt_col:
+        jsr _io_scr_setup       ; _io_scr = the cursor's row
+.ifdef PLATFORM_C64
+        ldx #0                  ; a prompt: ':' in column 4 (`AAAA:`)
+        ldy #4
+        FAR_LDA _io_scr
+        cmp #$3A
+        bne :+
+        ldx #5
+:
+.else
+        ; the prompt found by its shape: hex digits and '.' from
+        ; column 0, then ':' in columns 4-8 (`AAAA:`, `H.AAAA:` up to
+        ; `HHH.AAAA:`; main.md § REPL mode keys)
+        ldy #$FF
+@pr:    iny
+        cpy #9
+        bcs @no_pr
+        FAR_LDA _io_scr
+        and #$7F                ; (the cursor's reverse bit)
+        beq @no_pr              ; '@'
+        cmp #$2E                ; '.'
+        beq @pr
+        cmp #$3A
+        beq @colon
+        cmp #$07                ; 'a'-'f' ($01-$06)
+        bcc @pr
+        cmp #$30                ; '0'-'9'
+        bcc @no_pr
+        cmp #$3A
+        bcc @pr
+@no_pr: ldy #0
+@colon: cpy #4
+        bcs :+
+        ldy #0                  ; ':' before column 4: no prompt
+:       tya
+        tax                     ; X = the colon's column (or 0)
+        beq :+
+        inx
+:
+.endif
+        rts
 
 ; ═════════════════════════════════════════════════════════════
 ; setup_interrupts — install all four vectors.
