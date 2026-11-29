@@ -34,6 +34,100 @@ is per-session, the project's working state recap.
 
 ---
 
+## CDD Maintenance and Quality pass at the v1.1 close (2026-11-29)
+
+Operator-invoked: "One final CDD Maintenance and Quality pass."  The
+Maintenance items 1–11 and a Quality Sweep on four lenses, as nine
+read-only provers on Opus, each in its own scratch directory, after
+the lead's own items (the audits, the ownership walk, the size trend,
+the test-only surface, the historical markers: all clean; the size
+trend quiet, its baseline reset by Code review 2 the same day).  Every
+finding was verified before use — by a rerun of the prover's probe,
+a read of the code, the maps or `git log` — and every release PRG
+stayed byte-identical (rebuilt and compared).
+
+**The provers.**  Item 3 in three slices (the docs the code review
+and the day's features rewrote: screen / hilite / help / cse_io / zp /
+platform layer; debugger / main / mem / breakpoints and the contract
+docs; repl / editor / dasm / addr_mode / asm_src / assembler syntax);
+item 8 with every runnable README example run live on both platforms
+(~220 inputs); items 5, 6 and 10 with the status/structure lens; and
+three sweep lenses — *source-first edge-probe* (the REPL's new
+argument parser; the editor, the help popup and the lexer), *contract*
+(the 26 commits of Code review 2 against their callers), and a
+*depth-first read* of screen.md, the doc the round rewrote most.
+
+### What worked
+
+- **The edge probes found what no doc slice could.**  Three severe
+  bugs, all live: the MEGA65's write guard leaves CSE's own page
+  `0.1F00` writable (`m $1f00` then a `j` hangs); find and END put the
+  editor's cursor past the line cap, and on the C64 the idle cursor's
+  XOR flips a byte of the user's program; a MEGA65 program's output is
+  overwritten when the prompt is not on the bottom row (found by the
+  README run, the one transcript that started after an `x`).
+- **Lenses stayed disjoint.**  Fidelity found clobber lists, callers
+  and counts by the dozen (`_io_col` in six lists, `rp_tmp`, the
+  KCODE size, `theme_defaults` 12 → 16); the status lens found two
+  TODO entries whose heads a later edit had deleted — an open bug
+  glued into a closed one, invisible to every audit; the contract
+  lens re-measured the code review's own claims and corrected three
+  (the newline's +23 is `scroll_up`'s, the m65 stack figure's test,
+  the survey's accuracy); the deep read found the accent rule wrong
+  for backgrounds 16–255.
+- **Verify before filing, still.**  One hypothesis became a bug by
+  reading (the m65 resume's first instructions take a kernel NMI with
+  the breakpoints patched) and is filed as confirmed by reading, not
+  live; one was marked unreached (a refused undo that drops the
+  clipboard needs a poked record) and is filed as "reach first".
+
+### What didn't work
+
+- **The milestone's own record had errors the same day.**  The Code
+  review 2 entry, written hours earlier, claimed the survey "within
+  1 %" and "no gate miss": the m65 landed 10–25 % past the survey, and
+  mem.s's −27 % was Phase 18 code the first review read and kept — a
+  lens miss, now in the analysis.  A record's numbers want the same
+  check as a doc's.
+- **TODO edits that cut across entry boundaries.**  Two commits of the
+  day replaced a block that ended on the next entry's first line.
+  Nothing gates the shape of TODO's entries; a `**`-parity check found
+  both.
+
+### Suggested amendments
+
+- **C9 (tier C).**  `dev/audit_doc_structure.py` checks TODO.md's
+  entries: every `- [ ]` / `- [x]` line opens a bold head, and every
+  bold run closes in its entry.  Motivating evidence: the two lost
+  heads (dd17e6e, ce35b5a).
+- **A18 (tier A).**  A contract row that says "No" — a region, a
+  register, a state the program may not touch — gets a test that a
+  command which writes memory refuses it.  Motivating evidence: CSE's
+  own page, listed "No" in userland_contract.md § On m65 and writable
+  by four commands.
+
+### Closing summary
+
+Fixed inline: about 90 doc and comment defects across 31 files (the
+module docs of the slices, the contract and memory docs, README,
+glossary — ten new entries: theme, highlighting palette, help popup,
+address argument, block budget, runtime floor, boot stub, theme
+hand-off, quit marker, zp_exchange — two test comments, the stale
+source comments of screen.s, debugger.s, repl.s, editor.s, hilite.s,
+addr_mode.s, breakpoints.s, run_state.inc, zp.s), TODO's two lost heads
+and its closed or stale items, the Code review 2 record's claims.
+Filed in TODO § Bugs: eleven behavioural defects (three severe: the
+m65 write guard, the editor's cursor past the cap, the m65 program
+output; then the m65 resume's NMI window, the m65 SP `$24–$28` break,
+the refused copy's mark, the refused undo's clipboard, the one-byte
+save line, the frame wrap, the accents above background 15 joined to
+the `pet_colour` entry), two decisions (`C`'s repaint, the all-flat
+assembly's save line), one test gap (the editor's sequence model) and
+the doc leftovers.  Still open before v1.1: those bugs, the hardware
+walk, the merge (pull request cr/cse#2), the tag.
+
+---
+
 ## Code review 2 — the v1.1 milestone gate (2026-11-29)
 
 Operator-invoked ("Do the code review gate" … "Go, all rounds") after
@@ -47,19 +141,23 @@ worktree agents on Opus, one a round, each commit landed alone on
 scratch tree (26 of 26), the suite, Tier X and the audits at the close.
 Measured −155 / −160 / −578 B (the survey −154 / −157 / −500); budgets
 79 / 78 / 116 blocks; both C64 builds won a runtime page.  Record:
-[TODO § v1.1 — plan › Code review 2](TODO.md).
+[TODO § v1.1 — plan › Code review 2](TODO.md#code-review-2--the-milestone-gate-operator-2026-11-29).
 
 ### What worked
 
-- **The trigger did its job.**  Every module the round shrank by more
-  than 5 % was written or reshaped after the 2026-11-26 baseline; item
-  11 fired at the first Maintenance round after it and the review
-  followed within a day.  No gate miss in the size escape analysis.
+- **The trigger did its job.**  hilite, help and the m65 debugger, the
+  modules the round shrank most, were written or reshaped after the
+  2026-11-26 baseline; item 11 fired at the first Maintenance round
+  after it and the review followed within a day.  No gate miss in the
+  size escape analysis; one lens miss of the earlier round — mem.s's
+  four ZP copy loops, from Phase 18, read and kept on 2026-11-26
+  (corrected in the analysis by the Maintenance pass of the same day).
 - **Survey first, go second.**  The measured survey (A and B built in
   scratch trees, their tests green) made the operator's decision a
-  reading of numbers, and the landed figures came within 1 % of it for
-  A and B; C's estimate from listings was the least exact (−177 → −195
-  on m65) and still the right sign and size.
+  reading of numbers.  The landed figures matched the survey on the
+  C64 and beat it on the m65 (A −164 → −184, B −159 → −199); C's
+  estimate from listings (−177 → −195) was as close as the measured
+  ones.
 - **Differential runs against the base, not tests alone.**  A's 572
   screen states × 320 DMA jobs and C's 71 680 step cases ran against
   the base build after every landing; the suite's goldens could not
@@ -73,8 +171,10 @@ Measured −155 / −160 / −578 B (the survey −154 / −157 / −500); budge
   C's main.s) was resolved in place and verified again.
 - **Stack budgets re-measured before the shape changed.**  C's
   `main_loop` as a called iteration puts the key handlers 2 B deeper;
-  TestKernelStackBudget's numbers were taken first (36 → 38, 32 → 34,
-  the deepest line 188 → 190) and the contract doc updated with them.
+  the break path's depth was measured first (C64 36 → 38 B,
+  TestKernelStackBudget; m65 32 → 34 B, test_m65_repl.py; the budget
+  64) with the deepest line 188 → 190, and the contract doc updated
+  with them.
 
 ### What didn't work
 
@@ -113,7 +213,8 @@ Landed: 26 review commits (B 8, A 10, C 8), the budgets 80 / 79 / 118
 30 147 → 20 192 / 19 919 / 29 569 B; hilite 332 → 275, help 619 →
 477; the C64 BSS −129 (`kernel_zp_buf`, `step_save`).  Behaviour
 byte for byte by the differential runs; cycles: steps slower by the
-table dispatch, newline +23 on m65, `hl_row` faster.  Found and fixed:
+table dispatch, the m65 scrolling newline +23 (`scroll_up`), `hl_row`
+faster.  Found and fixed:
 the `C` overrun.  Filed: `C`'s foreground 16–31 past `pet_colour`,
 seven deferred items each verified against the landed tree, amendment
 C8.  Still open before v1.1: the hardware walk (the MEGA65 is on
