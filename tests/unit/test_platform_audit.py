@@ -205,8 +205,7 @@ def test_m65_base_page_has_3_free_bytes(cse_m65_release_prg):
 BORDER_SYMBOLS = ("cse_brk_handler", "cse_nmi_handler", "handler_finalize",
                   "cse_brk_handler_early", "bank_out_stub", "save_userland_state",
                   "return_to_userland", "restore_userland_state", "brk_stub",
-                  "save_userland_zp", "restore_kernel_zp", "save_kernel_zp",
-                  "restore_userland_zp")
+                  "zp_exchange")
 
 
 def test_c64_border_code_lies_below_basic_rom(cse_prg_per_cpu):

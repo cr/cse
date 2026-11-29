@@ -725,8 +725,8 @@ while the program's `$01` is live — the break's entry and capture,
 the resume's last steps, `brk_stub` — lies below `$A000` (the
 `BORDER` segment, [build_system.md § Main build pipeline](build_system.md#main-build-pipeline)),
 where no ROM can cover it.  A break, a clean exit and a resume work
-under BASIC ROM as under RAM; the rest of CSE runs once
-`restore_kernel_zp` has put `$36` back.
+under BASIC ROM as under RAM; the rest of CSE runs once the break's
+`zp_exchange` has put `$36` back.
 
 The rule of thumb: **changes to the IRQ/NMI vectors and to kernal
 banking are individually safe but combined dangerously**.  The

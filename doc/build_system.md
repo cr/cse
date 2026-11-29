@@ -226,8 +226,8 @@ CODE: load = LOADIMG, run = RUNTIME, type = ro, define = yes;
 **`BORDER`** is the first segment of the runtime (c64 only; on m65
 the sources' `SEG_BORDER` is `CODE`): the border's code — every
 routine that executes while the user program's `$01` is live, from a
-BRK or NMI vector to `restore_kernel_zp`'s return and from
-`restore_userland_zp`'s port write to the `rti` into the program,
+BRK or NMI vector to the break's `zp_exchange` return and from the
+resume's `zp_exchange` port write to the `rti` into the program,
 `brk_stub` and the KERNAL-out entries
 ([userland_contract.md § 5.3](userland_contract.md#53-rom-banking-01)).
 It is listed before `CODE` so it lands at `RUNTIME`'s start, below

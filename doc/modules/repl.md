@@ -605,7 +605,8 @@ have two images:
 - **Saved user ZP** — `userland_zp_buf` (c64: 128 B BSS, owned by
   [mem.md](mem.md); m65 below), seeded by `dbg_init` at cold start
   and refreshed on every userland → kernel transition.  The next
-  entry into user code restores it.
+  entry into user code installs it (and leaves CSE's ZP in the
+  buffer until the break: `zp_exchange`).
 
 The `m` and `.` commands **always** read and write the saved image
 for addresses in the save range — CSE's live ZP there is never shown

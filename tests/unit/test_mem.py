@@ -8,31 +8,29 @@ Exercises only the documented API (not implementation details).
 
 Coverage of the documented contract
 -----------------------------------
-All 9 entry points + the 2 BSS buffers + the 2 exported constants:
+All 6 entry points + the BSS buffer + the 2 exported constants:
 
     kernal_bank_out / kernal_bank_in
         bit-1-of-$01 toggle, other-bit preservation, the kernal_out
         flag short-circuit.
 
-    save_userland_zp / restore_userland_zp
-    save_kernel_zp  / restore_kernel_zp
-        128-byte ZP round-trip, buf[$00] holds the saved DDR (not the
-        transient $FF), postcondition `live $00 = $FF` after save,
-        $80..$FF untouched, buffer independence (userland/kernel).
+    zp_exchange
+        128-byte ZP swap both ways, each side's DDR ($00) carried
+        across (not the transient $FF), $80..$FF untouched.
 
     cse_start / cse_end / cse_zp_end
         Segment-query accessors; A/X cross-checked against the
         linker-exported `__BORDER_RUN__` / `__ZP_LAST__` values and the
         hardcoded $D000 HIMEM.
 
-    userland_zp_buf / kernel_zp_buf      (BSS, verified via save/restore)
+    userland_zp_buf                      (BSS, verified via the exchange)
     ZP_SAVE_LO=$00 / ZP_SAVE_LEN=128     (implicit — tests use the values)
 
 CPU port
 --------
 py65 has no 6510 CPU-port emulation — live $00/$01 behave as flat RAM
 with no DDR masking.  The byte-level contract (round-trip, buf[$00]
-ordering, postcondition $00=$FF) is verified on the bundle.  The
+ordering) is verified on the bundle.  The
 hardware guarantee that "`$01` reads fully-latched while DDR=$FF" runs
 on C64Emu, which models the port (TestHardwareOnlyContract, Tier I).
 
@@ -125,7 +123,7 @@ class TestKernalBankIn:
 
 
 # ═════════════════════════════════════════════════════════════════
-# §2  ZP save / restore (userland + kernel buffers)
+# §2  The ZP exchange
 # ═════════════════════════════════════════════════════════════════
 
 ZP_SAVE_LO  = 0x00
@@ -146,118 +144,26 @@ def _read_buf(cpu, base):
     return [cpu.memory[base + i] for i in range(ZP_SAVE_LEN)]
 
 
-class TestSaveUserlandZp:
-    """save_userland_zp: live ZP → userland_zp_buf."""
+class TestZpExchange:
+    """zp_exchange: live ZP ⇄ userland_zp_buf in one pass, the DDR
+    ($00) of each side carried to the other."""
 
-    def test_all_128_bytes_copied(self, mem_syms):
+    def test_swaps_live_and_buffer(self, mem_syms):
         cpu = make_cpu(mem_syms)
-        pattern = [(i ^ 0x5A) & 0xFF for i in range(ZP_SAVE_LEN)]
-        _prime_zp(cpu, pattern)
-        jsr(cpu, mem_syms.save_userland_zp)
-        buf = _read_buf(cpu, mem_syms.userland_zp_buf)
-        # buf[$00] is the saved DDR (= original $00 before the $FF
-        # stash overwrote it).  All other positions match the prime.
-        assert buf[0] == pattern[0], \
-            f"buf[$00] should be saved DDR ${pattern[0]:02X}, got ${buf[0]:02X}"
-        for i in range(1, ZP_SAVE_LEN):
-            assert buf[i] == pattern[i], \
-                f"buf[${i:02X}] expected ${pattern[i]:02X}, got ${buf[i]:02X}"
-
-    def test_postcondition_live_00_is_ff(self, mem_syms):
-        """After save, live $00 must be $FF (load-bearing for restore)."""
-        cpu = make_cpu(mem_syms)
-        cpu.memory[0x00] = 0x2F   # arbitrary starting DDR
-        jsr(cpu, mem_syms.save_userland_zp)
-        assert cpu.memory[0x00] == 0xFF, \
-            f"postcond live $00 != $FF: ${cpu.memory[0x00]:02X}"
-
-    def test_buf_00_holds_saved_ddr(self, mem_syms):
-        """buf[$00] must end up holding the DDR that was live at entry,
-        not the transient $FF written during the stash."""
-        cpu = make_cpu(mem_syms)
-        cpu.memory[0x00] = 0x2F
-        cpu.memory[0x01] = 0x37
-        jsr(cpu, mem_syms.save_userland_zp)
-        buf = _read_buf(cpu, mem_syms.userland_zp_buf)
-        assert buf[0] == 0x2F, \
-            f"buf[$00] should hold saved DDR $2F, got ${buf[0]:02X}"
-        assert buf[1] == 0x37, \
-            f"buf[$01] should hold saved CPU-port $37, got ${buf[1]:02X}"
-
-    def test_writes_only_first_128_bytes(self, mem_syms):
-        """Addresses $80..$FF are KERNAL-owned; save must not touch them."""
-        cpu = make_cpu(mem_syms)
-        for i in range(0x80, 0x100):
-            cpu.memory[i] = 0xAA
-        jsr(cpu, mem_syms.save_userland_zp)
-        for i in range(0x80, 0x100):
-            assert cpu.memory[i] == 0xAA, \
-                f"live ${i:02X} was touched: ${cpu.memory[i]:02X}"
-
-
-class TestRestoreUserlandZp:
-    """restore_userland_zp: userland_zp_buf → live ZP."""
-
-    def test_all_128_bytes_restored(self, mem_syms):
-        """restore with DDR=$FF precondition copies buf exactly."""
-        cpu = make_cpu(mem_syms)
-        pattern = [(i + 0x80) & 0xFF for i in range(ZP_SAVE_LEN)]
-        for i, b in enumerate(pattern):
+        live = [(i ^ 0x5A) & 0xFF for i in range(ZP_SAVE_LEN)]
+        buf = [(i + 0x80) & 0xFF for i in range(ZP_SAVE_LEN)]
+        _prime_zp(cpu, live)
+        for i, b in enumerate(buf):
             cpu.memory[mem_syms.userland_zp_buf + i] = b
-        cpu.memory[0x00] = 0xFF   # precondition
-        jsr(cpu, mem_syms.restore_userland_zp)
-        live = _read_zp(cpu)
-        assert live == pattern
-
-    def test_high_zp_untouched(self, mem_syms):
-        cpu = make_cpu(mem_syms)
         for i in range(0x80, 0x100):
-            cpu.memory[i] = 0x55
-        cpu.memory[0x00] = 0xFF
-        jsr(cpu, mem_syms.restore_userland_zp)
-        for i in range(0x80, 0x100):
-            assert cpu.memory[i] == 0x55
-
-
-class TestSaveKernelZp:
-    """save_kernel_zp: mirror of save_userland_zp, target = kernel_zp_buf."""
-
-    def test_postcondition_live_00_is_ff(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        cpu.memory[0x00] = 0x2F
-        jsr(cpu, mem_syms.save_kernel_zp)
-        assert cpu.memory[0x00] == 0xFF
-
-
-class TestRestoreKernelZp:
-    def test_round_trip_through_the_kernel_buffer(self, mem_syms):
-        """save_kernel_zp then restore_kernel_zp gives live ZP back, from
-        kernel_zp_buf, not userland_zp_buf."""
-        cpu = make_cpu(mem_syms)
-        pattern = [(i ^ 0x55) & 0xFF for i in range(ZP_SAVE_LEN)]
-        _prime_zp(cpu, pattern)
-        jsr(cpu, mem_syms.save_kernel_zp)
-        for i in range(ZP_SAVE_LEN):
-            cpu.memory[mem_syms.userland_zp_buf + i] = 0xBB
-            cpu.memory[i] = 0x11
-        jsr(cpu, mem_syms.restore_kernel_zp)
-        assert _read_zp(cpu) == pattern
-
-
-class TestBufferIndependence:
-    """The two buffers must be independent regions — writing one
-    must not affect the other.  This guards against a future
-    refactor accidentally aliasing them."""
-
-    def test_userland_save_does_not_touch_kernel_buf(self, mem_syms):
-        cpu = make_cpu(mem_syms)
-        for i in range(ZP_SAVE_LEN):
-            cpu.memory[mem_syms.kernel_zp_buf + i] = 0x77
-        _prime_zp(cpu, list(range(ZP_SAVE_LEN)))
-        jsr(cpu, mem_syms.save_userland_zp)
-        for i in range(ZP_SAVE_LEN):
-            assert cpu.memory[mem_syms.kernel_zp_buf + i] == 0x77, \
-                f"kernel_zp_buf[${i:02X}] modified by save_userland_zp"
+            cpu.memory[i] = 0xAA                # KERNAL-owned: untouched
+        jsr(cpu, mem_syms.zp_exchange)
+        assert _read_zp(cpu) == buf             # $00 too: the buffer's DDR
+        assert _read_buf(cpu, mem_syms.userland_zp_buf) == live   # [$00]: the kept DDR
+        assert all(cpu.memory[i] == 0xAA for i in range(0x80, 0x100))
+        jsr(cpu, mem_syms.zp_exchange)          # twice: as it was
+        assert _read_zp(cpu) == live
+        assert _read_buf(cpu, mem_syms.userland_zp_buf) == buf
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -306,24 +212,19 @@ class TestCseZpEnd:
 
 class TestExportedConstants:
     def test_zp_save_lo_and_len_cover_00_to_7f(self, mem_syms):
-        """Proof by construction: a save/restore round-trip over the
-        full range 0..127 must preserve every byte.  Any change to
-        ZP_SAVE_LO or ZP_SAVE_LEN that shifts the range away from
-        ($00, 128) will make some byte in this pattern round-trip
-        incorrectly."""
+        """Proof by construction: an exchange over the full range 0..127
+        moves every byte, and none above.  Any change to ZP_SAVE_LO or
+        ZP_SAVE_LEN that shifts the range away from ($00, 128) will
+        leave some byte of this pattern where it was."""
         cpu = make_cpu(mem_syms)
-        pattern = [(i + 0x10) & 0xFF for i in range(128)]
-        _prime_zp(cpu, pattern)
-        jsr(cpu, mem_syms.save_userland_zp)
-        # Scrub live ZP below $80.
+        _prime_zp(cpu, [(i + 0x10) & 0xFF for i in range(128)])
         for i in range(128):
-            cpu.memory[i] = 0xCC
-        jsr(cpu, mem_syms.restore_userland_zp)
-        live = _read_zp(cpu)
-        assert live == pattern, (
-            "128-byte round-trip broken — ZP_SAVE_LO or ZP_SAVE_LEN "
-            "may have drifted from the doc contract ($00, 128)"
-        )
+            cpu.memory[mem_syms.userland_zp_buf + i] = 0xCC
+        cpu.memory[0x80] = 0x77
+        jsr(cpu, mem_syms.zp_exchange)
+        assert _read_zp(cpu) == [0xCC] * 128, (
+            "the exchange's range drifted from the doc contract ($00, 128)")
+        assert cpu.memory[0x80] == 0x77
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -364,27 +265,28 @@ class TestHardwareOnlyContract:
     # runs at Tier I here, against the production PRG.
 
     def test_dollar_01_reads_fully_latched_under_ddr_ff(self, cse_prg):
-        """mem.md § CPU-port aware ZP save/restore: save_userland_zp
-        sets DDR=$FF before its loop, so buf[$01] holds the fully
-        latched $01 — not the DDR-masked view, whose input bits read
-        the external pins — and restore_userland_zp writes it back
-        under DDR=$FF before re-applying the user's DDR."""
+        """mem.md § CPU-port aware ZP exchange: zp_exchange sets DDR=$FF
+        before its loop, so buf[$01] holds the fully latched $01 — not
+        the DDR-masked view, whose input bits read the external pins —
+        and the next exchange writes it back under DDR=$FF before
+        re-applying the user's DDR."""
         from c64emu import C64Emu
         emu = C64Emu()
         emu.load_prg(*cse_prg)
+        buf = emu.sym("userland_zp_buf")
+        emu.memory[buf] = 0x2F                # the kernel's port in the buffer
+        emu.memory[buf + 1] = 0x36
         emu.memory[0x00] = 0x2F               # stock DDR: bits 4,6,7 input
         emu.memory[0x01] = 0xE6               # latched: bits 7,6,5 = 1, bit 4 = 0
         masked = emu.memory[0x01]
         assert masked != 0xE6                 # the plain read differs (pins)
-        buf = emu.sym("userland_zp_buf")
 
-        emu.jsr(emu.sym("save_userland_zp"))
+        emu.jsr(emu.sym("zp_exchange"))       # the break: the user's port saved
         assert emu.memory[buf + 1] == 0xE6, "buf[$01] must be the fully latched $01"
-        assert emu.memory[buf] == 0x2F, "buf[$00] must be the saved DDR"
-        assert emu._mem.ram[0x00] == 0xFF     # postcondition: live DDR = $FF
+        assert emu.memory[buf] == 0x2F, "buf[$00] must be the kept DDR"
+        assert (emu._mem.ram[0x00], emu._mem.ram[0x01]) == (0x2F, 0x36)
 
-        emu.memory[0x01] = 0x36               # kernel's own banking meanwhile
-        emu.jsr(emu.sym("restore_userland_zp"))
+        emu.jsr(emu.sym("zp_exchange"))       # the resume
         assert emu._mem.ram[0x01] == 0xE6     # latch restored in full
         assert emu._mem.ram[0x00] == 0x2F     # user's DDR re-applied
         assert emu.memory[0x01] == masked     # the user's view is back

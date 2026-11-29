@@ -249,8 +249,8 @@ a higher layer stays in its module's BSS.
 
 On c64 CSE's zero page holds no cell that `cse_brk_handler` or
 `cse_nmi_handler` reads before `save_userland_state` has swapped the
-kernel's zero page back in: from a resume's `restore_userland_zp` to
-the next break's `save_userland_zp`, `$02–$7F` are the user's bytes,
+kernel's zero page back in: from a resume's `zp_exchange` to the
+next break's, `$02–$7F` are the user's bytes,
 and a CSE cell there reads whatever the program left
 ([userland_contract.md § 2](../userland_contract.md#2-state-contract):
 *Preserved: ZP `$00–$7F`*).  The handlers' first reads are

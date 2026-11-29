@@ -16,7 +16,7 @@
 ;     from the session's fresh start is still valid.
 ;   * `dbg_init`: cold-init / warm-recovery entry point.  Zeros the
 ;     step-state block, the reg_* shadows, dbg_reason, and seeds the
-;     CPU-port bytes in the ZP save buffers.  Leaves bp_table alone
+;     CPU-port bytes in the ZP exchange buffer (c64).  Leaves bp_table alone
 ;     (main.s's cold init calls bp_init itself).
 ;
 ; Breakpoint-table CRUD + patching lives in breakpoints.s (L3) — a
@@ -60,7 +60,7 @@
         .importzp rp_ptr, rp_ptr2
         .import reg_a, reg_x, reg_y, reg_sp, reg_p
 .ifdef PLATFORM_C64
-        .import kernel_zp_buf, userland_zp_buf
+        .import userland_zp_buf
 .else
         .import reg_z, reg_b, stub_user, vec_buf
         .importzp userland_zp_buf, um_map, um_d030
@@ -90,8 +90,7 @@ STEP_CPU = ASM_CPU_6510         ; the C64's NMOS CPU, illegal opcodes too
   .endif
 .endif
 .ifdef PLATFORM_C64
-        .import save_userland_zp, restore_userland_zp
-        .import save_kernel_zp, restore_kernel_zp
+        .import zp_exchange
 .endif
 
         ; From breakpoints.s (L3, strictly-downward):
@@ -152,7 +151,7 @@ um_vic:         .res 3          ; its $D020 $D021 $D070 (vic_sel)
 ; ── dbg_init ──────────────────────────────────────────────────────────
 ; Cold-init and warm-recovery entry point (_main, hw_reinit_body).
 ; Zero the step-state block here, zero reg_* shadows + dbg_reason, set
-; reg_sp = STACK_TOP, seed CPU-port bytes in both ZP backup buffers.  The
+; reg_sp = STACK_TOP, seed the CPU-port bytes in the ZP exchange buffer (c64).  The
 ; breakpoint table is NOT touched: _main zeroes it once (bp_init) and
 ; it survives cse_recover (memory_design.md § Breakpoint invariant).
 ; Clobbers: A, X (m65: and Y, seed_bank_state's).
@@ -186,37 +185,32 @@ dbg_init:
         lda #STACK_TOP
         sta reg_sp              ; user's stack begins empty
 
-        ; Bootstrap seed for the CPU-port bytes in both ZP backup
-        ; buffers.  See the "CPU-port aware ZP save/restore" note
-        ; in mem.s for the full protocol.  Summary:
+        ; Bootstrap seed for the CPU-port bytes in the ZP exchange
+        ; buffer.  See the "CPU-port aware ZP exchange" note in mem.s
+        ; for the full protocol.  Summary:
         ;
-        ;   Without this seed, the first return_to_userland (which
-        ;   restores userland_zp_buf → live ZP) writes $00=$00 to the
-        ;   DDR register, setting all CPU-port pins to input.  Then
+        ;   Without this seed, the first fresh start's zp_exchange
+        ;   (userland_zp_buf → live ZP) writes $00=$00 to the DDR
+        ;   register, setting all CPU-port pins to input.  Then
         ;   writes to $01 can't latch on bits 0-5 (banking, I/O),
         ;   the CPU port goes floating, and the next RTI/fetch sees
         ;   an undefined banking state — typically JAM at a random
-        ;   stack-page address.  Same failure applies to the first
-        ;   BRK handler's kernel-ZP restore if kernel_zp_buf is also
-        ;   BSS-zero.
+        ;   stack-page address.
         ;
-        ;   Seed both buffers with the CSE-kernel's default CPU port:
+        ;   Seed the buffer with the CSE-kernel's default CPU port:
         ;     $00 = $2F (DDR: bits 0-5 output, 6-7 input — C64 default)
         ;     $01 = $36 (KERNAL in, BASIC out, I/O in — CSE state)
         ;
-        ;   After the very first user-exit cycle, save_userland_zp
-        ;   and save_kernel_zp (in mem.s) overwrite these seeds with
-        ;   real captured values.
+        ;   After the very first transition the exchange (in mem.s)
+        ;   holds captured values only.
         ;
         ;   m65: reg_z / reg_b zeroed; the saved bank state seeded with
-        ;   the run premise's (seed_bank_state); no kernel_zp_buf.
+        ;   the run premise's (seed_bank_state).
 .ifdef PLATFORM_C64
         lda #DDR_SEED
         sta userland_zp_buf + CPU_DDR
-        sta kernel_zp_buf + CPU_DDR
         lda #PORT_SEED
         sta userland_zp_buf + CPU_PORT
-        sta kernel_zp_buf + CPU_PORT
         rts
 .endif                          ; m65: fall through
 
@@ -289,8 +283,8 @@ vic_sel:                        ; the display's selection, um_vic's order
 ;   * brk_pc populated with the raw stacked PC (caller adjusts −2
 ;     for BRK; leaves as-is for NMI).
 ;   * reg_sp = user's pre-interrupt SP = current SP + 8 (m65 + 10).
-;   * userland_zp_buf snapshot of live ZP (user's).
-;   * kernel ZP restored from kernel_zp_buf (zone is now kernel-usable).
+;   * c64: live ZP ⇄ userland_zp_buf (zp_exchange): the user's ZP into
+;     the buffer, the kernel's live again (zone is now kernel-usable).
 ;
 ; Clobbers: A, X, Y.  Stack contents preserved (caller may still need
 ; to reference them via tsx; save_userland_state only reads).
@@ -336,30 +330,17 @@ save_userland_state:
         adc #_SUS_RET + FRAME_DEPTH + 3
         sta reg_sp
 
-        ; 3. Swap ZP: user's live → userland_zp_buf, then kernel's
-        ;    kernel_zp_buf → live.  Both helpers are CPU-port aware
-        ;    (see mem.s § CPU-port aware ZP save/restore).
-        ;
-        ; COUPLING: the chain save_userland_zp → restore_kernel_zp
-        ; relies on DDR=$FF for restore_kernel_zp's `sta $01` to latch
-        ; every bit.  save_userland_zp's postcondition is exactly that
-        ; (live $00=$FF after the save loop), and restore_kernel_zp is
-        ; only ever reached via that save — so it trusts the invariant
-        ; rather than re-asserting `lda #$FF / sta $00` at entry.  If
-        ; you ever add a new caller of restore_kernel_zp that doesn't
-        ; come through save_userland_zp first, it MUST establish the
-        ; DDR=$FF precondition itself.
-        ;
-        ; Post-exit invariant: live $00=$2F, $01=$36 (from
-        ; kernel_zp_buf's [0]/[1], seeded by dbg_init and maintained
-        ; by save_kernel_zp on every k→u transition).
+        ; 3. Swap ZP: the user's live ZP into userland_zp_buf, the
+        ;    kernel's (put there by the resume's exchange) live again,
+        ;    CPU-port aware (see mem.s § CPU-port aware ZP exchange).
+        ;    Post-exit invariant: live $00=$2F, $01=$36 (the kernel's,
+        ;    captured by the previous k→u exchange).
         ;
         ; m65: no swap — the transitions switch B (§ Base page).  The
         ; stub captured the port and the map; the rest of the bank
         ; state is the kernel's to swap (bank_state_swap, below).
 .ifdef PLATFORM_C64
-        jsr save_userland_zp
-        jmp restore_kernel_zp       ; tail call (rts via restore_kernel_zp)
+        jmp zp_exchange             ; tail call
 .else
         ; fall through
 
@@ -438,9 +419,9 @@ return_to_userland:
 ; ── restore_userland_state ──────────────────────────────────────────
 ; Complement of save_userland_state.  Complete userland reinstall:
 ;   * patch_all (breakpoints active while user runs).
-;   * Save kernel ZP → kernel_zp_buf (kernel ZP will be inaccessible
-;     from RTI until the next save_userland_state).
-;   * Restore user ZP ← userland_zp_buf.
+;   * c64: live ZP ⇄ userland_zp_buf (zp_exchange): the kernel's ZP
+;     into the buffer until the next save_userland_state, the user's
+;     live.
 ;   * Switch SP to user's reg_sp.  This is a no-op on the normal
 ;     main_loop path (SP already equals reg_sp by invariant —
 ;     handler_finalize longjmps SP to reg_sp before jumping to
@@ -474,13 +455,11 @@ _rtu_body:
         KCALL SYSFLAGS          ;   PLAT_TO_USER's MAP hold
 .endif
 
-        ; Swap ZP: kernel's live → kernel_zp_buf, then user's
-        ; userland_zp_buf → live.  Both helpers are CPU-port aware
-        ; (see mem.s § CPU-port aware ZP save/restore).
-        ; m65: no swap — the transitions switch B (§ Base page).
+        ; Swap ZP: the kernel's live ZP into userland_zp_buf, the
+        ; user's live, CPU-port aware (see mem.s § CPU-port aware ZP
+        ; exchange).  m65: no swap — the transitions switch B (§ Base page).
 .ifdef PLATFORM_C64
-        jsr save_kernel_zp
-        jsr restore_userland_zp
+        jsr zp_exchange
 .endif
 
         ; Switch SP to user's reg_sp (see header).
@@ -993,8 +972,6 @@ arm_step_bp:
         .assert SLOT_SIZE = 4, error, "arm_step_bp: slot = X × 2"
 .endif
 
-; CPU-port aware ZP save/restore primitives — save_userland_zp /
-; restore_userland_zp / save_kernel_zp / restore_kernel_zp — live
-; in mem.s.  See the technical note above them there for the full
-; design rationale (DDR masking, single-pass DDR-stash, backwards
-; copy with DDR=$FF).
+; The CPU-port aware ZP exchange, zp_exchange, lives in mem.s.  See
+; the technical note above it there for the full design rationale
+; (DDR masking, the kept DDR, backwards copy with DDR=$FF).

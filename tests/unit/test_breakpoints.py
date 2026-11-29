@@ -144,7 +144,7 @@ class TestBpInit:
 
     Scope narrowed after the 2026-04-20 debugger split: the larger
     dbg_init (which also zeros the step-state block and seeds CPU-port
-    bytes in the ZP save buffers) lives in debugger.s (L4) and is
+    bytes in the ZP exchange buffer) lives in debugger.s (L4) and is
     covered at integration tier by test_kernel_transition.py.  bp_init
     is the L3 contract — pure table zeroing, nothing else.
     """

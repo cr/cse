@@ -42,8 +42,8 @@ matrix, and the stepping machinery as a whole.
 `_rtu_need_sentinel`; on m65 also `run_bank`) zeroed;
 `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
 `dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of
-both ZP save buffers seeded: `userland_zp_buf` / `kernel_zp_buf`
-`[$00] = $2F`, `[$01] = $36` (c64; m65 § below).  The breakpoint table
+the ZP exchange buffer seeded: `userland_zp_buf` `[$00] = $2F`,
+`[$01] = $36` (c64; m65 § below).  The breakpoint table
 is not touched.
 **Clobbers:** A, X (m65: and Y, `seed_bank_state`'s)
 
@@ -51,8 +51,8 @@ Called by `_main` at cold init and by `hw_reinit_body`
 (`cse_recover`).  The breakpoint table is zeroed only at cold init
 (`bp_init`), so breakpoints survive `cse_recover`
 ([memory_design.md § Breakpoint invariant](../memory_design.md#breakpoint-invariant)).
-The seed keeps the first restore of a ZP buffer from writing `$00`
-into the DDR ([mem.md § CPU-port aware ZP save/restore](mem.md#cpu-port-aware-zp-saverestore)).
+The seed keeps the first exchange from writing `$00` into the DDR
+([mem.md § CPU-port aware ZP exchange](mem.md#cpu-port-aware-zp-exchange)).
 
 The block is swept as `STEP_STATE_SIZE` bytes from `brk_pc`, the size
 taken from its labels (`_step_state_end − brk_pc`): 11 on c64, 12 on m65,
@@ -68,7 +68,7 @@ map, `$FF` / `$85`, `$64`, `um_kmap` the user map, `SYSFLAGS` 0 —
 after `bank_state_swap` has written the CSE map into the KERNAL's map
 record, which the cold start thus leaves CSE's
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions));
-there is no `kernel_zp_buf`.  `run_bank` is in the swept block, so
+there is no ZP exchange.  `run_bank` is in the swept block, so
 the seed is the plain premise's: a `cse_recover` after a far start
 installs the user map, not the far start's.  The registers a fresh
 start installs are the run premise's: `A X Y Z B` = 0, P = `$20`,
@@ -82,8 +82,9 @@ the $FF48-shape frame above the return address: SP+3..SP+8 = Y, X,
 A, P, PCL, PCH; live ZP is the user's.
 **Out:** `reg_y`, `reg_x`, `reg_a`, `reg_p` (raw stacked P) and
 `brk_pc` (raw stacked PC) captured; `reg_sp` = SP + 8 = the user's SP
-before the interrupt; `userland_zp_buf` = the user's ZP; live ZP =
-`kernel_zp_buf` (`$00 = $2F`, `$01 = $36`).  The stack is only read.
+before the interrupt; c64: `zp_exchange` — `userland_zp_buf` = the
+user's ZP, live ZP = the kernel's, as the resume's exchange left it in
+the buffer (`$00 = $2F`, `$01 = $36`).  The stack is only read.
 **Clobbers:** A, X, Y
 
 Masking P and the BRK `brk_pc − 2` are the calling handler's job,
@@ -166,8 +167,8 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, on m65 `take_break`'s
    (the transition: an NMI is ignored until step 7's `asl`, main.md
    § NMI dispatch); `patch_all` — `$00` into every enabled breakpoint
    and step slot.
-2. `save_kernel_zp`, `restore_userland_zp` — live ZP becomes the
-   user's.
+2. c64: `zp_exchange` — live ZP becomes the user's, the kernel's
+   waits in `userland_zp_buf` for the next break.
 3. SP := `reg_sp`.
 4. (`return_to_userland` only) push the sentinel.
 5. Push PCH, PCL (from `brk_pc`), P (`reg_p`).
@@ -310,15 +311,14 @@ Callers: as `step_next_pc`.
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
 ([zp.md § Cross-module flags](zp.md#cross-module-flags); on c64
 `in_userland` is zp.s's BSS, written absolutely by `_rtu_body` after
-`restore_userland_zp` has made the zero page the user's);
+`zp_exchange` has made the zero page the user's);
 `dbg_reason`'s values are § `dbg_reason` enum.  `step_bp` (slots 8–9)
-is breakpoints.s's; `reg_*` are asm_line.s's; `kernel_zp_buf` /
-`userland_zp_buf` are mem.s's.
+is breakpoints.s's; `reg_*` are asm_line.s's; `userland_zp_buf` is
+mem.s's.
 
 **Depends on:** asm_line (`reg_a`, `reg_x`, `reg_y`, `reg_sp`,
-`reg_p`; `reg_z`, `reg_b` on m65), mem (c64: `save_userland_zp`,
-`restore_userland_zp`, `save_kernel_zp`, `restore_kernel_zp`,
-`kernel_zp_buf`, `userland_zp_buf`; m65: `stub_user`, `brk_stub`),
+`reg_p`; `reg_z`, `reg_b` on m65), mem (c64: `zp_exchange`,
+`userland_zp_buf`; m65: `stub_user`, `brk_stub`),
 breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
 on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
 `dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`, `lens_ptr` on m65,

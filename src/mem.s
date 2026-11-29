@@ -9,14 +9,11 @@
 ;     kernal_bank_out    clear $01 bit 1 (honours kernal_out ZP flag)
 ;     kernal_bank_in     set   $01 bit 1 (honours kernal_out ZP flag)
 ;
-;   CPU-port aware ZP save/restore (kernel↔userland gates; c64 only —
+;   CPU-port aware ZP exchange (kernel↔userland gates; c64 only —
 ;   m65 swaps no ZP, its userland_zp_buf is zp.s's 2-byte port image):
-;     save_userland_zp   live ZP → userland_zp_buf  (DDR-stash single pass)
-;     restore_userland_zp userland_zp_buf → live ZP  (DDR=$FF + backwards)
-;     save_kernel_zp     live ZP → kernel_zp_buf (mirror of above)
-;     restore_kernel_zp  kernel_zp_buf → live ZP (mirror of above)
-;     userland_zp_buf    BSS (128 B): user's ZP snapshot
-;     kernel_zp_buf      BSS (128 B): kernel's ZP snapshot
+;     zp_exchange        live ZP ⇄ userland_zp_buf  (DDR=$FF, backwards)
+;     userland_zp_buf    BSS (128 B): the zero page not live — the
+;                        user's while CSE runs, CSE's while the user's
 ;
 ;   Misc queries:
 ;     cse_start          returns the runtime start in A/X (m65: HIMEM)
@@ -27,7 +24,7 @@
         .include "platform.inc"
 
 ; ── ZP save/restore range ────────────────────────────────────
-; The save buffers (kernel_zp_buf / userland_zp_buf) mirror live
+; The exchange buffer (userland_zp_buf) mirrors live
 ; ZP addresses [ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN).  Any code
 ; that wants to read or write "user ZP" rather than "live ZP"
 ; must use these constants to decide its range and index
@@ -40,9 +37,8 @@
 .endif
         .export cse_start, cse_end, cse_zp_end
 .ifdef PLATFORM_C64                     ; m65: no ZP swap (§ Base page)
-        .export save_userland_zp, restore_userland_zp
-        .export save_kernel_zp, restore_kernel_zp
-        .export userland_zp_buf, kernel_zp_buf
+        .export zp_exchange
+        .export userland_zp_buf
 .endif
 
 ; ── Imports ──────────────────────────────────────────────────
@@ -54,18 +50,17 @@
 .segment "BSS"
 
 .ifdef PLATFORM_C64
-; ── ZP save/restore buffers ─────────────────────────────────
-; Cover the full user-accessible page-zero range $00..$7F.  CSE
+; ── The ZP exchange buffer ──────────────────────────────────
+; Covers the full user-accessible page-zero range $00..$7F.  CSE
 ; allocates only part of it for its own variables (zp.s), but the
-; full lower half is snapshotted so:
+; full lower half is exchanged so:
 ;   1. The `m` and `.` commands render a uniform user-ZP view
 ;      across the entire range.
-;   2. The $00/$01 CPU-port pair round-trips via these buffers
+;   2. The $00/$01 CPU-port pair round-trips via this buffer
 ;      (see the CPU-port protocol note below the bank helpers).
 ; Upper half $80..$FF stays KERNAL-owned and is never touched.
-kernel_zp_buf:  .res ZP_SAVE_LEN  ; kernel's ZP snapshot (exit capture)
-userland_zp_buf:    .res ZP_SAVE_LEN  ; user's ZP snapshot (exit capture,
-                                   ; restored on re-entry)
+userland_zp_buf: .res ZP_SAVE_LEN ; the user's ZP while CSE runs, CSE's
+                                  ;   while the user's code runs
 .endif ; PLATFORM_C64
 
 
@@ -379,7 +374,7 @@ fu_go:  sta fu_w
 .ifdef PLATFORM_C64                     ; m65: no ZP swap (doc/modules/mem.md
                                         ; § ZP swap on m65)
 ; ═══════════════════════════════════════════════════════════════════════════
-; CPU-port aware ZP save/restore — kernel↔userland ZP swap primitives
+; CPU-port aware ZP exchange — the kernel↔userland ZP swap
 ;
 ; ZP addresses $00 and $01 are the 6510/8500's on-chip CPU I/O port:
 ;   $00 — DDR (data direction).  Bits configured as OUTPUT (1) are
@@ -405,108 +400,50 @@ fu_go:  sta fu_w
 ;     and later restoring it feeds external garbage back into $01
 ;     as if it were the user's intended value.
 ;
-; Save protocol (single-pass DDR stash):
+; One buffer, one exchange.  userland_zp_buf holds the zero page that
+; is not live: the user's while the kernel runs, the kernel's while
+; the program runs.  Every transition swaps the two in one pass
+; (zp_exchange), at the break and at the resume alike:
 ;
-;     ldy $00              ; snapshot current DDR into Y
+;     lda $00 / pha        ; the live DDR, kept
 ;     lda #$FF / sta $00   ; DDR := all-output (unmask $01's input bits)
 ;     ldx #$7F
-;   @loop: lda $00,x / sta buf,x / dex / bpl @loop
-;     sty buf              ; overwrite buf[$00] (transient $FF) with saved DDR
+;   @loop: lda $00,x / ldy buf,x / sty $00,x / sta buf,x / dex / bpl @loop
+;     pla / sta buf        ; buf[$00] := the kept DDR
 ;
-;   During the loop, the x=$01 iteration reads $01 with all bits
-;   CPU-driven (because DDR=$FF), so buf[$01] gets the fully
-;   latched byte — every bit the CPU last wrote.  The loop's
-;   x=$00 iteration captures the transient $FF into buf[$00]; the
-;   post-loop `sty` overwrites that with the snapshot of the real
-;   DDR from Y.
+;   Backwards ($7F → $00), so at x=$01 the live $01 is read with every
+;   bit CPU-driven (DDR=$FF: buf[$01] gets the fully latched byte) and
+;   the buffer's $01 is written while DDR is still $FF (every bit
+;   latches); at x=$00, last, the buffer's DDR goes live, re-applying
+;   its mask after the data bits are set.  That iteration stores the
+;   transient $FF into buf[$00], which the post-loop store overwrites
+;   with the kept DDR.
 ;
-;   Postcondition: live $00 = $FF.  This is load-bearing for the
-;   restore functions below, which rely on it rather than re-asserting
-;   DDR=$FF themselves (a redundant write would only mask broken code
-;   if the postcondition ever regressed).
-;
-; Restore protocol (backwards copy, DDR=$FF inherited from prior save):
-;
-;     ldx #$7F
-;   @loop: lda buf,x / sta $00,x / dex / bpl @loop
-;
-;   Precondition: live $00 = $FF (postcondition of save_userland_zp
-;   or save_kernel_zp, which is the only legitimate predecessor).
-;   Backwards iteration order ($7F → $00) places:
-;     x=$01: writes buf[$01] to live $01 while DDR is still $FF,
-;            so every bit fully latches.
-;     x=$00: writes buf[$00] to live $00 LAST, re-applying the
-;            target DDR mask after data bits are already set.
-;
-; Bootstrap: dbg_init pre-seeds both userland_zp_buf and kernel_zp_buf
-; with [$00]=$2F and [$01]=$36 so the very first transition doesn't
-; restore zeros into the live CPU port.  After the first exit cycle,
-; save_userland_zp and save_kernel_zp overwrite those seeds with
-; captured live values.
+; Bootstrap: dbg_init seeds userland_zp_buf with [$00]=$2F and
+; [$01]=$36 so the very first transition doesn't install zeros into
+; the live CPU port; after it the buffer holds captured values only.
 ; ═══════════════════════════════════════════════════════════════════════════
 
-; The four copies run with the user's $01 live (platform.inc § SEG_BORDER).
+; The exchange runs with the user's $01 live (platform.inc § SEG_BORDER).
         SEG_BORDER
 
-; ── save_userland_zp ───────────────────────────────────────────
-; Single-pass save: live ZP ($00..$7F) → userland_zp_buf with DDR
-; stash/restore so $01 is captured fully-latched.
-; Postcondition: live $00 = $FF.  Clobbers A, X, Y.
-.proc save_userland_zp
-        ldy ZP_SAVE_LO           ; Y := current DDR
+; ── zp_exchange ────────────────────────────────────────────────
+; Live ZP ($00..$7F) ⇄ userland_zp_buf, CPU-port aware (above).
+; Clobbers A, X, Y; one byte of stack.
+.proc zp_exchange
+        lda ZP_SAVE_LO           ; the live DDR, kept
+        pha
         lda #$FF
         sta ZP_SAVE_LO           ; $00 := $FF (unmask $01)
         ldx #ZP_SAVE_LEN - 1
-@l:     lda ZP_SAVE_LO,x         ; x=$01 reads fully-latched $01;
-        sta userland_zp_buf,x        ; x=$00 captures transient $FF
-        dex                      ;        (overwritten below).
-        bpl @l
-        sty userland_zp_buf          ; buf[$00] := saved DDR
-        rts
-.endproc
-
-; ── restore_userland_zp ────────────────────────────────────────
-; Backwards copy: userland_zp_buf → live ZP.  Writes $01 (fully-latching,
-; while DDR=$FF) before $00 (re-applies user's DDR).
-; Precondition: live $00 = $FF (from save_kernel_zp's postcondition —
-; every kernel-flow call path enters here via save_kernel_zp).
-; Clobbers A, X.
-.proc restore_userland_zp
-        ldx #ZP_SAVE_LEN - 1
-@l:     lda userland_zp_buf,x
-        sta ZP_SAVE_LO,x         ; x=$01 latches; x=$00 re-DDRs
+@l:     lda ZP_SAVE_LO,x         ; x=$01 reads the fully latched $01;
+        ldy userland_zp_buf,x    ;   x=$00 the transient $FF (replaced
+        sty ZP_SAVE_LO,x         ;   below); x=$01 latches, x=$00 last
+        sta userland_zp_buf,x    ;   re-applies the buffer's DDR
         dex
         bpl @l
-        rts
-.endproc
-
-; ── save_kernel_zp ─────────────────────────────────────────────
-; Mirror of save_userland_zp, target = kernel_zp_buf.
-; Postcondition: live $00 = $FF.  Clobbers A, X, Y.
-.proc save_kernel_zp
-        ldy ZP_SAVE_LO
-        lda #$FF
-        sta ZP_SAVE_LO
-        ldx #ZP_SAVE_LEN - 1
-@l:     lda ZP_SAVE_LO,x
-        sta kernel_zp_buf,x
-        dex
-        bpl @l
-        sty kernel_zp_buf
-        rts
-.endproc
-
-; ── restore_kernel_zp ──────────────────────────────────────────
-; Mirror of restore_userland_zp, source = kernel_zp_buf.
-; Precondition: live $00 = $FF (from save_userland_zp's postcondition —
-; every kernel-flow call path enters here via save_userland_zp).
-; Clobbers A, X.
-.proc restore_kernel_zp
-        ldx #ZP_SAVE_LEN - 1
-@l:     lda kernel_zp_buf,x
-        sta ZP_SAVE_LO,x
-        dex
-        bpl @l
+        pla
+        sta userland_zp_buf      ; buf[$00] := the kept DDR
         rts
 .endproc
 .segment "CODE"

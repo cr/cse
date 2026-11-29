@@ -635,17 +635,13 @@ class MemSymbols:
         # Entry points
         self.kernal_bank_out     = s["kernal_bank_out"]
         self.kernal_bank_in      = s["kernal_bank_in"]
-        self.save_userland_zp    = s["save_userland_zp"]
-        self.restore_userland_zp = s["restore_userland_zp"]
-        self.save_kernel_zp      = s["save_kernel_zp"]
-        self.restore_kernel_zp   = s["restore_kernel_zp"]
+        self.zp_exchange         = s["zp_exchange"]
         self.cse_start           = s["cse_start"]
         self.cse_end             = s["cse_end"]
         self.cse_zp_end          = s["cse_zp_end"]
 
         # BSS
         self.userland_zp_buf = s["userland_zp_buf"]
-        self.kernel_zp_buf   = s["kernel_zp_buf"]
 
         # ZP flag from zp.s
         self.kernal_out = s["kernal_out"]

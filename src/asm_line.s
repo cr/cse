@@ -120,10 +120,9 @@ asm_pfx:       .res 1          ; this instruction's prefixes (PFX_*)
 asm_rel16:     .res 1          ; caller: $80 = a branch takes REL16 (cleared here)
 .endif
 
-; (kernel_zp_buf and userland_zp_buf — the ZP save/restore buffers for
-; the kernel↔userland transitions — live in mem.s alongside the
-; save_userland_zp / restore_userland_zp / save_kernel_zp /
-; restore_kernel_zp primitives that operate on them.)
+; (userland_zp_buf — the ZP exchange buffer of the kernel↔userland
+; transitions, c64 — lives in mem.s beside zp_exchange, which swaps it
+; with the live zero page.)
 
 .segment "CODE"
 

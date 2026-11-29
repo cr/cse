@@ -416,7 +416,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 5. **`bp_init` + `dbg_init`** — zero the breakpoint table (cold
    init only: `hw_reinit_body` runs `dbg_init` alone, so breakpoints
    survive `cse_recover`), zero the step state and `reg_*`, seed the
-   CPU-port bytes of both ZP save buffers
+   CPU-port bytes of the ZP exchange buffer
    ([debugger.md § dbg_init](debugger.md#dbg_init)).
 6. **`sym_clear`** — empty the symbol table.  Strictly precedes
    step 8, the first `sym_define` caller (§ Caveats).
@@ -451,7 +451,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 | 2 | absent: quitting is a Hypervisor reset, so BASIC's ZP is never restored and `COLD_ZP` does not exist |
 | 3 | absent: no BASIC ROM to unmap — the CSE map is in place since `stub_cold` |
 | 4 | `setup_interrupts`' m65 body (Interface above) |
-| 5 | `dbg_init` without the CPU-port seeds: there are no ZP save buffers ([mem.md § ZP swap on m65](mem.md#zp-swap-on-m65)) |
+| 5 | `dbg_init` without the CPU-port seeds: there is no ZP exchange ([mem.md § ZP swap on m65](mem.md#zp-swap-on-m65)) |
 | 10 | `$FF` over the free part of CSE's base page, from `cse_zp_end` up to the stub (`ZP_FILL_END` = `<STUB_BASE`), compared before each store (a full page writes nothing); base page 0, the user's, is not touched |
 | 11 | `$00` over the program region (`PROG_LO`–`PROG_HI`) by one DMA fill job (this wipes the PRG image and the loader, as on the C64) |
 | 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` is screen.s's m65 body ([screen.md](screen.md)); `set_charset` sends `$0E` through `BSOUT` |

@@ -257,7 +257,7 @@ expression, so such a site writes `a:BP_ABS(sym)` (the resident stub,
 the loader: both run with `B = 0`).
 A static check pins the rule ([§ Gates](#gates)).
 
-The user-ZP swap is mem.s's four primitives, their two buffers and
+The user-ZP swap is mem.s's `zp_exchange`, its buffer and
 debugger.s's seeds, all `.ifdef PLATFORM_C64`; on m65 the transitions
 switch `B`, and `save_userland_state`'s swap tail falls through into
 `bank_state_swap` ([§ User transitions](#user-transitions)).

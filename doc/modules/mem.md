@@ -56,39 +56,30 @@ otherwise nothing changes.
 **Clobbers:** nothing — A, X, Y and P preserved (a cold routine's C
 reaches its caller).
 
-### save_userland_zp / save_kernel_zp
+### zp_exchange
 **In:** none
-**Out:** `userland_zp_buf` / `kernel_zp_buf` = live $00..$7F, with
-`buf[$01]` the fully latched CPU-port byte and `buf[$00]` the DDR as it
-was at entry.  Live $00 = $FF afterwards (postcondition the restore
-primitives rely on).
-**Clobbers:** A, X, Y
+**Out:** live $00..$7F and `userland_zp_buf` swapped: the buffer holds
+the zero page that was live — `buf[$01]` the fully latched CPU-port
+byte, `buf[$00]` the DDR as it was at entry — and the live page the
+buffer's, `$01` written before `$00`, so every data bit latches before
+the buffer's DDR is applied.
+**Clobbers:** A, X, Y; one byte of stack (the kept DDR)
 
-### restore_userland_zp / restore_kernel_zp
-**In:** live $00 = $FF (the paired save's postcondition)
-**Out:** live $00..$7F = `userland_zp_buf` / `kernel_zp_buf`; $01 is
-written before $00, so every data bit latches before the DDR is
-re-applied.
-**Clobbers:** A, X
-
-**On c64** the four primitives are in the `BORDER` segment
-(`SEG_BORDER`): they run with the user's `$01` live
+**On c64** the exchange is in the `BORDER` segment (`SEG_BORDER`): it
+runs with the user's `$01` live
 ([build_system.md § Main build pipeline](../build_system.md#main-build-pipeline)).
-**On m65:** the four primitives are not assembled — there is no ZP
-swap (§ Design, *ZP swap on m65*).
+**On m65:** it is not assembled — there is no ZP swap (§ Design, *ZP
+swap on m65*).
 
-The four primitives swap live ZP against the two buffers at every
-kernel↔userland transition.  Callers (debugger.s, the only ones):
+The exchange swaps live ZP against the one buffer at every
+kernel↔userland transition: the buffer holds the zero page that is not
+live — the user's while CSE runs, CSE's while the user's code runs.
+Callers (debugger.s, the only ones):
 
-- `save_userland_state` — `save_userland_zp` + `restore_kernel_zp`
-  (userland → kernel).
-- `_rtu_body` (shared by `return_to_userland` and
-  `restore_userland_state`) — `save_kernel_zp` + `restore_userland_zp`
-  (kernel → userland).
-
-Each restore is reached only through its paired save, which is what
-makes the `$00 = $FF` precondition hold (§ CPU-port aware ZP
-save/restore).
+- `save_userland_state` (userland → kernel): the user's ZP into the
+  buffer, the kernel's live again.
+- `_rtu_body` (shared by `return_to_userland` and `restore_userland_state`;
+  kernel → userland): the kernel's ZP into the buffer, the user's live.
 
 ### cse_start
 **In:** none
@@ -248,8 +239,7 @@ exit ([debugger.md](debugger.md)).
 
 | Variable | Size | Segment | Purpose |
 |----------|------|---------|---------|
-| `userland_zp_buf` | `ZP_SAVE_LEN` | BSS | User's `[ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN)` snapshot (captured on userland exit, restored on entry) |
-| `kernel_zp_buf` | `ZP_SAVE_LEN` | BSS | Kernel's snapshot over the same range (captured on userland entry, restored on exit) |
+| `userland_zp_buf` | `ZP_SAVE_LEN` | BSS | The `[ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN)` zero page that is not live: the user's while CSE runs (captured at a break, installed at a resume), CSE's while the user's code runs (`zp_exchange`) |
 | `stub_x` | 1 | CSE's base page (m65; zp.s) | the entry's index (0 BRK, 2 NMI, 4 cold) across the stub's `MAP`s — in the page, not on the stack, which a program may have left outside page 1 |
 | `stub_brk_target`, `stub_nmi_target`, `stub_cold_target` | 2 each | CSE's base page (m65; zp.s) | where the stub's CSE entries jump, indexed by X = 0, 2, 4 once the CSE map is back; written by `setup_interrupts` (main.s) and the loader.  Not in the stub: the dispatch runs under the CSE map, and the stub's area (`$60` bytes) is full |
 | `um_map` | 6 | CSE's base page, `$00–$05` (m65) | the user's `MAP` setting as `hyppo_get_mapping` writes it — the trap writes at a page start, so these are the page's first six bytes |
@@ -257,7 +247,7 @@ exit ([debugger.md](debugger.md)).
 | `um_d030` | 1 | CSE's base page (m65) | the user's `$D030` |
 | `lens_kind`, `fu_w`, `fu_page`, `fu_hi`, `fu_lo`, `fu_mb`, `fu_cfg` | 7 (m65) | BSS | `far_user`'s: the translation's kind (`LENS_RAM` / `LENS_IO` / …, read by `swap_image`), the write lens, and the half, page and port it decoded (§ far_user) |
 
-On m65 `kernel_zp_buf` is not assembled, and `userland_zp_buf` is the
+On m65 `userland_zp_buf` is the
 captured CPU port (§ Design, *ZP swap on m65*).
 
 The `kernal_out` batch-banking flag is not owned here; it is one of the
@@ -267,7 +257,7 @@ cross-module flags in `zp.s` ([zp.md](zp.md)).
 
 | Symbol | Value | Purpose |
 |--------|-------|---------|
-| `ZP_SAVE_LO` | $00 | First ZP address covered by the save buffers |
+| `ZP_SAVE_LO` | $00 | First ZP address covered by the exchange buffer |
 | `ZP_SAVE_LEN` | 128; 2 on m65 | Length of the save range (so `[ZP_SAVE_LO, ZP_SAVE_LO + ZP_SAVE_LEN)` = $00..$7F; on m65 the CPU port, $00..$01) |
 
 `userland_zp_buf[i]` mirrors live ZP address `ZP_SAVE_LO + i`.
@@ -312,48 +302,36 @@ both leave the batch's banking alone.  `cold_enter` keeps A, X and Y;
 `cold_leave` keeps A, X, Y and P, so a cold routine's C reaches its
 caller.  m65: neither exists, and `CCALL` is a `jsr`.
 
-### CPU-port aware ZP save/restore
+### CPU-port aware ZP exchange
 
-The four primitives preserve/restore ZP $00..$7F across
-kernel↔userland transitions.  $00 (CPU port DDR) and $01 (data) need
-special handling because bits configured as input by $00 read
-external state, not the value the CPU wrote.
+`zp_exchange` swaps ZP $00..$7F with `userland_zp_buf` at the
+kernel↔userland transitions, in one pass.  $00 (CPU port DDR) and $01
+(data) need special handling because bits configured as input by $00
+read external state, not the value the CPU wrote.
 
-**Save (single-pass DDR stash):**
 ```
-ldy $00              ; snapshot current DDR
+lda $00 / pha        ; the live DDR, kept
 lda #$FF / sta $00   ; DDR := all-output (unmask $01)
 ldx #$7F
-@loop: lda $00,x / sta buf,x / dex / bpl @loop
-sty buf              ; overwrite buf[$00] (transient $FF) with saved DDR
+@loop: lda $00,x / ldy buf,x / sty $00,x / sta buf,x / dex / bpl @loop
+pla / sta buf        ; buf[$00] := the kept DDR
 ```
-During the loop, x=$01 reads $01 with every bit CPU-driven
-(DDR=$FF), so `buf[$01]` gets the fully latched byte.  The
-loop's x=$00 iteration captures the transient $FF; the `sty`
-overwrites it with the real DDR.  Postcondition: live $00 = $FF.
+The loop runs backwards.  At x=$01 the live $01 is read with every bit
+CPU-driven (DDR=$FF), so `buf[$01]` gets the fully latched byte, and
+the buffer's $01 is written while DDR is still $FF — full latch.  At
+x=$00, LAST, the buffer's DDR goes live, re-applying its mask after
+the data bits are set; that iteration stores the transient $FF into
+`buf[$00]`, which the closing store replaces with the kept DDR.
 
-**Restore (backwards copy, DDR=$FF inherited from prior save):**
-```
-ldx #$7F
-@loop: lda buf,x / sta $00,x / dex / bpl @loop
-```
-Precondition: live $00 = $FF (postcondition of the paired
-`save_*_zp`, which is the only legitimate predecessor).
-Backwards iteration writes `buf[$01]` (x=$01) while DDR=$FF —
-full latch.  Then writes `buf[$00]` (x=$0, LAST) — re-applies
-the target DDR mask after data bits are set.  No redundant
-`lda #$FF / sta $00` at entry: a belt-and-suspenders write
-would only mask a regressed save postcondition.
-
-**Bootstrap seed:** `debugger.s::dbg_init` pre-seeds both
-buffers with the platform's CPU-port seeds — `$00=$2F` / `$01=$36` on
-c64 ([platform_layer.md § Constants](../platform_layer.md#constants))
-— so the first transition (before any userland has populated
-`userland_zp_buf`) doesn't restore zeros into the live CPU port.
+**Bootstrap seed:** `debugger.s::dbg_init` pre-seeds the buffer with
+the platform's CPU-port seeds — `$00=$2F` / `$01=$36` on c64
+([platform_layer.md § Constants](../platform_layer.md#constants)) — so
+the first transition (before any userland has populated
+`userland_zp_buf`) doesn't install zeros into the live CPU port.
 
 ### ZP swap on m65
 
-The four primitives, their buffers and the seeds are not assembled on
+The exchange, its buffer and the seeds are not assembled on
 m65: CSE's zero page is its own base page, so the user's base page 0
 is never touched and there is nothing to swap — the transitions
 switch `B`, and the user's `B` travels in the interrupt frame

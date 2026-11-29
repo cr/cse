@@ -13,7 +13,7 @@
 ; Renamed from debugger_test_stub.s at the 2026-04-20 debugger split
 ; (structural refactor that extracted breakpoint-table CRUD into its
 ; own L3 module).  The bundle now links breakpoints.s + zp.s only —
-; no reg_*/kernel_zp_buf/kernal_bank_out stubs needed because
+; no reg_*/userland_zp_buf/kernal_bank_out stubs needed because
 ; breakpoints.s doesn't reference those symbols.
 ;
 ; Commands (at $0B00):

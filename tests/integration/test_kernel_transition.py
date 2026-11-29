@@ -382,7 +382,7 @@ def test_an_irq_during_a_resume_waits_for_the_program(session):
     assert s.v("dbg_reason") == DBG_BRK and s.w("brk_pc") == 0x3010
     s.type("b $3100")
     s.start("c")
-    e.run_until(e.sym("restore_userland_zp"), max_cycles=300_000)
+    e.run_until(e.sym("zp_exchange"), max_cycles=300_000)
     lo, hi = e.sym("_rtu_body"), e.sym("brk_stub")
     while not lo <= e._cpu.pc < hi:                     # the swap done, back in _rtu_body
         e.run_steps(1)
@@ -411,9 +411,9 @@ class TestNmiDuringATransition:
     BRK, NEXT = 0x3008, 0x300A
 
     def _state(self, e):
-        bufs = [e.sym("kernel_zp_buf"), e.sym("userland_zp_buf")]
+        buf = e.sym("userland_zp_buf")
         return (bytes(e.memory[a] for a in range(0x02, 0x80)),
-                bytes(e.memory[b + i] for b in bufs for i in range(0x80)),
+                bytes(e.memory[buf + i] for i in range(0x80)),
                 e.memory[e.sym("dbg_reason")], e.read_word(e.sym("brk_pc")))
 
     def _steps(self, e, end):
