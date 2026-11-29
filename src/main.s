@@ -1313,7 +1313,6 @@ cse_nmi_handler:
 @held:  M45_EOM                 ; the stub's MAPs opened a hold: not for CSE
         jmp stub_back           ; the KERNAL's frame pulled, rti (the stub
                                 ;   is in both maps)
-@off:   jmp take_break_off      ; the stack outside page 1: no jsr onto it
 .endif
 @userland_nmi:
         ; m65: the KERNAL's NMI entry pushed A X Y Z B — the BRK shape;
@@ -1323,7 +1322,7 @@ cse_nmi_handler:
 .ifdef PLATFORM_M65
         M45_TSY                 ; the stack's page first (as the BRK's)
         dey
-        bne @off
+        bne take_break_off      ; outside page 1: no jsr onto it
 .endif
 
         jsr take_break
