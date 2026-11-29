@@ -36,8 +36,8 @@ hidden by `main_loop`)
 **Out:** the screen and CSE's state as before the call; C = 1 when
 RUN/STOP closed the window — `main_loop` then sets `stop_cooldown`, so
 the key still held does not toggle the editor
-**Clobbers:** A, X, Y, Z, `rp_ptr` (its bank too), `_io_scr`, the DMA
-job's cells (`sj_*`), the directory buffer `2.D000–2.FFFF`
+**Clobbers:** A, X, Y, Z, `rp_ptr` (its bank too), `_io_scr`,
+`_io_col`, the DMA job's cells (`sj_*`), the directory buffer `2.D000–2.FFFF`
 
 A modal loop: save the screen, draw the window, then read keys
 (`io_getc`) until a closing key, redrawing the text on a scroll, then
@@ -45,28 +45,25 @@ restore the screen.  It returns to `main_loop`, which shows the cursor
 again; the key that closed the window is consumed (an ESC does not arm
 `esc_armed`).  `help_wait` is the loop's key poll: the tests run to it.
 
-**State** — **BSS (50 bytes):**
+**State** — **BSS (86 bytes):**
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
 | `help_top` | 1 | no | the first text line shown |
 | `help_max` | 1 | no | the largest `help_top`: the lines that do not fit, or 0 |
 | `help_left` | 1 | no | the window's first column (0, or 20 in 80 columns) |
-| `help_r` | 1 | no | `help_draw`: the screen row being built |
 | `help_row` | 40 | no | one window row, built and then written to the screen |
+| `help_col` | 40 | no | its colours, written with it; the foreground between rows (`col_clear`) |
 | `help_len` | 1 | no | `help_draw`: the line's length, 0 for a blank row |
-| `help_split` | 1 | no | `help_draw`: the line's index at which its description begins (the marker), 0 none |
-| `help_hdr` | 1 | no | `help_draw`: 1 for a section header (the marker on its first code) |
-| `help_lim`, `help_tok`, `help_new` | 1 + 1 + 1 | no | `colour_row`: the command column's end (a row index), a token's first screen column, 1 while the next token begins an entry |
+| `help_split` | 1 | no | `help_draw`: the line's index at which its description begins (the marker), 38 none |
+| `help_new` | 1 | no | `help_draw`: `$FF` for a section header (the marker on its first code), else 0; `colour_row`: bit 7 while the next token begins an entry, bit 6 a header's |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
-to and from the directory buffer by one DMA copy), hilite (`hl_plain`:
-the window's rows in the foreground colour; `hl_keyword`, `hl_symbol`,
-`hl_number`, `hl_comment`: the text's parts, § The window),
-cse_io (`io_getc`,
-`io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
-and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
-(`help_text`, `HELP_LINES`), zp (`scr_width`, `_io_scr`, `rp_ptr`).
+to and from the directory buffer by one DMA copy; `hl_pal`: the
+colours, § The window), cse_io (`io_getc`, `io_blip`, the key poll
+through `IO_KBHIT`, the geometry `scr_height`, `_io_row_x`: a row's
+screen and colour RAM pointers), help_text (`help_text`,
+`HELP_LINES`), zp (`scr_width`, `_io_scr`, `_io_col`, `rp_ptr`).
 
 ## Design
 
@@ -93,17 +90,19 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
   lines are hidden above, at the right of the bottom border while
   lines are hidden below.
 - **Colours.**  The border, the labels and the blank cells are the
-  theme's foreground colour: `put_row` paints each row's 40 columns
-  with `hl_plain` as it writes them — the window's cells only, so the
-  screen beside and behind it keeps its colours, the syntax
-  highlighting included (the operator, 2026-11-29: a whole-screen fill
-  had greyed it while the popup was open) — and the colour RAM under
-  the window is saved and restored with the screen (§ Saving the
-  screen).  Every text line is then
-  coloured by its parts, in four of the editor's highlighting colours
+  theme's foreground colour (`hl_pal`'s class 0).  Each row is built
+  in `help_row` with its colours beside it in `help_col`, and
+  `put_row` writes both, the screen codes and the colour RAM, over
+  the window's 40 columns only — so the screen beside and behind it
+  keeps its colours, the syntax highlighting included (the operator,
+  2026-11-29: a whole-screen fill had greyed it while the popup was
+  open) — and the colour RAM under the window is saved and restored
+  with the screen (§ Saving the screen).  `help_col` holds the
+  foreground between rows (`col_clear`); for a text line `colour_row`
+  sets its parts, in four of the editor's highlighting colours
   ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65),
-  painted by hilite.s's `hl_keyword`, `hl_symbol`, `hl_number` and
-  `hl_comment` — no lexing: the cheat sheet's lines are not source).
+  read from `hl_pal` — no lexing: the cheat sheet's lines are not
+  source).
   The **command column** (up to the description) holds *entries*, two
   or more blanks apart — `t [n]   o [n]`, `b -n    b *`, `$ff  42
   %101`, `mega+k  mega+j`; an entry's **first token** — the command,

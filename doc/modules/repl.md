@@ -463,7 +463,7 @@ data in bulk.  It has two phases: **dump** and **edit**.
 - `m` prints `AAAA:m HH HH HH HH HH HH HH HH;cccccccc` rows
   (`emit_mem`); on m65 the bytes and the `;` in the comment colour,
   the characters in the string colour, the address in the foreground
-  ([hilite.md § hl_comment / hl_string](hilite.md#hl_comment--hl_string--hl_keyword--hl_symbol--hl_number--hl_plain)).
+  ([hilite.md § hl_comment / hl_string](hilite.md#hl_comment--hl_string)).
   The `;` before the character column makes the row
   re-executable: `_require_eoi_or_err` accepts `;` as the end of
   input, so RETURN on the row treats the characters as a comment and
