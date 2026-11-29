@@ -19,7 +19,8 @@
         .export screen_stash, screen_unstash
         .export colour_fill, hl_pal, row_copy, strip_copy, theme_apply
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
-        .import io_geometry, io_kbd_flush
+        .import io_geometry, io_kbd_flush, _io_row_x
+        .importzp _io_col
 .endif
         .import io_sync
         .import scr_lo, scr_hi
@@ -211,20 +212,10 @@ KSR_LEN = * - ksr_seq
         jsr apply               ; the theme (theme_apply), then
         lda theme_fg            ;   the colour RAM in the foreground
 ; colour_fill — the colour RAM's width x height cells from offset 0 (the
-; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y.
-fill:   sta sj_src
-        lda #0
-        sta sj_dst
-        sta sj_dst+1
-        lda #COLOUR_RAM_BANK
-        sta sj_dst+2
-        lda scr_size
-        sta sj_count
-        lda scr_size+1
-        sta sj_count+1
-        ldx #DMA_FILL
-        ldy #COLOUR_RAM_MB
-        jmp scr_dma
+; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y, _io_scr,
+; _io_col.
+fill:   ldx #0
+        jmp fill_col_from
 ; theme_apply — the theme without the colour RAM's fill (screen.md): the
 ; border, the background, the KERNAL's text colour, hl_pal, io_colour.
 apply:
@@ -346,38 +337,46 @@ scr_dma_mb:
         sta DMA_START_ENH       ; runs to its end before the next instruction
         rts
 
-; ── rows_from — sj_dst = row X of the screen, sj_count = the bytes
-; from there to the screen's end (m65).  Clobbers A.
+; ── rows_from — sj_dst = row X of the screen (its bank), sj_count = the
+; bytes from there to the screen's end; _io_scr and _io_col = row X's
+; (cse_io's _io_row_x: its address, its offset from row 0) (m65).
+; Clobbers A, X, _io_scr, _io_col.  Y kept.
 rows_from:
-        lda scr_lo,x
-        sta sj_dst
-        sec
-        sbc scr_lo              ; the row's offset from row 0
-        sta sj_count
-        lda scr_hi,x
-        sta sj_dst+1
-        sbc scr_hi
-        sta sj_count+1
+        jsr _io_row_x
         lda scr_size            ; the size less the offset
         sec
-        sbc sj_count
+        sbc _io_col
         sta sj_count
         lda scr_size+1
-        sbc sj_count+1
+        sbc _io_col+1
         sta sj_count+1
-        lda scr_bank
-        sta sj_dst+2
+; ── _scr_dst — sj_dst := _io_scr (the row's screen address, its bank).
+; Clobbers A, X.  Y kept.
+_scr_dst:
+        ldx #2
+@d:     lda _io_scr,x
+        sta sj_dst,x
+        dex
+        bpl @d
         rts
 
-; ── fill_rows_from — rows X to the last filled with A (m65).
-; Clobbers A, X, Y.
+; ── fill_col_from / fill_rows_from — the colour RAM cells / the screen
+; cells of rows X to the last filled with A, one DMA job (m65).
+; Clobbers A, X, Y, _io_scr, _io_col.
+fill_col_from:
+        pha
+        jsr rows_from
+        jsr _col_dst
+        ldy #COLOUR_RAM_MB      ; (the destination's megabyte)
+        bne _fill               ; always
 fill_rows_from:
         pha
         jsr rows_from
-        pla
+        ldy #0
+_fill:  pla
+_fill_a:                        ; (A the byte, Y the megabyte)
         sta sj_src
         ldx #DMA_FILL
-        ldy #0
         jmp scr_dma
 
 ; ── screen_save / screen_restore — the screen (width x height, the
@@ -420,6 +419,7 @@ _scr_restore:
         jsr _scr_buf
         jsr _scr_copy
         jsr _col_buf
+_to_col:
         lda #0
         ldy #COLOUR_RAM_MB      ; (the destination's megabyte)
 _dma_copy:
@@ -434,20 +434,17 @@ _scr_copy:
 ; REPL_COLOUR) to the screen's last two rows, with their colours: one
 ; DMA job each (m65: the editor's context strip).  Clobbers A, X, Y.
 strip_copy:
-        lda scr_lo,x            ; the row's offset in a save
-        sec
-        sbc scr_lo
+        jsr _io_row_x           ; _io_col = the row's offset: its place
+        lda _io_col             ;   in a save
         sta sj_src
-        lda scr_hi,x
-        sbc scr_hi
+        lda _io_col+1
         pha                     ;   (its high byte again for the colours)
         clc
         adc #>REPL_SCREEN       ; (page-aligned, asserted above)
         sta sj_src+1
         lda #BANK_CSE
         sta sj_src+2
-        ldx scr_height
-        dex
+        ldx scr_last_row
         dex
         jsr rows_from           ; sj_dst = row height - 2, sj_count = the
         jsr _scr_copy           ;   two rows to the end; the screen codes
@@ -457,18 +454,8 @@ strip_copy:
         sta sj_src+1
         lda #DIR_BANK
         sta sj_src+2
-        lda sj_dst              ; the destination's colour RAM cells
-        sec
-        sbc scr_lo
-        sta sj_dst
-        lda sj_dst+1
-        sbc scr_hi
-        sta sj_dst+1
-        lda #COLOUR_RAM_BANK
-        sta sj_dst+2
-        lda #0                  ; the source's megabyte
-        ldy #COLOUR_RAM_MB      ;   and the destination's
-        jmp _dma_copy
+        jsr _col_dst            ; the destination's colour RAM cells
+        bne _to_col             ; always (_col_dst's A: COLOUR_RAM_BANK)
 
 ; ── row_copy — screen row X to the row whose screen address is A/Y
 ; (lo/hi), the width, with its colours: one DMA job each (m65: the
@@ -476,20 +463,19 @@ strip_copy:
 row_copy:
         sta sj_dst
         sty sj_dst+1
-        lda scr_lo,x
-        sta sj_src
-        lda scr_hi,x
-        sta sj_src+1
-        lda scr_bank
-        sta sj_src+2
+        jsr _io_row_x           ; _io_scr = row X, its bank
+        ldx #2
+@s:     lda _io_scr,x
+        sta sj_src,x
+        dex
+        bpl @s
+        lda _io_scr+2
         sta sj_dst+2
         lda scr_width
         sta sj_count
         lda #0
         sta sj_count+1
-        ldx #DMA_COPY
-        ldy #0
-        jsr scr_dma
+        jsr _scr_copy
         ; fall through: the same cells' colours
 ; ── _col_copy — sj_src and sj_dst, two screen addresses, to their colour
 ; RAM cells, then the same copy there (sj_count kept).  Clobbers A, X, Y.
@@ -538,8 +524,8 @@ _scr_buf:
         jmp rows_from
 
 ; ── _col_buf — sj_src := the colour buffer sj_tmp.00 in DIR_BANK;
-; sj_dst := the colour RAM's first cell; sj_count kept (the screen's
-; size).  Clobbers A.
+; sj_dst := the colour RAM's first cell (_io_col: _scr_buf's rows_from
+; 0 left 0); sj_count kept (the screen's size).  Clobbers A.
 _col_buf:
         lda sj_tmp
         sta sj_src+1
@@ -547,11 +533,18 @@ _col_buf:
         sta sj_src+2
         lda #0
         sta sj_src
+        ; fall through
+; ── _col_dst — sj_dst := the colour RAM cell at offset _io_col (rows_from's
+; row: its first colour cell).  Clobbers A (= COLOUR_RAM_BANK, Z = 0).
+_col_dst:
+        lda _io_col
         sta sj_dst
+        lda _io_col+1
         sta sj_dst+1
         lda #COLOUR_RAM_BANK
         sta sj_dst+2
         rts
+        .assert COLOUR_RAM_BANK <> 0, error, "strip_copy: bne after _col_dst"
 .endif
 
 ; ═════════════════════════════════════════════════════════
@@ -762,30 +755,15 @@ screen_mode_set:
         sta sj_dst
         lda scr_hi
         sta sj_dst+1
-        ldx #DMA_COPY
-        ldy #0
-        jsr scr_dma             ; ascending: the overlap is safe
+        jsr _scr_copy           ; ascending: the overlap is safe
         jsr _col_copy           ; the colour rows the same way
-        ; the new row's colour cells: io_colour
-        lda scr_size
-        sec
-        sbc scr_width
-        sta sj_dst
-        lda scr_size+1
-        sbc #0
-        sta sj_dst+1
-        lda scr_width
-        sta sj_count
-        lda #0
-        sta sj_count+1
-        lda io_colour
-        sta sj_src
-        ldx #DMA_FILL
-        ldy #COLOUR_RAM_MB
-        jsr scr_dma
         ldx LAST_ROW
-        lda #$20
-        jmp fill_rows_from
+        lda io_colour
+        jsr fill_col_from       ; the new row's colour cells: io_colour,
+        jsr _scr_dst            ;   then its screen cells (sj_count kept:
+        lda #$20                ;   the width; _io_scr still the row's)
+        ldy #0
+        jmp _fill_a
 .else
         sei                     ; prevent VIC tearing
         ldx #0                  ; X = the destination row

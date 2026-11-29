@@ -25,7 +25,7 @@ CSE_IO_S = 1                    ; platform.inc: the BSS geometry is defined here
         .export scr_lo, scr_hi  ; shared row address tables (cse_io.md § RODATA)
         .export _io_scr_setup   ; shared row pointer setup (used by screen.s)
 .ifdef PLATFORM_M65
-        .export _io_row_x       ; the same for row X (hilite.s, help.s)
+        .export _io_row_x       ; the same for row X (hilite.s, help.s, screen.s)
 .endif
 .ifdef PLATFORM_M65
         .export io_geometry, io_kbd_flush, io_cse_keys

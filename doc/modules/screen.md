@@ -47,8 +47,8 @@ highlighting palette `hl_pal` from the theme (§ The highlighting
 palette); the mode's
 `scr_size` bytes of colour RAM filled with `theme_fg` by one DMA job
 (`colour_fill`, below).
-**Clobbers:** A, X (m65: A, X, Y, `sj_tmp`, the DMA job, and what
-`CHROUT` clobbers)
+**Clobbers:** A, X (m65: A, X, Y, `sj_tmp`, `_io_scr`, `_io_col`, the
+DMA job, and what `CHROUT` clobbers)
 
 **`theme_apply`** (m65): `restore_colors` without the colour RAM's
 fill — border, background, the KERNAL's text colour, `hl_pal`,
@@ -70,7 +70,7 @@ The colours are palette indices: what they look like is palette bank
 **`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
 screen address of another row.  **Out:** row X's `scr_width` cells
 copied to the other row, then their colour cells likewise, one DMA job
-each.  **Clobbers:** A, X, Y, the DMA job.  The editor's row scrolls
+each.  **Clobbers:** A, X, Y, `_io_scr`, `_io_col`, the DMA job.  The editor's row scrolls
 ([editor.md § Screen layout](editor.md#screen-layout)): a row's colours
 move with it.  `scroll_up` shares its second half (`_col_copy`: two
 screen addresses to their colour cells, the same copy there).
@@ -78,13 +78,13 @@ screen addresses to their colour cells, the same copy there).
 **`strip_copy`** (m65): **In:** X = a row of the saved REPL screen.
 **Out:** the screen's last two rows = the saved rows X and X + 1, their
 screen codes from `REPL_SCREEN` and their colours from `REPL_COLOUR`,
-one DMA job each.  **Clobbers:** A, X, Y, the DMA job.  The editor's
-context strip ([editor.md § Screen layout](editor.md#screen-layout)):
+one DMA job each.  **Clobbers:** A, X, Y, `_io_scr`, `_io_col`, the DMA
+job.  The editor's context strip ([editor.md § Screen layout](editor.md#screen-layout)):
 the REPL rows keep their colours, `d`'s highlighting included.
 
 **`colour_fill`** (m65): **In:** A = a colour.  **Out:** the mode's
 `scr_size` bytes of colour RAM = A, one DMA job.  **Clobbers:** A, X,
-Y, the DMA job.  `restore_colors`' tail; entering the editor and
+Y, `_io_scr`, `_io_col`, the DMA job.  `restore_colors`' tail; entering the editor and
 opening the help popup call it too (their screens start in the
 foreground colour).
 
@@ -96,8 +96,8 @@ theme colour instead of whatever colour BASIC left behind.
 **Out:** `restore_colors` done, screen RAM ($0400, 1024 bytes; m65:
 the mode's `scr_size` bytes, one DMA fill) filled with spaces, cursor
 at row 0 col 0, `io_sync` done.
-**Clobbers:** A, X, Y (m65: also `sj_tmp`, the DMA job, and what `CHROUT` and
-`PLOT` clobber)
+**Clobbers:** A, X, Y (m65: also `sj_tmp`, `_io_scr`, `_io_col`, the DMA
+job, and what `CHROUT` and `PLOT` clobber)
 
 Callers: `main.s` cold init and `refresh_body` (the `cse_refresh`
 warmstart), the REPL's `x` command and `screen_mode_set` (m65).
@@ -288,8 +288,8 @@ spaces.  The cursor cells are untouched: `newline`, its one caller,
 keeps the cursor on the last row.  m65: one DMA copy of the rows and
 one DMA fill, and the same for the colour RAM (the rows' colours move
 with them, the new row gets `io_colour`).
-**Clobbers:** A, X, Y, `scr_src`, `_io_scr` (m65: A, X, Y, the DMA
-job; no ZP)
+**Clobbers:** A, X, Y, `scr_src`, `_io_scr` (m65: A, X, Y, `_io_scr`,
+`_io_col`, the DMA job)
 
 One row is all the product scrolls; a row count would be surface only
 a test uses ([testing.md § Test-only surface](../testing.md#test-only-surface)).
@@ -315,8 +315,8 @@ Callers: `main_loop` (around each key read) and the REPL's
 **Out:** `ESC` and A through `BSOUT` (the KERNAL switches the mode),
 then `io_geometry` (the geometry cells and row tables), `vic_reset`,
 and `reset_screen` (the colours, the clear, the cursor home).
-**Clobbers:** A, X, Y, Z, `_io_tmp`, `sj_tmp`, the DMA job, and what
-`CHROUT` clobbers
+**Clobbers:** A, X, Y, Z, `_io_tmp`, `_io_scr`, `_io_col`, `sj_tmp`, the
+DMA job, and what `CHROUT` clobbers
 
 Its one caller is `main_loop`, on `ESC 4` / `5` / `8`, followed by
 `cse_refresh`.  `ESC` is armed in the REPL only, so a mode change
@@ -328,7 +328,7 @@ never happens while the editor runs (its saved screen is the mode's).
 from (`screen_restore`) `REPL_SCREEN` (`3.B000`), and its colour RAM's
 to or from `REPL_COLOUR` (`2.F000`), by one DMA copy each
 ([platform_layer.md § Screen save](../platform_layer.md#screen-save)).
-**Clobbers:** A, X, Y, `sj_tmp`, the DMA job
+**Clobbers:** A, X, Y, `sj_tmp`, `_io_scr`, `_io_col`, the DMA job
 
 The editor's: it saves the REPL screen on entry and restores it on
 exit.  The c64 editor copies with its own `copy_1000`
@@ -339,7 +339,7 @@ exit.  The c64 editor copies with its own `copy_1000`
 **Out:** the same copies as `screen_save` / `screen_restore`, to / from
 the directory buffer instead: the screen at `DIR_BUF` (`2.D000`), the
 colour at `HELP_COLOUR` (`2.E000`).
-**Clobbers:** A, X, Y, `sj_tmp`, the DMA job
+**Clobbers:** A, X, Y, `sj_tmp`, `_io_scr`, `_io_col`, the DMA job
 
 The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 `REPL_SCREEN` already holds the REPL's screen while the editor runs.
@@ -377,8 +377,9 @@ for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset),
 `ksr_seq` (4, `kernal_screen_reset`'s `ESC O HOME HOME`).
 
 **Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65
-also io_geometry, io_kbd_flush), zp (_io_scr, scr_src), KERNAL (m65:
-`CHROUT` directly).
+also io_geometry, io_kbd_flush, `_io_row_x` — the DMA helpers take a
+row's address, bank and colour offset from it), zp (_io_scr, scr_src;
+m65 also `_io_col`, `io_colour`), KERNAL (m65: `CHROUT` directly).
 
 ## Theme System
 
@@ -472,5 +473,6 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
   jobs) does not touch I.
 - c64: `scroll_up` walks the destination rows in X and takes each
   source row from X + 1, so no row index goes on the stack.  Stack
-  depth during the scroll: c64 the JSR return address only; m65 one
-  nested JSR more (`rows_from`, `scr_dma`, `_col_copy`).
+  depth during the scroll: c64 the JSR return address only; m65 three
+  nested JSRs more (`fill_col_from` → `rows_from` → cse_io's
+  `_io_row_x`).
