@@ -34,6 +34,93 @@ is per-session, the project's working state recap.
 
 ---
 
+## Code review 2 — the v1.1 milestone gate (2026-11-29)
+
+Operator-invoked ("Do the code review gate" … "Go, all rounds") after
+`make size-trend` fired on 2026-11-28 (m65 +6.4 % since the 2026-11-26
+baseline: screen +97 %, hilite new, help +49 %, debugger +21 %, main
++12 %).  Three read-only survey agents measured rounds A (screen) and B
+(hilite, help) in scratch trees and estimated C (debugger, main) from
+listings; the delta stood in TODO for the operator's go.  Then three
+worktree agents on Opus, one a round, each commit landed alone on
+`dev` by the lead with the block check, clean-built and checked in a
+scratch tree (26 of 26), the suite, Tier X and the audits at the close.
+Measured −155 / −160 / −578 B (the survey −154 / −157 / −500); budgets
+79 / 78 / 116 blocks; both C64 builds won a runtime page.  Record:
+[TODO § v1.1 — plan › Code review 2](TODO.md).
+
+### What worked
+
+- **The trigger did its job.**  Every module the round shrank by more
+  than 5 % was written or reshaped after the 2026-11-26 baseline; item
+  11 fired at the first Maintenance round after it and the review
+  followed within a day.  No gate miss in the size escape analysis.
+- **Survey first, go second.**  The measured survey (A and B built in
+  scratch trees, their tests green) made the operator's decision a
+  reading of numbers, and the landed figures came within 1 % of it for
+  A and B; C's estimate from listings was the least exact (−177 → −195
+  on m65) and still the right sign and size.
+- **Differential runs against the base, not tests alone.**  A's 572
+  screen states × 320 DMA jobs and C's 71 680 step cases ran against
+  the base build after every landing; the suite's goldens could not
+  have told a changed DMA option order or a shifted step slot from a
+  pass.  The `C` command's twelfth-byte overrun (`$FF` into `sj_opt`)
+  came out of A's differential, not out of any test — it is fixed in
+  the same round (c85b9df) and no test pinned the cell.
+- **One commit a landing, with the block check.**  Two surveys' worth
+  of estimates landed as 26 bisectable commits; land.sh's one conflict
+  (three comment lines in cse_io.md, help.md and cse_io.s, A against
+  C's main.s) was resolved in place and verified again.
+- **Stack budgets re-measured before the shape changed.**  C's
+  `main_loop` as a called iteration puts the key handlers 2 B deeper;
+  TestKernelStackBudget's numbers were taken first (36 → 38, 32 → 34,
+  the deepest line 188 → 190) and the contract doc updated with them.
+
+### What didn't work
+
+- **Worktrees cut from `main`.**  The harness cuts an agent's worktree
+  from `main`, not from `dev`'s base; the briefs had to say "fast-forward
+  to the base first" and one agent lost a build to a stale tree
+  (make's second-granular mtimes after `git stash pop`: `touch` the
+  sources).  Recorded in the skill's reference.
+- **The retired speed gate.**  Three agents looked for
+  `test_golden_asm_dasm.py::test_speed_within_golden` because the
+  skill's reference still named it; the test-suite round of 2026-11-27
+  had retired it.  The agents measured instruction counts from the
+  emulator instead — which is how the step's +37 instructions and the
+  newline's +23 were seen at all.  No cycle gate guards the hot paths
+  today; the reference now names the loops to keep level by reading
+  the listing.
+- **`rm -rf build/release` refused.**  The clean-verify's first step
+  was denied by the permission classifier; `touch src/*.s src/*.inc`
+  and a rebuild served.  verify.sh should take that route itself.
+
+### Suggested amendments
+
+- **C8 (tier C).**  A module written fresh ends its first phase
+  *structural review pending*, as a port does; the Code Review round
+  that reads it whole clears the line.  Filed in TODO § CDD amendments
+  pending.
+- **The skill's cse.md** (not a Corpus amendment): the speed gate's
+  retirement, the current budgets and the worktree base — updated
+  2026-11-29.
+
+### Closing summary
+
+Landed: 26 review commits (B 8, A 10, C 8), the budgets 80 / 79 / 118
+→ 79 / 78 / 116 and the C64 runtime floor `$8C00` → `$8D00`
+(d673728), the size baseline (5c92dec).  PRGs 20 347 / 20 079 /
+30 147 → 20 192 / 19 919 / 29 569 B; hilite 332 → 275, help 619 →
+477; the C64 BSS −129 (`kernel_zp_buf`, `step_save`).  Behaviour
+byte for byte by the differential runs; cycles: steps slower by the
+table dispatch, newline +23 on m65, `hl_row` faster.  Found and fixed:
+the `C` overrun.  Filed: `C`'s foreground 16–31 past `pet_colour`,
+seven deferred items each verified against the landed tree, amendment
+C8.  Still open before v1.1: the hardware walk (the MEGA65 is on
+831a8df), the merge of `dev` into `main`, the tag, `make bundle`.
+
+---
+
 ## CDD Maintenance and Quality Sweep after Phase V (2026-11-28)
 
 Operator-invoked: "Do a CDD Maintenance and Quality pass.  No

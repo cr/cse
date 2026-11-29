@@ -1988,11 +1988,42 @@ size-trend` against the 2026-11-26 baseline: m65 28 346 → 30 147 B
 Scope: those five modules (README § CDD Code Review, Trigger), the
 lenses of optimization.md Part I; behaviour byte for byte.  The survey
 (three read-only agents, 2026-11-29) measured A and B in scratch trees
-with the m65 tests green; C is estimated from listings.  **The delta —
-the operator's go needed before any code moves:**
+with the m65 tests green; C was estimated from listings.  **Done
+2026-11-29** (operator, "Go, all rounds"; c85fb21..5c92dec, 26 review
+commits, the budgets and the baseline): three worktree agents, one a
+round, each commit landed alone on `dev` with the block check, every
+commit clean-built and checked in a scratch tree, the suite (1 501,
+58.7 s), Tier X (41) and the audits at the close.  Measured, by round
+(PRG bytes, 6510 / 6502 / m65):
 
-- [ ] **Round A — screen.s, the colour plumbing** (measured in a
-  scratch tree, the full suite green: 6510 −14, 6502 −14, m65 −164 B).
+  | Round | 6510 | 6502 | m65 |
+  |---|---|---|---|
+  | B hilite.s / help.s (8 commits) | 0 | 0 | −199 |
+  | A screen.s, with main.s's aliases (10) | −14 | −14 | −184 |
+  | C debugger.s / main.s (8) | −141 | −146 | −195 |
+  | **Total** | **−155** | **−160** | **−578** |
+
+  PRGs 6510 20 347 → 20 192 B, 6502 20 079 → 19 919 B, m65 30 147 →
+  29 569 B (the survey's estimate −154 / −157 / −500); budgets 80 →
+  79, 79 → 78, 118 → 116 blocks (d673728).  Both C64 builds won a
+  runtime page the survey did not foresee — C's ZP exchange and
+  `step_save` took 129 B of BSS — so BORDER's run address moved `$8C00`
+  → `$8D00`, the workspace 33 792 → 34 048 B, the floor raised with it.
+  Behaviour kept byte for byte: A's differential run of the DMA job
+  lists (572 screen states, 320 jobs, identical after every commit),
+  C's of the step targets (71 680 cases: targets and slots identical;
+  only the unread P flags differ), the hilite and help tests, and the
+  screenshots of 2026-11-29 still match.  Cycles: a step is slower
+  (+37 instructions m65, +7–10 C64, the table dispatch), the m65
+  newline +23 instructions (the shared `cursor_row` tail), `hl_row`'s
+  letters and `_hl_paint` faster; a C64 transition ~600 cycles
+  shorter.  The deepest line 188 → 190 B (m65), the stack budgets
+  36 → 38 (C64) and 32 → 34 (m65) in test_kernel_transition.py.  The
+  survey's items as they landed:
+
+- [x] **Round A — screen.s, the colour plumbing** (surveyed 6510 −14,
+  6502 −14, m65 −164 B; landed −14 / −14 / −184, 577a4b3..e3a75f6 and
+  366157b for item 9's main.s aliases, after C).
   (1) `rows_from` takes the row address and bank from cse_io's
   `_io_row_x` (−20 m65); (2) one `fill_col_from` and `_col_dst` for the
   colour fills and destinations — `colour_fill`, `scroll_up`'s new-row
@@ -2014,9 +2045,8 @@ the operator's go needed before any code moves:**
   lists grow by `_io_scr` / `_io_col` (every reader re-derives them —
   checked).  (14) m65 `scr_src`: four dead base-page bytes, gated to
   the C64 (0 B of program).
-- [ ] **Round B — hilite.s and help.s** (measured in a scratch tree,
-  the hilite, help and m65 integration tests green: m65 −159 B; hilite
-  332 → 277, help 619 → 515).  (1) help's colours built in a 40-byte
+- [x] **Round B — hilite.s and help.s** (surveyed m65 −159 B; landed
+  −199, c85fb21..e244474; hilite 332 → 275, help 619 → 477).  (1) help's colours built in a 40-byte
   BSS row `help_col` by `colour_row`, written with the screen codes in
   one `put_row` pass — the four span painters `hl_plain`/`hl_keyword`/
   `hl_symbol`/`hl_number` and `help_tok`/`help_lim` go (−62 help, −28
@@ -2028,8 +2058,8 @@ the operator's go needed before any code moves:**
   `_hl_get` = peek with the limit check (−10), `_hl_paint` restores X
   (−8, +4 cycles a token), `_hl_letter` by `and #$BF` (−6, 4–6 cycles
   fewer a letter on the editor's hot path).
-- [ ] **Round C — debugger.s and main.s** (estimated from listings,
-  not yet built: 6510 −140, 6502 −143, m65 −177 B).  (1) C64: one ZP
+- [x] **Round C — debugger.s and main.s** (estimated 6510 −140,
+  6502 −143, m65 −177 B; landed −141 / −146 / −195, 757aac4..5992d27).  (1) C64: one ZP
   exchange for the four copy loops (`save_userland_zp` … always called
   in pairs); `kernel_zp_buf` (128 B BSS) gone; ~600 cycles less a
   transition (−47 c64) — test_mem.py pins the four internal procs:
@@ -2055,26 +2085,51 @@ the operator's go needed before any code moves:**
   note, the stack-page check's place).
 - **Contract loosenings: none** — every item keeps the screen, the
   colour cells, the messages, the frames and the hardware write order.
-  Interface changes inside the code (the ZP exchange's procs, the gate
-  entry's name, `colour_fill`'s argument, clobber lists) go with their
-  docs and tests in the same commit; tests that pin internals are
-  retired with them, not re-recorded.
-- **Totals if all land:** about 6510 −154, 6502 −157, m65 −500 B — m65
-  30 147 → ~29 650 B, **116 blocks** (two won back, the budget lowered
-  at the round's close), the C64 runtime floor unchanged (no page won).
-- **Execution:** three worktree agents, one per round (no module
-  shared; round A and C both touch main.s — A's `splash_row` and
-  `set_charset` aliases land after C, or A leaves main.s to C); landed
-  one commit at a time with the block check, clean-verified, suite and
-  Tier X; a differential run of the DMA job lists (A) and of the step
-  targets (C2) against the base.
-- **Found, not in the round** (filed in § Bugs › m65): `C`'s
-  foreground 16–31 indexes `pet_colour` past its 16 bytes.
-- **Deferred** (cycles, not size, or out of scope): Z as the loop index
-  in `_hl_paint` (needs M65Emu and the macros); a DMA fill for
-  `hl_row`'s padding (cycles on every editor row, ~+20 B); the editor's
-  m65 scroll as one block copy (editor scope); a round-wide `FAR_LDA`
-  thunk.
+  **Interface changes inside the code**, each with its docs and tests
+  in its commit: `zp_exchange` replaces the four ZP copy procs
+  (`kernel_zp_buf` gone; test_mem.py's pins of the four retired with
+  them); `run_user` takes the mode in A and `return_to_userland` is
+  gone; `step_next_pc` by a table on m65, `step_save` gone;
+  `peek_far` as the shared far tail of `peek_user` and `lens_peek`;
+  `colour_fill` without an argument; `main_loop` a called iteration
+  (the key handlers 2 B deeper, hence the stack budgets; the
+  `Session.at_idle` harness reads the new idle shape); `_io_scr` /
+  `_io_col` in the colour helpers' clobber lists; `scr_src` on the C64
+  only.  main.md, debugger.md, screen.md, hilite.md, help.md, zp.md,
+  mem.md, userland_contract.md and the audit test carry the new names.
+- **Found in the round, fixed in it** (c85b9df): repl.s's `C` wrote
+  its twelfth byte, `$FF`, past `hl_user` into `sj_opt` — the loop now
+  stops at twelve.  **Found, not in the round** (filed in § Bugs ›
+  m65): `C`'s foreground 16–31 indexes `pet_colour` past its 16 bytes.
+- **Deferred, each verified against the landed tree** (cycles, not
+  size, or out of scope): dasm.s's own copy of `_bit_tab` (8 B, the
+  same layer as opcode_lookup's export — one more import); the
+  `_scr_dst` unroll (+5 B for −21 instructions a DMA job); a DMA fill
+  for `hl_row`'s padding (cycles on every editor row, ~+20 B); Z as
+  the loop index in `_hl_paint` (needs M65Emu and the macros); the
+  editor's m65 scroll as one block copy (editor scope); a round-wide
+  `FAR_LDA rp_ptr2` thunk (C's local one serves `step_next_pc` only);
+  `_bit_tab`'s move to cse_io.s or strings.s so dasm and screen share
+  it without reaching the assembler's layer.
+- **Size escape analysis** (README § Escape Analysis, *Size escapes*;
+  the second instance).  (1) *Capture*: the commits above; hilite
+  332 → 275 B (−17 %), help 619 → 477 (−23 %), on the C64 debugger
+  −36, main −55, mem −35 B (−5 to −8 %) — every module over the 5 %
+  line is code written since 2026-11-26, so the trigger fired as
+  designed, on the first Maintenance item 11 after it (2026-11-28),
+  and no gate miss stands.  (2) *The lens miss*: B's bytes were
+  *second implementations* (four span painters for one colour row) and
+  *contract shape* (the help window's rows colour-coded in two passes);
+  A's *data in place of code* (one fill helper, one destination
+  address) and *dead state* (`scr_src`, the unreachable grey
+  fallback); C's *dead state* (`kernel_zp_buf`, `step_save`) and
+  *second implementations* (four copy loops, two gate entries, twelve
+  JSR-family bodies) — every class on the ladder, none added.  (3)
+  *The step miss*: Phase H and Phase S wrote their first shape under
+  a feature's cost line and never carried *structural review pending*
+  — the 2026-11-26 analysis's B4 line was meant for ports, not for a
+  new module; amendment C8 below asks for it after a new module's
+  first phase.  Recorded in the [CDD Log](cdd_log.md), 2026-11-29.
 
 ### Status
 
@@ -2092,10 +2147,11 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 347 B, 6502 20 079 B, m65 30 147 B (budget 118 blocks
-since 2026-11-29);
-workspace 33 792 B on both C64 builds.  Open: the Code Review round of
-Phase H's colour code (§ Next), A3 (further landings, a routine at a
+PRGs 6510 20 192 B, 6502 19 919 B, m65 29 569 B (budgets 79 / 78 /
+116 blocks since the code review's close, 2026-11-29); workspace
+34 048 B on both C64 builds (the runtime floor `$8D00`).  Done
+2026-11-29: Code review 2 (§ Code review 2, −155 / −160 / −578 B).
+Open: A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
 on the device; on a real MEGA65 the walk of § M65 › The first
 release — three hardware rounds of the break tests done 2026-11-28/29,
@@ -2128,9 +2184,10 @@ The queue, in order.
   for a fresh session to execute.~~  **Done 2026-11-28** (053ddef..;
   [CDD Log](cdd_log.md), *The border re-reviewed*, the addendum).
 
-- [ ] **Code Review round: the m65 colour code, debugger.s and main.s** —
-  surveyed 2026-11-29, the delta at § v1.1 — plan › Code review 2,
-  waiting for the operator's go.  
+- [x] ~~**Code Review round: the m65 colour code, debugger.s and
+  main.s**~~ — **done 2026-11-29** (c85fb21..5c92dec; § v1.1 — plan ›
+  Code review 2: −155 / −160 / −578 B, budgets 79 / 78 / 116, the C64
+  floor `$8D00`; [CDD Log](cdd_log.md), *Code review 2*).  
   (Phase H, Phases S, U, V; the size trend's trigger, README § CDD Code
   Review — 2026-11-28 it fires on the build +5.5 %, screen +97 %,
   hilite new, debugger +21 %, main +12.6 %): hilite.s (new, 304 B) and
@@ -2896,6 +2953,14 @@ shape; *project-specific* items belong to CSE alone.
   re-review, 2026-11-28, A2): the briefs' interrupt-handler vocabulary
   stops Fable 5.1's filter.  Lands in README § CDD Code Review's
   *How to run it* and the cdd-code-review skill.
+- [ ] **C8 — a new module's first phase ends *structural review
+  pending*** (Code review 2, 2026-11-29; [CDD Log](cdd_log.md)): the
+  line templates/module.md gives a port goes on a module written fresh
+  too, set by the phase that creates it and cleared by the Code Review
+  round that reads it whole.  Phase H's hilite.s and help.s carried no
+  such line and lost 17 % and 23 % of their bytes to the first round
+  that did.  Lands in README § The CDD Method, Step 7, and
+  templates/module.md's *Status* line.
 
 ## Planned
 
