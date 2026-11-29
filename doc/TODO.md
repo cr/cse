@@ -2569,8 +2569,14 @@ to § Records.
   line for a one-byte segment needs a form `s` reads as one byte (a
   length of 1, or the rule `end < start`).  Own CDD cycle.
 
-- [ ] **Behavioural, low — a break whose frame wraps past `$01FF`
-  misreads the registers** (the edge probe, live on both): SP `$00`–
+- [x] **Behavioural, low — a break whose frame wraps past `$01FF`
+  misreads the registers** — **closed 2026-11-29**: on m65 such a break
+  now ends the session with `;!stk 0` (f5750d9: every SP at `$28` or
+  below); on c64 the misread is a stated limitation of the contract's
+  out-of-contract case (userland_contract.md § 4: "the kernel only
+  warns", the warning printed) — a wrap-safe read costs 8 B of resident
+  code, and the 6510 has 6 B left in its 79 blocks.  The original
+  entry: (the edge probe, live on both): SP `$00`–
   `$07` reads `pc`, `x`, `s` from `$01xx,X` without the page wrap
   (`save_userland_state`, main.s's capture); on m65 SP `$02`–`$07`
   also loses `;!stk`.  The program is out of contract (the kernel

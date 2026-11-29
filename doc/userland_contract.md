@@ -602,7 +602,10 @@ stayed silent down to `$40`).
 User code that recurses to within the budget of stack exhaustion and
 then breaks overflows the page: the kernel's pushes wrap below $0100
 and corrupt the top of the stack page.  The break's own frame cannot
-be stopped; the kernel only warns.
+be stopped; the kernel only warns.  On c64 a frame that wraps past
+`$01FF` (an SP of `$00`–`$07` at the break) is also read without the
+wrap, so `r` shows wrong registers (the warning is printed); on m65
+such a break ends the session (an SP at `$28` or below, above).
 
 ## 5. Interrupt vector and banking hazards
 
