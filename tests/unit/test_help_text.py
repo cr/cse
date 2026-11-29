@@ -35,7 +35,7 @@ def sections():
         if not line:
             name = None
         elif name is None:
-            name = line.split()[0]
+            name = line.split()[0].rstrip(":")
             out[name] = []
         else:
             out[name].append(line)
@@ -72,6 +72,29 @@ def test_lines_fit_the_window_and_end_clean():
 
 def test_the_four_sections_in_order():
     assert tuple(sections()) == SECTIONS
+
+
+def test_headers_end_in_a_colon_and_descriptions_are_marked():
+    """help.md § The text: a header ends in a colon (the lexer's label);
+    a command's or a directive's description begins at the first
+    non-blank at column 18 or later after a blank — encode_marked sets
+    bit 7 there and nowhere else; a line with no such place has none."""
+    lines = TEXT.rstrip("\n").split("\n")
+    for line in lines:
+        if line.split()[0].rstrip(":") in SECTIONS if line else False:
+            assert line.split()[0].endswith(":"), line
+        k = H.description(line)
+        marked = H.encode_marked(line)
+        assert [i for i, c in enumerate(marked) if c & 0x80] == ([k] if k is not None else [])
+        assert bytes(c & 0x7F for c in marked) == H.encode(line)
+        if k is not None:
+            assert k >= H.DESC_COL and line[k - 1] == " " and line[k] != " ", line
+    for name, body in sections().items():
+        if name in ("repl", "directives"):
+            assert all(H.description(line) is not None for line in body), name
+    assert H.description("4.2000            flat: bank.addr") == 18
+    assert H.description("M [mb:xxxx d030:xx] the map") == 20
+    assert H.description("4.2000") is None
 
 
 def test_every_repl_command_has_its_line():

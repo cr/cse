@@ -101,6 +101,35 @@ def window(top, height):
     return rows
 
 
+DEFAULT, KEYWORD, COMMENT, SYMBOL = 0, 2, 5, 6     # hl_pal's classes (screen.md)
+
+
+def check_colours(s, top):
+    """help.md § The window, Colours: the border, the labels and the blank
+    cells the foreground (hl_pal[0]); every text line its first token in
+    the mnemonics' colour, the rest of its command column in the
+    symbols', its description in the comments' — the whole colour RAM,
+    cell by cell."""
+    m = s.e.memory
+    pal = [m[s.cell("hl_pal") + k] for k in range(10)]
+    assert pal[DEFAULT] == s.v("theme_fg")
+    start = (s.width - WIDE) // 2 + 2
+    for r in range(s.height):
+        want = [pal[DEFAULT]] * s.width
+        n = top + r - 1
+        if 1 <= r <= s.height - 2 and n < len(LINES) and LINES[n]:
+            line = LINES[n]
+            k = H.description(line)
+            tok = line.find(" ")
+            if tok < 0:
+                tok = len(line)
+            desc = len(line) if k is None else k
+            for i in range(len(line)):
+                want[start + i] = pal[KEYWORD if i < tok else SYMBOL if i < desc else COMMENT]
+        got = [m.read_flat(0xFF80000 + r * s.width + c) for c in range(s.width)]
+        assert got == want, f"row {r}: {LINES[n] if 0 <= n < len(LINES) else ''!r}"
+
+
 def check_window(s, before, top):
     """The window at its place, the rest of the screen `before` — with the
     cursor hidden, as main_loop hides it before handling a key."""
@@ -132,8 +161,7 @@ def test_help_opens_the_window_and_closes_to_the_same_screen(s, mode):
     before, cursor = screen(s), (s.v("io_cx"), s.v("io_cy"))
     press(s, HELP)
     check_window(s, before, 0)
-    fg = s.v("theme_fg")
-    assert all(m.read_flat(0xFF80000 + k) == fg for k in range(n))
+    check_colours(s, 0)
     s.keys(bytes([HELP]))
     assert screen(s) == before
     assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]

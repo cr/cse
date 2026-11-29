@@ -1,4 +1,4 @@
-repl              [ ] optional
+repl:             [ ] optional
 m [addr]          dump a block
 m bb [bb ..]      edit bytes at @
 h a e bb/"t" ..   hunt: m rows
@@ -33,7 +33,7 @@ x                 clear the screen
 R    Q            reset / quit
 ; text            comment
 
-keys
+keys:
 run/stop          editor / repl
 esc 4  5  8       40x25 80x50 80x25
 shift+clr         redraw the repl
@@ -48,7 +48,7 @@ f1                assemble, run
 f2                asm, save, run
 f3                quote mode on / off
 
-directives
+directives:
 .org expr         set the pc
 .const name expr  a constant
 .cpu name         6502 4510 45gs02
@@ -61,7 +61,7 @@ directives
 .align n          pad to a multiple
 .bas ["text"]     basic sys stub
 
-expressions
+expressions:
 $ff  42  %101     hex dec bin
 4.2000            flat: bank.addr
 £ & ^  + -  * /   or and xor ...

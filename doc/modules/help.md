@@ -10,8 +10,8 @@
 | [`src/help.txt`](../../src/help.txt) | implementation — the cheat sheet's text, as the user reads it — the one place it is written; back-link-exempt (every line is shown in the window: no comment syntax) |
 | [`src/help_text.s`](../../src/help_text.s) | generated — the text as screen codes (`make tables`, `dev/help_text.py`); back-link-exempt (generated) |
 | [`dev/help_text.py`](../../dev/help_text.py) | implementation — the generator: `src/help.txt` → `src/help_text.s`, refusing a line too long or a character the charset lacks |
-| [`tests/unit/test_help_text.py`](../../tests/unit/test_help_text.py) | test contract — Tier U: the text's lines, its characters, its coverage of the commands and directives; the encoding; the generated file current |
-| [`tests/integration/test_m65_help.py`](../../tests/integration/test_m65_help.py) | test contract — Tier I on the m65 PRG (`M65Session`): the window's rows in the three modes, the keys, the screen given back in the REPL and in the editor, RESTORE |
+| [`tests/unit/test_help_text.py`](../../tests/unit/test_help_text.py) | test contract — Tier U: the text's lines, its characters, its headers' colons, its coverage of the commands and directives; the encoding and the description markers; the generated file current |
+| [`tests/integration/test_m65_help.py`](../../tests/integration/test_m65_help.py) | test contract — Tier I on the m65 PRG (`M65Session`): the window's rows in the three modes, every colour cell — the first token, the options, the description, the rest — against the palette, the keys, the screen given back in the REPL and in the editor, RESTORE |
 | [`tests/emulator/test_m65_help.py`](../../tests/emulator/test_m65_help.py) | test contract — Tier X in xmega65, the newest ROM: the window as M65Emu draws it, the screen given back, the border codes' glyphs in the character ROM |
 
 ## Purpose
@@ -45,7 +45,7 @@ restore the screen.  It returns to `main_loop`, which shows the cursor
 again; the key that closed the window is consumed (an ESC does not arm
 `esc_armed`).  `help_wait` is the loop's key poll: the tests run to it.
 
-**State** — **BSS (44 bytes):**
+**State** — **BSS (46 bytes):**
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -54,10 +54,14 @@ again; the key that closed the window is consumed (an ESC does not arm
 | `help_left` | 1 | no | the window's first column (0, or 20 in 80 columns) |
 | `help_r` | 1 | no | `help_draw`: the screen row being built |
 | `help_row` | 40 | no | one window row, built and then written to the screen |
+| `help_len` | 1 | no | `help_draw`: the line's length, 0 for a blank row |
+| `help_split` | 1 | no | `help_draw`: the line's index at which its description begins (the marker), 0 none |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
 to and from the directory buffer by one DMA copy; `colour_fill`,
-`theme_fg`: the window in the foreground colour), cse_io (`io_getc`,
+`theme_fg`: the window in the foreground colour), hilite (`hl_keyword`,
+`hl_symbol`, `hl_comment`: the text's three parts, § The window),
+cse_io (`io_getc`,
 `io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
 and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 (`help_text`, `HELP_LINES`), zp (`scr_width`, `_io_scr`, `rp_ptr`).
@@ -86,10 +90,26 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 - **Scroll marks.**  ` more ` at the right of the top border while
   lines are hidden above, at the right of the bottom border while
   lines are hidden below.
-- **Colours.**  The window is drawn in the theme's foreground colour:
-  `colour_fill` paints the colour RAM after the save, and the colour
-  RAM under the window is saved and restored with the screen (§ Saving
-  the screen).
+- **Colours.**  The border, the labels and the blank cells are the
+  theme's foreground colour: `colour_fill` paints the colour RAM after
+  the save, and the colour RAM under the window is saved and restored
+  with the screen (§ Saving the screen).  Every text line then has
+  three parts, in three of the editor's highlighting colours
+  ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65),
+  painted by hilite.s's `hl_keyword`, `hl_symbol` and `hl_comment` —
+  no lexing: the cheat sheet's lines are not source): its **first
+  token** — the command, key or directive, a section header with its
+  colon, up to the first blank — in the mnemonics' turquoise; the
+  **rest of the command column** — the options, `[addr]`, `bb [bb ..]`,
+  `a e dest`, a second key or form on the same line (`o [n]`,
+  `mega+j`) — in the symbols' light blue, brackets and all; the
+  **description** in the comments' grey.  The operator's rule
+  (2026-11-29): the same colour for the same part on every line,
+  whatever the token's shape — the lexer's grammar gave `@ addr` no
+  command and `a e` no option.  A line with no description (`4.2000`,
+  `*`) has the first two parts; where the description begins is the
+  generator's marker in the text (§ The text), the first token's end
+  the row's first blank.
 
 ### Keys
 
@@ -122,7 +142,9 @@ and the saved copy forgotten.
 
 `src/help.txt` is the cheat sheet as the user reads it: plain text (ASCII and `£`),
 one window line per text line, at most 37 characters, in four
-sections — the REPL commands (every command of
+sections, each under a header that ends in a colon (`repl:`, `keys:`,
+`directives:`, `expressions:` — the colon marks it as a header to the
+eye; it is coloured as a first token) — the REPL commands (every command of
 [repl.md § Commands](repl.md#commands--memory), with its parameters),
 the keys (RUN/STOP, ESC 4 / 5 / 8, SHIFT+CLR, HELP, the editor's
 MEGA keys, F1–F3), the directives (every one of
@@ -131,16 +153,24 @@ its arguments), the expression syntax (number formats, flat
 addresses, operators, `*`, labels), separated by blank lines — 70
 lines.  The commands' and the
 directives' lines start with the command or the directive in an
-18-column command column, the description after it.
+18-column command column, the description after it: the description
+begins at the first non-blank at column 18 or later whose left
+neighbour is a blank (a command column wider than 17 pushes it right,
+`M [mb:xxxx d030:xx] the map`); a line with no such place has no
+description.
 
 `dev/help_text.py` (`make tables`, as the mnemonic tables) writes
 `src/help_text.s`: `HELP_LINES` (the line count) and `help_text`, each
 line a length byte and its screen codes (the lower/upper set: `a–z` →
 `$01–$1A`, `A–Z` → `$41–$5A`, `@` `[` `£` `]` `↑` (or `^`) `←` from their
-PETSCII places, the rest of `$20–$3F` as is).  A line over 37
-characters, or a character the charset has no glyph for (`|`, `\`,
-`{`, `}`, `~`, `` ` ``, the underscore), is refused: the generator stops.  The
-line at `help_top` is found by walking the length bytes.  The
+PETSCII places, the rest of `$20–$3F` as is), **the description's
+first code with bit 7 set** — the marker `help_draw` reads for the
+colours (§ The window), cleared before the code reaches the screen;
+the text has no reverse-video glyph of its own, so bit 7 is free.  A
+line over 37 characters, or a character the charset has no glyph for
+(`|`, `\`, `{`, `}`, `~`, `` ` ``, the underscore), is refused: the
+generator stops.  The line at `help_top` is found by walking the
+length bytes.  The
 window's own labels (` cse help `, ` crsr scroll  help close `,
 ` more `) are help.s's `KDATA`, as screen codes.
 

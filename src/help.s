@@ -19,6 +19,7 @@
         .import help_text                               ; help_text.s
         .importzp HELP_LINES                            ;   (a count: < 256)
         .import screen_stash, screen_unstash, colour_fill, theme_fg ; screen.s
+        .import hl_keyword, hl_symbol, hl_comment       ; hilite.s: a line's three parts
         .import io_getc, io_blip, scr_lo, scr_hi, scr_height, scr_bank
         .importzp scr_width, _io_scr, rp_ptr
 
@@ -44,6 +45,8 @@ help_max:       .res 1          ; the last value help_top may take
 help_left:      .res 1          ; the window's first column
 help_r:         .res 1          ; help_draw: the screen row
 help_row:       .res WIDE       ; one window row, built before it is written
+help_len:       .res 1          ; help_draw: the line's length (0: a blank row)
+help_split:     .res 1          ;   the index its description begins at, 0 none
 
 .segment "KCODE"                ; cold code (in the open on m65)
 
@@ -145,6 +148,8 @@ help_draw:
         lda #SC_VL
         sta help_row
         sta help_row + WIDE - 1
+        stx help_len            ; (X = 0) a blank row, no description, until
+        stx help_split          ;   the line says otherwise
         lda help_r
         clc
         adc help_top            ; the line's number + 1
@@ -152,16 +157,21 @@ help_draw:
         bcs @put                ; past the last line: a blank row
         ldy #0
         FAR_LDA rp_ptr          ; its length
+        sta help_len
         tax
         beq @adv
 @ch:    iny
         FAR_LDA rp_ptr
-        sta help_row + 1,y      ; from column 2
+        bpl @st                 ; bit 7: the description begins here
+        and #$7F                ;   (help.md § The text, the marker)
+        sty help_split
+@st:    sta help_row + 1,y      ; from column 2
         dex
         bne @ch
 @adv:   jsr next_line
 @put:   ldx help_r
         jsr put_row
+        jsr colour_row          ; the text's colours (help.md § The window)
         inc help_r
         ldx help_r
         inx
@@ -194,6 +204,51 @@ put_row:
         dey
         bpl @w
         rts
+
+; ── colour_row — the colours of the text row X just written (help.md
+; § The window, Colours): the first token (to the row's first blank)
+; in the mnemonics' colour, the rest of the command column in the
+; symbols', the description — from the marker's index — in the
+; comments'; a blank row keeps the fill's foreground.  Clobbers A, Y;
+; X kept.
+colour_row:
+        lda help_len
+        beq @r
+        ldy #2                  ; the first token ends at the first blank
+@tok:   lda help_row,y          ;   (the row's padding ends a blankless
+        cmp #SC_SPACE           ;   line)
+        beq :+
+        iny
+        bne @tok                ; always
+:       tya
+        clc
+        adc help_left
+        tay                     ; Y = the column after the first token
+        lda help_left
+        clc
+        adc #2                  ; A = the text's first column
+        jsr hl_keyword          ; the command, key or directive (X, Y kept)
+        tya
+        pha                     ; the options' first column
+        lda help_len
+        clc
+        adc help_left
+        adc #2
+        sta help_len            ; now the column after the text
+        tay
+        lda help_split
+        beq @opts               ; no description: the options to the end
+        sec
+        adc help_left
+        tay                     ; Y = the description's column (+1: the blank)
+        pla
+        jsr hl_symbol           ; the options, to the description
+        tya                     ; A = the description's column
+        ldy help_len            ; Y = the column after the text
+        jmp hl_comment          ; the description grey; tail-call
+@opts:  pla                     ; A = the options' first column
+        jmp hl_symbol           ; to the text's end; tail-call
+@r:     rts
 
 ; ── next_line — rp_ptr past the line it points at.  Clobbers A, Y.
 next_line:

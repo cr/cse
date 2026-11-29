@@ -935,6 +935,33 @@ commit, the feature commit); estimates are the m65 PRG's:
   and `test_a_flat_m_row_in_40_columns_colours_its_bytes` — all six
   failed before.  Seen in xmega65 (the CONCRETE trace view).
 
+- [x] **H17 — the help popup's colours (operator, 2026-11-29):** "the
+  help page can use some syntax highlighting."  Step 2's first design
+  ran the editor's lexer over each line's command column; the operator
+  rejected its first screenshots — the lexer's grammar gave `@ addr`
+  no command (`@` is no word) and `a e` no options (one-letter words
+  are registers), so the same part had different colours on different
+  lines.  The rule that landed: three parts by position, no lexing —
+  the first token (to the first blank) in the mnemonics' turquoise, the
+  rest of the command column in the symbols' light blue (brackets,
+  `a e`, `o [n]`, `mega+j` included), the description in the comments'
+  grey; the border, labels and blanks the foreground.  The generator
+  marks where a description begins (bit 7 on its first screen code —
+  the first non-blank at column 18 or later after a blank; the text
+  has no reverse glyph of its own), `help_draw` clears the marker and
+  `colour_row` paints the three spans with hilite.s's `hl_keyword` /
+  `hl_symbol` (new, `hl_comment`'s twins) / `hl_comment`.  The four
+  section headers end in a colon (`repl:`, `keys:`), a header to the
+  eye.  **H17 done 2026-11-29.**  **Measured:** m65 29 825 → 29 934 B
+  (+109, 18 B under the 117-block budget: the plan's estimate of ~90 B
+  and a crossing to 118 did not come to pass, the `$` cycle's −87 B
+  having come first); C64 unchanged; BSS +2.  Tests:
+  test_m65_help.py `check_colours` (every colour cell of the three
+  modes' windows against the rule and `hl_pal`; red before — it had
+  asserted every cell `theme_fg`), test_help_text.py
+  `test_headers_end_in_a_colon_and_descriptions_are_marked`.  Seen in
+  xmega65, 80 × 25 and 80 × 50 on CONCRETE (build/help_shots).
+
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
 Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of
@@ -1925,7 +1952,8 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 326 B, 6502 20 058 B, m65 29 825 B;
+review (§ Phase V), and H17, the help popup's colours (2026-11-29).
+PRGs 6510 20 326 B, 6502 20 058 B, m65 29 934 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
