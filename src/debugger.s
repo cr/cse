@@ -433,7 +433,7 @@ bank_state_swap:
 ;       (a) the step-chain path (SP was BRK-frame-deep);
 ;       (b) after the user edited reg_sp via `r sp:XX`.
 ;   * Push RTI frame (P, PChi, PClo).
-;   * c64: sei, then in_userland = $40 (the transition), first.
+;   * c64: sei; then, on both, in_userland = $40 (the transition), first.
 ;   * Load user A/X/Y from reg_*, then in_userland = $80 (bit 7 —
 ;     cse_nmi_handler tests it via `bit`, which is A-independent).
 ;   * RTI — CPU pops P/PClo/PChi, control transfers to user code.
@@ -455,9 +455,11 @@ _rtu_body:
         sei                     ; no IRQ into a half-made transition (the
                                 ;   program's handler could hit a breakpoint:
                                 ;   a kernel fault); the rti loads the user's I
-        lda #IU_TRANSIT         ; to PLAT_TO_USER's asl: an NMI is ignored
-        sta in_userland         ;   (the patches, the ZP swap)
 .endif
+        lda #IU_TRANSIT         ; to PLAT_TO_USER's asl (m65: its hold): an
+        sta in_userland         ;   NMI is ignored (the patches; c64 the ZP
+                                ;   swap, m65 the program's SYSFLAGS) — not
+                                ;   cse_refresh with the breakpoints patched
         jsr patch_all
 .ifdef PLATFORM_M65
         lda um_sysflags         ; the program's SYSFLAGS back, here:

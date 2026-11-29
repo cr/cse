@@ -2459,8 +2459,19 @@ to § Records.
 
 ### Bugs — m65
 
-- [ ] **Behavioural — RUN/STOP+RESTORE in the resume's first
-  instructions leaves the breakpoints patched at the prompt** (fidelity
+- [x] **Behavioural — RUN/STOP+RESTORE in the resume's first
+  instructions leaves the breakpoints patched at the prompt** —
+  **fixed 2026-11-29**: `_rtu_body` sets `IU_TRANSIT` on both
+  platforms before `patch_all`, so an NMI from there to PLAT_TO_USER's
+  hold is ignored as RESTORE alone (the m65's `@held`).  Before the
+  flag the resume has changed nothing, and the kernel path stays right
+  (`test_the_kernel_keeps_the_cse_map_record_through_an_nmi`, narrowed
+  to those steps).  Test: `test_an_nmi_in_the_resumes_first_steps_is_ignored`
+  (RUN/STOP held, strided from the flag to the hold).  m65 29 542 →
+  29 546 B; both C64 PRGs byte-identical.  Rider: strings.s's two
+  `take_break` rows moved to the segment's start — the +4 B pushed
+  them across a page, which their one-high-byte assert caught.  The
+  original entry: (fidelity
   prover B's hypothesis, 2026-11-29; confirmed by the lead by reading,
   not reproduced live).  On m65 `_rtu_body` stores no `IU_TRANSIT`
   (the store is c64-only) and runs `patch_all` and the program's

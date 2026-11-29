@@ -83,6 +83,14 @@
 
 ; ── repl strings ────────────────────────────────────────────
 
+.ifdef PLATFORM_M65
+; main.s's take_break: the two rows that end a session at a break, one
+; high byte for both — first in the segment, so code growth elsewhere
+; in the strings does not move them across a page.
+str_stk_0:      .byte "stk 0", 0
+str_map_warn:   .byte "map", 0
+        .assert >str_stk_0 = >str_map_warn, error, "take_break loads one high byte"
+.endif
 .ifdef PLATFORM_C64
 str_flag_ch:        .byte "nv-bdizc"
 .else
@@ -141,11 +149,6 @@ str_blk_eq:       .byte "blk=", 0
 str_color:      .byte "color: ", 0
 str_cpu:        .byte "cpu:", 0
 str_stk_warn:   .byte "stk ", 0
-.ifdef PLATFORM_M65
-str_stk_0:      .byte "stk 0", 0        ; main.s's take_break: the two rows
-str_map_warn:   .byte "map", 0          ;   that end a session at a break
-        .assert >str_stk_0 = >str_map_warn, error, "take_break loads one high byte"
-.endif
 str_asm_ing:    .byte "asm...", 0          ; no trailing space: "asm...ok:"
 str_load_pfx:   .byte "load ", 0
 str_save_pfx:   .byte "save ", 0

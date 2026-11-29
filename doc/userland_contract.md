@@ -26,11 +26,14 @@ CSE has two execution modes:
 Between them is a third state, `in_userland = $40`, a **transition**:
 the kernel is moving state from one mode to the other and neither is
 whole — a break, from its handler's entry until the breakpoints are
-restored and the hygiene is done; on c64 also a resume, from its first
-step until the RTI into the program (on m65 a resume is held off by a
-`MAP` hold instead, and so is the start of a break: [platform_layer.md
-§ User transitions](platform_layer.md#user-transitions), *The entry
-hold*).  An NMI in a transition is ignored as RESTORE alone is
+restored and the hygiene is done; and a resume, from its first step —
+the breakpoints patched, on m65 the program's `SYSFLAGS` — until the
+RTI into the program (c64) or until `PLAT_TO_USER`'s `MAP` hold, which
+holds the NMI off from there on (m65; the start of a break is held as
+well: [platform_layer.md § User transitions](platform_layer.md#user-transitions),
+*The entry hold*).  An NMI in a resume's first steps would otherwise
+find the breakpoints patched with CSE at the prompt, where deleting
+one loses the program's byte.  An NMI in a transition is ignored as RESTORE alone is
 (§ 5.1): RUN/STOP+RESTORE does nothing, and the user presses it again
 — at the prompt, or in the program a moment later.  An IRQ waits: a
 break is entered with I set, a c64 resume sets it first (on m65 the

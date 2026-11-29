@@ -601,6 +601,39 @@ def test_an_nmi_anywhere_in_the_transition_is_resumable(cse_m65_prg, m65_snapsho
         assert got == [0xFF, 0x34, 0x00, 0xC7], f"NMI at step {k}: {got}"
 
 
+def test_an_nmi_in_the_resumes_first_steps_is_ignored(cse_m65_prg, m65_snapshot):
+    """userland_contract.md § 1: a resume is a transition from its first
+    step — patch_all, the program's SYSFLAGS — to PLAT_TO_USER's hold;
+    an NMI there is ignored as RESTORE alone is, and the run goes on.
+    The escape (the Maintenance pass, 2026-11-29): in_userland was 0
+    there on m65, the NMI took cse_refresh with the breakpoints patched,
+    and `b -N` then lost the program's byte.  Strided: every 7th step,
+    the first three and the last three."""
+    broken = _broken_program(cse_m65_prg, m65_snapshot)
+    first, _ = _transition_steps(copy.deepcopy(broken))
+    flag = _steps_to_the_flag(copy.deepcopy(broken))
+    assert first is not None and first - flag > 10
+    steps = sorted(set(range(flag, first, 7)) | {flag, flag + 1, first - 2, first - 1})
+    for k in steps:
+        emu = copy.deepcopy(broken)
+        m = emu.memory
+        emu.press_stop()                           # RUN/STOP+RESTORE
+        emu.schedule_nmi(k)
+        try:
+            seen = emu.run_until_with_watch(
+                emu.sym("hygiene_after_userland"), [emu.sym("cse_refresh")],
+                start_at=emu.sym("restore_userland_state"), max_cycles=60_000)
+        except TimeoutError:
+            seen = True                            # at the prompt, never back
+        assert not seen, f"NMI at step {k}: the kernel path, the breakpoints patched"
+        emu.release_stop()
+        if m[emu.cell("dbg_reason")] == DBG_NMI:   # held off to the program's first
+            resume(emu)                            #   instruction: a break, then `c`
+        assert m[emu.cell("dbg_reason")] == DBG_RTS, f"NMI at step {k}"
+        got = [m.read_flat(0x1700 + i) for i in range(4)]
+        assert got == [0xFF, 0x34, 0x00, 0xC7], f"NMI at step {k}: {got}"
+
+
 def _entry_steps(emu):
     """The steps from the program's BRK to handler_finalize's clear of
     in_userland, less the stub's capture before its first MAP (the
@@ -802,24 +835,26 @@ def test_a_fresh_start_gets_the_user_map_record(emu):
     assert [emu.memory.read_flat(0x1700 + k) for k in range(4)] == list(MAP_USER)
 
 
-def _steps_to_the_hold(emu):
-    """The steps from restore_userland_state to PLAT_TO_USER's MAP hold
-    (an NMI from there on is held, then taken in userland)."""
+def _steps_to_the_flag(emu):
+    """The steps from restore_userland_state to _rtu_body's transition
+    flag (an NMI from there on is ignored, then held, then taken in
+    userland: userland_contract.md § 1)."""
     emu.pc = emu.sym("restore_userland_state")
-    k = 0
-    while emu.memory[emu.pc] != 0x5C:               # MAP
+    flag, k = emu.cell("in_userland"), 0
+    while emu.memory[flag] != 0x40:                  # IU_TRANSIT
         emu.cpu.step()
         k += 1
     return k
 
 
 def test_the_kernel_keeps_the_cse_map_record_through_an_nmi(cse_m65_prg, m65_snapshot):
-    """An NMI at each instruction of a resume's kernel part — up to
-    PLAT_TO_USER's MAP hold — reaches cse_refresh with the
+    """An NMI at each instruction of a resume before its transition flag
+    — the resume has changed nothing yet — reaches cse_refresh with the
     CSE map in the KERNAL's map record (nothing on the refresh path
-    writes it), so a CBDOS call from the REPL still returns to CSE."""
+    writes it), so a CBDOS call from the REPL still returns to CSE.
+    From the flag on the NMI is ignored (the next test)."""
     broken = _broken_program(cse_m65_prg, m65_snapshot)
-    for k in range(_steps_to_the_hold(copy.deepcopy(broken))):
+    for k in range(_steps_to_the_flag(copy.deepcopy(broken))):
         emu = copy.deepcopy(broken)
         emu.press_stop()                           # RUN/STOP+RESTORE
         emu.schedule_nmi(k)

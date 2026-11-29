@@ -300,10 +300,10 @@ and print a phantom break panel (the flag's micro-race, closed
 2026-11-29; the user types the command again); on m65 `esc_armed = 0` (an ESC before
 RUN/STOP+RESTORE arms nothing after it), `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
-cleared) and CSE's `SYSFLAGS` (`io_cse_keys`: a kernel NMI between
-`_rtu_body`'s write of the program's `SYSFLAGS` and `PLAT_TO_USER`'s
-hold would otherwise leave the function keys expanding BASIC's macros
-at the prompt); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
+cleared) and CSE's `SYSFLAGS` (`io_cse_keys`: CSE's keys whatever a
+run left — the window between `_rtu_body`'s write of the program's
+`SYSFLAGS` and `PLAT_TO_USER`'s hold is a transition, where a kernel
+NMI is ignored, and `cse_recover` comes here too); `reset_screen`; cursor at the last row (`LAST_ROW`, c64
 24), column 0, that row cleared.  Also `ed_prompt = 0` (a find or
 go-to prompt does not outlive the editor's view —
 [editor.md § Find and go-to](editor.md#find-and-go-to)) and
@@ -703,8 +703,9 @@ puts bit 7 in N and bit 6 in V without touching A (the user's, still
 unsaved).  Its values: `$80` userland (c64: `_rtu_body`'s last
 instruction before the RTI; m65: inside `PLAT_TO_USER`'s hold), 0
 kernel (`end_debug_body`, `handler_finalize`), and `$40`, a transition
-(both handlers' entries to `handler_finalize`; on c64 also `_rtu_body`
-from its entry — `patch_all`, the zero-page swap — to its RTI:
+(both handlers' entries to `handler_finalize`; also `_rtu_body` from
+its entry — `patch_all`, c64 the zero-page swap, m65 the program's
+`SYSFLAGS` — to its RTI, on m65 to `PLAT_TO_USER`'s hold:
 userland_contract.md § 1):
 
 - **Transition** (V set): as RESTORE alone — on c64 Y, X, A pulled,

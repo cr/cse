@@ -173,10 +173,10 @@ has kept the mode in `_rtu_mode` and, on m65 for `MODE_JUMP`, run
 1. c64: `sei` (a resume runs with interrupts off until the `rti`
    loads the program's P: an IRQ handler of the program's could
    otherwise run — and hit a breakpoint — on a half-made transition;
-   the step chain arrives with I set already) and `in_userland := $40`
-   (the transition: an NMI is ignored until step 7's `asl`, main.md
-   § NMI dispatch); `patch_all` — `$00` into every enabled breakpoint
-   and step slot.
+   the step chain arrives with I set already); on both `in_userland :=
+   $40` (the transition: an NMI is ignored until step 7's `asl`, on m65
+   until its hold, main.md § NMI dispatch); `patch_all` — `$00` into
+   every enabled breakpoint and step slot.
 2. c64: `zp_exchange` — live ZP becomes the user's, the kernel's
    waits in `userland_zp_buf` for the next break.
 3. SP := `reg_sp`.
@@ -201,9 +201,10 @@ has kept the mode in `_rtu_mode` and, on m65 for `MODE_JUMP`, run
    set)
    ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 
-Step 2 and step 1's flag are c64 only (m65 swaps no zero page and keeps
-`in_userland` 0 until step 6).  On m65, after step 1, the program's `SYSFLAGS`
-goes back (`um_sysflags`): a KERNAL call, made before the hold.
+Step 2 and step 1's `sei` are c64 only (m65 swaps no zero page; its
+hold defers the IRQ).  On m65, after step 1, the program's `SYSFLAGS`
+goes back (`um_sysflags`): a KERNAL call, made before the hold and
+inside the transition.
 A fresh start (`MODE_JUMP`) first seeds the m65 bank state
 (§ seed_bank_state), so every fresh start begins as a `RUN` does.
 
@@ -331,7 +332,7 @@ Callers: as `step_next_pc`.
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
 ([zp.md § Cross-module flags](zp.md#cross-module-flags); on c64
 `in_userland` is zp.s's BSS, written absolutely by `_rtu_body` after
-`zp_exchange` has made the zero page the user's);
+`zp_exchange` has made the zero page the user's; on m65 its base page);
 `dbg_reason`'s values are § `dbg_reason` enum.  `step_bp` (slots 8–9)
 is breakpoints.s's; `reg_*` are asm_line.s's; `userland_zp_buf` is
 mem.s's (c64; on m65 zp.s's base-page cells `$06–$07`).
