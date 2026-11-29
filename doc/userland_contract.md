@@ -979,5 +979,5 @@ Beyond these, user code is free.
 - [memory_design.md](memory_design.md) § Stack contract — the kernel side
 - [modules/main.md](modules/main.md) — `cse_brk_handler`,
   `cse_nmi_handler`, `setup_interrupts`, the warmstart entry points
-- [modules/debugger.md](modules/debugger.md) — `return_to_userland`,
+- [modules/debugger.md](modules/debugger.md) — `run_user`,
   `brk_stub`, register save/restore, the gate matrix

@@ -398,7 +398,7 @@ class TestNmiDuringATransition:
     """userland_contract.md § 1, main.md § NMI dispatch (c64):
     RUN/STOP+RESTORE at an instruction of a transition — the break's,
     from the program's BRK to handler_finalize, and the resume's, from
-    restore_userland_state to the program's next instruction — is
+    run_user to the program's next instruction — is
     ignored (the transition ends with the zero pages and the break of a
     run without it) or, before the transition starts and at its last
     instruction, breaks — or refreshes the prompt — resumably.  Strided (testing.md § The suite's
@@ -515,7 +515,7 @@ class TestNmiDuringATransition:
         self._broke(s)
         s.idle()
         s.start("c")
-        e.run_until(e.sym("restore_userland_state"), max_cycles=200_000)
+        e.run_until(e.sym("run_user"), max_cycles=200_000)
         ks, ref = self._steps(e, self.NEXT)
         want = self._state(ref)
         broke = []

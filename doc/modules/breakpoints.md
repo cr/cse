@@ -298,6 +298,6 @@ Ownership follows semantics, not write site.
 kernel and userland, dispatches interrupts, or manipulates CPU
 stack frames lives in `debugger.s` (L4).  Specifically:
 `brk_pc`, `step_state`, `step_remaining`, `step_next_*`,
-`save_userland_state`, `restore_userland_state`, `return_to_userland`,
+`save_userland_state`, `restore_userland_state`, `run_user`,
 `brk_stub` (c64; on m65 it is `mem.s`'s resident stub), `arm_step_bp`,
 `dbg_init` itself.

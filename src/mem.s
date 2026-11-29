@@ -548,7 +548,7 @@ stub_back:                      ; the KERNAL's frame: B Z Y X A, then RTI
         pla
         rti
 
-; A program's final RTS lands here (the sentinel return_to_userland
+; A program's final RTS lands here (the sentinel run_user's MODE_JUMP
 ; pushes): in bank 0, which the user map shows.
 brk_stub:
         brk

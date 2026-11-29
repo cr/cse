@@ -529,9 +529,9 @@ non-local transfer; `main_loop` is the per-key loop.  RETURN runs
 `read_line`, then `run_line`: `exec_line` with `run_user_pending = 0`
 first; after `exec_line` returns:
 
-- `run_user_pending = MODE_JUMP` → `jmp return_to_userland` (fresh
-  start: the `brk_stub` sentinel is pushed);
-- `MODE_RESUME` → `jmp restore_userland_state`;
+- `run_user_pending` ≠ 0 → `jmp run_user` with it in A: `MODE_JUMP`
+  a fresh start (the `brk_stub` sentinel is pushed), `MODE_RESUME` a
+  resume;
 - otherwise `show_prompt` and the next key.
 
 **The key chain.**  F1 and F2 (§ Keyboard) type
@@ -840,7 +840,7 @@ Handled by `ed_handle_key`.  See [editor.md](editor.md).
   caller added to cold init.
 - `cse_brk_handler`'s longjmp to `main_loop_top` discards the
   kernel's frames below `reg_sp` that led to the userland transfer.
-  By design: `return_to_userland` / `restore_userland_state` are the
+  By design: `run_user` / `restore_userland_state` are the
   last statement of `main_loop`'s control flow — there is nothing to
   return to.
 - An NMI in kernel mode abandons whatever CSE was doing (an assembly,

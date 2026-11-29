@@ -716,8 +716,8 @@ machine they check is
   on each ROM).  The suite drives the transitions at the routine level
   on the installed PRG (`install_prg()`): a test puts the debug state
   in place (`brk_pc`, the registers, the breakpoint table, the step
-  state), enters `return_to_userland` or `restore_userland_state` as
-  `main_loop` would, and stops at `hygiene_after_userland` on the way
+  state), enters `run_user` (A = the run mode) or
+  `restore_userland_state` as `main_loop` would, and stops at `hygiene_after_userland` on the way
   back, where it checks the snapshot (`reg_a … reg_b`,
   `reg_p`, `reg_sp`, `brk_pc`, `dbg_reason`, `dbg_bp_hit`), the map
   and `B`, and that the bytes under the breakpoints are restored.
@@ -775,7 +775,7 @@ machine they check is
 - **Tier X, a break in user code** (`tests/emulator/test_m65_break.py`,
   the newest ROM).  The PRG stops at `_main` as in the boot test; a driver
   planted in bank 0 runs `setup_interrupts` and `dbg_init` and enters
-  a program with a `BRK` through `return_to_userland`; the run stops at
+  a program with a `BRK` through `run_user`; the run stops at
   `hygiene_after_userland` with the snapshot, the bank state (the real
   Hypervisor's `hyppo_get_mapping`), the CSE map and `B = CSE_BP` as
   M65Emu has them.  A second program maps its own window and banks out

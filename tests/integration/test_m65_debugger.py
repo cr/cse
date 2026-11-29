@@ -24,7 +24,7 @@ rendered is P2's (testing.md, D-P1-5).
 - The user-ZP view (T7): $00/$01 are the captured CPU port, every
   other base-page address base page 0 itself, live.
 - The transitions (T8): user code in bank 0 entered through
-  return_to_userland / restore_userland_state; every break comes back
+  run_user / restore_userland_state; every break comes back
   through the KERNAL's interrupt entry and the resident stub, and the
   run stops at hygiene_after_userland (the first P2 body on the way
   back), or at cse_refresh / cse_recover.
@@ -226,10 +226,15 @@ def word(emu, name):
     return emu.memory[a] | emu.memory[a + 1] << 8
 
 
-def run_user(emu, entry, *, start="return_to_userland", stop="hygiene_after_userland",
+MODE_JUMP = 1                            # src/run_state.inc: run_user's A
+
+
+def run_user(emu, entry, *, start="run_user", stop="hygiene_after_userland",
              nmi_after=None, max_cycles=300_000):
-    """Enter user code at `entry` the way main_loop does; run to `stop`."""
+    """Enter user code at `entry` the way main_loop does (a fresh start:
+    run_user with A = MODE_JUMP); run to `stop`."""
     emu.write_word(emu.cell("brk_pc"), entry)
+    emu.a = MODE_JUMP
     if nmi_after is not None:
         emu.schedule_nmi(nmi_after)
     emu.run_until(emu.sym(stop), start_at=emu.sym(start), max_cycles=max_cycles)
@@ -591,7 +596,7 @@ def test_an_nmi_anywhere_in_the_break_entry_is_resumable(cse_m65_prg, m65_snapsh
     base.memory.write_flat(0x44000, 0xC7)
     user_code(base, program(**BANKINGS["all three"]), at=CODE)
     base.write_word(base.cell("brk_pc"), CODE)
-    base.pc = base.sym("return_to_userland")
+    base.pc, base.a = base.sym("run_user"), MODE_JUMP
     end = CODE + len(program(**BANKINGS["all three"]))
     while not (CODE <= base.pc < end and base.memory.read_flat(base.pc) == 0x00):
         base.cpu.step()                                 # at the program's BRK
@@ -634,7 +639,7 @@ def test_a_programs_nmi_handler_is_not_reached_during_a_break(emu):
     user_code(emu, [0x78, 0xA9, HANDLER & 0xFF, 0x8D, 0x18, 0x03, 0xA9, HANDLER >> 8,
                     0x8D, 0x19, 0x03, 0x00, 0x42, 0x60], at=CODE)
     emu.write_word(emu.cell("brk_pc"), CODE)
-    emu.pc = emu.sym("return_to_userland")
+    emu.pc, emu.a = emu.sym("run_user"), MODE_JUMP
     while emu.pc != CODE + 11:
         emu.cpu.step()
     ref, k = copy.deepcopy(emu), 0

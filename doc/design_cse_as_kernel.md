@@ -74,9 +74,10 @@ main loop, which performs the transition at top level:
 All of them collapse to one primitive: restore the user's ZP and
 registers, switch SP to the user's, push the `brk_stub` sentinel on
 a fresh start only, push P and PC, set `in_userland`, RTI.  A fresh
-start (`j`, `g`, the first run after a cold preview) uses
-`return_to_userland`; a resume uses `restore_userland_state`, which
-pushes no second sentinel.
+start (`j`, `g`, the first run after a cold preview) enters
+`run_user` with `MODE_JUMP`; a resume with `MODE_RESUME` (the step
+chain through `restore_userland_state`), which pushes no second
+sentinel.
 
 **The BRK dispatcher** classifies every entry:
 - `B=0` → a **real IRQ that fired while the kernal was banked out**.
@@ -192,7 +193,7 @@ code runs, 0 in the kernel; bit 6 marks a transition, `$40`):
   neither mode's, so the NMI waits for the user's next press.
 
 **`in_userland`** is set just before the RTI into user code (the
-shared tail of `return_to_userland` and `restore_userland_state`)
+tail of `run_user`, shared by its fresh starts and resumes)
 and set to `$40` at handler entry, cleared when the break's capture is
 done (`handler_finalize`).  IRQ handling does not touch it: an
 IRQ is not a user↔kernel transition.  Two paths, one flag, no

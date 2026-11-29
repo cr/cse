@@ -1029,9 +1029,9 @@ from inside their own `jsr` frame.  Each stages state and sets
   session's fresh start is still on the user stack.  Set by
   `set_run_mode` otherwise.
 
-`main_loop` (main.s) then jumps to `return_to_userland` (MODE_JUMP) or
-`restore_userland_state` (MODE_RESUME), both in
-[debugger.md](debugger.md).  Control returns through the BRK / NMI
+`main_loop` (main.s) then jumps to `run_user` with the mode in A
+(MODE_JUMP a fresh start, MODE_RESUME a resume;
+[debugger.md](debugger.md)).  Control returns through the BRK / NMI
 handler's longjmp to `main_loop_top`, not to the command.
 
 `pre_userland_run` (shared by `j`/`g`/`t`/`o`) moves to a fresh row

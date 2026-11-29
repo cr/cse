@@ -10,7 +10,7 @@ On the newest ROM (CSE's handler and the Hypervisor's
 PRG and stops at `_main` (as test_m65_boot.py does).  A driver planted
 in bank 0 (visible in the CSE map) then does what `_main` and
 `main_loop` would — setup_interrupts, dbg_init, the globals — and
-enters user code through return_to_userland; resumes go through
+enters user code through run_user; resumes go through
 restore_userland_state.  Each break stops at hygiene_after_userland,
 the first P2 body on the way back.
 
@@ -75,7 +75,7 @@ def _abs(op, addr):
 
 def _start_driver(ref, entry):
     """setup_interrupts, dbg_init, the globals, brk_pc = entry,
-    return_to_userland (B = CSE_BP and the CSE map, as at _main)."""
+    run_user with A = MODE_JUMP (B = CSE_BP and the CSE map, as at _main)."""
     s, c = ref.sym, ref.cell
     code = _abs(0x20, s("setup_interrupts")) + _abs(0x20, s("dbg_init"))
     code += [0xA9, T.ST_REPL] + _abs(0x8D, c("state"))
@@ -83,7 +83,7 @@ def _start_driver(ref, entry):
     for name in ("brk_pc", "cur_addr"):
         code += [0xA9, entry & 0xFF] + _abs(0x8D, c(name))
         code += [0xA9, entry >> 8] + _abs(0x8D, c(name) + 1)
-    return code + _abs(0x4C, s("return_to_userland"))
+    return code + [0xA9, T.MODE_JUMP] + _abs(0x4C, s("run_user"))
 
 
 def _resume_driver(ref):

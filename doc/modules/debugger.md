@@ -39,7 +39,7 @@ matrix, and the stepping machinery as a whole.
 **In:** none
 **Out:** the step-state block (`brk_pc`, `step_state`,
 `step_remaining`, `step_next_lo`, `step_next_hi`, `step_save`,
-`_rtu_need_sentinel`; on m65 also `run_bank`) zeroed;
+`_rtu_mode`; on m65 also `run_bank`) zeroed;
 `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
 `dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of
 the ZP exchange buffer seeded: `userland_zp_buf` `[$00] = $2F`,
@@ -113,21 +113,23 @@ inside the hold
 ([platform_layer.md § User transitions](../platform_layer.md#user-transitions)).
 Every offset derives from `FRAME_DEPTH`.
 
-### return_to_userland
-On c64 `return_to_userland`, `restore_userland_state` (`_rtu_body`),
+### run_user
+On c64 `run_user`, `restore_userland_state` (`_rtu_body`),
 `save_userland_state` and `brk_stub` are in the `BORDER` segment
 below `$A000`: they run while the program's `$01` is live
 ([build_system.md § Main build pipeline](../build_system.md#main-build-pipeline)).
-**In:** `brk_pc`, `reg_a/x/y/p`, `reg_sp` = the state to install;
-live ZP is the kernel's.
-**Out:** does not return — as `restore_userland_state`, but first
-pushes the `brk_stub − 1` sentinel (hi, lo) at `reg_sp`, so the user
-program's top-level RTS lands on `brk_stub`.
+**In:** A = the run mode (run_state.inc): `MODE_JUMP` a fresh start,
+`MODE_RESUME` a resume; `brk_pc`, `reg_a/x/y/p`, `reg_sp` = the state
+to install; live ZP is the kernel's.
+**Out:** does not return — the transition of § restore_userland_state;
+with `MODE_JUMP` it also pushes the `brk_stub − 1` sentinel (hi, lo)
+at `reg_sp`, so the user program's top-level RTS lands on `brk_stub`.
 **Clobbers:** everything (control passes to user code).
 
-The fresh-start door: `main_loop` / `main_loop_top` jump here when a
-command set `run_user_pending = MODE_JUMP` (`j`, `g`, and the first
-`t`/`o`/`c` after a cold preview).
+The gate's one door: main.s's `run_line` jumps here with
+`run_user_pending` in A once `exec_line` has returned — `MODE_JUMP`
+for `j`, `g` and the first `t`/`o`/`c` after a cold preview,
+`MODE_RESUME` for `c`, `t`, `o` in a session.
 
 **m65:** `seed_bank_state` (which every fresh
 start runs) seeds the run premise's bank state and then, when
@@ -146,20 +148,23 @@ start it begins: the bank of a flat start address, 0 for a CPU one
 (as at a break); then the saved bank state = the run premise's —
 `um_map` the user map, the port image `$FF` / `$85`, `um_d030` = `$64`,
 `um_kmap` the user map, `um_sysflags` 0 — and, when `run_bank` ≠ 0,
-the far start's `MAP` X in `um_map` and `um_kmap` (§ return_to_userland).
+the far start's `MAP` X in `um_map` and `um_kmap` (§ run_user).
 `um_vec` and `um_vic` keep what `bank_state_swap` captured: the
 cold start's vectors (CSE has the machine), the screen's border and
 background (CSE's theme) and `$D070` = `$FF` (every return's
 `vic_reset`) — what `RUN` would leave.
 **Clobbers:** A, X, Y (and what the KERNAL's `SYSFLAGS` call clobbers)
 
-Callers: `dbg_init` (falls into it), `return_to_userland`, on m65 `take_break`'s session end (through `seed_bank_state`), and
+Callers: `dbg_init` (falls into it), `run_user` (`MODE_JUMP`), on m65 `take_break`'s session end (through `seed_bank_state`), and
 `repl.s::cmd_step` for a cold preview (exported).
 
 ### restore_userland_state
-**In:** as `return_to_userland`.
-**Out:** does not return.  In order (`_rtu_body`, shared with
-`return_to_userland`):
+`run_user`'s resume entry: A := `MODE_RESUME`, into `run_user`.  The
+handler's step chain (main.s) enters here.
+**In:** as `run_user`, without A.
+**Out:** does not return.  In order (`_rtu_body`, after `run_user`
+has kept the mode in `_rtu_mode` and, on m65 for `MODE_JUMP`, run
+`seed_bank_state`):
 1. c64: `sei` (a resume runs with interrupts off until the `rti`
    loads the program's P: an IRQ handler of the program's could
    otherwise run — and hit a breakpoint — on a half-made transition;
@@ -170,7 +175,7 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, on m65 `take_break`'s
 2. c64: `zp_exchange` — live ZP becomes the user's, the kernel's
    waits in `userland_zp_buf` for the next break.
 3. SP := `reg_sp`.
-4. (`return_to_userland` only) push the sentinel.
+4. (`MODE_JUMP` only) push the sentinel.
 5. Push PCH, PCL (from `brk_pc`), P (`reg_p`).
 6. `in_userland := $80` (bit 7, for `cse_nmi_handler`'s `bit`/`bmi`):
    on c64 inside step 7, on m65 inside step 7 once its `MAP` holds the
@@ -194,7 +199,7 @@ Callers: `dbg_init` (falls into it), `return_to_userland`, on m65 `take_break`'s
 Step 2 and step 1's flag are c64 only (m65 swaps no zero page and keeps
 `in_userland` 0 until step 6).  On m65, after step 1, the program's `SYSFLAGS`
 goes back (`um_sysflags`): a KERNAL call, made before the hold.
-`return_to_userland` first seeds the m65 bank state
+A fresh start (`MODE_JUMP`) first seeds the m65 bank state
 (§ seed_bank_state), so every fresh start begins as a `RUN` does.
 
 **Clobbers:** everything.
@@ -301,12 +306,12 @@ Callers: as `step_next_pc`.
 | `step_next_lo` | 2 | yes (repl.s) | `step_next_pc` result, first stop |
 | `step_next_hi` | 2 | yes (repl.s) | `step_next_pc` result, second stop |
 | `step_save` | 1 | no | opcode scratch of `step_next_pc` |
-| `_rtu_need_sentinel` | 1 | no | per call: 1 from `return_to_userland`, 0 from `restore_userland_state`; read by `_rtu_body` |
+| `_rtu_mode` | 1 | no | per call: `run_user`'s A, `MODE_JUMP` or `MODE_RESUME`; its bit 0 (the sentinel) shifted out by `_rtu_body` |
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
 | `um_vic` | 3 (m65 only) | no (debug labels: tests) | the program's `$D020`, `$D021`, `$D070`, captured with the bank state |
 | `um_vec` | 6 (m65 only) | no (debug labels: tests) | the program's `IIRQ`, `IBRK` and `INMI` (`0.0314–0319`), captured with the bank state |
-| `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ return_to_userland); in the step-state block, so `dbg_init` zeroes it |
+| `run_bank` | 1 (m65 only) | yes (repl.s) | a fresh start's bank: 0 for a CPU start, else the far start's (1, 4 or 5); read by `seed_bank_state` (§ run_user); in the step-state block, so `dbg_init` zeroes it |
 
 `dbg_reason` and `in_userland` are cross-module flags in `zp.s`
 ([zp.md § Cross-module flags](zp.md#cross-module-flags); on c64
@@ -630,7 +635,7 @@ leaves; re-set it with `b` to break there again.  A user BRK at
 `j [ADDR]` sets `cur_addr` (when given) and starts the program there
 (a bad expression runs nothing); `g` starts at the symbol `main`, or
 at `cur_addr` when `main` is undefined.  `brk_pc := cur_addr`,
-`MODE_JUMP`: `return_to_userland` pushes the sentinel, so the
+`MODE_JUMP`: `run_user` pushes the sentinel, so the
 program's top-level RTS is a clean exit:
 
 ```
@@ -734,7 +739,7 @@ resumed.
   with the stack outside page 1 ends the session with `;!stk 0`
   ([main.md § cse_brk_handler](main.md#cse_brk_handler)).  See
   [userland_contract.md § 4](../userland_contract.md#4-stack-contract).
-- **`return_to_userland` / `restore_userland_state` do not return.**
+- **`run_user` / `restore_userland_state` do not return.**
   The kernel runs again only through `cse_brk_handler` /
   `cse_nmi_handler` and their jump to `main_loop_top`.
 - Breakpoints and step BRKs work only in user memory: `b` refuses

@@ -9,9 +9,10 @@ The REPL is the body of an interrupt service routine reached via
 BRK; user programs are an alternate execution mode reached via RTI
 from a synthesized frame.
 
-- **kernel → userland**: `return_to_userland` (fresh start) or
-  `restore_userland_state` (resume), both in debugger.s, synthesize an
-  RTI frame, set `in_userland`, and RTI into user code.
+- **kernel → userland**: `run_user` (debugger.s), the run mode in A —
+  a fresh start or a resume (`restore_userland_state`, its resume
+  entry) — synthesizes an RTI frame, sets `in_userland`, and RTIs into
+  user code.
 - **userland → kernel**: BRK (breakpoint, step-BRK, or `brk_stub`
   on user's top-level RTS) or NMI (RUN/STOP+RESTORE).  Handled by
   `cse_brk_handler` / `cse_nmi_handler` in main.s.
@@ -46,7 +47,7 @@ Contract user code may rely on / must preserve:
 │ L0  zp, strings, *_tables, oplen_tbl, dasm_mne_idx, help_text       │  pure data
 └─────────────────────────────────────────────────────────────────────┘
        │
-       │  return_to_userland (RTI to synthesized frame; j/g/t/o/c)
+       │  run_user (RTI to synthesized frame; j/g/t/o/c)
        ▼
 ┌──────────────────────────────────────────┐
 │             user code                    │  runs in workspace memory
@@ -86,7 +87,7 @@ kernel re-entry
 | asm_src.s | 4 | Two-pass source assembler | [asm_src.md](modules/asm_src.md) |
 | editor.s | 4 | Keystroke dispatch, screen rendering, disk I/O, enter/leave_editor | [editor.md](modules/editor.md) |
 | disk.s | 4 | CBM file I/O via kernal (PRG and SEQ, callback-based) | [disk.md](modules/disk.md) |
-| debugger.s | 4 | Step state machine, kernel↔userland gates (save/restore_userland_state, return_to_userland), brk_stub (c64; m65: mem.s), dbg_init | [debugger.md](modules/debugger.md) |
+| debugger.s | 4 | Step state machine, kernel↔userland gates (save/restore_userland_state, run_user), brk_stub (c64; m65: mem.s), dbg_init | [debugger.md](modules/debugger.md) |
 | asm_line.s | 3 | Single-line instruction assembler (PETSCII input) | [asm_line.md](modules/asm_line.md) |
 | breakpoints.s | 3 | Breakpoint-table CRUD + patch/unpatch (bundle-testable) | [breakpoints.md](modules/breakpoints.md) |
 | gap_buffer.s | 3 | Gap-buffer primitives + sequential reader (bundle-testable) | [gap_buffer.md](modules/gap_buffer.md) |

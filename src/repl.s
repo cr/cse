@@ -3627,7 +3627,7 @@ rp_add_cnt:
 ; then set `run_user_pending` and rts NORMALLY up the jsr chain.
 ; `main_loop` (the only caller level without a parent jsr) checks
 ; the flag after `jsr exec_line` returns and does the actual
-; `jmp return_to_userland` or `jmp restore_userland_state`.  This
+; `jmp run_user` (the mode in A).  This
 ; avoids RTI-from-within-a-jsr-frame — the gate primitives run at
 ; top level, where the SP is at STACK_TOP.
 ;
@@ -3993,7 +3993,7 @@ cmd_step_into:
         jsr arm_step_bp
 
         ; step_remaining = count - 1 (first iteration runs below via
-        ; return_to_userland / restore_userland_state; N-1 via handler chain).
+        ; run_user; N-1 via handler chain).
         lda rp_cnt
         sec
         sbc #1

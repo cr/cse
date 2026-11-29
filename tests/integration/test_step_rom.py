@@ -19,7 +19,7 @@ def _run_step(cse_prg, target_lo, target_hi):
 
     Under the Phase-18 handler-resident model cmd_step rts's back up
     the jsr chain after arming step_bp; main_loop would then jmp to
-    return_to_userland at top level.  In this test we stop at the exec_line
+    run_user at top level.  In this test we stop at the exec_line
     rts (no main_loop) and observe step_bp[0] directly.
     """
     prg, map_path = cse_prg

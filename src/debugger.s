@@ -8,12 +8,12 @@
 ;   * `brk_pc`: the PC where the last break occurred (resume address).
 ;   * `save_userland_state` / `restore_userland_state`: the two
 ;     complementary gate primitives for kernel↔userland transitions.
-;   * `return_to_userland`: wrapper that pushes a fresh brk_stub sentinel
-;     before falling into `restore_userland_state`.  Used for fresh
-;     execution starts (MODE_JUMP: `j`/`g`, and the first `t`/`o`/`c`
-;     after a cold preview).  Resumes (MODE_RESUME, handler chain)
-;     use `restore_userland_state` directly — the existing sentinel
-;     from the session's fresh start is still valid.
+;   * `run_user`: the one gate entry, the run mode in A — MODE_JUMP
+;     a fresh start (`j`/`g`, and the first `t`/`o`/`c` after a cold
+;     preview), which pushes a fresh brk_stub sentinel; MODE_RESUME a
+;     resume, the existing sentinel from the session's fresh start
+;     still valid.  `restore_userland_state` is its resume entry (the
+;     handler chain).
 ;   * `dbg_init`: cold-init / warm-recovery entry point.  Zeros the
 ;     step-state block, the reg_* shadows, dbg_reason, and seeds the
 ;     CPU-port bytes in the ZP exchange buffer (c64).  Leaves bp_table alone
@@ -42,7 +42,7 @@
         .export dbg_init
         .export brk_pc
         .export save_userland_state, restore_userland_state
-        .export return_to_userland
+        .export run_user
 .ifdef PLATFORM_M65
         .export run_bank, seed_bank_state, bank_state_swap
 .endif
@@ -105,6 +105,9 @@ STEP_CPU = ASM_CPU_6510         ; the C64's NMOS CPU, illegal opcodes too
 ; dbg_reason.inc (included by main.s and repl.s, which assign and test
 ; dbg_reason); this module only zeroes it.
 
+; The run modes (MODE_JUMP, MODE_RESUME) run_user takes in A.
+        .include "run_state.inc"
+
 ; Step mode (stored in step_state)
 STEP_NONE = 0
 STEP_INTO = 1
@@ -114,7 +117,7 @@ STEP_OVER = 2
 .segment "BSS"
 
 ; The step-state block, declared contiguously so dbg_init can zero it in
-; one sweep: brk_pc ... _rtu_need_sentinel (11 bytes), on m65 also
+; one sweep: brk_pc ... _rtu_mode (11 bytes), on m65 also
 ; run_bank (12).  STEP_STATE_SIZE is taken from the labels.
 brk_pc:        .res 2          ; PC where break occurred / resume address
 
@@ -127,9 +130,8 @@ step_next_lo:  .res 2          ; first candidate next-PC (0 = stop)
 step_next_hi:  .res 2          ; second candidate (branch alternative)
 step_save:     .res 1          ; step_next_pc: the opcode
 
-; Sentinel-push flag for the shared restore tail.  Set by
-; return_to_userland (=1) or restore_userland_state (=0).
-_rtu_need_sentinel: .res 1
+; run_user's mode: MODE_JUMP (bit 0: the sentinel) or MODE_RESUME.
+_rtu_mode:     .res 1
 .ifdef PLATFORM_M65
 run_bank:       .res 1          ; a fresh start's bank: 0 plain, else the far
                                 ;   start's (repl.md § Far starts);
@@ -396,28 +398,19 @@ bank_state_swap:
 ; Gate primitive — kernel → userland.
 ; ═══════════════════════════════════════════════════════════════════════
 
-; ── return_to_userland ──────────────────────────────────────────────────
-; Wrapper that pushes a fresh (brk_stub - 1) sentinel for the user's
-; top-level RTS clean-exit path, then falls through to
-; restore_userland_state.  Used for fresh execution starts
-; (run_user_pending = MODE_JUMP):
-;   * `j` / `g` commands (user begins at new PC).
-;   * the first `t` / `o` / `c` after a cold preview (no sentinel
-;     on the user stack yet).
-;
-; Do NOT call from resume paths (MODE_RESUME, step-chain): the
-; existing sentinel from the prior fresh start is still valid, and
-; pushing another would creep the stack by 2 bytes per resume.
-; Resume paths jump to restore_userland_state directly.
-return_to_userland:
-.ifdef PLATFORM_M65
-        jsr seed_bank_state     ; a fresh start begins as RUN does
-.endif
-        lda #1
-        .byte $2C               ; BIT abs: skip the lda #0
-
-; ── restore_userland_state ──────────────────────────────────────────
-; Complement of save_userland_state.  Complete userland reinstall:
+; ── restore_userland_state / run_user ───────────────────────────────
+; Complement of save_userland_state.  run_user is the gate's entry, the
+; run mode in A (run_state.inc):
+;   * MODE_JUMP — a fresh start (run_user_pending = MODE_JUMP: `j` /
+;     `g`, the first `t` / `o` / `c` after a cold preview, no sentinel
+;     on the user stack yet): a fresh (brk_stub - 1) sentinel is
+;     pushed for the user's top-level RTS clean-exit path (m65: the
+;     bank state seeded first, as RUN begins).
+;   * MODE_RESUME — a resume (main_loop's MODE_RESUME, the handler's
+;     step chain through restore_userland_state, its entry): the
+;     existing sentinel from the prior fresh start is still valid;
+;     pushing another would creep the stack by 2 bytes per resume.
+; Complete userland reinstall:
 ;   * patch_all (breakpoints active while user runs).
 ;   * c64: live ZP ⇄ userland_zp_buf (zp_exchange): the kernel's ZP
 ;     into the buffer until the next save_userland_state, the user's
@@ -435,11 +428,18 @@ return_to_userland:
 ;     cse_nmi_handler tests it via `bit`, which is A-independent).
 ;   * RTI — CPU pops P/PClo/PChi, control transfers to user code.
 ;
-; Called directly from main_loop (resume paths) and from the
+; Reached from main_loop's dispatch (run_line) and from the
 ; cse_brk_handler step-chain body.  Does NOT return.
+        .assert MODE_JUMP = 1 && MODE_RESUME = 2, error, "run_user: bit 0 is the sentinel"
 restore_userland_state:
-        lda #0
-        sta _rtu_need_sentinel
+        lda #MODE_RESUME
+run_user:
+        sta _rtu_mode
+.ifdef PLATFORM_M65
+        lsr a                   ; C: MODE_JUMP
+        bcc _rtu_body
+        jsr seed_bank_state     ; a fresh start begins as RUN does
+.endif
 _rtu_body:
 .ifdef PLATFORM_C64
         sei                     ; no IRQ into a half-made transition (the
@@ -467,8 +467,8 @@ _rtu_body:
         txs
 
         ; Optional sentinel push (fresh start only).
-        lda _rtu_need_sentinel
-        beq @no_sent
+        lsr _rtu_mode           ; C: MODE_JUMP
+        bcc @no_sent
         lda #>(brk_stub - 1)
         pha
         lda #<(brk_stub - 1)
@@ -493,7 +493,7 @@ _rtu_body:
 
 ; ── brk_stub ────────────────────────────────────────────────────────
 ; Fixed code address where user's top-level RTS lands after popping
-; the sentinel pushed by return_to_userland.  BRK + 1 signature byte.
+; the sentinel pushed by run_user (MODE_JUMP).  BRK + 1 signature byte.
 ; m65: in the resident stub (mem.s), which the user map shows.
 .ifdef PLATFORM_C64
 brk_stub:

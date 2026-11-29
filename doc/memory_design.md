@@ -381,7 +381,7 @@ with balanced JSR/RTS discipline.
 
 ### Entry and exit
 
-Mechanism and code: [debugger.md § return_to_userland](modules/debugger.md#return_to_userland)
+Mechanism and code: [debugger.md § run_user](modules/debugger.md#run_user)
 (entry) and [main.md § cse_brk_handler](modules/main.md#cse_brk_handler)
 (exit).  The memory-level contract:
 

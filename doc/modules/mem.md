@@ -78,7 +78,7 @@ Callers (debugger.s, the only ones):
 
 - `save_userland_state` (userland → kernel): the user's ZP into the
   buffer, the kernel's live again.
-- `_rtu_body` (shared by `return_to_userland` and `restore_userland_state`;
+- `_rtu_body` (`run_user`'s, fresh start and resume alike;
   kernel → userland): the kernel's ZP into the buffer, the user's live.
 
 ### cse_start
@@ -230,7 +230,7 @@ and masks, one `EOM`), every register, P and SP the user's.
 
 #### brk_stub
 **In:** reached when a program's final `RTS` pops the sentinel
-`return_to_userland` pushed.
+`run_user` pushed (a fresh start).
 **Out:** a BRK, which the debugger classifies as the program's clean
 exit ([debugger.md](debugger.md)).
 **Clobbers:** — (the BRK's own frame).

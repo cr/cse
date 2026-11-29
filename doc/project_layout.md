@@ -25,7 +25,7 @@ cse/
 │   ├── repl.s              REPL command loop and handlers
 │   ├── editor.s            Keystroke dispatch, screen rendering, disk I/O (L4)
 │   ├── gap_buffer.s        Gap-buffer primitives + sequential reader (L3)
-│   ├── debugger.s          Step state machine, return_to_userland, brk_stub (L4)
+│   ├── debugger.s          Step state machine, run_user, brk_stub (L4)
 │   ├── breakpoints.s       BP-table CRUD + patch/unpatch (L3)
 │   ├── asm_src.s           Two-pass source assembler
 │   ├── asm_line.s          Single-line assembler

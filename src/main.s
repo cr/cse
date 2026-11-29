@@ -24,15 +24,15 @@
 ;
 ; Gate primitives live in debugger.s:
 ;   save_userland_state    — called by handlers (userland → kernel).
-;   restore_userland_state — RTIs into userland (kernel → userland).
-;   return_to_userland         — sentinel-push wrapper around
-;                             restore_userland_state (fresh starts).
+;   run_user               — RTIs into userland (kernel → userland),
+;                            the run mode in A: MODE_JUMP a fresh start
+;                            (the sentinel), MODE_RESUME a resume.
+;   restore_userland_state — run_user's resume entry (the step chain).
 ;
 ; Kernel→userland dispatch from main_loop happens AT TOP LEVEL after
-; `jsr exec_line` rts's back: main_loop tests run_user_pending and
-; jmps to either `return_to_userland` (fresh start) or
-; `restore_userland_state` (resume).  Commands never RTI while inside
-; a jsr frame — they just stage state and rts normally.
+; `jsr exec_line` rts's back: main_loop hands run_user_pending to
+; `run_user`.  Commands never RTI while inside a jsr frame — they just
+; stage state and rts normally.
 
         .setcpu "6502"
         .include "platform.inc"
@@ -89,7 +89,7 @@
         .import sym_clear
         .import dbg_init, bp_init
         .import save_userland_state, restore_userland_state
-        .import return_to_userland
+        .import run_user
         .import brk_stub
         .import dbg_bp_find
         .import unpatch_all
@@ -471,13 +471,9 @@ run_line:
         lda #0
         sta run_user_pending
         jsr exec_line
-        lda run_user_pending
+        lda run_user_pending    ; MODE_JUMP: the sentinel; MODE_RESUME
         beq @no_run
-        cmp #MODE_JUMP
-        bne @resume
-        jmp return_to_userland      ; fresh: sentinel + restore
-@resume:
-        jmp restore_userland_state
+        jmp run_user
 @no_run:
         jsr show_prompt
         jmp main_loop

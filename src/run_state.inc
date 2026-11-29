@@ -14,5 +14,5 @@ ST_EDIT     = 2
 ; `run_user_pending`: set by a command handler, dispatched by main_loop
 ; once exec_line has returned
 MODE_NONE   = 0         ; no run
-MODE_JUMP   = 1         ; a fresh start: the sentinel, then return_to_userland
-MODE_RESUME = 2         ; a resume: restore_userland_state directly
+MODE_JUMP   = 1         ; a fresh start: run_user pushes the sentinel
+MODE_RESUME = 2         ; a resume: run_user without it

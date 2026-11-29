@@ -541,7 +541,7 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
   BSS) and writes the CSE map first, before `$D030` and `SYSFLAGS` — at
   every break (`save_userland_state`'s tail), and first in
   `seed_bank_state` (the cold start's `dbg_init`, every fresh start's
-  `return_to_userland`), whose seed then overwrites what it captured;
+  `run_user`), whose seed then overwrites what it captured;
   `PLAT_TO_USER` writes the program's back inside its hold, so a kernel
   NMI (`cse_refresh`) after a resume began never finds the program's
   record live (one at a break's entry, before `bank_state_swap`, finds
@@ -552,7 +552,7 @@ and the Hypervisor's `hyppo_get_mapping` does ([§ Constants](#constants)).
 - **Fresh start** (`j`, `g`): the bank state is the run premise's —
   the user map, the port `$FF` / `$85`, `$D030` = `$64`, `SYSFLAGS`
   `$00`, the user map in the KERNAL's map record — written into
-  the saved state by `return_to_userland`, so a run starts as `RUN`
+  the saved state by `run_user`, so a run starts as `RUN`
   starts a program whatever the last one left.
 
 **The entry hold.**  The break is held too: the stub's two `MAP`s
