@@ -2526,8 +2526,10 @@ to § Records.
 
 ### Bugs — both platforms
 
-- [ ] **Behavioural — a refused copy sets the mark's high byte to
-  `$FF`** (fidelity prover C, 2026-11-29; reproduced live by the lead:
+- [x] **Behavioural — a refused copy sets the mark's high byte to
+  `$FF`** — **fixed 2026-11-29**: a refused copy returns without
+  `_view_fix`; TestClipboardFullBuffer reads the mark and the line as
+  words (it read one byte each, which hid it).  The original entry: (fidelity prover C, 2026-11-29; reproduced live by the lead:
   `ed_mark1` `$03F0` → `$FFF0`).  `@copy` runs `_view_fix` on a
   refusal too, which writes `$FF` to `sel_m0+1` to force the redraw,
   and the refused exit restores `ed_mark1` from `sel_m0`.  editor.md

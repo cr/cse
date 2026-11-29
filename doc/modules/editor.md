@@ -166,7 +166,7 @@ layout](gap_buffer.md#buffer-layout)).
 | `ed_mark1` | 2 | the mark's line + 1; 0 = no mark (so the BSS-zero cold state has none); right after `ed_cur_line` |
 | `rl_row` | 1 | `ed_render_line`'s row (`_sel_row`) |
 | `sel_lo`, `sel_hi` | 2 + 2 | the selected lines (`_select`) |
-| `sel_l0`, `sel_m0` | 2 + 2 | `ed_cur_line` and `ed_mark1` when the key began (`_sel_redraw`), in their order; a refused or ignored key's exit restores `ed_mark1` from `sel_m0`, and `_view_fix` writes `$FF` to `sel_m0+1` to force the redraw |
+| `sel_l0`, `sel_m0` | 2 + 2 | `ed_cur_line` and `ed_mark1` when the key began (`_sel_redraw`), in their order; a refused or ignored key's exit restores `ed_mark1` from `sel_m0`, and `_view_fix` writes `$FF` to `sel_m0+1` to force the redraw — so a refusal never reaches `_view_fix` (a refused copy returns without it: the cursor only went there and back) |
 | `cb_line` | 2 | `_to_line`'s target; paste: the line count before |
 | `cb_sl`, `cb_col` | 2 + 1 | the cursor's place (`_here` / `_goto`) |
 | `cb_s` | 2 | a start in the text (`_sel_bytes`, the swaps) |

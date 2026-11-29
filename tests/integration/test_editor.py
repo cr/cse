@@ -818,35 +818,35 @@ class TestClipboardFullBuffer:
         m[rec], m[rec + 1] = m[e.sym("ed_cur_line")], m[e.sym("ed_cur_line") + 1]
         m[e.sym("ed_undo")] = 2
         ed.press(bytes([editor_clip.UP]))                 # away from the record's line
-        where = (ed.cell("ed_cur_line"), ed.cell("ed_cur_col"))
+        where = (ed.word("ed_cur_line"), ed.cell("ed_cur_col"))
         assert ed.press(bytes([editor_clip.UNDO])) == 1
         assert ed.buffer() == text
         assert self.clip(ed) == self.CLIP
         assert m[e.sym("ed_undo")] == 2
-        assert (ed.cell("ed_cur_line"), ed.cell("ed_cur_col")) == where   # the cursor kept
+        assert (ed.word("ed_cur_line"), ed.cell("ed_cur_col")) == where   # the cursor kept
 
     def test_a_refused_cut_keeps_the_cursor_and_the_mark(self, cse_prg):
         """§ Keystroke dispatch (refused: nothing changes): a cut the
         clipboard cannot hold leaves the cursor and the mark."""
         ed, text = self._full(cse_prg)
-        last = ed.cell("ed_cur_line")
+        last = ed.word("ed_cur_line")
         ed.press(bytes([editor_clip.MARK] + [editor_clip.UP] * 15))  # sixteen lines: 480 bytes
-        assert (ed.cell("ed_cur_line"), ed.cell("ed_mark1")) == (last - 15, last + 1)
+        assert (ed.word("ed_cur_line"), ed.word("ed_mark1")) == (last - 15, last + 1)
         assert ed.press(bytes([editor_clip.CUT])) == 1
         assert ed.buffer() == text and self.clip(ed) == self.CLIP
-        assert (ed.cell("ed_cur_line"), ed.cell("ed_cur_col"), ed.cell("ed_mark1")) \
+        assert (ed.word("ed_cur_line"), ed.cell("ed_cur_col"), ed.word("ed_mark1")) \
             == (last - 15, 3, last + 1)
 
     def test_a_refused_copy_keeps_the_undo_and_the_mark(self, cse_prg):
         """A copy the clipboard cannot hold ends neither the undo nor the
         selection."""
         ed, text = self._full(cse_prg)
-        last = ed.cell("ed_cur_line")
+        last = ed.word("ed_cur_line")
         ed.emu.memory[ed.emu.sym("ed_undo")] = 2
         ed.press(bytes([editor_clip.MARK] + [editor_clip.UP] * 15))
         assert ed.press(bytes([editor_clip.COPY])) == 1
         assert ed.buffer() == text and self.clip(ed) == self.CLIP
-        assert (ed.cell("ed_cur_line"), ed.cell("ed_mark1"), ed.cell("ed_undo")) \
+        assert (ed.word("ed_cur_line"), ed.word("ed_mark1"), ed.cell("ed_undo")) \
             == (last - 15, last + 1, 2)
 
     def test_a_refused_insert_grows_nothing_and_keeps_the_clipboard(self, cse_prg):
