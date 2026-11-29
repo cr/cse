@@ -65,7 +65,7 @@ first, and the resume puts them back
 The colours are palette indices: what they look like is palette bank
 3's entries, which CSE never writes
 ([userland_contract.md § 2 On m65](../userland_contract.md#on-m65)).
-**Clobbers:** A, X, Y, `sj_tmp`, `sj_count`, and what `CHROUT` clobbers.
+**Clobbers:** A, X, Y, `sj_tmp`, and what `CHROUT` clobbers.
 
 **`row_copy`** (m65): **In:** X = a screen row; A/Y (lo/hi) the
 screen address of another row.  **Out:** row X's `scr_width` cells
@@ -264,9 +264,10 @@ operator's rule, 2026-11-27) depends on the foreground too, so it is
 chosen at run time: a foreground at least as bright as the background
 tries 15 (light grey), 12 (grey), 11 (dark grey) in that order, a
 darker one 11, 12, 15; the first that is not the foreground itself and
-stands apart from the background (the distance rule above) is taken;
-if none, the foreground (no background and foreground in 0–15 reach
-this: the three greys never all clash).  Brightness is `hl_luma` (0–32, Rec. 601 of
+stands apart from the background (the distance rule above) is taken —
+one always does: the foreground rules out one grey at most, the
+background one at most (itself, or 15 when it is 13 or 14, the only
+grey clashes with another colour).  Brightness is `hl_luma` (0–32, Rec. 601 of
 the palette's RGB); `hl_greys` holds the two orders.  On the named
 themes: 12 on CONCRETE (its foreground is 15), 11 on the four with a
 black foreground (ASPHALT, BRUCELEE, ORANGE, MUDDY), 15 on the other

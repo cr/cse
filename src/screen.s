@@ -235,12 +235,12 @@ apply:
         ldy #2 * HL_CLASSES - 1 ; the high bytes (8-15)
 :       and #7
         tax
-        lda #1
-@bit:   dex
-        bmi :+
-        asl
-        bne @bit                ; always
-:       sta sj_tmp              ; the background's bit
+        sec                     ; 1 << (the background & 7)
+        lda #0
+@bit:   rol
+        dex
+        bpl @bit
+        sta sj_tmp              ; the background's bit
         ldx #HL_CLASSES - 1
 @cls:   lda hl_reads,y
         and sj_tmp
@@ -254,56 +254,41 @@ apply:
         bpl @cls
         ldx theme_fg            ; the comments' and info lines' grey
         lda hl_luma,x
-        ldx theme_bg
+        ldx theme_bg            ; (X = the background through the loop)
         ldy #0                  ; at least as bright: 15, 12, 11
         cmp hl_luma,x
-        bcs :+
+        bcs @gr
         ldy #2                  ; darker: 11, 12, 15
-:       lda #3
-        sta sj_count            ; (the fill below sets it again)
 @gr:    lda hl_greys,y
         cmp theme_fg
         beq @gnext              ; the foreground itself
-        ldx theme_bg
-        jsr gclash
-        bcc @gset
+        cmp theme_bg
+        beq @gnext              ; the background itself
+        cmp #15
+        bne @gset               ; 11, 12 clash with themselves only
+        cpx #13                 ; 15 also with 13 and 14 (squared RGB
+        bcc @gset               ;   distance 25 or less)
+        cpx #15
+        bcs @gset
 @gnext: iny
-        dec sj_count
-        bne @gr
-        lda theme_fg            ; none fits: the foreground
+        bne @gr                 ; always: one of the three fits (the
+                                ;   foreground and the background rule
+                                ;   out one each at most)
 @gset:  sta hl_pal+5
         sta hl_pal+9
         ldx #9 - 1              ; the user's colours over the rules'
 @usr:   lda hl_user,x
-        cmp #$FF
-        beq @unset
+        bmi @unset              ; $FF: by the rules
         cmp #16
         bcc :+
-        and #$0F                ; 16-31: bold + (the colour - 16)
-        ora #HL_BOLD
+        eor #$10 | HL_BOLD      ; 16-31: bold + (the colour - 16)
 :       sta hl_pal+1,x
 @unset: dex
         bpl @usr
         lda theme_fg            ; the terminal's colour (cse_io.md)
         sta io_colour
         rts
-; gclash — C = 1 when grey A (11, 12 or 15) clashes with background X: the
-; same colour, or 15 against 13 or 14 (squared RGB distance 25 or less;
-; the other greys clash with themselves only).  A, X, Y kept.
-gclash:
-        sta sj_tmp
-        cpx sj_tmp
-        beq @yes
-        cmp #15
-        bne @no
-        cpx #13
-        beq @yes
-        cpx #14
-        beq @yes
-@no:    clc
-        rts
-@yes:   sec
-        rts
+        .assert HL_BOLD = $40, error, "@usr: eor #$50 = and #$0F | HL_BOLD on 16-31"
 .endif
 .endproc
 .ifdef PLATFORM_M65
