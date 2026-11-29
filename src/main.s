@@ -1059,6 +1059,9 @@ cse_brk_handler:
         M45_TSY                 ; the stack's page first: a jsr with SPH
         dey                     ;   outside page 1 would write CSE's bank 3
         bne @off
+        tsx                     ; and its depth: the program's SP at $28 or
+        cpx #STACK_FLOOR - 7    ;   below puts CSE's calls on the KERNAL's
+        bcc @off                ;   map record, which it must write (contract § 4)
 .endif
 
         ; Capture user state (Y/X/A/P/PC into reg_*/brk_pc, c64: the
@@ -1320,6 +1323,9 @@ cse_nmi_handler:
         M45_TSY                 ; the stack's page first (as the BRK's)
         dey
         bne take_break_off      ; outside page 1: no jsr onto it
+        tsx                     ; and its depth (as the BRK's)
+        cpx #STACK_FLOOR - 7
+        bcc take_break_off
 .endif
 
         jsr take_break

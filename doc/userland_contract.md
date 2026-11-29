@@ -532,7 +532,12 @@ not across a KERNAL call to `PRIMM` (it fixes its return address
 through page 1), and it must be back in page 1 before a break can
 occur.  `E` may be clear (a 16-bit stack that stays in page 1): `r`
 shows it, `c` gives it back, a fresh start installs what `r` shows.  A break from another page is reported (`;!stk 0`) and ends
-the session (a break under a map that hides the I/O likewise, with
+the session — and so is a break with SP at `$28` or below, whose stack
+reaches the KERNAL's map record `0.011C–011F`: CSE must write its own
+map there to call the KERNAL, which would overwrite either the
+program's stack or CSE's own return address on it (an SP of
+`$24`–`$28` lost the break entirely, the Maintenance pass of
+2026-11-29) — (a break under a map that hides the I/O likewise, with
 `;!map`, § 5.4) without reading the frame — `r` then shows the
 previous break's registers, and the saved bank state is the run
 premise's (as after a fresh start: the aborted capture is discarded,
@@ -586,8 +591,9 @@ the 64 bytes.
 `post_run_cleanup` checks `reg_sp`.  When the headroom is below 64 the REPL
 emits `;!stk N` (N = the headroom in decimal — the bytes left below
 the user's SP: `reg_sp` on c64; on m65 `reg_sp − $28`, the bytes above
-the KERNAL's page-1 cells of § 3, `STACK_FLOOR` in platform.inc, and
-0 for an SP among those cells) before showing the break result.  The
+the KERNAL's page-1 cells of § 3, `STACK_FLOOR` in platform.inc; an SP
+at `$28` or below ends the session instead, § 4 above) before showing
+the break result.  The
 comparison is the same 64 on both: on m65 a break with SP in
 `$28–$67` warns, where the kernel's pushes would reach the KERNAL's
 cells (fixed 2026-11-29; before, the m65 compared `reg_sp` itself and

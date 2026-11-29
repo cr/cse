@@ -134,7 +134,11 @@ code), then, with `SPH` = `$01`, enters `take_break` (both handlers),
 which sets `E` (`see`: CSE runs on the 8-bit stack whatever the
 program left); a break with `SPH` ≠ `$01` cannot be read (the frame is
 not in page 1 — with `E` set too: the 8-bit stack's page is `SPH`,
-recorded), so the handler branches to `take_break_off`, which ends the
+recorded), and one whose SP after the frame is below `STACK_FLOOR` − 7
+(the program's SP at `$28` or below) cannot be kept (CSE's next calls
+would run on the KERNAL's map record `0.011C–011F`, which it must
+write: userland_contract.md § 4), so the handler branches to
+`take_break_off`, which ends the
 session — `see`, SP back to `STACK_TOP` in
 page 1, `seed_bank_state` (its `bank_state_swap`, then the premise's seed), `end_debug_body`, `stop_cooldown` armed,
 `hygiene_after_userland`, `;!stk 0` — and goes to `main_loop_top`;

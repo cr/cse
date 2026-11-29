@@ -1119,6 +1119,23 @@ def test_a_break_outside_page_1_ends_the_session(session):
     assert s.e.cpu.sph == 0x01 and s.e.cpu.p & E_FLAG
 
 
+@pytest.mark.parametrize("sp,kept", [(0x10, False), (0x24, False), (0x28, False),
+                                     (0x29, True)])
+def test_a_break_with_the_stack_on_the_map_record_ends_the_session(session, sp, kept):
+    """userland_contract.md § 4: a break with SP at $28 or below — its
+    stack on the KERNAL's map record, which CSE must write — ends the
+    session with `;!stk 0`; $29 is kept and warns.  The escape (the
+    Maintenance pass, 2026-11-29): $24-$28 lost the break entirely."""
+    s = session
+    s.poke(USER, [0xA2, sp, 0x9A, 0x00, 0x42])            # LDX #sp · TXS · BRK
+    s.type(f"j ${USER:04x}")
+    if kept:
+        assert s.v("dbg_reason") == DBG_BRK and s.find(r"^;!stk 1$")
+    else:
+        assert s.find(r";!stk 0\b") and s.v("dbg_reason") == 0
+        assert s.v("reg_sp") == STACK_TOP
+
+
 def test_an_nmi_that_ends_the_session_arms_the_stop_cooldown(session):
     """main.md § cse_brk_handler (the end path): RUN/STOP+RESTORE from a
     stack outside page 1 ends the session with `;!stk 0` and arms

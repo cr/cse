@@ -2485,8 +2485,18 @@ to § Records.
   exists).  The per-platform NMI-at-every-instruction sweep (§ CDD
   amendments pending, Tier B) is the test that catches it.
 
-- [ ] **Behavioural — a break with the program's SP at `$24`–`$28` is
-  lost** (the edge probe, 2026-11-29; live in M65Emu, not rerun by the
+- [x] **Behavioural — a break with the program's SP at `$24`–`$28` is
+  lost** — **fixed 2026-11-29**.  The cause, traced in M65Emu: the
+  handler runs on the program's stack, and `bank_state_swap` writes
+  CSE's map into the KERNAL's map record `0.011C–011F`; for these five
+  SPs `take_break`'s return address sat on the record (a sweep of
+  `$08`–`$4F`: exactly `$24`–`$28` lost).  For every SP at `$28` or
+  below the program's stack overlaps the record CSE must write, so
+  both handlers now end such a session as an off-page one
+  (`take_break_off`, `;!stk 0`): `tsx` · `cpx #STACK_FLOOR - 7` ·
+  `bcc`.  `$29` and up keep the session and warn.  m65 29 551 →
+  29 561 B.  Test: `test_a_break_with_the_stack_on_the_map_record_ends_the_session`
+  (`$10`, `$24`, `$28` end; `$29` kept).  The original entry: (the edge probe, 2026-11-29; live in M65Emu, not rerun by the
   lead).  `ldx #$28 / txs / brk`: the BRK handler is entered a second
   time from kernel code, `cse_recover`, a bare prompt — no panel, no
   `;!stk 0`, which userland_contract.md § 4 promises for an SP among
