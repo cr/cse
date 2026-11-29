@@ -3648,6 +3648,16 @@ hygiene_after_userland:
         lda #1
         sta stop_cooldown
 @drain:
+.ifdef PLATFORM_M65
+        ; The cursor where the program's BSOUT left it: CSE's own cells
+        ; (the c64's are the KERNAL's) read back before the reset below
+        ; homes the KERNAL's — io_sync then puts it back, and the REPL
+        ; goes on below the output (repl.md § hygiene_after_userland).
+        sec
+        KCALL PLOT
+        stx IO_CY
+        sty IO_CX
+.endif
         ; kernal_screen_reset includes draining $C6 — no separate
         ; sta NDX needed.  Must run BEFORE io_sync so PLOT walks a
         ; clean LDTB1 to compute $D1/$D2/$F3/$F4.

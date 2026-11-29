@@ -606,6 +606,44 @@ def user_bp(s):
     return {a: s.peek(a)[0] for a in USER_BP}
 
 
+# A program's BSOUT output joins the REPL's (userland_contract.md § 6;
+# repl.md § hygiene_after_userland): three lines, from wherever the
+# command was typed.  The escape (the Maintenance pass, 2026-11-29): CSE
+# printed `; rts` from its own io_cy, over the output, unless the prompt
+# was on the bottom row.
+THREE = [0xA2, 0x00,                    # $3000 LDX #0
+         0xBD, 0x20, 0x30,              #       LDA $3020,X
+         0xF0, 0x06,                    #       BEQ $300D
+         0x20, 0xD2, 0xFF,              #       JSR BSOUT
+         0xE8,                          #       INX
+         0xD0, 0xF5,                    #       BNE $3002
+         0x60]                          # $300D RTS
+LINES = b"LINE1\rLINE2\rLINE3\r\x00"      # $3020
+
+
+@pytest.mark.parametrize("key", [None, "5"], ids=["80x25", "80x50"])   # the two screen banks
+def test_a_programs_output_stays_above_the_prompt(s, key):
+    if key:
+        s.mode(key)
+    s.poke(USER, THREE)
+    s.poke(USER + 0x20, list(LINES))
+    s.type("x")                                           # the prompt off the bottom row
+    s.type(f"j ${USER:x}")
+    rows = [r.rstrip() for r in s.rows()]
+    k = rows.index("line1")
+    assert rows[k:k + 4] == ["line1", "line2", "line3", "; rts"], s.screen()
+
+
+def test_a_step_over_bsout_keeps_its_output(s):
+    s.poke(USER, [0xA9, 0x48, 0x20, 0xD2, 0xFF, 0xA9, 0x0D, 0x20, 0xD2, 0xFF, 0x60])
+    s.type("x")
+    s.type(f"@ ${USER:x}")
+    for _ in range(4):                                    # LDA, JSR (over), LDA, JSR
+        s.type("o")
+    rows = [r.rstrip() for r in s.rows()]
+    assert "h" in rows, s.screen()                         # the H and its CR, kept
+
+
 def test_a_session_leaves_the_programs_base_page_alone(s_each):
     """$0A-$8F and $FB-$FF are the program's: through a run that calls
     BSOUT, steps, the 80 x 50 switch and back, and the editor, neither

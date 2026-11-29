@@ -895,7 +895,13 @@ as a terminal**:
 
 - `jsr CHROUT` ($FFD2) writes a character at the current cursor —
   the same cursor the REPL is using.  Output appears interleaved
-  with subsequent REPL output, naturally flowing into the log.
+  with subsequent REPL output, naturally flowing into the log: the
+  REPL goes on at the row below the program's output, wherever on the
+  screen the command was typed.  On the MEGA65 CSE keeps its own
+  cursor cells and reads the KERNAL's cursor back on every return
+  (repl.md § hygiene_after_userland); a program that leaves a KERNAL
+  window set (`ESC T` / `ESC B`) has that cursor counted inside its
+  window, and CSE's reset to the full screen comes after the read.
 - `jsr CHRIN` ($FFCF) reads from the same keyboard queue the REPL
   uses.
 - `jsr GETIN` ($FFE4) reads the same queue without waiting.

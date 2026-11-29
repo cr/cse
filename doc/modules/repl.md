@@ -170,8 +170,14 @@ state), on both the three SID voice control registers
 `theme_apply`, the theme without refilling the colour RAM, so the rows
 on the screen keep their highlighting — screen.md), `stop_cooldown` =
 1 after an NMI break (`dbg_reason` = `DBG_NMI`; on m65 a break that
-ends the session arms it itself, main.md § cse_brk_handler),
-`kernal_screen_reset`, then `io_sync`.
+ends the session arms it itself, main.md § cse_brk_handler); on m65
+the cursor read back from the KERNAL (`PLOT` with C = 1 into `io_cy`
+/ `io_cx`: CSE's own cells, which the program's `BSOUT` did not move —
+on c64 they are the KERNAL's, nothing to read), before
+`kernal_screen_reset`, whose `HOME HOME` homes the KERNAL's cursor;
+then `kernal_screen_reset`, then `io_sync`, which puts the cursor
+back where the program's output left it — the REPL's next row is the
+row below that output ([userland_contract.md § 6](../userland_contract.md#6-kernal-as-terminal-affordance)).
 **Clobbers:** A, X, Y.
 
 **State** (BSS, read by main.s):

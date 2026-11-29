@@ -2348,8 +2348,23 @@ to § Records.
   README's § Banks example list checked live (`b $1600`, `.org
   $c000`, `m 3.d000 00` refused).
 
-- [ ] **Behavioural, severe — a program's output is overwritten when the
-  prompt is not on the bottom row** (the manual prover, 2026-11-29;
+- [x] **Behavioural, severe — a program's output is overwritten when the
+  prompt is not on the bottom row** — **fixed 2026-11-29**:
+  `hygiene_after_userland` (m65) reads the KERNAL's cursor back (`PLOT`
+  with C = 1 into `io_cy` / `io_cx`) before `kernal_screen_reset`
+  homes it; `io_sync` puts it back.  **Measured:** m65 29 534 →
+  29 542 B (+8); both C64 PRGs byte-identical (compared).  Tests:
+  test_m65_repl.py — three `BSOUT` lines after `x`, `; rts` below them,
+  in 80 × 25 and 80 × 50 (the two screen banks); `o` over `BSOUT` after
+  `x` keeps its character.  Suite 1 524 in 57.9 s, Tier X 41.  The
+  hardware walk checks `PLOT`'s read form (recorded in the emulators
+  only).  **Escape Analysis:** (1) captured by those tests, red before;
+  (2) the gate miss: every output test ran from the boot screen, where
+  the prompt is on the bottom row and the KERNAL's scroll hid the
+  defect — the m65's cursor cells are CSE's own (P2, slice 2), and no
+  test moved the prompt before a run; (3) the step miss: P2's Step 1
+  replaced the c64's shared cells with CSE's own without stating how
+  the KERNAL's cursor comes back after user code.  The original entry: (the manual prover, 2026-11-29;
   reproduced live in M65Emu, both ROMs, 40 × 25, 80 × 25, 80 × 50; the
   lead's rerun: after `x`, `line1` gone, `io_cy` 5 → 8–9).  The
   program's `BSOUT` writes below the command; CSE then prints `; rts`
