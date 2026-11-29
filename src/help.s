@@ -45,7 +45,6 @@ CL_SYMBOL  = 6
 .segment "BSS"
 help_top:       .res 1          ; the first text line shown
 help_max:       .res 1          ; the last value help_top may take
-help_last:      .res 1          ; the window's last column
 help_row:       .res WIDE       ; one window row, built before it is written
 help_col:       .res WIDE       ;   its colours (put_row leaves the foreground)
 help_len:       .res 1          ; help_draw: the line's length (0: a blank row)
@@ -64,10 +63,6 @@ help_new:       .res 1          ;   bit 7: the next token begins an entry;
 help_popup:
         jsr screen_stash        ; the screen (and its colour) to DIR_BUF
         jsr col_clear           ; help_col the foreground
-        lda scr_width
-        lsr                     ; (C = 0: the width is even)
-        adc #WIDE / 2 - 1
-        sta help_last           ; 19 + width / 2: 39, or 59 in 80 columns
         lda #<(HELP_LINES + 1)  ; the lines that do not fit in the height - 2
         sec                     ;   shown
         sbc scr_last_row        ;   (height - 1)
@@ -224,16 +219,19 @@ colour_row:
         iny
         bne @d                  ; always
 
-; ── put_row — help_row and its colours help_col to screen row X, its
-; last cell at help_last (the window's cells alone: the screen beside
-; it keeps its colours, help.md § The window); help_col the foreground
-; again.
+; ── put_row — help_row and its colours help_col to screen row X,
+; centred (the window's cells alone: the screen beside it keeps its
+; colours, help.md § The window); help_col the foreground again.
 ; Clobbers A, Y, _io_scr, _io_col; X kept.
 put_row:
         jsr _io_row_x           ; _io_scr, _io_col at row X (X, Y kept)
         txa
         pha
-        ldy help_last           ; Y = the window's last screen column
+        lda scr_width
+        lsr                     ; (C = 0: the width is even)
+        adc #WIDE / 2 - 1
+        tay                     ; Y = the window's last column: 19 + width
+                                ;   / 2, 39 or 59 in 80 columns
         ldx #WIDE - 1
 @w:     lda help_row,x
         FAR_STA _io_scr
