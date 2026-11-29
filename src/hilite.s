@@ -58,32 +58,27 @@ hl_row:
         lda #0
         sta hl_kw
         jsr _io_row_x           ; _io_scr, _io_col at row X (Y kept)
-@tok:   cpy hl_lim
-        bcc @go
-        sty hl_beg              ; the text's end: the rest the default
-        ldy WIDTH
+@tok:   sty hl_beg
+        jsr _hl_get
+        bcc @test
+        ldy WIDTH               ; the text's end: the rest the default
         lda #CL_DEFAULT
-        jsr _hl_paint
-        ldx hl_x
-        rts
-@go:    sty hl_beg
-@peek:  jsr _hl_peek
-        cmp #SC_HASH            ; a run of # < > joins the token after it
+        jmp _hl_paint           ; (X := hl_x)
+@test:  cmp #SC_HASH            ; a run of # < > joins the token after it
         beq @pre
         cmp #SC_LT
         beq @pre
         cmp #SC_GT
         bne @npre
 @pre:   iny
-        cpy hl_lim
-        bcc @peek
+        jsr _hl_get
+        bcc @test
         bcs @one_at             ; always: a prefix at the text's end
 @npre:  cmp #SC_SPACE           ; a run of blanks, painted at once (most
         bne @nsp                ;   of a row is the padding after its text)
 @sp:    iny
-        cpy hl_lim
+        jsr _hl_get
         bcs @one_at
-        jsr _hl_peek
         cmp #SC_SPACE
         beq @sp
         bne @one_at             ; always
@@ -111,9 +106,8 @@ hl_row:
         bne @paint              ; always
 @string:
         iny
-@s:     cpy hl_lim               ; to the next quote, inclusive
+@s:     jsr _hl_get             ; to the next quote, inclusive
         bcs @s_end
-        jsr _hl_peek
         iny
         cmp #SC_QUOTE
         bne @s
@@ -121,9 +115,8 @@ hl_row:
         bne @paint              ; always
 @number:
         iny
-@n:     cpy hl_lim               ; the letters and digits that follow
+@n:     jsr _hl_get             ; the letters and digits that follow
         bcs @n_end
-        jsr _hl_peek
         jsr _hl_alnum
         bcc @n_end
         iny
@@ -132,9 +125,8 @@ hl_row:
         bne @paint              ; always
 @word:
         iny
-@w:     cpy hl_lim               ; letters, digits and dots
+@w:     jsr _hl_get             ; letters, digits and dots
         bcs @w_kind
-        jsr _hl_peek
         cmp #SC_COLON
         beq @label
         cmp #SC_DOT
@@ -177,11 +169,10 @@ _hl_span:
         pha
         jsr _io_row_x           ; _io_scr, _io_col at row X (Y kept)
         pla
-        jsr _hl_paint
-        ldx hl_x
-        rts
+        ; fall through
 
-; ── _hl_paint — cells hl_beg .. Y-1 := hl_pal[A].  Y kept.  Clobbers A, X.
+; ── _hl_paint — cells hl_beg .. Y-1 := hl_pal[A]; X := hl_x (the row).
+; Y kept.
 _hl_paint:
         tax
         lda hl_pal,x
@@ -192,13 +183,17 @@ _hl_paint:
         FAR_STA _io_col
         iny
         bne @p                  ; always
-@r:     rts
+@r:     ldx hl_x
+        rts
 
-; ── _hl_peek — A = the screen code at Y, bit 7 masked.
-_hl_peek:
+; ── _hl_get — C = 1 at the lex's end (Y = hl_lim), else A = the screen
+; code at Y, bit 7 masked.
+_hl_get:
+        cpy hl_lim
+        bcs @r
         FAR_LDA _io_scr
         and #$7F
-        rts
+@r:     rts
 
 ; ── _hl_alnum / _hl_letter / _hl_digit — C = 1 when A is a letter or a
 ; digit / a letter ($01-$1A, $41-$5A) / a digit ($30-$39).  A kept.
