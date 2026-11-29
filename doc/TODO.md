@@ -1953,7 +1953,8 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 327 B, 6502 20 059 B, m65 29 946 B;
+PRGs 6510 20 347 B, 6502 20 079 B, m65 29 965 B (budget 118 blocks
+since 2026-11-29);
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2110,8 +2111,8 @@ marked.
   `test_esc_mode_with_a_session_shows_the_prompt_alone` (ESC 5 at a
   break: the prompt alone, `c` resumes) — both red before.
 
-- [ ] **Behavioural, both platforms — refused editor operations change
-  state** (the Maintenance pass 2026-11-28, reproduced in C64Emu; editor.md
+- [x] ~~**Behavioural, both platforms — refused editor operations change
+  state**~~ (the Maintenance pass 2026-11-28, reproduced in C64Emu; editor.md
   § Keystroke dispatch: "refused" means `io_blip` and nothing changes):
   (1) a refused C=+X (the clipboard would reach the floor) moves the
   cursor to the line after the selection and clears the mark
@@ -2125,8 +2126,32 @@ marked.
   position after (1) and (2).  Unsure, the operator's reading: an
   ignored key (F7, `$01`) clears the mark (`_mark_policy` runs before
   dispatch) — a bug, or the table's "Ignored" should say "the mark
-  cleared".  Probes: the pass's maint_B repro1–4.
-- [ ] **Behavioural — `.res nosuch, 1` is two errors, not one**
+  cleared".  Probes: the pass's maint_B repro1–4.  **Fixed 2026-11-29**,
+  all five, "refused or ignored: nothing changes": (1) `@cut` keeps
+  the cursor's place (`_here`) and goes back on a refusal, and clears
+  the mark only when the lines go (`_sel_bytes` no longer clears it);
+  (2) `@u_do` keeps the place at its entry and every refusal exits
+  through `_goto` (`@put` no longer keeps a place of its own: paste
+  keeps it); (3) `_ins_capped` measures the line's width *before* the
+  insert — the cursor's column (`visual_col`: RETURN's indent comes
+  before `ed_cur_col` is set), the byte's column after it (`next_col`),
+  the rest of the line (`line_vwidth_from`, `line_vwidth`'s new entry)
+  — and inserts only within the cap, so a refused byte never grows the
+  buffer or drops the clipboard; `cursor_line_vwidth` is gone; (4)
+  `@copy` ends the undo and the mark only when the copy happened; (5)
+  the operator's call taken as the rule: the dispatcher's `@ignore`
+  exit (the ignored keys, and `@reject` falls into it) puts the
+  snapshot's mark back.  Tests (test_editor.py, `TestClipboardFullBuffer`
+  and editor_clip.py): a refused cut keeps the cursor and the mark, a
+  refused copy the undo and the mark, a refused undo the cursor, a
+  refused insert grows nothing and keeps the clipboard, an ignored key
+  keeps the mark — all red before.  editor.md: § Keystroke dispatch's
+  rows, § Clipboard and line moves (the mark, Undo), § Long lines, the
+  helper table.  +20 B on each build (6510 20 327 → 20 347, 6502
+  20 059 → 20 079, m65 29 946 → 29 965): the m65 PRG crossed its
+  117-block ratchet by 13 B, and the operator raised the budget to
+  **118 blocks** (≤ 30 208 B; test_size_budget.py) — the Code Review
+  round of the colour code (§ Next) is where blocks come back.
   (asm_src.md § `.res`: a symbol defined nowhere is reported once):
   pass 1's `_eval_strict` drops the directive and returns without
   counting, so process_line's line-end check then reports `bad val` at

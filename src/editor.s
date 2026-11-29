@@ -550,7 +550,7 @@ prev_line_start:
 
 ; ── find_line_start — ed_scr = the start of the cursor's line (just
 ; past the preceding $0D, or buf_base at the top of the buffer).  Does
-; NOT move the gap.  Shared by visual_col, cursor_line_vwidth, the
+; NOT move the gap.  Shared by visual_col, the
 ; tab strips (_strip_label_tab, _strip_leading_tab), _view_fix,
 ; ed_handle_key and enter_editor.
 ; Clobbers: A, Y.  Preserves X.
@@ -980,10 +980,13 @@ tail:                           ; ed_scroll_down's too
 ;
 ; Walks forward from ed_scr, next_col for each byte
 ; until CR, EOF, or 8-bit overflow.  Transparent over the gap.
-; Used via cursor_line_vwidth by the INS / TAB / printable cap
-; checks (the renderer clips on its own column count).
-.proc line_vwidth
+; Used by _ins_capped (line_vwidth_from) for the INS / TAB /
+; printable cap checks (the renderer clips on its own column count).
+line_vwidth:
         ldx #0                  ; X = accumulating vcol
+; line_vwidth_from — as line_vwidth from column X (_ins_capped: the rest
+; of a line after a byte's column).
+.proc line_vwidth_from
 @loop:
         jsr skip_gap_scr
         bcs @done
@@ -1005,46 +1008,34 @@ tail:                           ; ed_scroll_down's too
         rts
 .endproc
 
-; ── _ins_capped — gb_insert A, taken back when the cursor's line is
-; then wider than LAST_COL: a byte typed before a tab moves the tab to
-; the next stop, so the width is measured after the insert (editor.md
-; § Long lines and the overflow indicator).
-; Out: C=1 inserted; C=0 refused — the buffer full, or over the cap
-; (the buffer, ed_dirty and ed_undo as before).
-; Clobbers: A, X, Y, ed_tmp, ed_scr, and what gb_insert clobbers.
+; ── _ins_capped — gb_insert A unless the cursor's line would then be
+; wider than LAST_COL: the width after the insert is measured before
+; it — the cursor's column, the byte's column after it (a byte typed
+; before a tab moves the tab to the next stop: next_col), the rest of
+; the line from there (editor.md § Long lines and the overflow
+; indicator) — so a refused byte touches nothing: no insert, no page of
+; growth, no clipboard dropped for it.
+; Out: C=1 inserted; C=0 refused — over the cap, or the buffer full.
+; Clobbers: A, X, Y, ed_scr, and what gb_insert clobbers.
 .proc _ins_capped
-        tax
-        lda ed_dirty            ; ed_dirty and ed_undo on the stack
+        pha                     ; the byte
+        jsr visual_col          ; the cursor's column (RETURN's indent comes
+        tax                     ;   before ed_cur_col is set: measured, not read)
+        pla                     ; A = the byte, X = its column
         pha
-        lda ed_undo
-        pha
-        txa
-        jsr gb_insert
-        bcc @drop               ; the buffer full: C=0
-        jsr cursor_line_vwidth
+        jsr next_col            ; X = the column after the byte
+        lda gap_lo              ; the rest of the line: from the cursor
+        sta ed_scr              ;   (skip_gap_scr takes gap_lo to gap_hi)
+        lda gap_lo+1
+        sta ed_scr+1
+        jsr line_vwidth_from    ; A = the line's width after the insert
         cmp WIDTH
         bcs @over               ; wider than LAST_COL
-        sec                     ; kept: C=1
-@drop:  pla                     ; (C kept)
         pla
-        rts
-@over:  jsr gb_backspace        ; take it back
-        pla
-        sta ed_undo
-        pla
-        sta ed_dirty
+        jmp gb_insert           ; C=1, or C=0: the buffer full
+@over:  pla
         clc
         rts
-.endproc
-
-; ── cursor_line_vwidth — visual width of the cursor's line ──────
-; Walks back to the line start (without moving the gap), then
-; calls line_vwidth from there.  Used by insert/tab cap checks.
-; Output: A = visual width (0..254) or $FF on overflow
-; Clobbers: A, X, Y, ed_scr
-.proc cursor_line_vwidth
-        jsr find_line_start
-        jmp line_vwidth
 .endproc
 
 ; ── _strip_label_tab — strip a leading tab if line is a label ──
@@ -1425,10 +1416,10 @@ _goto:  lda cb_sl
 
 ; ── _sel_bytes — the selected lines as the bytes before the cursor: the
 ; cursor to the start of the line after them (or to the text's end:
-; cb_eof = 1), cb_s their start, ed_tmp their count; the mark cleared.
+; cb_eof = 1), cb_s their start, ed_tmp their count; the mark kept
+; (its caller clears it when the key acts).
 .proc _sel_bytes
         jsr _select
-        jsr _mark_clear
         lda sel_lo
         ldx sel_lo+1
         jsr _to_line
@@ -1495,15 +1486,16 @@ _goto:  lda cb_sl
         rts
 
         ; ── C=+X: cut — copied, then deleted
-@cut:   jsr _sel_bytes
+@cut:   jsr _here               ; the cursor's place: a refusal returns to it
+        jsr _sel_bytes
         lsr cb_eof              ; C = at the end: add the CR
         php
         jsr gb_clip_copy
         bcs :+
-        plp                     ; no room: refused
-        clc
-        rts
-:       jsr gb_delete           ; ed_tmp still the count
+        plp                     ; no room: refused — the cursor back, the
+        jmp @back               ;   mark kept (editor.md: nothing changes)
+:       jsr _mark_clear         ; the lines go: the mark with them
+        jsr gb_delete           ; ed_tmp still the count
         lda sel_lo
         sta ed_cur_line
         lda sel_lo+1
@@ -1527,21 +1519,24 @@ _goto:  lda cb_sl
         jmp _view_fix
 
         ; ── C=+C: copy; the cursor returns
-@copy:  lda #0                  ; the undo ended: a cut's needs the clipboard
-        sta ed_undo
-        jsr _here               ; cb_sl / cb_col = the cursor's place
+@copy:  jsr _here               ; cb_sl / cb_col = the cursor's place
         jsr _sel_bytes
         lsr cb_eof
         jsr gb_clip_copy
         php
-        jsr _goto               ; back there
+        bcc :+                  ; refused: the undo and the mark as before
+        lda #0                  ; the undo ended: a cut's needs the clipboard
+        sta ed_undo
+        jsr _mark_clear         ; the selection cleared (the redraw shows it)
+:       jsr _goto               ; back there
         jsr _view_fix           ; the gap went there and back
         plp
         rts
 
         ; ── C=+V: paste above the cursor's line
-@paste: jsr @put
-        bcc @no
+@paste: jsr _here               ; the cursor's place: a refusal returns to it
+        jsr @put
+        bcc @back
         lda #4                  ; the undo: the line below them, their bytes
         sta ed_undo
         jsr @rec
@@ -1550,11 +1545,10 @@ _goto:  lda cb_sl
         lda cb_len+1
         sta UNDO_REC+3
         jmp @col0
-@put:   jsr _here               ; the clipboard at the cursor's line, C=1;
-        jsr gb_home             ;   C=0 refused, the cursor back
-        jsr @tot
-        jsr gb_clip_put
-        bcc @back
+@put:   jsr gb_home             ; the clipboard at the cursor's line, C=1;
+        jsr @tot                ;   C=0 refused — its caller kept the place
+        jsr gb_clip_put         ;   (_here) and goes back (_goto)
+        bcc @no
 @adj:   lda ed_cur_line         ; its line moved by the lines the text
         clc                     ;   gained (ed_total_lines - cb_line)
         adc ed_total_lines
@@ -1732,7 +1726,9 @@ _goto:  lda cb_sl
         lda #0
 :       sta ed_undo
         rts
-@u_do:  cmp #5                  ; A = ed_undo
+@u_do:  jsr _here               ; the cursor's place: a refusal returns to it
+        lda ed_undo
+        cmp #5
         jcs @u_move
         cmp #4
         beq @u_paste
@@ -1766,7 +1762,9 @@ _goto:  lda cb_sl
         jsr @prev
 @u_e1:  plp
         bcs @u_at
-@r0:    rts
+@r0:    jsr _goto               ; nothing to undo, or refused: the cursor back
+        clc
+        rts
 @u_paste:                       ; the pasted bytes before the line below
         jsr @u_line
         lda UNDO_REC+2
@@ -2445,20 +2443,20 @@ _goto:  lda cb_sl
         bpl @ck
         ; Check printable: $20-$7E or $C1-$DA
 @gfx:   cmp #$20
-        bcc @repos_jmp          ; control char → ignore
+        bcc @ignore              ; control char → ignore
         cmp #$7F
         bcc @printable          ; $20-$7E → printable
         cmp #$C1
         bcs @hi
         ldx ed_quote            ; $7F-$C0: in quote mode $A1-$BF,
-        beq @repos_jmp          ;   the C= letters' graphics
+        beq @ignore              ;   the C= letters' graphics
         cmp #$A1
-        bcc @repos_jmp
+        bcc @ignore   
         cmp #$C0
         bcc @printable
-        bcs @repos_jmp
+        bcs @ignore   
 @hi:    cmp #$DB
-        bcs @repos_jmp          ; $DB+ → ignore
+        bcs @ignore              ; $DB+ → ignore
 @printable:                     ; A = the key
         jsr _ins_capped
         jcc @reject             ; over the cap or the buffer full → refuse char
@@ -2488,6 +2486,15 @@ _goto:  lda cb_sl
         ; backspace, etc.).  Falls through to @repos so the cursor
         ; still gets re-synced after the rejection.
         jsr io_blip
+@ignore:
+        ; Refused (above) or ignored: nothing changes — the mark the
+        ; policy cleared comes back from the snapshot (_sel_snap), so
+        ; _sel_redraw finds it as it was.
+        ldx #1
+:       lda sel_m0,x
+        sta ed_mark1,x
+        dex
+        bpl :-
 @repos_jmp:
         ; Trampoline for branches that can't reach @repos directly.
         ; Falling through to @repos is equivalent to `jmp @repos`

@@ -90,6 +90,8 @@ CASES = [
     Clip("cursor keys keep the mark", ABC, k(DOWN), k(MARK, DOWN, UP, RIGHT, HOME), ABC, 1, 0,
          dirty=0, sel=(1, 1)),
     Clip("another key clears the mark", ABC, k(DOWN), k(MARK) + b"Q", b"AA\rQBB\rCC", 1, 1),
+    Clip("an ignored key keeps the mark", ABC, k(DOWN), k(MARK, 0x01), ABC, 1, 0, dirty=0,
+         sel=(1, 1)),
     # cut
     Clip("cut the cursor's line", ABC, k(DOWN), k(CUT), b"AA\rCC", 1, 0),
     Clip("cut the last line takes the CR before it", ABC, k(DOWN, DOWN), k(CUT),

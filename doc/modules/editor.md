@@ -177,8 +177,7 @@ Six proc-local scratch bytes (`div10`, `ed_render_status`,
 `ed_render_range` (2), `advance_to_vcol`, `ed_handle_key`) are BSS
 too, declared inside their `.proc`; CODE is never written
 ([memory_design.md § Design Principles](../memory_design.md#design-principles)).
-The cursor moves keep their aimed-for column on the stack, and
-`_ins_capped` its saved `ed_dirty` / `ed_undo`.
+The cursor moves keep their aimed-for column on the stack.
 
 **BSS (38 bytes; 60 on m65):** the table's 32 and the six; m65 adds
 `ed_cur_col` (1, zp.s's `$57` on c64), `ED_PROMPT` (16), `UNDO_REC` (4) and `rl_end` (1, the column
@@ -209,7 +208,6 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `_seq_stats` | — | A = X = 0, Z=1 | `ed_save_bytes` / `ed_save_lines` = disk.s's `disk_seq_bytes` / `disk_seq_lines`: the save's and load's success tail |
 | `visual_col` | — | A = column | visual column of the cursor (0..254) |
 | `line_vwidth` | `ed_scr` = line start | A = width | visual width up to CR/EOF; `$FF` on 8-bit overflow |
-| `cursor_line_vwidth` | — | A = width | `find_line_start` + `line_vwidth`; `_ins_capped`'s measure |
 | `ed_clip_key` | X = the key's index in `clip_keys` | C=1 done, C=0 refused | the thirteen C= keys (`clip_keys`: B X C K J V F G U D T E Z) through a jump table (§ Clipboard and line moves, § Find and go-to, § Page, top and end) |
 | `ed_prompt_key` | A = the key | — | the open prompt's key (§ Find and go-to); it blips a refusal itself |
 | `_pr_draw` | — | — | the prompt field: the keyword and the text typed, status cols 1–17 |
@@ -220,10 +218,10 @@ KERNAL (§ Find and go-to, § Clipboard and line moves).
 | `_sel_row` | `rl_row`, `ed_tmp` = the row drawn | — | `ed_render_line`'s tail: the row inverted when its line is within `sel_lo` … `sel_hi` |
 | `_sel_redraw` | `sel_l0`, `sel_m0` | — | at the end of a key: `_select`, then `ed_render` when the line or the mark changed and a mark is or was set |
 | `_to_line` | A/X = a line | — | the cursor to col 0 of that line (of the last line when there are fewer) |
-| `_sel_bytes` | — | `cb_s`, `ed_tmp`, `cb_eof` | the selected lines as the bytes before the cursor (the cursor after them), the mark cleared |
+| `_sel_bytes` | — | `cb_s`, `ed_tmp`, `cb_eof` | the selected lines as the bytes before the cursor (the cursor after them); the mark is its caller's to clear, when the key acts |
 | `_here` / `_goto` | — | `cb_sl`, `cb_col` | the cursor's place kept / gone back to |
 | `_view_fix` | — | `ed_top_ptr`, `ed_top_line` | the view after lines moved; the full redraw follows at the key's end |
-| `_ins_capped` | A = byte | C=1 inserted; C=0 refused | `gb_insert`, then taken back (the buffer and `ed_dirty` as before) when the cursor's line is wider than `LAST_COL`: the cap of printable, INS, TAB and RETURN's tab (§ Long lines) |
+| `_ins_capped` | A = byte | C=1 inserted; C=0 refused | the line's width after the insert measured first — the cursor's column, the byte's column after it (`next_col`), the rest of the line from there (`line_vwidth_from`) — and `gb_insert` only when it stays within `LAST_COL`: the cap of printable, INS, TAB and RETURN's tab (§ Long lines); a refused byte is never inserted, so the buffer neither grows nor drops its clipboard for it |
 | `next_col` | A = byte, X = vcol | A = X = the column after it; Z=1 when that wrapped past 255 | X + 1, or for a tab (`$A0` or `$09`) the next stop, (X or `TAB_WIDTH − 1`) + 1; clobbers nothing else |
 | `advance_to_vcol` | A = target col | — | cursor right toward the target, stopping at CR/EOF or before a char that would overshoot |
 | `_strip_label_tab` / `_strip_leading_tab` | — | — | smart-colon (§ Tab character) |
@@ -392,8 +390,8 @@ means: `io_blip`, nothing changes.
 | RETURN | Smart indent (§ Tab character).  Refused if the buffer is full. | previous row to bottom; on the bottom row a scroll, then the two bottom rows (the split line's halves) + status |
 | printable ($20–$7E, $C1–$DA; in quote mode also $A1–$BF, the C= letters' graphics) | Insert at the cursor, `ed_cur_col + 1`.  Refused if the line would be wider than 39 columns after it (measured after the insert, § Long lines), or the buffer is full.  `:` typed at the end of a line triggers the smart colon (§ Tab character). | cursor row + status |
 | C=+B / MEGA+B ($BF) | Set the mark on the cursor's line; on the marked line, clear it (§ Clipboard and line moves). | full redraw (the selection inverted) |
-| C=+X / MEGA+X ($BD) | Cut: the selected lines into the clipboard.  Refused when the clipboard would reach below the buffer's floor. | full redraw + status |
-| C=+C / MEGA+C ($BC) | Copy: the selected lines into the clipboard.  Refused if they cannot get the space. | full redraw (the selection cleared) |
+| C=+X / MEGA+X ($BD) | Cut: the selected lines into the clipboard.  Refused when the clipboard would reach below the buffer's floor — the cursor and the mark as before. | full redraw + status |
+| C=+C / MEGA+C ($BC) | Copy: the selected lines into the clipboard.  Refused if they cannot get the space — the mark and the undo as before. | full redraw (the selection cleared) |
 | C=+V / MEGA+V ($BE) | Paste: the clipboard's lines above the cursor's line.  Refused if the clipboard is empty or the buffer full. | full redraw + status |
 | C=+K / MEGA+K ($A1) | The cursor's line swaps with the line above; the cursor goes with its line.  Refused on line 1. | full redraw + status |
 | C=+J / MEGA+J ($B5) | The cursor's line swaps with the line below; the cursor goes with its line.  Refused on the last line. | full redraw + status |
@@ -404,8 +402,8 @@ means: `io_blip`, nothing changes.
 | C=+D / MEGA+D ($AC) | Page down (§ Page, top and end).  Refused on the last line. | full redraw + status |
 | C=+T / MEGA+T ($A3) | Top: line 1, col 0. | full redraw + status |
 | C=+E / MEGA+E ($B1) | End: the end of the last line. | full redraw + status |
-| C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit. | full redraw + status |
-| anything else | Ignored, no blip (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
+| C=+Z / MEGA+Z ($AD) | Undo the last cut, paste or move, once (§ Clipboard and line moves, Undo).  Refused when there is nothing to undo or a cut's lines no longer fit — the cursor where it was. | full redraw + status |
+| anything else | Ignored, no blip, nothing changes — the mark included (control codes, $7F–$C0 but $A0 and the thirteen C= keys above, $DB–$FF; in quote mode, $7F–$9F and $C0 instead of $7F–$C0). | — |
 
 **Quote mode.**  F3
 ([main.md § Global keys](main.md#global-keys-both-modes)) toggles
@@ -600,7 +598,7 @@ invariant — so no other code needs to check it:
 
 | Where | Rule |
 |-------|------|
-| Printable | Inserted, then the cursor's line measured (`_ins_capped`); wider than 39 → taken back and refused (blip), the buffer and `ed_dirty` as before. |
+| Printable | The cursor's line measured as it would be after the insert (`_ins_capped`: the cursor's column, the byte's column after it, the rest of the line); wider than 39 → refused (blip), nothing inserted — the buffer, `ed_dirty`, `ed_undo` and the clipboard untouched. |
 | INS | The same for the opened space. |
 | TAB | The same for the `$A0` or the `$09`. |
 | RETURN at col 0 | `$0D` only: the rest of the line keeps its columns. |
@@ -669,8 +667,10 @@ block follows the cursor.  The
 *selected lines* are those from the mark's line to the cursor's
 line, inclusive, in either order — or the cursor's line alone when
 no mark is set.  The cursor keys and HOME keep the mark; cut and copy
-use it and clear it; every other key the editor handles clears it
-(`_mark_policy`), and so do a load and `ed_new`.  RUN/STOP to the
+use it and clear it when they act; every other key that acts clears it
+(`_mark_policy`) — a refused or an ignored key changes nothing, the
+mark included (`ed_handle_key` puts the snapshot's mark back on those
+exits) — and so do a load and `ed_new`.  RUN/STOP to the
 REPL and back keeps it.
 
 **The clipboard** holds whole lines, each ending in a CR, and lives
@@ -719,7 +719,7 @@ the mark, find, go-to, page / top / end, leaving the editor and coming
 back (an empty text excepted: it gets its seed tab, an edit), `a` and
 `s` keep it.  A refused undo — nothing to undo, or a cut's lines that
 no longer fit (the room the cut freed can be a page short) — blips
-and keeps the undo.  In quote mode (F3), C=+Z types its
+and keeps the undo, the cursor where it was.  In quote mode (F3), C=+Z types its
 graphic as the other C= letters do.  `ed_undo` (zp.md; c64 `$7F`) is
 0 or 1 for nothing, 2 a cut, 3 a cut of the last lines, 4 a paste, 5
 a move up, 6 a move down; the operations record themselves at their

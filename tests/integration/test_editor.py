@@ -749,7 +749,7 @@ class TestClipboardFullBuffer:
 
     CLIP = b"CD\r"
 
-    def _full(self, cse_prg):
+    def _full(self, cse_prg, last=b"XYZ"):
         ed = C64Ed(cse_prg)
         e, m = ed.emu, ed.emu.memory
         ed.load(b"AA")
@@ -760,7 +760,8 @@ class TestClipboardFullBuffer:
         pre = bytearray(b"Z" * (lo - base))
         for k in range(29, len(pre), 30):
             pre[k] = 0x0D                                   # lines of 29
-        pre[-3:] = b"XYZ"                                    # a last pre line
+        pre[-len(last) - 1] = 0x0D                          # a last pre line
+        pre[-len(last):] = last
         m[base:lo] = pre
         m[lo:end] = post
         m[base - 3:base] = self.CLIP
@@ -798,10 +799,47 @@ class TestClipboardFullBuffer:
         rec = _platform_const("UNDO_REC")
         m[rec], m[rec + 1] = m[e.sym("ed_cur_line")], m[e.sym("ed_cur_line") + 1]
         m[e.sym("ed_undo")] = 2
+        ed.press(bytes([editor_clip.UP]))                 # away from the record's line
+        where = (ed.cell("ed_cur_line"), ed.cell("ed_cur_col"))
         assert ed.press(bytes([editor_clip.UNDO])) == 1
         assert ed.buffer() == text
         assert self.clip(ed) == self.CLIP
         assert m[e.sym("ed_undo")] == 2
+        assert (ed.cell("ed_cur_line"), ed.cell("ed_cur_col")) == where   # the cursor kept
+
+    def test_a_refused_cut_keeps_the_cursor_and_the_mark(self, cse_prg):
+        """§ Keystroke dispatch (refused: nothing changes): a cut the
+        clipboard cannot hold leaves the cursor and the mark."""
+        ed, text = self._full(cse_prg)
+        last = ed.cell("ed_cur_line")
+        ed.press(bytes([editor_clip.MARK] + [editor_clip.UP] * 15))  # sixteen lines: 480 bytes
+        assert (ed.cell("ed_cur_line"), ed.cell("ed_mark1")) == (last - 15, last + 1)
+        assert ed.press(bytes([editor_clip.CUT])) == 1
+        assert ed.buffer() == text and self.clip(ed) == self.CLIP
+        assert (ed.cell("ed_cur_line"), ed.cell("ed_cur_col"), ed.cell("ed_mark1")) \
+            == (last - 15, 3, last + 1)
+
+    def test_a_refused_copy_keeps_the_undo_and_the_mark(self, cse_prg):
+        """A copy the clipboard cannot hold ends neither the undo nor the
+        selection."""
+        ed, text = self._full(cse_prg)
+        last = ed.cell("ed_cur_line")
+        ed.emu.memory[ed.emu.sym("ed_undo")] = 2
+        ed.press(bytes([editor_clip.MARK] + [editor_clip.UP] * 15))
+        assert ed.press(bytes([editor_clip.COPY])) == 1
+        assert ed.buffer() == text and self.clip(ed) == self.CLIP
+        assert (ed.cell("ed_cur_line"), ed.cell("ed_mark1"), ed.cell("ed_undo")) \
+            == (last - 15, last + 1, 2)
+
+    def test_a_refused_insert_grows_nothing_and_keeps_the_clipboard(self, cse_prg):
+        """§ Long lines: a byte refused at the cap is never inserted, so a
+        full buffer neither grows a page nor drops the clipboard for it."""
+        ed, text = self._full(cse_prg, last=b"X" * 39)
+        e, m = ed.emu, ed.emu.memory
+        bases = [m[e.sym(n)] | m[e.sym(n) + 1] << 8 for n in ("buf_base", "clip_base")]
+        assert ed.press(b"Q") == 1
+        assert ed.buffer() == text and self.clip(ed) == self.CLIP
+        assert [m[e.sym(n)] | m[e.sym(n) + 1] << 8 for n in ("buf_base", "clip_base")] == bases
 
 
 def _platform_const(name):
