@@ -5,22 +5,24 @@ Owner: doc/build_system.md (§ The m65 builds, *Distribution*)
 
     python3 dev/m65_autoboot.py <BGF> <out.bas> [NAME=BGF ...]
 
-<BGF> is the build's theme code (border, background, foreground, one
-hex digit each, as `make THEME=` resolves it); the NAME=BGF arguments
-are the named themes (the Makefile's _THEME_MAP, screen.md § Theme
-System's table).  The stub is BASIC 65 text for `petcat -w65`: line 5
-ends at READY when CSE's quit marker ($51 $AE at $1EFD, main.md § Exit
-path) is there, clearing it; then the marker POKE to $1EF0, a GOSUB to
-the build's theme, a note on the VIC palette, `RUN "cse"`, and from
-line 1000 one subroutine per named theme — a REM with its name and
-code, then its twelve POKEs to $1EF1-$1EFC (six a line), RETURN — so
-another default is a change of the GOSUB's line number; a build whose
-code names no theme gets a `custom` subroutine first.  The twelve
-colours are the palette rules' results for the theme (screen.md § The
-highlighting palette), so the stub starts CSE as its built-in defaults
-would; the loader takes them from the top of the low free area, below
-CSE's base page (loader.md § The m65 sequence: BASIC 65 clears 0.1F00,
-its graphics base page, when it starts a program).
+<BGF> is the stub's default theme code (border, background, foreground,
+one hex digit each: the Makefile's STUB_THEME, ASPHALT, resolved as
+`make THEME=` resolves a name); the NAME=BGF arguments are the named
+themes (the Makefile's _THEME_MAP, screen.md § Theme System's table).
+The stub is BASIC 65 text for `petcat -w65`: line 5 ends at READY when
+CSE's quit marker ($51 $AE at $1EFD, main.md § Exit path) is there,
+clearing it; then the marker POKE to $1EF0, `gosub 1000`, a note on the
+VIC palette, `RUN "cse"`.  Line 1000 is the `default` subroutine — the
+default theme's twelve POKEs to $1EF1-$1EFC one a line, each with a REM
+naming its colour, the place to edit one's own colours; from line 1200
+every named theme is a short subroutine (a REM with its name and code,
+the twelve POKEs six a line, RETURN), so another default is a change of
+line 40's GOSUB.  The colours are the palette rules' results for the
+theme (screen.md § The highlighting palette), so the stub starts CSE as
+its built-in defaults for that theme would; the loader takes them from
+the top of the low free area, below CSE's base page (loader.md § The
+m65 sequence: BASIC 65 clears 0.1F00, its graphics base page, when it
+starts a program).
 """
 
 import sys
@@ -64,8 +66,9 @@ def colours(border, bg, fg):
     return out
 
 
-THEME_LINE = 1000                # the first theme's subroutine
-THEME_STEP = 100                 # a theme's lines: REM, POKEs, POKEs + RETURN
+DEFAULT_LINE = 1000              # the verbose `default` subroutine: a POKE a line
+THEME_LINE = 1200                # the first named theme's subroutine
+THEME_STEP = 100                 # a named theme's lines: REM, POKEs, POKEs + RETURN
 
 
 def themes_of(args):
@@ -73,38 +76,53 @@ def themes_of(args):
     return [(a.split("=")[0].lower(), a.split("=")[1].lower()) for a in args]
 
 
-def subroutine(line, name, code):
-    """A theme's three lines: `rem name (code)`, then the twelve POKEs
-    six a line, the last line ending in RETURN."""
+def pokes(code):
+    """The twelve POKEs of the theme `code`, by C's positions."""
     border, bg, fg = (int(c, 16) for c in code)
-    pokes = [f"poke ${HANDOFF + k + 1:04x},${v:02x}" for k, v in enumerate(colours(border, bg, fg))]
+    return [f"poke ${HANDOFF + k + 1:04x},${v:02x}" for k, v in enumerate(colours(border, bg, fg))]
+
+
+def default_subroutine(code, name):
+    """The `default` theme at DEFAULT_LINE, as the first stubs wrote it:
+    one POKE a line with a REM naming the colour, so it is the place to
+    edit; `name` is the theme the code names, or None."""
+    what = f"{name} {code}" if name else code
+    lines = [f"{DEFAULT_LINE} rem default ({what}): one poke a colour - edit the values here"]
+    lines += [f"{DEFAULT_LINE + 10 * (k + 1)} {pk}: rem {n}" for k, (pk, n) in enumerate(zip(pokes(code), NAMES))]
+    lines.append(f"{DEFAULT_LINE + 10 * (len(NAMES) + 1)} return")
+    return lines
+
+
+def subroutine(line, name, code):
+    """A named theme's three lines: `rem name (code)`, then the twelve
+    POKEs six a line, the last line ending in RETURN."""
+    pk = pokes(code)
     return [f"{line} rem {name} ({code})",
-            f"{line + 10} " + ":".join(pokes[:6]),
-            f"{line + 20} " + ":".join(pokes[6:]) + ":return"]
+            f"{line + 10} " + ":".join(pk[:6]),
+            f"{line + 20} " + ":".join(pk[6:]) + ":return"]
 
 
 def stub(code, themes=()):
-    """autoboot.bas for the build's theme `code` (e.g. "fbf"), with a
-    subroutine for each of `themes` ([(name, code)]) and the GOSUB on
-    the build's."""
+    """autoboot.bas: the quit check, the marker, `gosub 1000` (the
+    `default` theme, a verbose copy of `code` — the Makefile's
+    STUB_THEME — to edit), `run "cse"`; then the named `themes`
+    ([(name, code)]) as short subroutines from line 1200, one a hundred
+    lines, for a GOSUB to pick instead."""
     code = code.lower()
     themes = list(themes)
-    if code not in [c for _, c in themes]:
-        themes.insert(0, ("custom", code))
-    lines = [ln for k, (name, c) in enumerate(themes)
-             for ln in subroutine(THEME_LINE + THEME_STEP * k, name, c)]
-    default = [c for _, c in themes].index(code)
+    name = next((n for n, c in themes if c == code), None)
     head = ["5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end:"
             " rem q in cse ends here",
-            "10 rem cse's colours: one subroutine a theme below; the gosub picks",
-            "20 rem the default (c in cse shows the twelve; edit a theme's pokes)",
+            "10 rem cse's colours: the gosub picks a theme, a subroutine below -",
+            "20 rem default (line 1000, a poke a colour, to edit) or a named one",
             f"30 poke ${HANDOFF:04x},${MARKER:02x}: rem marker: the values below are cse's",
-            f"40 gosub {THEME_LINE + THEME_STEP * default}: rem {themes[default][0]}",
+            f"40 gosub {DEFAULT_LINE}: rem default",
             "50 rem the vic palette is the rom's: a palette statement here",
             "60 rem changes it (e.g. palette color 11,3,3,3)",
-            '70 run "cse"',
-            "900 rem a theme's twelve: border, background, foreground, label,",
-            "910 rem mnemonic, number, string, comment, symbol, error, warning, info"]
+            '70 run "cse"']
+    lines = default_subroutine(code, name)
+    lines += [ln for k, (n, c) in enumerate(themes)
+              for ln in subroutine(THEME_LINE + THEME_STEP * k, n, c)]
     return "".join(ln + "\n" for ln in head + lines)
 
 

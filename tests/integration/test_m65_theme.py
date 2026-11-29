@@ -178,36 +178,30 @@ def theme_map():
     return m65_autoboot.themes_of(m.group(1).replace("\\\n", " ").split())
 
 
-def test_the_stub_is_a_subroutine_a_theme_and_gosubs_the_builds():
-    """build_system.md § The m65 builds: the quit check, the marker, a
-    GOSUB to the build's theme, RUN "cse"; from line 1000 one subroutine
-    per named theme — `rem name (code)`, the twelve POKEs in C's order
-    with the palette rules' values, RETURN; a code outside the table
-    gets a `custom` subroutine first."""
+def test_the_stub_gosubs_the_default_and_has_a_short_subroutine_a_theme():
+    """build_system.md § The m65 builds: the quit check, the marker,
+    `gosub 1000` (the verbose `default`, not checked beyond its place:
+    it is the user's to edit), RUN "cse"; from line 1200 one short
+    subroutine per named theme — `rem name (code)`, the twelve POKEs in
+    C's order with the palette rules' values, RETURN."""
     themes = theme_map()
-    assert ("concrete", "fbf") in themes and len(themes) >= 18
-    lines = m65_autoboot.stub("fbf", themes).strip().split("\n")
+    assert ("asphalt", "fc0") in themes and len(themes) >= 18
+    lines = m65_autoboot.stub("fc0", themes).strip().split("\n")
     assert re.fullmatch(r"5 if peek\(\$1efd\)=81 and peek\(\$1efe\)=174 then poke \$1efd,0: end:.*",
                         lines[0])                       # the quit check (main.md § Exit path)
     assert any(re.fullmatch(r"\d+ poke \$1ef0,\$c5: rem marker.*", ln) for ln in lines)
-    gosub, = [ln for ln in lines if re.match(r"\d+ gosub ", ln)]   # (line 10's REM says gosub)
-    target = int(re.search(r"gosub (\d+)", gosub).group(1))
-    assert gosub.endswith(": rem concrete")
+    gosub, = [ln for ln in lines if re.match(r"\d+ gosub ", ln)]
+    assert re.fullmatch(r"\d+ gosub 1000: rem default", gosub)
+    assert any(ln.startswith("1000 rem default (asphalt fc0)") for ln in lines)
     run, = [ln for ln in lines if ln.endswith('run "cse"')]
     assert int(run.split()[0]) < 1000                    # before the subroutines
     poke = re.compile(r"poke \$1ef([1-9a-c]),\$([0-9a-f]{2})")
     for k, (name, code) in enumerate(themes):
-        n = 1000 + 100 * k
+        n = 1200 + 100 * k
         assert f"{n} rem {name} ({code})" in lines, name
         body = [ln for ln in lines if ln.startswith((f"{n + 10} ", f"{n + 20} "))]
         assert len(body) == 2 and body[1].endswith(":return") and all(len(ln) <= 160 for ln in body)
         got = [(int(a, 16), int(v, 16)) for a, v in poke.findall(" ".join(body))]
         border, bg, fg = (int(c, 16) for c in code)
         assert got == list(enumerate(m65_autoboot.colours(border, bg, fg), 1)), name
-        if code == "fbf":
-            assert target == n
     assert "palette color" not in "\n".join(ln for ln in lines if " rem " not in ln)
-    custom = m65_autoboot.stub("123", themes).split("\n")
-    assert "1000 rem custom (123)" in custom
-    assert any(re.fullmatch(r"\d+ gosub 1000: rem custom", ln) for ln in custom)
-    assert "1100 rem cloudy (fc1)" in custom

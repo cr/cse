@@ -965,18 +965,24 @@ commit, the feature commit); estimates are the m65 PRG's:
 - [x] **H18 — every theme in the boot stub, one subroutine each
   (operator, 2026-11-29):** "put all the themes into autoboot.c65,
   each a subroutine, so changing the theme is as easy as changing the
-  gosub."  `dev/m65_autoboot.py` now takes the Makefile's `_THEME_MAP`
-  (`make` passes it) and writes, after the quit check, the marker POKE,
-  `40 gosub N: rem <theme>` and `run "cse"`, one subroutine per named
-  theme from line 1000 (`rem name (code)`, the twelve POKEs six a
-  line, RETURN); a build whose code names no theme gets a `custom`
-  subroutine first.  The stub grows from 17 lines (636 B tokenised) to
-  64 (3 664 B): a D81 load at boot.  **H18 done 2026-11-29.**  No
-  PRG cost.  build_system.md § The m65 builds, README § Your own
-  default on the MEGA65.  Test: test_m65_theme.py
-  `test_the_stub_is_a_subroutine_a_theme_and_gosubs_the_builds` (every
-  theme's POKEs against the palette rules, the GOSUB on the build's,
-  the custom case); Tier X test_m65_d81.py boots the new stub.
+  gosub."  Then: "put one `default` theme on top — a copy of ASPHALT,
+  as verbose as before, so it is easy to change; the tests focus on
+  the short versions."  `dev/m65_autoboot.py` takes `STUB_THEME`
+  (Makefile, ASPHALT) and `_THEME_MAP` (`make` passes both) and
+  writes, after the quit check: the marker POKE, `40 gosub 1000: rem
+  default`, `run "cse"`; at 1000 the `default` subroutine, one POKE a
+  colour with its REM (the first stub's shape, the place to edit);
+  from 1200 one short subroutine per named theme (`rem name (code)`,
+  the twelve POKEs six a line, RETURN), a hundred lines apart.  The
+  stub grows from 17 lines (636 B tokenised) to 76 (3 925 B): a
+  D81 load at boot.  The disk's default is ASPHALT; `RUN "CSE"` keeps
+  the PRG's CONCRETE.  **H18 done 2026-11-29.**  No PRG cost.
+  build_system.md § The m65 builds, README § Your own default on the
+  MEGA65.  Test: test_m65_theme.py
+  `test_the_stub_gosubs_the_default_and_has_a_short_subroutine_a_theme`
+  (the short subroutines' POKEs against the palette rules, the GOSUB
+  on 1000; the `default` checked for its place alone — it is the
+  user's); Tier X test_m65_d81.py boots a stub of its own theme.
 
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
