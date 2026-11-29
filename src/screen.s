@@ -373,15 +373,27 @@ _fill_a:                        ; (A the byte, Y the megabyte)
 ; Clobbers A, X, Y.
         .assert <REPL_SCREEN = 0 && <DIR_BUF = 0, error, "_scr_buf: page-aligned buffers"
         .assert <HELP_COLOUR = 0 && <REPL_COLOUR = 0, error, "_col_buf: page-aligned buffers"
+; The four entries share their loads: C = 1 from the screen (a save),
+; C = 0 to it.
+screen_unstash:
+        clc
+        .byte $24               ; (bit zp: over the sec)
 screen_stash:
+        sec
         ldx #>HELP_COLOUR
         ldy #DIR_BANK
         lda #>DIR_BUF
-        bne _scr_save           ; always
+        bne _scr_move           ; always
+screen_restore:
+        clc
+        .byte $24               ; (bit zp: over the sec)
 screen_save:
+        sec
         ldx #>REPL_COLOUR
         ldy #BANK_CSE
         lda #>REPL_SCREEN
+_scr_move:
+        bcc _scr_restore
 _scr_save:
         jsr _scr_buf            ; sj_src = the buffer, sj_dst = the screen
         jsr _sj_swap            ; the screen is the source
@@ -391,15 +403,6 @@ _scr_save:
         lda #COLOUR_RAM_MB      ; (the source's megabyte)
         ldy #0
         beq _dma_copy           ; always
-screen_unstash:
-        ldx #>HELP_COLOUR
-        ldy #DIR_BANK
-        lda #>DIR_BUF
-        bne _scr_restore        ; always
-screen_restore:
-        ldx #>REPL_COLOUR
-        ldy #BANK_CSE
-        lda #>REPL_SCREEN
 _scr_restore:
         jsr _scr_buf
         jsr _scr_copy
