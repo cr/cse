@@ -1818,10 +1818,8 @@ _goto:  lda cb_sl
         sta ed_prompt
         lda #0
         sta PR_LEN
-        lda gap_hi              ; the find position: the cursor's byte
-        sta PR_POS
-        lda gap_hi+1
-        sta PR_POS+1
+        jsr _find_here          ; the find position: the cursor's byte (its
+                                ;   column recomputed, as it was)
         jsr _sel_redraw         ; the mark's inversion gone (the policy
         jsr _sel_snap           ;   cleared it), and nothing left for the
         jsr _pr_draw            ;   key's end to redraw over the field
@@ -2179,7 +2177,7 @@ _goto:  lda cb_sl
         bne :+
         lda gap_hi+1
         cmp cb_s+1
-        beq @col
+        beq _find_here
 :       ldy #0
         FAR_LDA gap_hi          ; the byte crossed
         pha
@@ -2196,7 +2194,7 @@ _goto:  lda cb_sl
         bne :+
         lda gap_lo+1
         cmp cb_s+1
-        beq @col
+        beq _find_here
 :       jsr gb_cursor_left
         ldy #0
         FAR_LDA gap_hi          ; the byte crossed
@@ -2207,12 +2205,16 @@ _goto:  lda cb_sl
         dec ed_cur_line+1
 :       dec ed_cur_line
         jmp @left
-@col:   lda gap_hi              ; the find position: the match
+.endproc
+; _find_here — the find position := the cursor's byte (gap_hi): the
+; match after _to_match's walk, the cursor's byte at the prompt's open;
+; then the capped column.  Clobbers A, X, Y.
+_find_here:
+        lda gap_hi
         sta PR_POS
         lda gap_hi+1
         sta PR_POS+1
         jmp _cap_col
-.endproc
 .segment "CODE"
 
 ; ── ed_handle_key — main keystroke dispatcher ─────────────────
