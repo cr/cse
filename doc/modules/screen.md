@@ -202,6 +202,11 @@ program's `$D070` is not lost: `bank_state_swap` took it before
 **Clobbers:** A (m65: A, X, Y, `sj_tmp`, and what `CHROUT` clobbers —
 it tail-calls `CHROUT`)
 
+**`set_charset`** (m65): `vic_reset`'s tail alone — `$0E` (the
+lower/upper-case set) through `BSOUT`; exported for main.s, whose cold
+init and `hw_reinit_body` select the set.  **Clobbers:** what `CHROUT`
+clobbers.
+
 Called on every userland → kernel transition (via
 `hygiene_after_userland` in repl.s), so user code that flipped VIC
 into bitmap/multicolor/extended-color mode, blanked the display,
@@ -299,8 +304,16 @@ a test uses ([testing.md § Test-only surface](../testing.md#test-only-surface))
 **In:** none (uses `IO_CY`)
 **Out:** `IO_CX` = 0, `IO_CY` incremented.  At the last row
 (`LAST_ROW`, c64 24) it scrolls up 1 and stays on that row instead.
-Calls `io_sync`.
+Calls `io_sync` (its tail is `cursor_row`).
 **Clobbers:** what `scroll_up` clobbers
+
+### cursor_row
+**In:** A = a row
+**Out:** `IO_CY` = A, `IO_CX` = 0, `io_sync` done.
+**Clobbers:** A, X, Y (and what `PLOT` clobbers)
+
+The tail of `newline` and `reset_screen`, exported for main.s's
+`splash_row` (the splash's first row, the prompt row).
 
 ### cursor_show / cursor_hide
 **In:** none (uses `IO_CY`, `IO_CX`)

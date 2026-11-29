@@ -14,8 +14,9 @@
 .endif
         .export vic_reset
         .export kernal_screen_reset
+        .export cursor_row
 .ifdef PLATFORM_M65
-        .export screen_mode_set, screen_save, screen_restore
+        .export screen_mode_set, screen_save, screen_restore, set_charset
         .export screen_stash, screen_unstash
         .export colour_fill, hl_pal, row_copy, strip_copy, theme_apply
         .importzp io_colour             ; zp.s (cse_io.md § Colour on m65)
@@ -587,10 +588,14 @@ _col_dst:
         bpl @reg
         lda #0
         sta VIC_SP_EN           ; sprites off
+charset:                        ; (set_charset: main.s's m65 one)
         lda #$0E                ; the lower/upper-case set: $D018's hot
         KJMP CHROUT             ;   write reset the character pointer
 .endif
 .endproc
+.ifdef PLATFORM_M65
+set_charset = vic_reset::charset        ; $0E through BSOUT (exported: main.s)
+.endif
 
 ; ═════════════════════════════════════════════════════════
 ; reset_screen — clear screen + restore colors
@@ -609,10 +614,8 @@ _col_dst:
 .else
         jsr fill_rows_from      ; the whole screen, one DMA fill
 .endif
-        lda #0
-        sta IO_CX
-        sta IO_CY
-        jmp io_sync
+        lda #0                  ; the cursor home
+        jmp cursor_row
 .endproc
 
 .ifdef PLATFORM_M65
@@ -788,16 +791,18 @@ screen_mode_set:
         bcc @no_scroll
         jsr scroll_up           ; at the bottom row: up one row
         lda LAST_ROW
-        sta IO_CY
-        bne @col0               ; always taken (the last row ≠ 0)
+        bne cursor_row          ; always taken (the last row ≠ 0)
 @no_scroll:
-        inc IO_CY
-@col0:  lda #0
+        adc #1                  ; the next row (C = 0)
+.endproc
+; ── cursor_row — the cursor to row A, column 0, then io_sync (newline's
+; tail; reset_screen's, main.s's splash_row).  Clobbers what io_sync does.
+cursor_row:
+        sta IO_CY
+        lda #0
         sta IO_CX
         jmp io_sync
-.endproc
 
-; ═════════════════════════════════════════════════════════
 ; ═════════════════════════════════════════════════════════
 ; cursor_show / cursor_hide — XOR $80 at cursor position
 ; ═════════════════════════════════════════════════════════
