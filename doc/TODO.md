@@ -2000,6 +2000,28 @@ marked.
 
 ### C64
 
+- [ ] **Behavioural, both platforms — every redraw re-reports the last
+  break** (operator, a MEGA65, 2026-11-29: with a session stopped at an
+  NMI, ESC 4 / 5 / 8 print `; nmi at …`, the `r` row and the next
+  instruction again, as if the program had been broken into once more;
+  round 1 saw the same from RUN/STOP+RESTORE at the prompt, `; brk 1
+  at $2007` again, and 4a036bf documented it as the redraw's
+  behaviour — README § Recovering the display, the RUN/STOP+RESTORE
+  paragraph).  Confirmed in the source: `cse_refresh` (CLR, `R`, the
+  kernel-mode NMI, m65 ESC 4 / 5 / 8 after `screen_mode_set`) falls
+  into `main_loop_top`, whose `@check_post_run` runs
+  `post_run_cleanup` when `dbg_reason | step_state |
+  run_user_pending` ≠ 0 — and a live session keeps `dbg_reason` set,
+  so the panel is printed by every redraw, not only on the return from
+  userland the code's comment names (`run_user_pending` is that
+  signal; the `ora dbg_reason` / `ora step_state` are the suspects:
+  which of `handler_finalize`'s entries — a break, a `t N` chain's
+  steps — reach `main_loop_top` with `run_user_pending` already
+  consumed is the cycle's Step 2 question).  Desired: a redraw shows
+  the prompt alone, the session kept (`r` shows the registers), and
+  README's two sentences on the redrawn panel go.  Both platforms:
+  the same dispatch on c64 (CLR, the NMI at the prompt).
+
 - [ ] **Behavioural, both platforms — refused editor operations change
   state** (the Maintenance pass 2026-11-28, reproduced in C64Emu; editor.md
   § Keystroke dispatch: "refused" means `io_blip` and nothing changes):
@@ -2071,6 +2093,24 @@ marked.
   bugs).
 
 ### m65
+
+- [ ] **The disassembly row's mnemonic column is three letters wide,
+  and the 45GS02 has four-letter names** (operator, a MEGA65,
+  2026-11-29).  Confirmed in the source: `print_mne` (dasm.s) writes
+  the three packed letters, then a bit digit (`rmb3`) or the Q suffix
+  (`adcq`) when the name has one, then one space, and the operand
+  follows — so a four-letter name pushes its operand one column right
+  of the three-letter rows above and below it (`d`, the break panel's
+  next instruction, `.`'s echo).  dasm.md § Caveats sizes `dasm_buf`
+  for "up to 4 (mnemonic)" but no doc states the column.  Desired: on
+  a build whose view has four-letter names (m65: the Q forms and the
+  bit instructions; the 65C02 bundle: `rmb3`-class) the mnemonic
+  column is four wide — a three-letter name is followed by two spaces
+  — so the operands align; the C64 release builds (6502, 6510: no
+  such name) keep three.  Cost: a few bytes in `print_mne`; every m65
+  disassembly row in the tests gains a space (seven `AAAA:.  ` row
+  assertions in integration and Tier X, test_m65_debugger.py and
+  test_m65_step.py among them) — the cycle's Step 3 counts them.
 
 - [x] ~~**ESC 5 shows only 25 of the 50 rows on a real MEGA65**
   (operator, 2026-11-28: the screen cleared, 25 rows shown, CSE at 50,
