@@ -52,8 +52,7 @@ DMA job, and what `CHROUT` clobbers)
 
 **`theme_apply`** (m65): `restore_colors` without the colour RAM's
 fill — border, background, the KERNAL's text colour, `hl_pal`,
-`io_colour`.  `restore_colors` is `theme_apply`, then `colour_fill`
-with `theme_fg`.  The return from a program applies only this
+`io_colour`.  `restore_colors` is `theme_apply`, then `colour_fill`.  The return from a program applies only this
 ([repl.md § hygiene_after_userland](repl.md#hygiene_after_userland)):
 the rows on the screen keep their colours — a trace's rows, `d`'s —
 and what CSE prints afterwards carries its own (every cell CSE writes
@@ -82,11 +81,11 @@ one DMA job each.  **Clobbers:** A, X, Y, `_io_scr`, `_io_col`, the DMA
 job.  The editor's context strip ([editor.md § Screen layout](editor.md#screen-layout)):
 the REPL rows keep their colours, `d`'s highlighting included.
 
-**`colour_fill`** (m65): **In:** A = a colour.  **Out:** the mode's
-`scr_size` bytes of colour RAM = A, one DMA job.  **Clobbers:** A, X,
-Y, `_io_scr`, `_io_col`, the DMA job.  `restore_colors`' tail; entering the editor and
-opening the help popup call it too (their screens start in the
-foreground colour).
+**`colour_fill`** (m65): **In:** none (reads `theme_fg`).  **Out:** the
+mode's `scr_size` bytes of colour RAM = `theme_fg`, one DMA job.
+**Clobbers:** A, X, Y, `_io_scr`, `_io_col`, the DMA job.
+`restore_colors`' tail; entering the editor calls it too (its screen
+starts in the foreground colour).
 
 Writing `$0286` keeps user code that prints with `jsr $FFD2` in the
 theme colour instead of whatever colour BASIC left behind.

@@ -172,11 +172,12 @@ def test_vic_reset_turns_hotreg_on_before_the_hot_registers(emu):
 def test_restore_colors_fills_the_modes_colour_ram(emu, name):
     """restore_colors: border, background, the mode's colour RAM and
     nothing past it, the KERNAL's colour, io_colour; colour_fill fills
-    the mode."""
+    the mode in the foreground."""
     set_mode(emu, name)
     _, width, height, _ = MODES[name]
     m = emu.memory
-    call(emu, "colour_fill", a=0x03)
+    m[emu.cell("theme_fg")] = 0x03
+    call(emu, "colour_fill")
     assert set(colours(emu, name)) == {0x03}
     for k in range(width * height + 8):
         m.write_flat(COLOUR + k, 0x0F)
@@ -319,7 +320,8 @@ def test_the_screen_saves_carry_the_colour(emu, save, restore):
     pattern = lambda k: k % 15                                   # noqa: E731
     fill_colours(emu, name, pattern)
     call(emu, save)
-    call(emu, "colour_fill", a=0x01)
+    emu.memory[emu.cell("theme_fg")] = 0x01
+    call(emu, "colour_fill")
     call(emu, restore)
     _, width, height, _ = MODES[name]
     assert colours(emu, name) == bytes(pattern(k) for k in range(width * height))

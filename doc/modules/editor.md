@@ -123,7 +123,7 @@ check_buf_end, ed_total_lines, update_workend), cse_io (io_sync,
 io_blip, io_is_tab, pet_to_scr, scr_lo, scr_hi), mem (c64:
 cold_enter, cold_leave), disk (disk_save_seq, disk_load_seq,
 disk_seq_bytes, disk_seq_lines), screen (m65: screen_save,
-screen_restore, colour_fill, row_copy, strip_copy, theme_fg), hilite (m65:
+screen_restore, colour_fill, row_copy, strip_copy), hilite (m65:
 hl_row),
 zp (cur_project_name, state, ed_dirty, ed_prompt,
 ed_quote, ed_undo, disk_ptr and the editor ZP below).
@@ -548,7 +548,7 @@ The source is not changed.
 
 **The m65 bodies.**  The screen save is screen.s's `screen_save` /
 `screen_restore` (one DMA copy of the mode's width × height, and one of
-its colour RAM), then `colour_fill` with `theme_fg` on entry; the
+its colour RAM), then `colour_fill` (the foreground) on entry; the
 context rows are copied from the save with their colours (screen.s's
 `strip_copy`, one DMA job for the rows and one for their colours, so
 `d`'s highlighted rows stay highlighted there); the

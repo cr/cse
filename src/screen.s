@@ -174,46 +174,10 @@ THEME_LEN = * - theme_defaults
         .assert hl_user = theme_border + 3, error, "the twelve theme bytes in a row"
 .endif
 
-; ═════════════════════════════════════════════════════════
-; restore_colors — apply theme + fill color RAM
-; ═════════════════════════════════════════════════════════
-.proc restore_colors
-.ifdef PLATFORM_C64
-        lda theme_border
-        sta VIC_BRD
-        lda theme_bg
-        sta VIC_BG
-        lda theme_fg
-        ; Also update the KERNAL's text-colour variable at
-        ; $0286 (CHRCOLOR — page-2 RAM, part of the KERNAL
-        ; work area, NOT zero page).  KERNAL CHROUT ($FFD2)
-        ; uses this byte as the colour it writes into colour
-        ; RAM alongside each screen-code.  Without this, user
-        ; code that calls $FFD2 (e.g. t-hello's 'jsr chrout')
-        ; paints its output in whatever colour BASIC left
-        ; behind, and the wrong colour persists until CSE next
-        ; calls restore_colors after the user code returns.
-        sta CHRCOLOR
-        ; fill color RAM with theme_fg
-        ldx #0
-@fill:  sta COLOR_RAM,x
-        sta COLOR_RAM+$100,x
-        sta COLOR_RAM+$200,x
-        sta COLOR_RAM+$300,x
-        inx
-        bne @fill
-        rts
-.else
-        jsr apply               ; the theme (theme_apply), then
-        lda theme_fg            ;   the colour RAM in the foreground
-; colour_fill — the colour RAM's width x height cells from offset 0 (the
-; modes' colour pointer) = A, one DMA job.  Clobbers A, X, Y, _io_scr,
-; _io_col.
-fill:   ldx #0
-        jmp fill_col_from
-; theme_apply — the theme without the colour RAM's fill (screen.md): the
-; border, the background, the KERNAL's text colour, hl_pal, io_colour.
-apply:
+.ifdef PLATFORM_M65
+; ── theme_apply — the theme without the colour RAM's fill (screen.md): the
+; border, the background, the KERNAL's text colour, hl_pal, io_colour (m65).
+.proc theme_apply
         lda theme_border
         sta VIC_BRD
         lda theme_bg
@@ -284,14 +248,69 @@ apply:
         sta io_colour
         rts
         .assert HL_BOLD = $40, error, "@usr: eor #$50 = and #$0F | HL_BOLD on 16-31"
+.endproc
+.endif
+
+; ═════════════════════════════════════════════════════════
+; restore_colors — apply theme + fill color RAM
+; ═════════════════════════════════════════════════════════
+.proc restore_colors
+.ifdef PLATFORM_C64
+        lda theme_border
+        sta VIC_BRD
+        lda theme_bg
+        sta VIC_BG
+        lda theme_fg
+        ; Also update the KERNAL's text-colour variable at
+        ; $0286 (CHRCOLOR — page-2 RAM, part of the KERNAL
+        ; work area, NOT zero page).  KERNAL CHROUT ($FFD2)
+        ; uses this byte as the colour it writes into colour
+        ; RAM alongside each screen-code.  Without this, user
+        ; code that calls $FFD2 (e.g. t-hello's 'jsr chrout')
+        ; paints its output in whatever colour BASIC left
+        ; behind, and the wrong colour persists until CSE next
+        ; calls restore_colors after the user code returns.
+        sta CHRCOLOR
+        ; fill color RAM with theme_fg
+        ldx #0
+@fill:  sta COLOR_RAM,x
+        sta COLOR_RAM+$100,x
+        sta COLOR_RAM+$200,x
+        sta COLOR_RAM+$300,x
+        inx
+        bne @fill
+        rts
+.else
+        jsr theme_apply         ; the theme, then the colour RAM in the
+                                ;   foreground:
+; colour_fill — the colour RAM's width x height cells from offset 0 (the
+; modes' colour pointer) = theme_fg, one DMA job.  Clobbers A, X, Y,
+; _io_scr, _io_col.
+fill:   lda theme_fg
+        ldx #0                  ; (falls into fill_col_from: row 0 on)
 .endif
 .endproc
 .ifdef PLATFORM_M65
-colour_fill = restore_colors::fill      ; (exported: the editor's, help's)
-theme_apply = restore_colors::apply     ; (exported: the return from a program)
-.endif
+colour_fill = restore_colors::fill      ; (exported: the editor's)
 
-.ifdef PLATFORM_M65
+; ── fill_col_from / fill_rows_from — the colour RAM cells / the screen
+; cells of rows X to the last filled with A, one DMA job (m65).
+; Clobbers A, X, Y, _io_scr, _io_col.
+fill_col_from:
+        pha
+        jsr rows_from
+        jsr _col_dst
+        ldy #COLOUR_RAM_MB      ; (the destination's megabyte)
+        bne _fill               ; always
+fill_rows_from:
+        pha
+        jsr rows_from
+        ldy #0
+_fill:  pla
+_fill_a:                        ; (A the byte, Y the megabyte)
+        sta sj_src
+        ldx #DMA_FILL
+        ; fall through
 ; ── scr_dma — run scr_job (m65) ──────────────────────────────────────
 ; In: X = the command (DMA_FILL / DMA_COPY), Y = the destination's
 ; megabyte, and at scr_dma_mb A = the source's (scr_dma: 0); sj_count,
@@ -339,25 +358,6 @@ _scr_dst:
         dex
         bpl @d
         rts
-
-; ── fill_col_from / fill_rows_from — the colour RAM cells / the screen
-; cells of rows X to the last filled with A, one DMA job (m65).
-; Clobbers A, X, Y, _io_scr, _io_col.
-fill_col_from:
-        pha
-        jsr rows_from
-        jsr _col_dst
-        ldy #COLOUR_RAM_MB      ; (the destination's megabyte)
-        bne _fill               ; always
-fill_rows_from:
-        pha
-        jsr rows_from
-        ldy #0
-_fill:  pla
-_fill_a:                        ; (A the byte, Y the megabyte)
-        sta sj_src
-        ldx #DMA_FILL
-        jmp scr_dma
 
 ; ── screen_save / screen_restore — the screen (width x height, the
 ; mode's bank) to / from REPL_SCREEN (3.B000) and its colour RAM to /
