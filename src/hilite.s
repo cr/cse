@@ -90,11 +90,11 @@ hl_row:
         beq @number
         cmp #SC_PCT
         beq @number
-        jsr _hl_digit
-        bcs @number
         cmp #SC_DOT
         beq @word
-        jsr _hl_letter
+        jsr _hl_digit
+        bcs @number
+        jsr _hl_letter          ; (C = 0 from _hl_digit)
         bcs @word
         iny                     ; anything else: one cell, the rest
 @one_at:
@@ -195,19 +195,18 @@ _hl_get:
         and #$7F
 @r:     rts
 
-; ── _hl_alnum / _hl_letter / _hl_digit — C = 1 when A is a letter or a
-; digit / a letter ($01-$1A, $41-$5A) / a digit ($30-$39).  A kept.
+; ── _hl_alnum / _hl_letter / _hl_digit — C = 1 when A (bit 7 clear) is
+; a letter or a digit / a letter ($01-$1A, $41-$5A) / a digit
+; ($30-$39).  _hl_digit keeps A and leaves C = 0 for a non-digit; the
+; others clobber A, and _hl_letter needs C = 0 on entry (as a failed
+; _hl_digit leaves it).
 _hl_alnum:
         jsr _hl_digit
         bcs _hl_r
 _hl_letter:
-        cmp #$5B
-        bcs _hl_no
-        cmp #$41
-        bcs _hl_r               ; $41-$5A
-        cmp #$1B
-        bcs _hl_no
-        cmp #$01                ; $01-$1A: C = 1
+        and #$BF                ; $41-$5A to $01-$1A ($00-$3F)
+        sbc #$1A                ; (C = 0) - $1B: C = 0 below $1B ...
+        adc #$1A                ; ... then C = 1 from $01 on
         rts
 _hl_digit:
         cmp #$3A
