@@ -98,19 +98,17 @@ help_wait:                      ; waiting for a key (the tests stop here)
         bpl help_redraw         ; always (help_top < 128, the .assert)
 @home:  cmp #KEY_HOME
         beq help_home
-        cmp #KEY_HELP
-        beq @shut
-        cmp #KEY_ESC
-        beq @shut
         cmp #KEY_STOP
+        beq @shut               ; C = 1: RUN/STOP
+        cmp #KEY_HELP
+        beq @clc
+        cmp #KEY_ESC
         bne help_wait           ; any other key: ignored
-@shut:  pha
+@clc:   clc
+@shut:  php
         jsr screen_unstash      ; the screen back
-        pla
-        cmp #KEY_STOP           ; C = 1: RUN/STOP
-        beq :+
-        clc
-:       rts
+        plp
+        rts
 @blip:  jsr io_blip
         jmp help_wait
 
@@ -127,8 +125,7 @@ help_draw:
 @walk:  jsr next_line
         dex
         bne @walk
-@top:   lda #SC_TL              ; the top border
-        ldx #SC_TR
+@top:   ldx #SC_TR              ; the top border
         ldy #title - labels
         jsr bar
         lda help_top            ; " more " while lines are hidden above
@@ -176,8 +173,7 @@ help_draw:
         cpx scr_height          ; while X + 1 < height - 1
         dex
         bcc @row
-        lda #SC_BL              ; the bottom border, row height - 1
-        ldx #SC_BR
+        ldx #SC_BR              ; the bottom border, row height - 1
         ldy #keys - labels
         jsr bar
         lda help_top            ; " more " while lines are hidden below
@@ -189,8 +185,9 @@ help_draw:
         ; fall through
 
 ; ── put_row — help_row and its colours help_col to screen row X, its
-; last cell at help_last (the window's cells alone: the screen beside it keeps its
-; colours, help.md § The window); help_col the foreground again.
+; last cell at help_last (the window's cells alone: the screen beside
+; it keeps its colours, help.md § The window); help_col the foreground
+; again.
 ; Clobbers A, Y, _io_scr, _io_col; X kept.
 put_row:
         jsr _io_row_x           ; _io_scr, _io_col at row X (X, Y kept)
@@ -279,41 +276,42 @@ next_line:
         inc rp_ptr+1
 :       rts
 
-; ── bar — help_row := corner A, the label at labels + Y (NUL-ended),
-; then ─ up to corner X.  Clobbers A, X, Y.
+; ── bar — help_row := ─ between corner X (the last column) and the label
+; at labels + Y (NUL-ended), which begins with the first corner.
+; Clobbers A, X, Y.
 bar:
-        sta help_row
         stx help_row + WIDE - 1
         lda #SC_HL
         ldx #WIDE - 2
 @hl:    sta help_row,x
         dex
-        bne @hl
-        ldx #1
-@lb:    lda labels,y
+        bne @hl                 ; X = 0: the label from column 0
+bar_label:
+        lda labels,y
         beq @r
         sta help_row,x
         iny
         inx
-        bne @lb                 ; always
+        bne bar_label           ; always
 @r:     rts
 
 ; ── bar_more — " more " ending one column before the right corner.
-; Clobbers A, X.
+; Clobbers A, X, Y.
 bar_more:
-        ldx #MORE_LEN - 1
-@m:     lda more,x
-        sta help_row + WIDE - 1 - MORE_LEN,x
-        dex
-        bpl @m
-        rts
+        ldx #WIDE - 1 - MORE_LEN
+        ldy #more - labels
+        bne bar_label           ; always
 
 .segment "KDATA"
-; The labels as screen codes (the lower/upper set), NUL-ended.
+; The labels as screen codes (the lower/upper set), NUL-ended; a
+; border's begins with its left corner.
 labels:
-title:  .byte $20, $03, $13, $05, $20, $08, $05, $0C, $10, $20, 0        ; " cse help "
-keys:   .byte $20, $03, $12, $13, $12, $20, $13, $03, $12, $0F, $0C, $0C ; " crsr scroll
+title:  .byte SC_TL                                                     ; ┌
+        .byte $20, $03, $13, $05, $20, $08, $05, $0C, $10, $20, 0        ; " cse help "
+keys:   .byte SC_BL                                                     ; └
+        .byte $20, $03, $12, $13, $12, $20, $13, $03, $12, $0F, $0C, $0C ; " crsr scroll
         .byte $20, $20, $08, $05, $0C, $10, $20, $03, $0C, $0F, $13, $05 ;   help close "
         .byte $20, 0
 more:   .byte $20, $0D, $0F, $12, $05, $20                              ; " more "
 MORE_LEN = * - more
+        .byte 0

@@ -184,7 +184,8 @@ line over 37 characters, or a character the charset has no glyph for
 generator stops.  The line at `help_top` is found by walking the
 length bytes.  The
 window's own labels (` cse help `, ` crsr scroll  help close `,
-` more `) are help.s's `KDATA`, as screen codes.
+` more `) are help.s's `KDATA`, as screen codes, a border's label
+with its left corner before it.
 
 ### Where it lives
 
