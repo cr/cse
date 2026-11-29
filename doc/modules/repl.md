@@ -251,7 +251,8 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 `dbg_bp_clear`, `dbg_step_clear`, `bp_table`, `dbg_bp_hit`; m65
 `dbg_bp_set_flat`), debugger (`brk_pc`, `brk_stub`, `step_next_pc`,
 `arm_step_bp`, `step_state`, `step_remaining`, `step_next_lo`,
-`step_next_hi`; m65 `run_bank`, `seed_bank_state`, `swap_image`), main
+`step_next_hi`; m65 `run_bank`, `seed_bank_state`, `swap_image`,
+`peek_far`), main
 (`cse_refresh`, `cse_end_debug`, `end_debug_body`), editor (`ed_save_source`, `ed_load_source`,
 `ed_new`, `ed_save_lines`, `ed_save_bytes`), gap_buffer
 (`ed_ensure_init`, `ed_total_lines`, `ed_read_rewind`,

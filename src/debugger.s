@@ -65,7 +65,9 @@
         .import reg_z, reg_b, stub_user, vec_buf
         .importzp userland_zp_buf, um_map, um_d030
         .importzp lens_ptr                  ; zp.s (the CPU lens)
-        .export swap_image
+        .export swap_image, peek_far
+        .importzp rp_tmp                    ; zp.s: peek_far keeps Y in it
+        .import far_user                    ; mem.s
 .endif
 .ifdef PLATFORM_C64
         .import in_userland       ; zp.s's BSS (zp.md § What the handlers read)
@@ -901,10 +903,22 @@ peek_user:
         sta lens_ptr
         lda rp_ptr+1
         sta lens_ptr+1
-        FAR_USER lens_ptr       ; X = lens_ptr, kept
+        ; fall through
+
+; ── peek_far (m65) ──────────────────────────────────────────────────
+; A := the byte the program's CPU reads at the CPU address in lens_ptr:
+; translated by itself (far_user) and read through swap_image (a
+; swapped cell: the program's copy).  Y kept.  Clobbers X, Z, rp_tmp;
+; lens_ptr becomes the far pointer.  peek_user's tail and repl.s's
+; lens_peek's.
+peek_far:
+        ldx #lens_ptr
+        jsr far_user
+        sty rp_tmp
         jsr swap_image          ; a swapped cell: the program's copy
         ldy #0
         FAR_LDA lens_ptr
+        ldy rp_tmp
         rts
 .else
         FAR_LDA rp_ptr

@@ -150,7 +150,7 @@ ERR_RANGE = 7                   ; expr.s's rc 7
         .import cse_start, cse_end
 .ifdef PLATFORM_M65
         .import far_user, far_user_w, far_write_ok, lens_kind ; mem.s
-        .import swap_image                      ; debugger.s (the swapped cells)
+        .import swap_image, peek_far            ; debugger.s (the swapped cells)
         .import run_bank, seed_bank_state       ; debugger.s (far starts)
         .importzp lens_ptr, um_map, um_d030     ; zp.s (the CPU lens)
 .endif
@@ -558,14 +558,7 @@ lens_peek:
         bcc @far
         lda userland_zp_buf,x
         rts
-@far:   ldx #lens_ptr
-        jsr far_user
-        sty rp_tmp
-        jsr swap_image          ; a swapped cell: the program's copy
-        ldy #0
-        FAR_LDA lens_ptr
-        ldy rp_tmp
-        rts
+@far:   jmp peek_far            ; debugger.s: translated, a swapped cell's copy
 
 ; lens_poke — zp_poke in CPU space: A to rp_addr + Y where the
 ; program's CPU would write it (the user-ZP image at $00/$01); a byte

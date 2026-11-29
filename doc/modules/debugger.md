@@ -266,6 +266,16 @@ ended with `EOM`.  **Clobbers:** A, X, Y, and what `SYSFLAGS` clobbers.
 Called by `save_userland_state` (its m65 tail, falling in) and
 `seed_bank_state`; exported, no other module imports it.
 
+### peek_far (m65)
+**In:** `lens_ptr` = a CPU address (its low two bytes).
+**Out:** A = the byte the program's CPU reads there: translated by
+itself (`far_user`), through `swap_image` (a swapped cell: the
+program's copy); `lens_ptr` the far pointer.  Y kept.
+**Clobbers:** X, Z, `rp_tmp` (Y's keeping).
+
+`peek_user`'s tail (it copies `rp_ptr` into `lens_ptr` and falls in)
+and `repl.s::lens_peek`'s (the REPL's CPU lens, [repl.md § Banks](repl.md#banks-m65)).
+
 ### swap_image (m65)
 **In:** X = a far pointer's base-page offset, translated by
 `far_user` / `far_user_w` (its `lens_kind`).
@@ -326,13 +336,14 @@ mem.s's.
 
 **Depends on:** asm_line (`reg_a`, `reg_x`, `reg_y`, `reg_sp`,
 `reg_p`; `reg_z`, `reg_b` on m65), mem (c64: `zp_exchange`,
-`userland_zp_buf`; m65: `stub_user`, `brk_stub`),
-breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`; `step_bp_arm`
-on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
-`dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`, `lens_ptr` on m65,
+`userland_zp_buf`; m65: `stub_user`, `brk_stub`, `far_user`),
+breakpoints (`patch_all`, `step_bp`, `dbg_step_clear`, `dbg_bp_hit`;
+`step_bp_arm` on m65), oplen_tbl (the 6502 build) or dasm (the 6510 and m65 builds:
+`dasm_insn`, `_dasm_in`; `_dasm_pfx` on m65), zp (`rp_ptr`, `rp_ptr2`, `lens_ptr` and `rp_tmp` on m65,
 `in_userland`, `dbg_reason`; `asm_cpu` but on the 6502 build; on m65
 `userland_zp_buf`, `um_map`, `um_d030`, `vec_buf`); `.include`s `bp.inc`, and
 `cpu_set.inc` but on the 6502 build (`ASM_CPU_6510`, `ASM_CPU_45GS02`)
+and `run_state.inc` (`MODE_JUMP`, `MODE_RESUME`)
 
 ## Debug session
 
