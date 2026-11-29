@@ -51,7 +51,7 @@ every module that `.importzp`s at least one of the block's variables
 | $58–$5D | **cross-module flags** | `state` (1), `warm_cont` (1), `kernal_out` (1), `ed_dirty` (1), `dbg_reason` (1), `cur_device` (1); `in_userland` is BSS on c64 | see [Cross-module flags](#cross-module-flags) |
 | $5E–$6E | **project name** | `cur_project_name` (17 = `FILENAME_MAX` + NUL) — filename stem | written by repl (`parse_ls_args` and `get_filename`, through `copy_stem_to_project`), cleared by editor (`ed_new`); read by editor (status bar), asm_src (`;asm "NAME"` log line, save suggestion), repl |
 | $6F–$77 | **shared output scratch** | `rp_addr` (2), `rp_cnt` (2), `rp_save` (1), `rp_save2` (1), `rp_next_lo` (2), `_info_mode` (1) | repl (command-handler scratch), log (range-line calling convention), asm_src (`rp_addr`, `rp_cnt`, `rp_save2`) |
-| $78–$79 | screen | `scr_src` (2) — `scroll_up`'s source row pointer | screen |
+| $78–$79 | screen | `scr_src` (2) — `scroll_up`'s source row pointer (c64 only: the m65 `scroll_up` copies by DMA) | screen |
 | $7A–$7B | — | unallocated (2) — disk.s's filename pointer until disk.s read the name through `disk_ptr` | — |
 | $7C | editor | `ed_prompt` (1) — the open prompt: 0 none, 1 find, 2 go-to (editor.md § Find and go-to); m65 zp.s's BSS, below | editor, main |
 | $7D | main | `fk_chain` (1) — the F1 / F2 key chain's next key, 0 none (main.md § Layer 4); m65 zp.s's BSS | main, log (`log_open` ends it), repl (`query_user` ends it) |
@@ -89,8 +89,9 @@ above keep their order there, and the far pointers among them widen:
   `rp_ptr`, `rp_ptr2`, `asm_pc`, `asm_out`, `_dasm_ptr`, `disk_ptr`,
   `_io_tmp`, `gap_lo`, `gap_hi`, `buf_base`, `ed_top_ptr`, `read_ptr`
   (and its alias `save_ptr`), `ed_tmp`, `ed_scr`, and the screen
-  pointers `_io_scr` and `scr_src` (the 80 × 50 screen is in bank 4)
-  — 16 pointers, 32 bytes more than on c64.
+  pointer `_io_scr` (the 80 × 50 screen is in bank 4) — 15 pointers,
+  30 bytes more than on c64.  `scr_src` is not on the m65 base page:
+  only the c64 `scroll_up` uses it.
 - **Their banks.**  A screen pointer takes `FAR_BANK_SCREEN`
   (`scr_bank`) — also `rp_ptr` where it walks a screen row
   (`read_line`) — and `_io_scr` in `main_loop`'s DEL / INS —
@@ -142,10 +143,10 @@ The KERNAL needs nothing of CSE's base page
 
 The m65 base page is CSE's own (`0.1F00–0.1F9F`, the resident stub
 above it): it is shared with no one, so its layout is not the C64's.
-Beside the C64's cells it holds the 16 far pointers of 4 bytes (32
-bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
+Beside the C64's cells (but `scr_src`, c64 only) it holds the 15 far
+pointers of 4 bytes (30 bytes more than on c64), a 4-byte `expr_val` and `sym_val` (4 more:
 32-bit values, [expr.md § 32-bit values](expr.md#32-bit-values-m65)),
-and 31 bytes of its own; its last byte is `$9C`, 3 bytes below the
+and 31 bytes of its own; its last byte is `$98`, 7 bytes below the
 stub (`$A0`; the bound is m65_cse.cfg's).  In order:
 
 - **The bank state and the stub's targets, from `$00`.**  With
@@ -209,7 +210,7 @@ stub (`$A0`; the bound is m65_cse.cfg's).  In order:
     `BP_ABS(cur_project_name)` — the same bytes on c64, where
     `BP_PAGE` is 0, and its absolute address in bank 3 on m65.  A far
     pointer to it carries `BANK_CSE`, as every other CSE datum's does.
-- **3 bytes are free** below the stub: the segment ends below `$A0`,
+- **7 bytes are free** below the stub: the segment ends below `$A0`,
   and the linker bounds it (`m65_cse.cfg`).
 
 The C64 layout (the table above) does not change: the differences

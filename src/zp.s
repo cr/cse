@@ -300,13 +300,14 @@ rp_next_lo:     .res 2          ; 16-bit scratch (repl.s: the save/load name ptr
 _info_mode:     .res 1          ; cmd_info / free_line mode flag
 
 ; ── screen ─────────────────────────────────────────────────────────── $78
-; scroll_up's source-row pointer (its destination pointer reuses
+; c64: scroll_up's source-row pointer (its destination pointer reuses
 ; cse_io's transient _io_scr).  Here, not at the C64's free $FB–$FE:
 ; CSE never writes the user's ZP $80–$FF (userland_contract.md § 2).
-        .exportzp scr_src
-        FAR_PTR scr_src         ; scroll_up source row pointer (m65: far)
-
+; m65: none (scroll_up copies by DMA).
 .ifdef PLATFORM_C64
+        .exportzp scr_src
+scr_src:        .res 2          ; scroll_up source row pointer
+
 ; ── unallocated ───────────────────────────────────────────────────────── $7A
 ; c64: two bytes (disk.s's filename pointer until it read the name
 ; through disk_ptr), held so every later address stays put; a new ZP

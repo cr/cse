@@ -362,10 +362,10 @@ The help popup's ([help.md § Saving the screen](help.md#saving-the-screen)):
 
 ### Memory
 
-**ZP (from zp.s, allocation in [zp.md](zp.md)):** `scr_src` (2) — the
-c64 `scroll_up`'s source row pointer; the destination row pointer is
-cse_io's transient `_io_scr`.  On m65 (4 bytes) no code uses it:
-`scroll_up` copies by DMA.
+**ZP (from zp.s, allocation in [zp.md](zp.md)):** `scr_src` (2, c64
+only) — the c64 `scroll_up`'s source row pointer; the destination row
+pointer is cse_io's transient `_io_scr`.  The m65 `scroll_up` copies by
+DMA: no `scr_src` there.
 
 **BSS (3 bytes; 41 on m65):** `theme_border` (1), `theme_bg` (1),
 `theme_fg` (1) — in this order (the REPL's `C` indexes them; repl.s
@@ -396,8 +396,8 @@ for the hardware's 80 × 50 `$D05B` = `$00`, § vic_reset).
 
 **Depends on:** cse_io (io_sync, scr_lo, scr_hi, _io_scr_setup; m65
 also io_geometry, io_kbd_flush, `_io_row_x` — the DMA helpers take a
-row's address, bank and colour offset from it), zp (_io_scr, scr_src;
-m65 also `_io_col`, `io_colour`), KERNAL (m65: `CHROUT` directly).
+row's address, bank and colour offset from it), zp (_io_scr; c64
+scr_src; m65 `_io_col`, `io_colour`), KERNAL (m65: `CHROUT` directly).
 
 ## Theme System
 

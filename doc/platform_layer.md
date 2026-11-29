@@ -357,7 +357,7 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   the user-memory pointers (`rp_ptr`, `rp_ptr2`, `_dasm_ptr`,
   `asm_out`, `asm_pc`); the screen, string and source pointers
   (`ed_scr`, `_io_tmp`, `gap_lo`, `gap_hi`, `buf_base`, `ed_top_ptr`,
-  `read_ptr`, `ed_tmp`, and `_io_scr` / `scr_src`, far because the
+  `read_ptr`, `ed_tmp`, and `_io_scr`, far because the
   screen is in bank 4 in 80 × 50) — a screen pointer by
   `FAR_BANK_SCREEN` (the mode's bank, [§ Display](#display)), a source
   pointer `BANK_SRC`, the screen save's `BANK_CSE`; disk.s's:

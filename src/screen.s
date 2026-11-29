@@ -26,14 +26,17 @@
         .import io_sync
         .import scr_lo, scr_hi
         .import _io_scr_setup
-        .importzp _io_scr, scr_src
+        .importzp _io_scr
 
+.ifdef PLATFORM_C64
+        .importzp scr_src
 ; ── ZP pointers (CSE's own ZP — never the user's $80–$FF) ─
-; dst_ptr reuses cse_io's _io_scr: it is transient (every reader
-; re-derives it via _io_scr_setup right before use), and scroll_up's
-; only caller, newline, moves the cursor anyway.
-src_ptr = scr_src       ; FAR_PTR (zp.s)
-dst_ptr = _io_scr       ; FAR_PTR (zp.s, cse_io)
+; c64 scroll_up's.  dst_ptr reuses cse_io's _io_scr: it is transient
+; (every reader re-derives it via _io_scr_setup right before use), and
+; scroll_up's only caller, newline, moves the cursor anyway.
+src_ptr = scr_src       ; zp.s
+dst_ptr = _io_scr       ; zp.s, cse_io
+.endif
 
 
 ; ── Screen geometry ──────────────────────────────────────
