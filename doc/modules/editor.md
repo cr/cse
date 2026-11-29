@@ -620,7 +620,9 @@ at a byte of the text, not by a column; the column that byte has may
 be past 39 on a long line.  One rule places all three: when it is,
 the cursor goes to the line's start and then right to col 39
 (`advance_to_vcol(LAST_COL)`), so the gap and `ed_cur_col` stay in
-step and the cursor is on the `>`.
+step and the cursor is on the `>`.  `_cap_col` is the rule's one body;
+LEFT, RIGHT and DEL inside a line store their column through it too —
+never past 39 there, so only its first half runs.
 
 | Entering after a mode change | A column past the last one puts the cursor at its line's start (§ On m65). |
 

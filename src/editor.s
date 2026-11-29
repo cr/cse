@@ -1115,8 +1115,9 @@ line_vwidth:
 ; (editor.md § Long lines, *The capped column*): past it — a long
 ; line's hidden part — the line's start, then right to LAST_COL, so the
 ; gap and the column stay in step and the cursor rests on the '>'.
-; Find, END and the DEL join place the cursor by a byte, not a column.
-; Clobbers A, X, Y.
+; Find, END and the DEL join place the cursor by a byte, not a column;
+; LEFT, RIGHT and DEL inside a line take its first half (their column
+; is never past LAST_COL).  Clobbers A, X, Y.
 .proc _cap_col
         jsr visual_col
         cmp WIDTH
@@ -2234,8 +2235,7 @@ _goto:  lda cb_sl
         lda ed_cur_col          ; col 0 → left wall (col > 0: a byte
         jeq @reject             ;   of the line before the cursor)
         jsr gb_cursor_left
-        jsr visual_col
-        sta ed_cur_col
+        jsr _cap_col            ; (never past LAST_COL here)
         jmp @status_repos
 
         ; ── CH_CURS_RIGHT ─────────────────────────
@@ -2252,8 +2252,7 @@ _goto:  lda cb_sl
         cmp WIDTH               ; > LAST_COL → refuse
         jcs @reject
         jsr gb_cursor_right
-        jsr visual_col
-        sta ed_cur_col
+        jsr _cap_col            ; (never past LAST_COL here)
         jmp @status_repos
 
         ; ── CH_CURS_UP ────────────────────────────
@@ -2307,8 +2306,7 @@ _goto:  lda cb_sl
                                 ; (do NOT mark dirty: nothing changed)
 @del_mid:
         jsr gb_backspace
-        jsr visual_col
-        sta ed_cur_col
+        jsr _cap_col            ; (the line narrows: never past LAST_COL)
         jmp @del_render         ; from the cursor's row to the bottom
 
 @del_join:
