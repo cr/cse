@@ -37,6 +37,7 @@ UNSET = 0xFF
 # falling back to the foreground, from the low (7) and the high (14)
 # half of hl_reads.  No background and foreground in 0-15 leaves no
 # grey, so the "none fits" fallback is not reachable here.
+COLOUR = 0xFF80000                       # colour RAM, flat
 PAIRS = [(0x0, 0x1), (0x1, 0x0), (0xB, 0xF), (0xD, 0x1), (0x7, 0x0), (0xE, 0xB)]
 
 
@@ -169,6 +170,37 @@ def test_the_palette_rule(s):
             s.e.memory[a + k] = v
         s.call("restore_colors")
         assert in_effect(s) == m65_autoboot.colours(0, bg, fg), (bg, fg)
+
+
+def test_the_palette_rule_above_fifteen(s):
+    """screen.md § The highlighting palette: the rule covers the default
+    palette's 32 colours, and a background above 31 is judged as its low
+    five bits'; a foreground 16-31 goes into the colour RAM as bold + its
+    low four bits.  The escape (the deep read of screen.md, 2026-11-29):
+    a background of 16-255 was judged as 8 + its low three bits (amber
+    numbers on amber 18), and a foreground of 16-31 overran pet_colour."""
+    a = s.cell("theme_border")
+    for bg in [*range(16, 32), 0x32, 0xFF]:
+        for fg in (0x01, 0x0B, 0x12):
+            for k, v in enumerate([0, bg, fg] + [UNSET] * 9):
+                s.e.memory[a + k] = v
+            s.call("theme_apply")
+            assert in_effect(s) == m65_autoboot.colours(0, bg, fg), (bg, fg)
+    assert s.e.memory[s.cell("io_colour")] == 0x42          # 12: bold + 2
+
+
+def test_a_foreground_of_the_second_sixteen_gives_the_kernal_its_low_four_bits(s):
+    """screen.md § The highlighting palette: the KERNAL's text colour is
+    the colour code of the foreground's low four bits, so a program's
+    BSOUT output after `C 0f 0b 12` is red (2) — not whatever byte lay
+    past pet_colour (once a printed character, `C000:`)."""
+    s.type("C 0f 0b 12")
+    s.poke(0x3000, [0xA9, 0x48, 0x20, 0xD2, 0xFF, 0x60])   # LDA #'H' · JSR BSOUT · RTS
+    s.type("j $3000")
+    rows = [row.rstrip() for row in s.rows()]
+    r = rows.index("2000:j $3000") + 1
+    assert rows[r] == "h", s.screen()                      # nothing printed beside it
+    assert s.e.memory.read_flat(COLOUR + r * s.width) & 0x0F == 2
 
 
 def theme_map():

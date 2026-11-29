@@ -252,17 +252,23 @@ m65's default (a dark grey background), every accent is taken.  The
 accents give way on: a cyan background (mnemonics), light blue and
 light grey (labels, symbols), yellow and orange (numbers and warning
 lines; BRUCELEE and ORANGE among the named themes), light red (error
-lines).  The rule is
+lines).  The rule covers the default palette's 32 colours, the ones
+`C` gives the foreground and the accents: a background above 31 —
+an index into palette entries a program may have redefined, which CSE
+does not read — is judged as its low five bits' colour.  The rule is
 applied ahead of time, per background colour:
-`hl_reads` holds, per class, the sixteen backgrounds it is taken on (a
-bit each, low byte for 0–7, high byte for 8–15; 0 for the classes
-without an accent), `hl_colour` the accent itself.  The oracle is the
+`hl_reads` holds, per class, the 32 backgrounds it is taken on (a bit
+each, four groups of ten bytes: backgrounds 0–7, 8–15, 16–23, 24–31,
+`hl_grp` the last index of each group; 0 for the classes without an
+accent), `hl_colour` the accent itself.  The oracle is the
 boot stub's generator (`dev/m65_autoboot.py`, which derives the rule
 from the RGB): `test_m65_theme.py`'s `test_the_palette_rule` holds
 `restore_colors` to it on one background and foreground per branch of
 the rule (an accent taken and given way on, from each half of
 `hl_reads`; both grey orders; the grey that is the foreground, and one
-too close to the background, skipped).
+too close to the background, skipped), and
+`test_the_palette_rule_above_fifteen` on every background 16–31, two
+above 31 and a foreground of each half.
 
 **The user's colours.**  `hl_user` (BSS, 9 bytes) holds a colour per
 class 1–9 set by `C` (or the boot stub): a palette index, 0–31, or
@@ -278,8 +284,10 @@ darker one 11, 12, 15; the first that is not the foreground itself and
 stands apart from the background (the distance rule above) is taken —
 one always does: the foreground rules out one grey at most, the
 background one at most (itself, or 15 when it is 13 or 14, the only
-grey clashes with another colour).  Brightness is `hl_luma` (0–32, Rec. 601 of
-the palette's RGB); `hl_greys` holds the two orders.  On the named
+grey clashes with another colour; no background 16–31 clashes with a
+grey).  Brightness is `hl_luma` (0–32, Rec. 601 of the palette's RGB,
+32 colours: a foreground 16–31 by its own); `hl_greys` holds the two
+orders.  On the named
 themes: 12 on CONCRETE (its foreground is 15), 11 on the four with a
 black foreground (ASPHALT, BRUCELEE, ORANGE, MUDDY), 15 on the other
 thirteen.
@@ -287,7 +295,11 @@ thirteen.
 Colours 16–31 are the palette's upper half: in CSE's modes the colour
 RAM's top four bits are the VIC-III attributes (`$D031` bit 5), and
 the bold attribute (bit 6) adds 16 to the foreground's index, so
-`hl_colour` stores 18 as `$42`, 20 as `$44` and 24 as `$48`.  No
+`hl_colour` stores 18 as `$42`, 20 as `$44` and 24 as `$48`.  A
+foreground of 16–31 goes into the colour RAM the same way (class 0 and
+`io_colour`: `$40` | its low four bits), and the KERNAL's text colour
+is the colour code of its low four bits (`BSOUT` knows sixteen; a
+program's output in the second sixteen sets its own attribute).  No
 other attribute bit is ever set.  The accents are indices into palette
 bank 3 (`vic_reset`'s `$D070`): they look as the table says while bank
 3 holds the ROM's values (or the boot stub's `PALETTE COLOR`); a
@@ -387,12 +399,12 @@ time), `sj_tmp` (1, `vic_reset`'s table offset, the saves' colour-buffer
 page and the palette's background bit) and
 `hl_pal` (10, § The highlighting palette).
 
-**RODATA (3 bytes; 179 on m65):** `theme_defaults` (3, the build's
+**RODATA (3 bytes; 219 on m65):** `theme_defaults` (3, the build's
 theme, `theme_init`'s source; m65 16, the twelve of § Theme System —
 exported, the loader patches them — and `sj_opt`'s four bytes: the
 three option codes and the source megabyte's slot, which `scr_dma`
-writes every job), and on m65 `hl_colour` (10), `hl_reads` (20:
-ten low bytes, ten high), `hl_greys` (5) and `hl_luma` (16 — § The highlighting palette),
+writes every job), and on m65 `hl_colour` (10), `hl_reads` (40:
+four groups of ten), `hl_grp` (4), `hl_greys` (5) and `hl_luma` (32 — § The highlighting palette),
 `pet_colour` (16, a colour index's
 `BSOUT` colour code), `vic_regs` (24) and `vic_sets` (72, three modes
 × 24: `vic_reset`'s recorded register sets, held to

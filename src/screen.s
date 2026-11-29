@@ -108,6 +108,10 @@ hl_colour: .byte 0, 14, HL_BOLD | 8, HL_BOLD | 2, HL_BOLD | 4, 0, 14
                                 ;   blue); the log's ;? 10, ;! 18, ; the grey (log.md)
 hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $00, $FF, $FF, $7F, $00   ; bg 0-7
            .byte $00, $3F, $FF, $FE, $FF, $00, $3F, $FB, $FE, $00   ; bg 8-15
+           .byte $00, $FF, $7F, $F3, $EF, $00, $FF, $FF, $F3, $00   ; bg 16-23
+           .byte $00, $FF, $FC, $FF, $FF, $00, $FF, $7F, $FF, $00   ; bg 24-31
+hl_grp:    .byte HL_CLASSES - 1, 2 * HL_CLASSES - 1      ; each group's last
+           .byte 3 * HL_CLASSES - 1, 4 * HL_CLASSES - 1  ;   hl_reads index
 ; the comments' and info lines' grey (classes 5, 9): a foreground at
 ; least as bright as the background tries 15, 12, 11 (from 0), a darker
 ; one 11, 12, 15 (from 2); the first that is not the foreground and does
@@ -115,6 +119,7 @@ hl_reads:  .byte $00, $FF, $F7, $7F, $FF, $00, $FF, $FF, $7F, $00   ; bg 0-7
 ; (Rec. 601 of the MEGA65 palette's RGB)
 hl_greys:  .byte 15, 12, 11, 12, 15
 hl_luma:   .byte 0, 32, 10, 22, 13, 19, 4, 28, 17, 11, 20, 11, 17, 27, 21, 23
+           .byte 9, 16, 23, 26, 23, 23, 18, 21, 19, 15, 7, 3, 8, 11, 12, 15
 ; theme colour index -> the PETSCII code BSOUT takes for it
 pet_colour:
         .byte $90, $05, $1C, $9F, $9C, $1E, $1F, $9E
@@ -190,17 +195,27 @@ THEME_LEN = * - theme_defaults
         sta VIC_BRD
         lda theme_bg
         sta VIC_BG
-        ldx theme_fg
-        lda pet_colour,x        ; the KERNAL's text colour: a colour code
-        KCALL CHROUT            ;   through BSOUT (A1)
+        lda theme_fg
+        and #$0F                ; the KERNAL's text colour: a colour code
+        tax                     ;   through BSOUT (A1) — sixteen: 16-31 by
+        lda pet_colour,x        ;   their low four bits
+        KCALL CHROUT
         ; the highlighting palette: each class its accent where the
-        ; background's bit is set in hl_reads, else the foreground
+        ; background's bit is set in hl_reads, else the foreground.  The
+        ; rule knows the default palette's 32 colours: a background above
+        ; 31 is judged as its low five bits' (screen.md)
         lda theme_bg
-        ldy #HL_CLASSES - 1     ; the low bytes (backgrounds 0-7)
-        cmp #8
-        bcc :+
-        ldy #2 * HL_CLASSES - 1 ; the high bytes (8-15)
-:       and #7
+        and #$1F
+        pha                     ; (the greys', below)
+        tax
+        lsr
+        lsr
+        lsr
+        tay
+        lda hl_grp,y            ; its group's last hl_reads index
+        tay
+        txa
+        and #7
         tax
         sec                     ; 1 << (the background & 7)
         lda #0
@@ -215,13 +230,18 @@ THEME_LEN = * - theme_defaults
         lda hl_colour,x
         bne @set                ; always (an accent is never 0)
 @fg:    lda theme_fg
+        cmp #16
+        bcc @set
+        eor #$10 | HL_BOLD      ; 16-31: bold + (the colour - 16)
 @set:   sta hl_pal,x
         dey
         dex
         bpl @cls
-        ldx theme_fg            ; the comments' and info lines' grey
-        lda hl_luma,x
-        ldx theme_bg            ; (X = the background through the loop)
+        pla                     ; the comments' and info lines' grey
+        sta sj_tmp              ; the background & 31
+        tax                     ; (X: it, through the loop)
+        ldy theme_fg
+        lda hl_luma,y
         ldy #0                  ; at least as bright: 15, 12, 11
         cmp hl_luma,x
         bcs @gr
@@ -229,7 +249,7 @@ THEME_LEN = * - theme_defaults
 @gr:    lda hl_greys,y
         cmp theme_fg
         beq @gnext              ; the foreground itself
-        cmp theme_bg
+        cmp sj_tmp
         beq @gnext              ; the background itself
         cmp #15
         bne @gset               ; 11, 12 clash with themselves only
@@ -252,8 +272,8 @@ THEME_LEN = * - theme_defaults
 :       sta hl_pal+1,x
 @unset: dex
         bpl @usr
-        lda theme_fg            ; the terminal's colour (cse_io.md)
-        sta io_colour
+        lda hl_pal              ; the terminal's colour (cse_io.md): the
+        sta io_colour           ;   foreground, 16-31 as bold
         rts
         .assert HL_BOLD = $40, error, "@usr: eor #$50 = and #$0F | HL_BOLD on 16-31"
 .endproc

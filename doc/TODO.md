@@ -2504,8 +2504,18 @@ to § Records.
   Hypothesis: the kernel's pushes after the BRK frame reach the KERNAL
   map record at `0.011C–011F`.  Own CDD cycle.
 
-- [ ] **`C`'s foreground 16–31 prints a character instead of setting
-  the KERNAL's text colour** (found by the Code Review's survey,
+- [x] **`C`'s foreground 16–31 prints a character instead of setting
+  the KERNAL's text colour** — **fixed 2026-11-29**, with the accents
+  and the grey above background 15: the KERNAL gets the colour code of
+  the foreground's low four bits, the colour RAM bold + them (class 0
+  and `io_colour`); the rule's tables cover the default palette's 32
+  colours (`hl_reads` four groups, `hl_grp`, `hl_luma` 32, generated
+  from the stub generator's RGB, the first two groups unchanged), and a
+  background above 31 is judged as its low five bits'.  The generator
+  takes the same rule (`apart`, `grey` on `& 31`; `LUMA` computed).
+  m65 29 561 → 29 617 B (+56: 40 B of tables).  Tests:
+  `test_the_palette_rule_above_fifteen`, `test_a_foreground_of_the_second_sixteen_gives_the_kernal_its_low_four_bits`.
+  The original entry: (found by the Code Review's survey,
   2026-11-29; confirmed in M65Emu).  `C` accepts `00`–`1F` for the
   foreground (repl.md § `C`: 16–31 through the bold attribute), but
   `theme_apply` does `ldx theme_fg; lda pet_colour,x` over a 16-byte

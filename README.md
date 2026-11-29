@@ -263,7 +263,8 @@ background and foreground (`C fc1`).
 text, then the highlighting's label, mnemonic, number, string,
 comment, symbol, error, warning and info.  A theme sets the first
 three; CSE picks the other nine to suit them, and drops a colour back
-to the text colour where it would be hard to read on the background.
+to the text colour where it would be hard to read on the background
+(judged on the default palette's 32 colours).
 `C` alone lists all twelve, one per line, then the command that sets
 them:
 
