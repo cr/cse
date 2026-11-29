@@ -238,10 +238,10 @@ interrupted), `Q`'s `TestExitToBasic`.
 | `$01` (KERNAL in), `kernal_out = 0` | reset | reset | — | reset | `$01` from `COLD_ZP` |
 | `state = ST_REPL` | reset | reset | — | reset | — |
 | the screen, the prompt row | reset | reset | — | reset | CINT |
-| `ed_prompt`, `fk_chain`; m65 `esc_armed`, `expr_reset`, CSE's `SYSFLAGS` bits (`io_cse_keys`) | reset | reset | — | reset | — |
+| `ed_prompt`, `fk_chain`, `run_user_pending`; m65 `esc_armed`, `expr_reset`, CSE's `SYSFLAGS` bits (`io_cse_keys`) | reset | reset | — | reset | — |
 | the REPL's CPU (`asm_abort`) | reset | reset | — | reset | — |
 | the KERNAL's channels, CSE's files (`disk_abort`) | reset | reset | — | reset | — |
-| the debug session (`end_debug_body`: `dbg_reason`, `in_userland`, `run_user_pending`, `stop_cooldown`, `last_cmd`, `cold_preview_done`, `reg_sp`, `dbg_bp_hit`, the step state; breakpoints unpatched) | reset | kept | reset | reset | — |
+| the debug session (`end_debug_body`: `dbg_reason`, `in_userland`, `stop_cooldown`, `last_cmd`, `cold_preview_done`, `reg_sp`, `dbg_bp_hit`, the step state, and `run_user_pending` again; breakpoints unpatched) | reset | kept | reset | reset | — |
 | the REPL's globals (`cur_addr`, `block_size`, `cur_device`), vectors, theme, charset (`hw_reinit_body`) | reset | kept | kept | kept | vectors (RESTOR) |
 | `$02–$7F`, `$028A`, `$0291`, `$0800` | — | — | — | — | BASIC's |
 | the source (gap buffer), `bp_table` | kept | kept | kept | kept | — |
@@ -290,7 +290,12 @@ Callers: `cse_recover`, `cse_end_debug`, `repl.s`'s `R`, and on m65 `take_break`
 **In:** none
 **Out:** `state = ST_REPL`; `$01 = $36` and `kernal_out = 0` (an NMI
 can land inside a bank-out window, e.g. RUN/STOP+RESTORE during `a`,
-which abandons the assembly); on m65 `esc_armed = 0` (an ESC before
+which abandons the assembly); `run_user_pending = 0` — a command that
+had set it in the cycles before `run_line`'s dispatch read it is
+dropped with the rest of the interrupted work, so the next
+`main_loop_top` pass cannot take the flag for a return from userland
+and print a phantom break panel (the flag's micro-race, closed
+2026-11-29; the user types the command again); on m65 `esc_armed = 0` (an ESC before
 RUN/STOP+RESTORE arms nothing after it), `expr_reset` (expr.md: the
 abandoned assembly's `expr_bank` and an evaluation's 32-bit opt-in
 cleared) and CSE's `SYSFLAGS` (`io_cse_keys`: a kernel NMI between

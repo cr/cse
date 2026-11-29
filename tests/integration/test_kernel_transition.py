@@ -888,6 +888,7 @@ class TestWarmStartResetTable:
 
     # reset by refresh_body (cse_recover, cse_refresh, R)
     REFRESH = {"kernal_out": (1, 0), "ed_prompt": (1, 0), "fk_chain": (1, 0),
+               "run_user_pending": (1, 0),     # a pre-empted dispatch dropped
                "asm_cpu": (1, 0)}       # the REPL's CPU: the 6510 build's 0
     # reset by end_debug_body (cse_recover, cse_end_debug, R)
     SESSION = {"dbg_reason": (2, 0), "in_userland": (1, 0), "stop_cooldown": (1, 0),
@@ -971,6 +972,25 @@ def test_clr_keeps_the_session(session):
     assert s.v("warm_guard") == 0
     assert s.v("dbg_reason") == DBG_RTS
     assert s.v("reg_x") == 8
+
+
+def test_a_refresh_drops_a_pre_empted_dispatch(session):
+    """main.md § refresh_body: a kernel-mode NMI in the cycles between a
+    command setting run_user_pending and run_line's dispatch reaches
+    cse_refresh with the flag set — the redraw drops it, so the next
+    main_loop_top pass shows the prompt alone, not a phantom break panel
+    (the flag's micro-race, closed 2026-11-29)."""
+    s, e = session, session.e
+    e.memory[e.sym("run_user_pending")] = 1                  # MODE_JUMP, undispatched
+    e.press_stop()                                           # RUN/STOP+RESTORE at the prompt
+    e.press_restore()
+    e.run_steps(200)
+    e.release_stop()
+    s.idle()
+    assert s.v("run_user_pending") == 0
+    assert not re.search(r"^(r pc:|; (brk|nmi|rts))", s.screen(), re.M), \
+        "the redraw printed a phantom break panel:\n" + s.screen()
+    assert s.v("dbg_reason") == 0 and s.v("state") == 1
 
 
 class TestRefreshInEditor:

@@ -1419,6 +1419,10 @@ refresh_body:
         BANK_KERNEL
         lda #0
         sta kernal_out
+        sta run_user_pending    ; a command's dispatch the NMI pre-empted is
+                                ;   dropped: the redraw is no return from
+                                ;   userland (main.md § main_loop_top; the
+                                ;   flag's micro-race, closed 2026-11-29)
         sta ed_prompt           ; a prompt does not outlive the editor's view
         sta fk_chain            ; a key chain ends (main.md § Layer 4)
 .ifdef PLATFORM_M65

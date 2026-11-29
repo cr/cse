@@ -1953,7 +1953,7 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 326 B, 6502 20 058 B, m65 29 937 B;
+PRGs 6510 20 328 B, 6502 20 060 B, m65 29 940 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2410,8 +2410,19 @@ Real in the code but unreachable today, or theoretical.
   got in P3.  Bound it, or close it with a reopen condition, when a
   caller can reach the last column.
 
-- [ ] **Close the `cse_refresh` micro-race on `run_user_pending`, and
-  split the flag.**  (*Split `run_user_pending` into pre-dispatch and
+- [x] ~~**Close the `cse_refresh` micro-race on `run_user_pending`, and
+  split the flag.**~~  **Closed 2026-11-29, the cheap way:**
+  `refresh_body` clears `run_user_pending` with the rest of the
+  interrupted work (+2 B c64, +3 B m65).  The cheap option's side
+  effect — no redisplay of the panel on a redraw — became the
+  specification on 2026-11-29 (59003b5: a redraw shows the prompt
+  alone), so the split no longer buys anything; `@check_post_run`
+  reads the flag alone since then, which made this the last way a
+  phantom panel could appear.  Test: test_kernel_transition.py
+  `test_a_refresh_drops_a_pre_empted_dispatch` (the flag set at the
+  prompt, RUN/STOP+RESTORE: no panel, the flag 0 — red before) and the
+  reset table's REFRESH cells.  The entry's analysis stays below for
+  the record.  (*Split `run_user_pending` into pre-dispatch and
   post-return flags*, § Planned › Architecture, merged here
   2026-11-27.)  The byte (ZP `$36` on the C64) serves two purposes:
 
