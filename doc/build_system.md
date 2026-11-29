@@ -595,7 +595,8 @@ uncompressed.
   stub first, so `LOAD "*"` (and xmega65's `-autoload`) take it too.  The stub
   is BASIC 65: `dev/m65_autoboot.py` writes
   `build/release/m65/autoboot.bas` for the build's `THEME` and
-  `petcat -w65` tokenises it, from `STUB_THEME` (ASPHALT; a name of
+  `petcat -w65` tokenises it, from `STUB_THEME` (CONCRETE, the PRG's
+  own default; a name of
   the map or a code, as `THEME`) and the Makefile's `_THEME_MAP` (every
   named theme).  Its lines: the quit check, the marker POKE, `gosub
   1000`, `RUN "cse"`; at line 1000 the `default` subroutine — the
@@ -611,10 +612,10 @@ uncompressed.
       50 rem the vic palette is the rom's: a palette statement here
       60 rem changes it (e.g. palette color 11,3,3,3)
       70 run "cse"
-      1000 rem default (asphalt fc0): one poke a colour - edit the values here
+      1000 rem default (concrete fbf): one poke a colour - edit the values here
       1010 poke $1ef1,$0f: rem border
       …
-      1120 poke $1efc,$0b: rem info
+      1120 poke $1efc,$0c: rem info
       1130 return
       1200 rem cloudy (fc1)
       1210 poke $1ef1,$0f:poke $1ef2,$0c:poke $1ef3,$01:poke $1ef4,$0e:poke $1ef5,$18:poke $1ef6,$12
@@ -628,8 +629,8 @@ uncompressed.
   The values are the palette rules' results for each theme
   ([screen.md § The highlighting palette](modules/screen.md#the-highlighting-palette-m65)),
   so the stub starts CSE as the built-in defaults for that theme
-  would — the disk's default is ASPHALT, `RUN "CSE"` without the stub
-  the PRG's built-in CONCRETE.  One's own colours are an edit of the
+  would — the disk's default is CONCRETE, the PRG's built-in, so
+  `RUN "CSE"` without the stub starts the same colours.  One's own colours are an edit of the
   `default` subroutine's POKEs (`DLOAD "AUTOBOOT.C65"`, `LIST`, change,
   `DSAVE`), another named theme a change of line 40's GOSUB to its
   line ([screen.md § Theme System](modules/screen.md#theme-system)).

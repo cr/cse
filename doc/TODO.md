@@ -995,8 +995,11 @@ commit, the feature commit); estimates are the m65 PRG's:
   from 1200 one short subroutine per named theme (`rem name (code)`,
   the twelve POKEs six a line, RETURN), a hundred lines apart.  The
   stub grows from 17 lines (636 B tokenised) to 76 (3 925 B): a
-  D81 load at boot.  The disk's default is ASPHALT; `RUN "CSE"` keeps
-  the PRG's CONCRETE.  **H18 done 2026-11-29.**  No PRG cost.
+  D81 load at boot.  The disk's default was built as ASPHALT and
+  **corrected to CONCRETE 2026-11-29** (operator: the stub's default
+  is the PRG's own, the dark grey with light text; `STUB_THEME`,
+  README, build_system.md, the stub's test).  **H18 done
+  2026-11-29.**  No PRG cost.
   build_system.md § The m65 builds, README § Your own default on the
   MEGA65.  Test: test_m65_theme.py
   `test_the_stub_gosubs_the_default_and_has_a_short_subroutine_a_theme`

@@ -251,8 +251,8 @@ one with `make THEME=NAME`, or any border, background and foreground
 as three hex digits, `make THEME=cb5` — and the `C` command changes
 the colours while it runs.  CLOUDY is the default on the C64, CONCRETE
 on the MEGA65 (the syntax highlighting reads best on its dark grey) —
-the built-in ones; the MEGA65's disk starts CSE in ASPHALT, its boot
-stub's `default`, unless its GOSUB is changed (below).
+the built-in ones; the MEGA65's disk starts CSE in CONCRETE too, its
+boot stub's `default`, unless its GOSUB is changed (below).
 The pictures below show the C64's start screen in each theme.
 
 **On the C64**, `C` takes one to three adjacent hex digits: the
@@ -281,7 +281,7 @@ picks the highlighting for the new colours itself.
 **Your own default on the MEGA65.**  The disk boots `autoboot.c65`, a
 small BASIC 65 program that hands CSE its twelve colours and then
 runs it — unless you just quit CSE (line 5).  Line 1000 is the
-`default` theme, one POKE a colour with a REM naming it (ASPHALT as
+`default` theme, one POKE a colour with a REM naming it (CONCRETE as
 shipped); every named theme follows as a short subroutine, and line
 40's GOSUB picks the one CSE starts with:
 
@@ -291,12 +291,12 @@ shipped); every named theme follows as a short subroutine, and line
     40 gosub 1000: rem default
     ...
     70 run "cse"
-    1000 rem default (asphalt fc0): one poke a colour - edit the values here
+    1000 rem default (concrete fbf): one poke a colour - edit the values here
     1010 poke $1ef1,$0f: rem border
-    1020 poke $1ef2,$0c: rem background
-    1030 poke $1ef3,$00: rem foreground
+    1020 poke $1ef2,$0b: rem background
+    1030 poke $1ef3,$0f: rem foreground
     ...
-    1120 poke $1efc,$0b: rem info
+    1120 poke $1efc,$0c: rem info
     1130 return
     1200 rem cloudy (fc1)
     1210 poke $1ef1,$0f:poke $1ef2,$0c: ...

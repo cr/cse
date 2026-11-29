@@ -6,7 +6,7 @@ Owner: doc/build_system.md (§ The m65 builds, *Distribution*)
     python3 dev/m65_autoboot.py <BGF> <out.bas> [NAME=BGF ...]
 
 <BGF> is the stub's default theme code (border, background, foreground,
-one hex digit each: the Makefile's STUB_THEME, ASPHALT, resolved as
+one hex digit each: the Makefile's STUB_THEME, CONCRETE, resolved as
 `make THEME=` resolves a name); the NAME=BGF arguments are the named
 themes (the Makefile's _THEME_MAP, screen.md § Theme System's table).
 The stub is BASIC 65 text for `petcat -w65`: line 5 ends at READY when

@@ -185,7 +185,7 @@ endif
 
 # The m65 boot stub's `default` theme (dev/m65_autoboot.py): a name of
 # the map or a code, as THEME; the stub carries every named theme too.
-STUB_THEME ?= ASPHALT
+STUB_THEME ?= CONCRETE
 _STUB_CODE := $(patsubst $(STUB_THEME)=%,%,$(filter $(STUB_THEME)=%,$(_THEME_MAP)))
 ifeq ($(_STUB_CODE),)
   _STUB_CODE := $(STUB_THEME)
