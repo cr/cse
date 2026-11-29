@@ -164,18 +164,21 @@ runs keep the MEGA65 personality) and holds every probed address's
 read and write targets to xmega65's; an I/O page's `FFD.3xxx` counts
 as the colour RAM the CPU reached at `$D800+`.
 
-### far_write_ok (m65 only)
-**In:** X = a far pointer's base-page offset; A = 0 for a command's
-write, A ≠ 0 for a breakpoint's (`b`, a step's BRK).
+### far_write_ok / far_bp_ok (m65 only)
+**In:** X = a far pointer's base-page offset.  `far_write_ok` asks for
+a command's write, `far_bp_ok` for a breakpoint's (`b`, a step's BRK):
+two entries, the mode in C inside (`far_bp_ok`'s `sec` skips
+`far_write_ok`'s `clc`).
 **Out:** C=1 when CSE refuses to write the byte — in megabyte 0 CSE's
 page `0.1F00–0.1FFF`, the DOS buffers `1.0000–1.1FFF` and banks 2–3
 (`2.0000–3.FFFF`); for a breakpoint also megabyte `$FF` (the I/O and
 the colour RAM, where a `$00` never reads back as a BRK); else C=0.
 The m65 write guard's one definition
 ([memory_design.md § The write guard](../memory_design.md#the-write-guard-m65));
-its callers are the REPL's `cur_write_ok` (`m`, `.`, `f`, `T`),
-`bp_flat_ok` (`b`, the step) and the assembler's `_emit_byte`
-([asm_src.md](asm_src.md#_emit_byte)).  Reads are never guarded.
+`far_write_ok`'s callers are the REPL's `cur_write_ok` and
+`run_write_ok` (`m`, `.`, `f`, `T`), `lens_poke` and the assembler's
+`_emit_byte` ([asm_src.md](asm_src.md#_emit_byte)); `far_bp_ok`'s is
+`bp_flat_ok` (`b`, the step).  Reads are never guarded.
 **Clobbers:** A, flags (X, Y preserved).
 
 ### The resident stub (m65 only)

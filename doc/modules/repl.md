@@ -262,7 +262,7 @@ in zp.s; see [zp.md](zp.md) — both in zero page on c64; on m65
 (`list_directory`, `disk_load_prg`, `disk_save_prg`,
 `floppy_read_status`, `fl_buf`), mem (`cse_start`, `cse_end`; c64
 `userland_zp_buf`, `cold_enter`, `cold_leave`; m65 `far_user`,
-`far_user_w`, `far_write_ok`, `lens_kind`), log (`log_*`, `prg_line`,
+`far_user_w`, `far_write_ok`, `far_bp_ok`, `lens_kind`), log (`log_*`, `prg_line`,
 `free_line`, `info_line*`, `puts_imm`; m65 `info_bank`), cse_io
 (`io_is_blank`, `io_is_tab`, the output and cursor routines; on m65
 also the SYSFLAGS helper `PLAT_HYGIENE` imports), screen, strings,
@@ -515,11 +515,13 @@ clear the prompt row normally.
 **m65:** at a flat current address `.` works on
 the flat bytes (§ Banks): a poke writes them there, a disassembly
 reads them there, and an assembly sets `asm_out` to the flat address
-and `asm_pc` to its low word.  A write into `2.0000–3.FFFF`, in
-either space, is `;?range`, before any byte is written: a `.` poke or
-an `m` edit checks the run's first and last byte (`run_write_ok`; a
-run of up to 16 bytes crosses at most one bank or 4 K page edge), so
-a run that would reach the ROM banks writes nothing.  An `m` edit
+and `asm_pc` to its low word.  A write the guard refuses (below:
+CSE's page, the DOS buffers, banks 2–3), in either space, is
+`;?range`, before any byte is written: a `.` poke or an `m` edit
+checks the run's first and last byte (`run_write_ok`; a run of up to
+16 bytes crosses at most one page, bank or 4 K edge, and the refused
+regions are whole pages), so a run that would reach one writes
+nothing.  An `m` edit
 parses all its bytes and checks the line's end before it writes any:
 `m 11 22 zz` is `;?syntax` and writes nothing.
 
@@ -725,8 +727,8 @@ any byte is written (`;?range`): on the C64 a destination reaching
 under the KERNAL, where a write lands — a run wrapping past `$FFFF`
 reaches it); on m65 a byte the write guard refuses ([§ Banks](#banks-m65):
 CSE's page, the DOS buffers, banks 2–3), checked at the destination's
-start and at every 4 K page edge after it (the CPU map translates per
-page).  Page 1 (the shared stack) and `$0200`–`$03FF` (KERNAL state,
+start and at every page edge after it (CSE's page is one 256-byte
+page, and the CPU map translates per 4 K: both are page edges).  Page 1 (the shared stack) and `$0200`–`$03FF` (KERNAL state,
 CSE's vectors) are not guarded, as with `m`.  `m` and `.` keep their
 own rules.
 
@@ -1071,8 +1073,8 @@ the same for `t 100` as for `t 1`.
 `WORKSTART` ≤ addr < `clip_base`, the workspace
 ([platform_layer.md § Constants](../platform_layer.md#constants)).
 On m65 `bp_cpu_ok` takes the address through the program's bank state
-to its physical byte, and `bp_flat_ok` asks `far_write_ok` with A ≠ 0
-(a breakpoint's write): refused in CSE's page, the DOS buffers, banks
+to its physical byte, and `bp_flat_ok` asks `far_bp_ok` (the write
+guard's breakpoint entry): refused in CSE's page, the DOS buffers, banks
 2–3 and megabyte `$FF` — the write guard, [§ Banks](#banks-m65) —
 anywhere else taken, `0.1600` and the Attic RAM included
 ([debugger.md § `b`](debugger.md#b)).

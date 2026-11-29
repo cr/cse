@@ -94,15 +94,21 @@ def test_a_flat_org_assembles_into_the_bank_and_leaves_none_to_the_repl(s):
     s.find(r"^;\?expr range$")
 
 
-def test_the_gate_admits_the_user_memory_of_banks_1_4_5(s):
-    src = "".join(f"\t.org {org}\r\tnop\r\tnop\r" for org in ("1.2000", "1.f6fe", "5.fffe"))
+def test_the_gate_admits_the_rest_of_memory(s):
+    """memory_design.md § The write guard: bank 0 below and above the
+    program region, bank 1 above the DOS buffers, banks 4-5, the Attic."""
+    src = "".join(f"\t.org {org}\r\tnop\r\tnop\r" for org in
+                  ("$1600", "$c000", "1.2000", "1.f7fe", "5.fffe", "800.0000"))
     assert assemble(s, src) == 0
-    for bank, addr in ((1, 0x2000), (1, 0xF6FE), (5, 0xFFFE)):
+    for bank, addr in ((0, 0x1600), (0, 0xC000), (1, 0x2000), (1, 0xF7FE), (5, 0xFFFE),
+                       (0x800, 0x0000)):
         assert fpeek(s, bank, addr, 2) == [0xEA, 0xEA]
 
 
-def test_the_gate_refuses_other_banks_and_writes_nothing(s):
-    orgs = ((1, 0x1FFF), (1, 0xF700), (2, 0x4000), (6, 0x0000))
+def test_the_gate_refuses_cse_and_the_rom_banks_and_writes_nothing(s):
+    """memory_design.md § The write guard: CSE's page, the DOS buffers,
+    banks 2-3."""
+    orgs = ((0, 0x1F00), (1, 0x1FFF), (2, 0x4000), (3, 0xD000))
     for bank, addr in orgs:
         fpoke(s, bank, addr, [0x00])
     assert assemble(s, "".join(f"\t.org {b:x}.{a:04x}\r\tnop\r" for b, a in orgs)) == 4

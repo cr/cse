@@ -348,27 +348,45 @@ fu_go:  sta fu_w
 
 .ifdef PLATFORM_M65
 ; ═══════════════════════════════════════════════════════════
-; far_write_ok — may the far pointer at X be written?  C=0 yes; C=1 it
-; is in 2.0000-3.FFFF, the ROM banks CSE keeps writable (the KERNAL,
-; CSE, the source text: repl.md § Banks).  Preserves A, X, Y.
+; far_write_ok / far_bp_ok — the write guard (memory_design.md § The
+; write guard), its one definition: may a command write (far_write_ok)
+; or a breakpoint patch (far_bp_ok) the far pointer at X?  C=1: no —
+; CSE's page 0.1F00-0.1FFF, the DOS buffers 1.0000-1.1FFF, banks 2-3
+; (2.0000-3.FFFF); for a breakpoint also megabyte $FF (the I/O, the
+; colour RAM: a $00 there never reads back as a BRK).  C=0 elsewhere.
+; Clobbers A.  Preserves X, Y.
 ; ═══════════════════════════════════════════════════════════
-        .export far_write_ok
-.proc far_write_ok
-        pha
-        lda 3,x                 ; megabyte
-        bne @ok
-        lda 2,x                 ; bank
-        cmp #BANK_SRC
-        bcc @ok
-        cmp #BANK_CSE + 1
-        bcs @ok
-        pla
-        sec
-        rts
-@ok:    pla
+        .export far_write_ok, far_bp_ok
+far_bp_ok:
+        sec                     ; C: a breakpoint's write
+        .byte $24               ; (bit zp: over the clc)
+far_write_ok:
         clc
+        lda 3,x                 ; bits 24-27
+        bne @hi
+        lda 2,x                 ; megabyte 0: the bank
+        cmp #4
+        bcs @ok                 ; bank 4 and up
+        cmp #BANK_SRC
+        bcs @no                 ; banks 2-3
+        lsr                     ; C: bank 1
+        lda 1,x                 ; the page
+        bcs @b1
+        eor #>STUB_BASE         ; bank 0: CSE's page
+        bne @ok
+@no:    sec
         rts
-.endproc
+@b1:    cmp #$20                ; bank 1: the DOS buffers below $2000
+        bcc @no
+@ok:    clc
+        rts
+@hi:    eor #$0F                ; megabyte $FF (bits 24-27 $F, 20-23 $F)?
+        bne @ok
+        lda 2,x
+        and #$F0
+        eor #$F0
+        bne @ok
+        rts                     ; megabyte $FF: C as entered
 .endif
 
 .ifdef PLATFORM_C64                     ; m65: no ZP swap (doc/modules/mem.md

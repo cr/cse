@@ -706,17 +706,31 @@ def test_a_walk_carries_into_the_next_bank(s):
     assert prompt(s) == "5.0000:", "`d 4.ffff` did not list at its argument"
 
 
-GUARDED = [(3, 0x2000, 1), (1, 0xFFFE, 2), (2, 0x0000, 2), (3, 0xE000, 2), (0, 0xCFF0, 16)]
+# The write guard (memory_design.md § The write guard): every writer
+# refused where a write would stop CSE, nothing written.
+GUARDED = [(0, 0x1F00, 1), (0, 0x1FF0, 16), (1, 0x1FFF, 1), (1, 0xFFFE, 2), (2, 0x0000, 2),
+           (2, 0x4000, 1), (3, 0x2000, 1), (3, 0xD000, 1), (3, 0xE000, 2)]
 
 
-@pytest.mark.parametrize("cmd", ["3.2000:m 00",                   # a ROM bank
+@pytest.mark.parametrize("cmd", ["1f00:m 00",                     # CSE's page, CPU space
+                                 "0.1fff:m 00",                   # CSE's page, flat
+                                 "1.1fff:m 00",                   # the DOS buffers
+                                 "2.4000:m 00",                   # the source region
+                                 "3.2000:m 00",                   # CSE
+                                 "3.d000:m 00",                   # character set B
+                                 "m $e000 00",                    # the KERNAL, 3.E000
                                  "1.fffe:m 11 22 33 44",          # a flat run into bank 2
-                                 "m $dffe 11 22 33 44",            # a CPU run into a ROM page
-                                 "f $cff0 $e000 77"],             # f / T's guard: a later page
-                         ids=["rom-bank", "flat-run", "cpu-run", "fill"])
-def test_writes_into_the_rom_banks_are_refused(s, cmd):
-    """repl.md § Banks, the write guard: ;?range and nothing written,
-    the whole run refused when any byte would land in banks 2-3."""
+                                 "m $dffe 11 22 33 44",           # a CPU run into a ROM page
+                                 "1f00:. nop",                    # `.` into CSE's page
+                                 "f $1e00 $1f00 77",              # f's last byte
+                                 "f $cff0 $e000 77",              # f: a later page
+                                 "T $3000 $300f $1ff8"],          # T's destination
+                         ids=["page-cpu", "page-flat", "dos", "source", "cse", "charset",
+                              "kernal", "flat-run", "cpu-run", "dot", "fill-end",
+                              "fill-page", "transfer"])
+def test_the_write_guard_refuses_cse_and_the_rom_banks(s, cmd):
+    """memory_design.md § The write guard: ;?range and nothing written,
+    the whole run refused when any byte would land where CSE lives."""
     fpoke(s, 1, 0xFFFE, [0xAA, 0xAA])
     before = [fpeek(s, *g) for g in GUARDED]
     if ":" in cmd:
@@ -726,6 +740,23 @@ def test_writes_into_the_rom_banks_are_refused(s, cmd):
         assert prompt(s) == "2000:"                     # the address did not move
     s.find(r"^;\?range$")
     assert [fpeek(s, *g) for g in GUARDED] == before
+
+
+@pytest.mark.parametrize("cmd,bank,addr", [("1600:m 5a", 0, 0x1600),   # low memory
+                                           ("0.0002:m 5a", 0, 0x0002),  # the base page
+                                           ("0.ff00:m 5a", 0, 0xFF00),  # the shared top page
+                                           ("1.f700:m 5a", 1, 0xF700),  # bank 1's top
+                                           ("800.0000:m 5a", 0x800, 0), # the Attic RAM
+                                           ("1600:. lda #$5a", 0, 0x1601),
+                                           ("f 0.1600 0.1600 5a", 0, 0x1600)],
+                         ids=["low", "base-page", "top-page", "bank1-top", "attic",
+                              "dot", "fill"])
+def test_the_write_guard_takes_the_rest_of_memory(s, cmd, bank, addr):
+    """memory_design.md § The write guard: everything else is written."""
+    fpoke(s, bank, addr, [0x00])
+    s.line(cmd) if ":" in cmd else s.type(cmd)
+    assert fpeek(s, bank, addr) == [0x5A]
+    assert ";?range" not in s.screen()
 
 
 def test_a_flat_m_row_in_40_columns_has_no_ascii_column(s):
@@ -778,6 +809,17 @@ def test_f_fills_a_bank_and_t_copies_the_programs_view(s):
     s.poke(0x3000, range(0x40, 0x50))
     s.type("T $3000 $300f 4.2000")
     assert fpeek(s, 4, 0x2000, 16) == list(range(0x40, 0x50))
+
+
+@pytest.mark.parametrize("addr,want", [("$1600", "0.1600"), ("0.1000", "0.1000"),
+                                       ("800.0000", "800.0000")])
+def test_a_breakpoint_anywhere_else_is_taken(s, addr, want):
+    """memory_design.md § The write guard: low memory, the KERNAL's pages
+    in bank 0, the Attic RAM."""
+    s.type(f"b {addr}")
+    assert ";?range" not in s.screen()
+    s.type("b")
+    assert any(want in r for r in s.rows() if r.startswith("; bp 1")), s.screen()
 
 
 def test_hft_range_errors(s):
@@ -922,8 +964,10 @@ def test_a_breakpoint_belongs_to_its_physical_byte(s):
     assert fpeek(s, 4, 0x2000, len(FAR_PROG)) == FAR_PROG
 
 
-@pytest.mark.parametrize("addr", ["$d020", "0.1000"])    # I/O through the map; below the region
-def test_a_breakpoint_outside_user_memory_is_refused(s, addr):
+@pytest.mark.parametrize("addr", ["$d020", "$e000", "0.1f80", "1.0000", "2.4000"])
+def test_a_breakpoint_where_it_cannot_work_is_refused(s, addr):
+    """memory_design.md § The write guard: the I/O through the map, the
+    KERNAL through it, CSE's page, the DOS buffers, banks 2-3."""
     s.type(f"b {addr}")
     s.find(r"^;\?range")
     s.type("b")

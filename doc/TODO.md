@@ -2239,7 +2239,27 @@ to § Records.
 
 ### Severe (block the tag)
 
-- [ ] **The m65 write guard — one rule, every writer** (operator,
+- [x] **The m65 write guard — one rule, every writer** — **done
+  2026-11-29** (the operator's approval, "Approved to implement").
+  **Measured:** m65 29 569 → 29 514 B (−55; estimate −15: the emit
+  gate's 36 B of bank tests became 12, `bp_flat_ok`'s 25 became 5,
+  `dest_ok`'s page step 4 B shorter; `far_write_ok` 20 → 50 B); both
+  C64 PRGs byte-identical (compared); budget 116 blocks unchanged.
+  Suite 1 515 (+14) in 58.6 s, Tier X 41.  **Landed differently from
+  the delta, docs followed:** the mode is two entries, `far_write_ok`
+  and `far_bp_ok` (`sec` over `clc`), not a value in A — no `lda` at
+  the five command sites; `dest_ok` steps by 256-byte pages, not 4 K:
+  the 4 K step never looked inside CSE's page (`f $1e00 $1f00 77`
+  passed the first red run of the matrix — the matrix found it).
+  **Escape Analysis** (the severe bug it closes): (1) captured by the
+  matrix's `page-cpu`, `page-flat`, `dot`, `fill-end`, `transfer`
+  rows, red before; (2) the gate miss: the contract's "No" row for
+  CSE's page had no test — every refusal test named the ROM banks
+  only — amendment A18 (§ CDD amendments pending) generalises it; (3)
+  the step miss: slice 3's F1 wrote the guard from the C64's
+  "workspace" model (banks 2–3 = "CSE"), and no DDD analysis compared
+  it with the contract's m65 table row by row.  The original entry:
+  (operator,
   2026-11-29: "the fewer guardrails the better, only where truly
   supportive; everything is readable; forbid only what will never
   work as expected").  **Step 1 done** (the docs state the rule:

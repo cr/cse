@@ -417,7 +417,7 @@ data.  Which pointers are far is [zp.md](modules/zp.md)'s list.
   `cmd_dot`, `dot_assemble`);
   the debugger's sites (`brk_pc`, the step engine) take CPU addresses
   and keep `FAR_USER`.  **`far_write_ok`** (mem.s, m65; X = the
-  pointer, A ≠ 0 for a breakpoint's write) answers whether a set far
+  pointer; `far_bp_ok` the same for a breakpoint's write) answers whether a set far
   pointer may be written: C=1 in CSE's page `0.1F00–0.1FFF`, the DOS
   buffers `1.0000–1.1FFF` and banks 2–3, for a breakpoint also in
   megabyte `$FF` — every writer (`m`, `.`, `f`, `T`, the assembler,

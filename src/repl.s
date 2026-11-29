@@ -149,7 +149,7 @@ ERR_RANGE = 7                   ; expr.s's rc 7
 ; ── Imports: memory info ───────────────────────────────────
         .import cse_start, cse_end
 .ifdef PLATFORM_M65
-        .import far_user, far_user_w, far_write_ok, lens_kind ; mem.s
+        .import far_user, far_user_w, far_write_ok, far_bp_ok, lens_kind ; mem.s
         .import swap_image, peek_far            ; debugger.s (the swapped cells)
         .import run_bank, seed_bank_state       ; debugger.s (far starts)
         .importzp lens_ptr, um_map, um_d030     ; zp.s (the CPU lens)
@@ -485,8 +485,8 @@ far_flat:
 
 ; ───────────────────────────────────────────────────────────
 ; cur_write_ok — may the command write at rp_addr?  C=0 yes; C=1 the
-; byte the program's CPU would write there (or the flat byte) is in
-; the ROM banks 2-3 (far_write_ok).  Clobbers A, X.
+; byte the program's CPU would write there (or the flat byte) is one
+; the write guard refuses (far_write_ok).  Clobbers A, X.
 ; ───────────────────────────────────────────────────────────
 cur_write_ok:
         lda rp_addr
@@ -562,7 +562,7 @@ lens_peek:
 
 ; lens_poke — zp_poke in CPU space: A to rp_addr + Y where the
 ; program's CPU would write it (the user-ZP image at $00/$01); a byte
-; that would land in banks 2-3 is not written.  Preserves A, Y.
+; the write guard refuses is not written.  Preserves A, Y.
 lens_poke:
         pha
         jsr lens_at_y
@@ -574,7 +574,7 @@ lens_poke:
         jsr far_user_w
         sty rp_tmp
         jsr swap_image          ; a swapped cell: its copy, CSE's data,
-        bcs @w                  ;   past the banks guard
+        bcs @w                  ;   past the write guard
         jsr far_write_ok
         bcs @no
 @w:     pla
@@ -767,35 +767,12 @@ bp_flat_arg:
         sta lens_ptr+2
         lda rp_bank+1
         sta lens_ptr+3
-; bp_flat_ok — is lens_ptr user memory a breakpoint may patch
-; (userland_contract.md § 3 On m65): 0.2000-0.BFFF, 1.2000-1.F6FF,
-; 4.0000-5.FFFF?  C=0 yes, C=1 no.  Clobbers A.
+; bp_flat_ok — may a breakpoint patch lens_ptr?  The write guard's
+; breakpoint form (mem.s far_bp_ok, memory_design.md § The write
+; guard).  C=0 yes, C=1 no.  Clobbers A, X.
 bp_flat_ok:
-        lda lens_ptr+3          ; a megabyte: no
-        bne @no
-        lda lens_ptr+2
-        beq @b0
-        cmp #1
-        beq @b1
-        cmp #4
-        beq @yes
-        cmp #5
-        beq @yes
-@no:    sec
-        rts
-@b0:    lda lens_ptr+1
-        cmp #$20
-        bcc @no
-        cmp #$C0
-        bcs @no
-@yes:   clc
-        rts
-@b1:    lda lens_ptr+1
-        cmp #$20
-        bcc @no
-        cmp #$F7
-        bcs @no
-        bcc @yes
+        ldx #lens_ptr
+        jmp far_bp_ok
 
 ; put_rp_flat — rp_ptr's flat address as `H.AAAA`.  Clobbers A, X, Y.
 put_rp_flat:
@@ -1760,10 +1737,10 @@ addr_arg:
 ;   workstart = WORKSTART (fixed); the upper bound is the workspace's
 ;   (platform_layer.md § Constants): c64 clip_base (dynamic, workend =
 ;   clip_base - 1: below the clipboard and the source text).  Equivalently:  WORKSTART <= addr < the bound.
-;   m65: the address must be at least WORKSTART, then bp_cpu_ok takes
-;   it through the program's bank state to its physical byte, which
-;   must be user memory (0.2000-0.BFFF, 1.2000-1.F6FF, banks 4-5);
-;   it also clobbers X and lens_ptr.
+;   m65: bp_cpu_ok takes the address through the program's bank
+;   state to its physical byte, which the write guard must take a
+;   breakpoint on (mem.s far_bp_ok: not CSE's page, the DOS buffers,
+;   banks 2-3 or the I/O megabyte); it also clobbers X and lens_ptr.
 ;   Used by cmd_brk (managed bp creation) — strict gate, errors
 ;   on out-of-range.
 ;
@@ -1805,14 +1782,14 @@ addr_arg:
 .endproc
 
 .proc bp_range_check
+.ifdef PLATFORM_M65
+        ; m65: the byte the address reaches through the program's bank
+        ; state, by the write guard (debugger.md § b).
+        jmp bp_cpu_ok
+.else
         ; Lower bound: addr >= WORKSTART (page-aligned).
         cpx #>WORKSTART
         bcc @oor
-.ifdef PLATFORM_M65
-        ; m65: the byte the address reaches through the program's bank
-        ; state must be user memory (debugger.md § b).
-        jmp bp_cpu_ok
-.else
         ; Upper bound: addr < clip_base (workend + 1: below the clipboard
         ; and the source text).
         cpx clip_base+1
@@ -1820,10 +1797,8 @@ addr_arg:
         bne @oor                ; hi > clip_base.hi → out
         cmp clip_base           ; hi == clip_base.hi → check lo
         bcc @ok
-.endif
 @oor:   sec
         rts
-.ifndef PLATFORM_M65
 @ok:    clc
         rts
 .endif
@@ -3346,8 +3321,9 @@ hft_pattern:
 ; dest_ok — may f / T write the range's bytes from the record at X?
 ; C=1: no.  c64: not the source text and CSE (clip_base-$CFFF) nor
 ; $E000-$FFFF (the RAM under the KERNAL) — a run wrapping past $FFFF
-; reaches it too.  m65: no byte in banks 2-3 (cur_write_ok), checked
-; at the start and at every 4 K page edge after it.
+; reaches it too.  m65: no byte the write guard refuses (cur_write_ok:
+; CSE's page, the DOS buffers, banks 2-3), checked at the start and at
+; every page edge after it.
 dest_ok:
 .ifdef PLATFORM_C64
         lda hft_rec,x
@@ -3380,15 +3356,12 @@ dest_ok:
         sta rp_next_lo+1
 @lp:    jsr cur_write_ok
         bcs @r
-        lda #0                  ; to the next 4 K page: $1000 - (addr & $0FFF)
-        sec
-        sbc rp_addr
+        lda #0                  ; to the next page: $100 - (addr & $FF) —
+        sec                     ;   CSE's page is one page, the CPU map
+        sbc rp_addr             ;   translates per 4 K: both are page edges
         sta rp_tmp
-        lda rp_addr+1
-        and #$0F
-        sta rp_tmp2
-        lda #$10
-        sbc rp_tmp2
+        lda #0
+        rol                     ; C (no borrow: addr & $FF = 0): $100
         sta rp_tmp2
         lda rp_next_lo
         sec

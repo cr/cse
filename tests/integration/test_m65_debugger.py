@@ -166,17 +166,50 @@ def test_far_user_io_row_reaches_the_register_the_user_sees(emu):
     assert emu.memory.read_flat(far_of(far_bytes(emu, "rp_ptr"))) == 0x0B
 
 
-# ── the workspace bound (T5; platform_layer.md § Constants) ────────
+# ── the write guard (memory_design.md § The write guard) ──────────
 
-WS = [(0x1FFF, False), (0x2000, True), (0xBFFF, True), (0xC000, False)]
+# (flat address, a command may write it, a breakpoint may patch it)
+GUARD = [(0x0000002, True, True), (0x0001600, True, True), (0x0001EFF, True, True),
+         (0x0001F00, False, False), (0x0001FFF, False, False),     # CSE's page
+         (0x0002000, True, True), (0x000C000, True, True), (0x000FF00, True, True),
+         (0x000FFFF, True, True),
+         (0x0010000, False, False), (0x0011FFF, False, False),     # the DOS buffers
+         (0x0012000, True, True), (0x001F700, True, True), (0x001FFFF, True, True),
+         (0x0020000, False, False), (0x0024000, False, False),     # banks 2-3
+         (0x002D000, False, False), (0x0030000, False, False),
+         (0x003D000, False, False), (0x003FFFF, False, False),
+         (0x0040000, True, True), (0x005FFFF, True, True),
+         (0x0120000, True, True),                                  # megabyte 1's bank 2
+         (0x8000000, True, True),                                  # the Attic RAM
+         (0xFF80000, True, False), (0xFFD3020, True, False)]       # colour RAM, I/O
 
 
-@pytest.mark.parametrize("addr,inside", WS, ids=[f"${a:04X}" for a, _ in WS])
+def test_far_write_ok_and_far_bp_ok_are_the_table(emu):
+    """mem.md § far_write_ok: C=1 refuses — a command's write in CSE's
+    page, the DOS buffers and banks 2-3; a breakpoint's also in
+    megabyte $FF.  X, Y kept."""
+    for a, write, patch in GUARD:
+        for entry, ok in (("far_write_ok", write), ("far_bp_ok", patch)):
+            set_far(emu, "rp_ptr", a & 0xFFFF, a >> 16 & 0xFF, a >> 24)
+            emu.jsr(emu.sym(entry), x=bp(emu, "rp_ptr") & 0xFF, y=0x5C, b=CSE_BP)
+            assert emu.carry is (not ok), f"{entry} {a:07x}"
+            assert (emu.cpu.x, emu.cpu.y) == (bp(emu, "rp_ptr") & 0xFF, 0x5C), entry
+
+
+# a CPU address under the premise map (seed_premise_bank_state): may b set it?
+CPU_BP = [(0x0100, True), (0x1600, True), (0x1EFF, True), (0x1F00, False),
+          (0x2000, True), (0xBFFF, True),
+          (0xC000, False),                      # the interface ROM: 2.C000
+          (0xD020, False),                      # the I/O: FFD.3020
+          (0xE000, False)]                      # the KERNAL: 3.E000
+
+
 @pytest.mark.parametrize("gate", ["bp_range_check", "bp_range_check_step"])
-def test_breakpoint_gates_take_the_program_region_only(emu, gate, addr, inside):
+def test_breakpoint_gates_follow_the_write_guard(emu, gate):
     seed_premise_bank_state(emu)            # the gates translate through it (F4)
-    emu.jsr(emu.sym(gate), a=addr & 0xFF, x=addr >> 8, b=CSE_BP)
-    assert emu.carry is (not inside)
+    for addr, ok in CPU_BP:
+        emu.jsr(emu.sym(gate), a=addr & 0xFF, x=addr >> 8, b=CSE_BP)
+        assert emu.carry is (not ok), f"{gate} ${addr:04x}"
 
 
 def test_step_gate_also_takes_brk_stub(emu):
@@ -188,19 +221,24 @@ def test_step_gate_also_takes_brk_stub(emu):
     assert emu.carry is True
 
 
-@pytest.mark.parametrize("addr,inside", WS, ids=[f"${a:04X}" for a, _ in WS])
-def test_emit_gate_writes_the_program_region_only(emu, addr, inside):
+def test_emit_gate_is_the_write_guard(emu):
+    """asm_src.md § _emit_byte: a byte is written where a command may
+    write, else dropped with _oor set; A and X kept."""
     mem = emu.memory
-    mem[emu.cell("asm_pass")] = 1
-    mem[emu.cell("_pc_wrap")] = 0
-    mem[emu.cell("_oor")] = 0
     pc = emu.cell("asm_pc")
-    mem[pc], mem[pc + 1] = addr & 0xFF, addr >> 8
-    before = mem.read_flat(addr)
-    emu.jsr(emu.sym("_emit_byte"), a=before ^ 0xA5, b=CSE_BP)
-    written = mem.read_flat(addr) == before ^ 0xA5
-    assert written is inside
-    assert (mem[emu.cell("_oor")] != 0) is (not inside)
+    for a, write, _ in GUARD:
+        if a >= 0xFF00000:
+            continue                            # I/O: a write with side effects
+        mem[emu.cell("asm_pass")] = 1
+        mem[emu.cell("_pc_wrap")] = 0
+        mem[emu.cell("_oor")] = 0
+        for k, v in enumerate([a & 0xFF, a >> 8 & 0xFF, a >> 16 & 0xFF, a >> 24]):
+            mem[pc + k] = v
+        before = mem.read_flat(a)
+        emu.jsr(emu.sym("_emit_byte"), a=before ^ 0xA5, x=0x3C, b=CSE_BP)
+        assert (mem.read_flat(a) == before ^ 0xA5) is write, f"{a:07x}"
+        assert (mem[emu.cell("_oor")] != 0) is (not write), f"{a:07x}"
+        assert (emu.cpu.a, emu.cpu.x) == (before ^ 0xA5, 0x3C), f"{a:07x}"
 
 
 # ── the line parser in bank 3 (T6) ─────────────────────────────────

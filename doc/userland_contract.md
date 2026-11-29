@@ -368,7 +368,7 @@ megabyte `$FF`, where a `$00` never reads back as a BRK.  The table
 with its reasons, the exemptions and the C64's rule:
 [memory_design.md § The write guard](memory_design.md#the-write-guard-m65);
 the one definition is mem.s's `far_write_ok`
-([mem.md](modules/mem.md#far_write_ok-m65-only)).
+([mem.md](modules/mem.md#far_write_ok--far_bp_ok-m65-only)).
 
 A run started at a flat address
 (`j 4.2000`) **starts as `JSRFAR` starts a subroutine**: the same

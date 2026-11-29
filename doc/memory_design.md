@@ -697,9 +697,10 @@ state before the test (`m e000 00` under the standard map is
 nothing written.
 
 One predicate is the rule's one definition, mem.s's `far_write_ok`
-([mem.md § far_write_ok](modules/mem.md#far_write_ok-m65-only)): the
-REPL's `cur_write_ok` (`m`, `.`, `f`, `T`), `bp_flat_ok` (`b`, the
-step) and the assembler's `_emit_byte` call it, and the test contract
+with its breakpoint entry `far_bp_ok`
+([mem.md § far_write_ok / far_bp_ok](modules/mem.md#far_write_ok--far_bp_ok-m65-only)):
+the REPL's `cur_write_ok` (`m`, `.`, `f`, `T`) and the assembler's
+`_emit_byte` call the first, `bp_flat_ok` (`b`, the step) the second, and the test contract
 tries every writer against every row (test_m65_repl.py, the refusal
 matrix).  The C64 keeps its workspace rule
 ([userland_contract.md § 3](userland_contract.md#3-memory-regions):

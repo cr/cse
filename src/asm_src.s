@@ -39,6 +39,9 @@
         .import         sym_define, sym_clear, sym_stamp    ; symtab.s
 SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp)
         .import         kernal_bank_out, kernal_bank_in     ; mem.s
+.ifdef PLATFORM_M65
+        .import         far_write_ok                        ; mem.s: the emit gate
+.endif
         .importzp       kernal_out                          ; zp.s
         .import         io_puts, io_putc, io_putdec, io_puthex4, io_clear_eol, newline
         .import         io_utoa, dec_buf                    ; cse_io.s (newline: screen.s)
@@ -108,10 +111,10 @@ _dir_errs:      .res 1          ; asm_errors (low) before a directive
 
 ; ── _emit_byte ────────────────────────────────────────────────────────────
 ; Emit byte in A to (asm_pc) on pass 1; advance asm_pc+asm_size always.
-; The single gate for every output byte: only the workspace,
-; WORKSTART <= asm_pc < the workspace's upper bound (c64 clip_base, m65
-; HIMEM: workstart..workend, as bp_range_check),
-; and never after a wrap past $FFFF (_pc_wrap).  Otherwise the byte is
+; The single gate for every output byte — c64: only the workspace,
+; WORKSTART <= asm_pc < clip_base, as bp_range_check; m65: the write
+; guard (mem.s far_write_ok: not CSE's page, the DOS buffers, banks
+; 2-3) — and never after a wrap past $FFFF (_pc_wrap).  Otherwise the byte is
 ; dropped and _oor set — do_pass reports `range` once for the line.
 ; An asm_pc wrap past $FFFF sets _pc_wrap.  Preserves A and X.
 _emit_byte:
@@ -120,27 +123,16 @@ _emit_byte:
         ldy _pc_wrap
         bne @oor
 .ifdef PLATFORM_M65
-        ldy asm_pc+3            ; a megabyte: no
-        bne @oor
-        ldy asm_pc+2            ; the segment's bank (asm_src.md)
-        beq @b0
-        cpy #4
-        beq @ok                 ; banks 4 and 5: whole
-        cpy #5
-        beq @ok
-        cpy #1
-        bne @oor
-        ldy asm_pc+1            ; bank 1: $2000-$F6FF
-        cpy #>WORKSTART
-        bcc @oor
-        cpy #$F7
+        pha                     ; the write guard (mem.s far_write_ok,
+        txa                     ;   memory_design.md § The write guard)
+        pha
+        ldx #asm_pc
+        jsr far_write_ok
+        pla
+        tax
+        pla
         bcc @ok
         bcs @oor
-@b0:    ldy asm_pc+1
-        cpy #>WORKSTART
-        bcc @oor                ; below the workspace
-        cpy #>HIMEM
-        bcc @ok                 ; below the program region's end
 .else
         ldy asm_pc+1
         cpy #>WORKSTART
