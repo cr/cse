@@ -34,6 +34,54 @@ is per-session, the project's working state recap.
 
 ---
 
+## v1.1 release (2026-11-29)
+
+The milestone's close: `main` fast-forwarded to `dev` (280 commits
+since v1.0, 2026-11-24 … 2026-11-29), the tag `v1.1`, the release
+bundle through CI's draft release, published by hand after the
+[pre-flight](build_system.md#release-pre-flight).  Sizes 6510
+20 214 B, 6502 19 939 B, m65 29 601 B (budgets 79 / 78 / 116 blocks);
+suite 1 540 in ~58 s, Tier X 41 on both ROMs.  The operator released
+over [TODO § Pre-release](TODO.md#pre-release)'s open test gaps, two
+latent items and the doc leftovers.
+
+### What worked
+
+- The six-item pre-flight held as written and took minutes: the
+  fresh-worktree first-run build on make 3.81 — the one item that
+  could have bitten — built both platforms to the same bytes.
+- Release day still ran full CDD cycles (HOME / CLR, Code review 3,
+  the pre-release bug batch) without the pre-flight having to be
+  redone beyond the suite each time.
+- The pull request's body as the changelog, amended at every push,
+  meant the release notes existed before the tag — and the rule
+  "omit fixes for bugs that never shipped" was applied against v1.0's
+  source, commit by commit, not from memory.
+
+### What didn't
+
+- The release item named "every item of § Pre-release" as its
+  precondition, and § Pre-release's own rule sends deferred items to
+  § Planned or § Ideas.  Neither held: eight items (test gaps, two
+  latent, doc leftovers) were released over and left in place, because
+  moving them on release day is mechanical work with no gate behind
+  it.  The record says so in the section's intro instead.
+- The hardware walk of the last commits stayed partial: the device
+  ran 12b76ab and 17cccbf today, driven by the operator's typing
+  alone (no screen read-back without a USB adapter).
+
+### Suggested amendments
+
+- **Tier C:** § Pre-release's deferral rule should allow the open
+  items to stay as the next release's queue when the operator releases
+  over them, the release recorded in the section's intro — the shape
+  used here.  Lands at the next Maintenance round.
+
+### Closing summary
+
+v1.1 is tagged with the record in the tag; the next cycle starts from
+§ Pre-release's queue and the hardware walk.
+
 ## Code review 3 — the pre-release changes (2026-11-29)
 
 Operator-invoked ("Activate the code review skill for the changed

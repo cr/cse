@@ -2284,9 +2284,8 @@ Open: A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
 on the device; on a real MEGA65 the walk of § M65 › The first
 release — three hardware rounds of the break tests done 2026-11-28/29,
-§ Bugs › m65, the CIA2 NMI entry), the merge of `dev` into
-`main` (pull request cr/cse#2, open since 2026-11-29) and the v1.1
-tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review found (an instruction
+§ Bugs › m65, the CIA2 NMI entry).  **v1.1 tagged 2026-11-29** (`main` fast-forwarded to `dev`, pull
+request cr/cse#2 merged; § Next, *v1.1 release*).  The bug the v1.1 doc review found (an instruction
 operand's quoted `;`) is fixed (§ Records › Fixed bugs).
 
 The gates still apply to every later phase and landing: each is its
@@ -2321,7 +2320,12 @@ The queue, in order.
   the size trend of 2026-11-28 (the build +5.5 %); part of the v1.1
   milestone gate.
 
-- [ ] **v1.1 release.**  After a VICE / hardware walk of the v1.1 keys
+- [x] **v1.1 release** — **done 2026-11-29**: `main` fast-forwarded to
+  `dev` (pull request cr/cse#2 merged), the tag `v1.1`, CI's draft
+  release published with the bundle's seven files.  The operator
+  released over § Pre-release's open test gaps, latent items and doc
+  leftovers; they stay there as the next release's queue (the CDD Log,
+  *v1.1 release*).  The original entry: After a VICE / hardware walk of the v1.1 keys
   and commands (§ v1.1 — plan › Status) — on a real MEGA65 it is the
   walk of § M65 › The first release — and the milestone's CDD
   Maintenance and Quality pass (2026-11-29, [CDD Log](cdd_log.md)) and
@@ -2347,6 +2351,11 @@ every review and pass so far, each once.  An item leaves by its own CDD
 cycle, or by the operator's decision to defer it past the tag (then to
 § Planned or § Ideas).  § Bugs keeps the fixed entries until they move
 to § Records.
+
+**v1.1 shipped 2026-11-29** on the operator's decision, over the
+items still open below (§ Test gaps, § Latent, § Docs): they stay
+here as the next release's queue rather than moving to § Planned (the
+CDD Log, *v1.1 release*).
 
 ### Severe (block the tag)
 
