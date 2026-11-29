@@ -5899,17 +5899,27 @@ step_cleanup:
 kernel_stack_budget = 64
 
 .proc post_run_cleanup
-        ; Stack headroom warning.  If user's SP at break is below
-        ; the documented kernel-reentry budget, log ";!stk N" where N
-        ; is the remaining headroom (reg_sp as decimal; LOG_WARN).
+        ; Stack headroom warning.  If the headroom below the user's SP
+        ; at the break — reg_sp; on m65 the bytes above the KERNAL's
+        ; page-1 cells, reg_sp - STACK_FLOOR (userland_contract.md § 3,
+        ; § 4) — is below the kernel-reentry budget, log ";!stk N", N
+        ; the headroom in decimal (LOG_WARN).
         lda reg_sp
+.ifdef PLATFORM_M65
+        sec
+        sbc #STACK_FLOOR
+        bcs :+
+        lda #0                  ; SP among the KERNAL's cells: nothing left
+:
+.endif
         cmp #kernel_stack_budget
         bcs @stk_ok
+        pha                     ; N
         ldy #LOG_WARN
         lda #<str_stk_warn
         ldx #>str_stk_warn
         jsr log_open_puts
-        lda reg_sp
+        pla
         ldx #0
         jsr io_putdec
         jsr log_close

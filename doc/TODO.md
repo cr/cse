@@ -1953,7 +1953,7 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 328 B, 6502 20 060 B, m65 29 940 B;
+PRGs 6510 20 327 B, 6502 20 059 B, m65 29 946 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2258,14 +2258,20 @@ marked.
   m65connect's extraction, the quit marker the reset's dismount, the
   y/n row fixed.
 
-- [ ] **The `;!stk` warning's threshold is c64's on m65.**
+- [x] ~~**The `;!stk` warning's threshold is c64's on m65.**~~
   `post_run_cleanup` compares `reg_sp` with 64 on both platforms, but on
   m65 the kernel's 64 bytes must come from above `$0128`
   (userland_contract.md § 3): a break with SP in `$40–$67` gives no
   warning while the kernel's pushes reach the KERNAL's page-1 cells
   (the map record at `$011C` among them); N is off by `$28`.  From the
   source, 2026-11-28 (S4 of the Maintenance pass); compare with
-  `$28 + 64` on m65, ~+4 B.
+  `$28 + 64` on m65, ~+4 B.  **Fixed 2026-11-29:** on m65 the headroom
+  is `reg_sp − STACK_FLOOR` (`$28`, platform.inc; 0 for an SP among the
+  KERNAL's cells), compared with the same 64 and printed as N
+  (userland_contract.md § 4, repl.md § post_run_cleanup).  Test:
+  test_m65_repl.py `test_stack_headroom_counts_from_the_kernals_cells`
+  (SP `$5F` → `;!stk 55`; SP `$70`, 72 left, silent — the first red
+  before).  Sizes in the status line.
 - [ ] **Write-only on one build** (S3, the Maintenance pass): `kernal_out`
   is read only under `.ifdef PLATFORM_C64` (mem.s) — on m65 its base-page
   byte `$8C` and three stores are dead (`.ifdef` them: one base-page byte

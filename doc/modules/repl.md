@@ -122,8 +122,11 @@ refused) and main.s's `end_debug_body` (the session ended).
 
 ### post_run_cleanup
 Called by `main_loop_top` after user code broke back into the kernel
-(`dbg_reason`, `step_state` or `run_user_pending` non-zero).
-**Out:** `;!stk N` (LOG_WARN) when `reg_sp` < 64
+(`run_user_pending` non-zero: the pass is a command's return from
+userland, main.md § main_loop_top).
+**Out:** `;!stk N` (LOG_WARN) when the headroom is below 64 — `reg_sp`
+on c64, on m65 `reg_sp − STACK_FLOOR` (`$28`, the bytes above the
+KERNAL's page-1 cells; 0 for an SP among them), N that headroom
 (`kernel_stack_budget` — [userland_contract.md § Kernel stack budget](../userland_contract.md#kernel-stack-budget));
 then, if a step was running, `;!range` (LOG_WARN) when the BRK
 handler refused a chained step (`step_state` bit 7: its BRK would

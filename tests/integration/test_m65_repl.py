@@ -1263,3 +1263,17 @@ def test_m_address_is_the_shared_expression(s):
     s.find(r"^07d0:m 11")
     s.type("m 2000 66")
     assert s.peek(0x07D0) == [0x66]
+
+
+@pytest.mark.parametrize("sp,row", [(0x5F, r"^;!stk 55$"), (0x70, None)])
+def test_stack_headroom_counts_from_the_kernals_cells(s, sp, row):
+    """userland_contract.md § 4, the runtime warning on m65: the headroom
+    is the bytes above $0128 (reg_sp - $28), compared with the same 64 —
+    SP $5F warns `;!stk 55`, SP $70 (72 left) does not."""
+    s.poke(0x3000, [0xA2, sp, 0x9A, 0x00, 0x00])            # LDX #sp; TXS; BRK
+    s.type("j $3000")
+    assert s.v("reg_sp") == sp                                # the program's SP (its frame above)
+    hits = [t for t in s.rows() if t.startswith(";!stk")]
+    assert bool(hits) == (row is not None), hits
+    if row:
+        s.find(row)

@@ -392,8 +392,10 @@ BRK).
 ### Break panel
 
 Every return from user code ends in `post_run_cleanup` (repl.s),
-which first warns `;!stk N` when `reg_sp` is below 64 (N = `reg_sp`,
-decimal), ends a step (`step_cleanup`), and prints the panel:
+which first warns `;!stk N` when the headroom below the user's SP is
+below 64 (N = that headroom, decimal: `reg_sp` on c64, `reg_sp − $28`
+on m65 — the bytes above the KERNAL's page-1 cells), ends a step
+(`step_cleanup`), and prints the panel:
 
 ```
 ; brk 1 at $1010
@@ -727,7 +729,8 @@ resumed.
 
 - **Shared stack:** user code shares the CSE stack page and must
   leave 64 bytes of headroom below its SP for the kernel's re-entry;
-  a break with `reg_sp` below 64 warns `;!stk N`.  On m65 a break
+  a break with less warns `;!stk N` (on m65 the headroom counts from
+  `$0128`, above the KERNAL's page-1 cells).  On m65 a break
   with the stack outside page 1 ends the session with `;!stk 0`
   ([main.md § cse_brk_handler](main.md#cse_brk_handler)).  See
   [userland_contract.md § 4](../userland_contract.md#4-stack-contract).

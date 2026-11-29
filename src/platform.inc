@@ -274,6 +274,8 @@ KMAP_REC        = $011C             ; the KERNAL's map record, 0.011C-011F:
 ; ── The interrupt frame, the stack top ───────────────────────────────
 FRAME_DEPTH     = 5                 ; B Z Y X A above the CPU's P PCL PCH
 STACK_TOP       = $F1               ; a fresh start's SP is the premise's $EF
+STACK_FLOOR     = $28               ; the program's stack ends here: 0.0100-0.0127
+                                    ;   are the KERNAL's cells (userland_contract.md § 3)
 
 ; ── Homes ────────────────────────────────────────────────────────────
 BASIC_START     = $2001             ; BASIC 65's program start (the PRG)

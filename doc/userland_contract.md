@@ -568,11 +568,14 @@ the 64 bytes.
 
 **Runtime warning**: on every return from user code,
 `post_run_cleanup` checks `reg_sp`.  When `reg_sp < 64` the REPL
-emits `;!stk N` (N = `reg_sp` in decimal — the bytes left below the
-user's SP) before showing the break result.  On m65 the comparison is
-the same 64, though the kernel's bytes must come from above `$0128`
-(§ 3): a break with SP in `$40–$67` gives no warning while the
-kernel's pushes reach the KERNAL's page-1 cells (TODO § Bugs).
+emits `;!stk N` (N = the headroom in decimal — the bytes left below
+the user's SP: `reg_sp` on c64; on m65 `reg_sp − $28`, the bytes above
+the KERNAL's page-1 cells of § 3, `STACK_FLOOR` in platform.inc, and
+0 for an SP among those cells) before showing the break result.  The
+comparison is the same 64 on both: on m65 a break with SP in
+`$28–$67` warns, where the kernel's pushes would reach the KERNAL's
+cells (fixed 2026-11-29; before, the m65 compared `reg_sp` itself and
+stayed silent down to `$40`).
 
 User code that recurses to within the budget of stack exhaustion and
 then breaks overflows the page: the kernel's pushes wrap below $0100
