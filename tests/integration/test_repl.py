@@ -289,7 +289,7 @@ def test_m_dump_at_the_80_edge(rsyms):
     for i in range(8):
         cpu.memory[rsyms.userland_zp_buf + 0x78 + i] = 0xA8 + i
         cpu.memory[0x80 + i] = 0x50 + i
-    run(cpu, rsyms, "m 0078")
+    run(cpu, rsyms, "m $0078")
     assert cpu.screen_text(5).startswith("0078:m a8 a9 aa ab ac ad ae af;")
     assert cpu.screen_text(6).startswith("0080:m 50 51 52 53 54 55 56 57;")
 
@@ -299,7 +299,7 @@ def test_m_wraps_into_the_users_zero_page(rsyms):
     user's image (never the live CPU port), cur_addr after the bytes."""
     cpu = make_cpu(rsyms)
     live0, live1 = cpu.memory[0x00], cpu.memory.ram[0x01]
-    run(cpu, rsyms, "m fffc 00 00 00 00 2f 30")
+    run(cpu, rsyms, "m $fffc 00 00 00 00 2f 30")
     buf = rsyms.userland_zp_buf
     assert (cpu.memory[buf], cpu.memory[buf + 1]) == (0x2F, 0x30)
     assert cpu.memory.ram[0x01] == live1 and cpu.memory[0x00] == live0
@@ -321,6 +321,16 @@ def test_d_takes_an_address_expression(rsyms):
     cpu = make_cpu(rsyms)
     cpu.memory[0x1002] = 0xEA
     assert "1002:.  ea        nop" in run(cpu, rsyms, "d $1000+2")
+    assert get_cur_addr(cpu, rsyms) == 0x1002 + 0x10
+
+
+def test_m_takes_the_same_address_expression(rsyms):
+    """repl.md § Banks: `m`'s address is an expression through addr_arg,
+    as `j`'s and `d`'s — `m 2000` is decimal (the row at $07d0), `m
+    $1000+2` the row at $1002; two hex digits still begin the edit bytes."""
+    cpu = make_cpu(rsyms)
+    assert "\n07d0:m " in run(cpu, rsyms, "m 2000")
+    assert "\n1002:m " in run(cpu, rsyms, "m $1000+2")
     assert get_cur_addr(cpu, rsyms) == 0x1002 + 0x10
 
 

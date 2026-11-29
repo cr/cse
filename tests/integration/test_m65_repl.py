@@ -228,7 +228,7 @@ def test_m_row_is_16_bytes_in_80_columns(s):
     assert s.peek(0x2000, 16) == data
     assert s.w("cur_addr") == 0x2010
     s.poke(0x2000, range(0x30, 0x40))
-    s.type("m 2000")
+    s.type("m $2000")
     k, row = s.find(r"^2000:m 30")
     assert row == "2000:m " + " ".join(f"{b:02x}" for b in range(0x30, 0x40)) \
         + " ;0123456789:;<=>?"                     # a space before the `;` in 80 columns
@@ -246,7 +246,7 @@ def test_m_row_is_8_bytes_in_40_columns(s):
     assert s.peek(0x2000, 11) == data
     assert s.w("cur_addr") == 0x200B
     s.poke(0x2000, range(0x30, 0x40))
-    s.type("m 2000")
+    s.type("m $2000")
     k, _ = s.find(r"^2000:m 30")
     assert s.row(k) == "2000:m 30 31 32 33 34 35 36 37;01234567"
     assert s.row(k + 1) == "2008:m 38 39 3a 3b 3c 3d 3e 3f;89:;<=>?"
@@ -711,7 +711,7 @@ GUARDED = [(3, 0x2000, 1), (1, 0xFFFE, 2), (2, 0x0000, 2), (3, 0xE000, 2), (0, 0
 
 @pytest.mark.parametrize("cmd", ["3.2000:m 00",                   # a ROM bank
                                  "1.fffe:m 11 22 33 44",          # a flat run into bank 2
-                                 "m dffe 11 22 33 44",            # a CPU run into a ROM page
+                                 "m $dffe 11 22 33 44",            # a CPU run into a ROM page
                                  "f $cff0 $e000 77"],             # f / T's guard: a later page
                          ids=["rom-bank", "flat-run", "cpu-run", "fill"])
 def test_writes_into_the_rom_banks_are_refused(s, cmd):
@@ -794,10 +794,10 @@ def test_a_mapped_program_is_shown_what_it_sees(s):
     """`m` reads and writes through the program's map; `M` follows it."""
     fpoke(s, 4, 0x2000, [0x5A, 0xA5])
     s.type("r ml:e400")                     # $2000-$7FFF -> 4.2000
-    s.type("m 2000")
+    s.type("m $2000")
     _, row = s.find(r"^2000:m ")
     assert row.split()[1:3] == ["5a", "a5"]
-    s.type("m 2000 66")                     # and an edit lands there
+    s.type("m $2000 66")                     # and an edit lands there
     assert fpeek(s, 4, 0x2000) == [0x66]
     assert fpeek(s, 0, 0x2000) != [0x66]
     s.type("M")
@@ -808,12 +808,12 @@ def test_a_row_across_a_page_edge_is_translated_again(s):
     """`m bff8` reads the interface ROM from $C000; a write there reaches
     the RAM beneath."""
     fpoke(s, 0, 0xBFF8, range(0x30, 0x38))
-    s.type("m bff8")
+    s.type("m $bff8")
     _, row = s.find(r"^bff8:m ")
     rom = fpeek(s, 2, 0xC000, 8)
     want = list(range(0x30, 0x38)) + rom
     assert row.split(";")[0].split()[1:17] == [f"{b:02x}" for b in want]
-    s.type("m c000 77")
+    s.type("m $c000 77")
     assert fpeek(s, 0, 0xC000) == [0x77]
     assert fpeek(s, 2, 0xC000, 8) == rom
     assert ";?range" not in s.screen()
@@ -986,14 +986,15 @@ def test_dot_at_a_flat_address_takes_its_own_banks_values(s):
 def test_at_j_and_b_follow_a_flat_label(s):
     """repl.md § Banks F5c: the address arguments are expressions, flat
     when their width is FAR; `m`'s first word is an address unless it
-    is two hex digits (then the edit bytes)."""
+    is two hex digits (then the edit bytes) — `m 2000` is decimal, and a
+    label of four hex letters needs no parentheses any more."""
     assert _assemble(s, "\t.const buf $3000\r\t.const cafe $3000\r"
                         "\t.org 4.2000\rmain:\tlda #$5a\rloop:\trts\r") == 0
     s.type("@ $3000")
     s.type("@ main+3")
     assert prompt(s) == "4.2003:"
-    for arg, row in (("main", r"^4\.2000:m "), ("2000", r"^2000:m "),
-                     ("(cafe)", r"^3000:m ")):
+    for arg, row in (("main", r"^4\.2000:m "), ("2000", r"^07d0:m "),
+                     ("cafe", r"^3000:m "), ("(cafe)", r"^3000:m ")):
         s.type("@ $5000")                  # not where the argument points
         s.type(f"m {arg}")
         s.find(row)
@@ -1251,3 +1252,14 @@ def test_f3_turns_quote_mode_on_and_off(s):
     assert [_cell_at(s, r, c - k) for k in (3, 2, 1)] == [0x61, 0x70, 0x6D]
     s.keys(F3)
     assert s.v("ed_quote") == 0 and _cell_at(s, status, 18) == 0xA0
+
+
+def test_m_address_is_the_shared_expression(s):
+    """repl.md § Banks: `m`'s address is the expression every address
+    argument is — `m 2000` is decimal (the row at $07d0, as `j 2000`),
+    and an edit after it lands there."""
+    s.poke(0x07D0, [0x11])
+    s.type("m 2000")
+    s.find(r"^07d0:m 11")
+    s.type("m 2000 66")
+    assert s.peek(0x07D0) == [0x66]

@@ -688,7 +688,7 @@ SHIFT+CLR/HOME) are main.s's: [main.md § Keyboard](main.md#keyboard).
 | `h` | hunt     | —         | `h $0800 $7fff a9 "hi" 00` | `h START END PATTERN`: an `m` row at every address of START–END where the pattern begins (its tail may run past END), below the command's row.  The pattern: two-digit hex bytes and `"text"` (PETSCII, as `.str`), mixed, as many as the row holds.  See [§ `h`, `f`, `T`](#h-f-t). |
 | `f` | fill     | —         | `f $2000 $2fff 00`          | `f START END PATTERN`: the pattern repeated over START–END, the last copy cut at END. |
 | `T` | transfer | —         | `T $2000 $2fff $3000`        | `T START END DEST` (SHIFT+T): copy START–END to DEST, downwards when DEST is above START in the same space, so an overlap is safe. |
-| `m` | memory   | yes       | `1000:m` dump, `1000:m a9 00 …` edit, `m 2000` dump at $2000 | An optional 4-digit hex address (not an expression) after `m` overrides `cur_addr`; on m65 any other first word that is not an edit byte is an address expression (`m main`, `m $2000`, `m 4.2000`; [§ Banks](#banks-m65)).  Bare = dump `block_size` bytes; with hex pairs = edit up to 8 bytes (16 on m65, `MEM_ROW_MAX`, in either width).  Rejects trailing garbage (§ Single-expression command contract). |
+| `m` | memory   | yes       | `1000:m` dump, `1000:m a9 00 …` edit, `m $2000` dump at $2000, `m main a9 00` edit at main | An optional address after `m` overrides `cur_addr`: the expression every address argument is (`addr_arg`, as `j`'s and `d`'s — `m 2000` is decimal; on m65 flat when it is, `m 4.2000`, [§ Banks](#banks-m65)); a first word of two hex digits begins the edit bytes instead.  Bare = dump `block_size` bytes; with hex pairs = edit up to 8 bytes (16 on m65, `MEM_ROW_MAX`, in either width).  Rejects trailing garbage (§ Single-expression command contract). |
 
 #### `h`, `f`, `T`
 
@@ -1208,14 +1208,16 @@ address** when the expression's width is FAR — a factor above 16 bits,
 a flat literal (`0.2000` is flat) — and then must be a 28-bit address
 (`$0FFFFFFF` at most); a value from −$FFFF to −1 is the CPU address of
 its low word, as a 16-bit consumer takes it; any other value is
-`;?expr range`.  `m`'s first word has three shapes: four hex digits
-are a CPU address (`m 2000` is `$2000`, not decimal 2000), two hex
-digits begin the edit bytes, anything else is an expression (`m
-$2000`, `m 4.2000`, `m main`); a label that looks like four hex digits
-is written in parentheses (`m (cafe)`).  `try_addr_or_err` reads such
-an argument: `try_expr` in its address mode evaluates it with
-`expr_eval32`, and `addr_flat` applies the rule into `rp_addr`,
-`rp_flat` and `rp_bank`.  A row's prefix (`4.2000:`) is read by its
+`;?expr range`.  `m`'s first word has two shapes: two hex digits
+begin the edit bytes, anything else is an address expression (`m
+$2000`, `m 4.2000`, `m main`; `m 2000` is decimal 2000, as `j 2000` —
+the operator's rule, 2026-11-29: a number reads the same in every
+argument); a label of two hex letters is written in parentheses (`m
+(ab)`).  One reader serves every address argument — `addr_arg` for
+`m`, `d` and the transfers, `try_addr_or_err` (the same with the
+end-of-line check) for `@`, `b`, `j` and `t`/`o`: `try_expr` in its
+address mode evaluates with `expr_eval32`, and `addr_flat` applies the
+rule into `rp_addr`, `rp_flat` and `rp_bank`.  A row's prefix (`4.2000:`) is read by its
 shape, by `parse_flat_ptr1`.  The commands that take a 16-bit value
 only (`B`, `+`, `-`, `t N`, and `l`'s and `s`'s address arguments)
 answer `;?expr range` above `$FFFF`; `d` takes no address.

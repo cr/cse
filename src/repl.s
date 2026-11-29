@@ -3061,43 +3061,17 @@ brk_at_cur:
 .proc cmd_mem
         jsr load_curaddr
 
-.ifdef PLATFORM_M65
-        ; The first word (repl.md § Banks): four hex digits a CPU
-        ; address, two the edit bytes, anything else an expression
-        jsr is_hex4_at_ptr1
-        bcs @m_two
-        ldy #4
-        jsr is_eow_at_ptr1_y
-        beq @addr_ok
-@m_two: jsr pair_at_ptr1
+        ; The first word (repl.md § Banks): two hex digits begin the
+        ; edit bytes; anything else is an address expression — the one
+        ; reader every address argument has (addr_arg): `m 2000` is
+        ; decimal, as `j 2000`; `m $2000`, `m main`, m65 `m 4.2000`
+        jsr pair_at_ptr1
         jcc @no_addr            ; the edit bytes at the current address
-@m_expr:
-        lda #$80
-        sta ta_flat             ; an address: rp_addr / rp_flat / rp_bank
-        jsr try_expr
-        bcs :+
+        jsr addr_arg
+        bcs :+                  ; the address in rp_addr (m65: its space)
         jeq @no_addr            ; empty: the current address
         rts                     ; an error, printed
 :       jsr skip_sp_ptr1
-        jmp @no_addr
-.else
-        ; Check for 4-digit hex address override
-        jsr is_hex4_at_ptr1
-        bcs @no_addr
-        ; check q[4] is end-of-word (space/NUL/;)
-        ldy #4
-        jsr is_eow_at_ptr1_y
-        jne @no_addr
-.endif
-@addr_ok:
-        jsr parse_hex4_ptr1
-        sta rp_addr
-        stx rp_addr+1
-.ifdef PLATFORM_M65
-        lda #0
-        sta rp_flat             ; a CPU address
-.endif
-        jsr skip_sp_ptr1
 
 @no_addr:
         ; A hex pair: the edit bytes

@@ -62,7 +62,7 @@ SCRIPT = [b"@ 4.2000\r", b"M 11 22 33\r", b". LDA #$01\r", b". BNE $2000\r",
           b"@ 4.2000\r", b"D\r",
           b"@ 3.2000\r", b"M 00\r",                         # refused: ;?range
           b"@ $2000\r",
-          b"R ML:E400\r", b"M 2010\r", b"M 2010 66\r", b"M BFF8\r",
+          b"R ML:E400\r", b"M $2010\r", b"M $2010 66\r", b"M $BFF8\r",
           b"\xcd\r",                                        # M: the map
           b"R ML:E000\r",
           b"B 4.2025\r", b"B $2025\r", b"B\r", b"J 4.2020\r", b"C\r",

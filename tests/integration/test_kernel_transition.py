@@ -1438,7 +1438,7 @@ def test_no_self_modifying_code(session, cse_prg):
     before = image()
     d = e.attach_drive(8)
     s.type("? ($1234+5)*3")
-    s.type("m 3000")
+    s.type("m $3000")
     s.type(". lda #$01")
     put_source(s, PROG)
     s.type("a", max_steps=8_000_000)

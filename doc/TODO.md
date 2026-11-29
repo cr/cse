@@ -1925,7 +1925,7 @@ the D81 ends in BASIC 65 (de25bb6), the 6502 view lists `$EA` as
 display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
-review (§ Phase V).  PRGs 6510 20 381 B, 6502 20 113 B, m65 29 912 B;
+review (§ Phase V).  PRGs 6510 20 378 B, 6502 20 110 B, m65 29 912 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2012,9 +2012,30 @@ marked.
   6502 20 099 → 20 113, m65 29 898 → 29 912; no block crossed).
   Tests: test_repl.py `test_d_takes_an_address_expression` (`d
   $1000+2`); test_m65_repl.py `test_a_walk_carries_into_the_next_bank`
-  gains `d 4.ffff` — both red before.  Note for a later cycle: `m
-  2000` reads four hex digits as hex, `d 2000` (as `j 2000`) as
-  decimal — `m`'s own first-word rule, documented in its row.
+  gains `d 4.ffff` — both red before.  The note this left — `m 2000`
+  read four hex digits as hex, `d 2000` as decimal — is the next
+  entry's cycle.
+
+- [x] ~~**Behavioural, both platforms — `m 2000` was `$2000` while
+  every other argument reads 2000 as decimal**~~ (the operator's rule,
+  2026-11-29: a number reads the same in every argument, and every
+  command with an address positional shares one parser).  **Fixed
+  2026-11-29:** `cmd_mem`'s first word is two hex digits (the edit
+  bytes) or else `addr_arg`'s expression, on both platforms — the
+  four-hex-digit branch and the C64's "not an expression" rule went,
+  and so did `m (cafe)`'s need for parentheses; `m 2000` is decimal,
+  `m $2000`, `m main`, m65 `m 4.2000` as before, `m main a9 00` edits
+  there.  The readers now: `addr_arg` (`m`, `d`, `h`, `f`, `T`) and
+  `try_addr_or_err` (`@`, `b`, `j`; the same plus the end-of-line
+  check); `is_hex4_at_ptr1` / `parse_hex4_ptr1` serve the row prefix
+  `AAAA:` alone, which reads by its shape as the rows print it.  −3 B
+  on the C64 builds (6510 20 381 → 20 378, 6502 20 113 → 20 110), m65
+  29 912 unchanged.  Tests: test_repl.py
+  `test_m_takes_the_same_address_expression` (`m 2000` → `07d0:m`, `m
+  $1000+2`), test_m65_repl.py `test_m_address_is_the_shared_expression`
+  (`m 2000`, `m 2000 66`) — both red before; the flat-label test and
+  thirteen `m HHHH` typings rewritten as `m $HHHH`.  README's `m` row,
+  repl.md's row and § Banks.
 
 - [x] ~~**Behavioural, both platforms — every redraw re-reports the last
   break**~~ (operator, a MEGA65, 2026-11-29: with a session stopped at an

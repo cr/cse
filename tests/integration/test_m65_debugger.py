@@ -1233,7 +1233,7 @@ def test_a_mapped_alias_of_a_swapped_cell_reaches_the_copy(session):
                   0x00, 0x42, 0x60])
     s.type(f"j ${USER:04x}")
     assert s.v("dbg_reason") == DBG_BRK
-    s.type("m 2314")
+    s.type("m $2314")
     k, row = s.find(r"^2314:m ")
     assert row.startswith("2314:m 00 32 "), row            # the program's IIRQ, its copy
     iirq = s.peek(0x0314, 2)
@@ -1261,7 +1261,7 @@ def test_an_edit_of_a_swapped_cell_is_what_the_program_gets_back(session):
                   0xAD, 0x15, 0x03, 0x8D, 0x02, 0x17, 0x60])
     s.type(f"j ${USER:04x}")
     assert s.v("dbg_reason") == DBG_BRK
-    s.type("m d020")
+    s.type("m $d020")
     k, row = s.find(r"^d020:m ")
     assert row.startswith("d020:m 05 "), row
     border, iirq = s.e.memory[0xD020], s.peek(0x0314, 2)
