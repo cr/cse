@@ -962,6 +962,22 @@ commit, the feature commit); estimates are the m65 PRG's:
   `test_headers_end_in_a_colon_and_descriptions_are_marked`.  Seen in
   xmega65, 80 × 25 and 80 × 50 on CONCRETE (build/help_shots).
 
+- [x] **H18 — every theme in the boot stub, one subroutine each
+  (operator, 2026-11-29):** "put all the themes into autoboot.c65,
+  each a subroutine, so changing the theme is as easy as changing the
+  gosub."  `dev/m65_autoboot.py` now takes the Makefile's `_THEME_MAP`
+  (`make` passes it) and writes, after the quit check, the marker POKE,
+  `40 gosub N: rem <theme>` and `run "cse"`, one subroutine per named
+  theme from line 1000 (`rem name (code)`, the twelve POKEs six a
+  line, RETURN); a build whose code names no theme gets a `custom`
+  subroutine first.  The stub grows from 17 lines (636 B tokenised) to
+  64 (3 664 B): a D81 load at boot.  **H18 done 2026-11-29.**  No
+  PRG cost.  build_system.md § The m65 builds, README § Your own
+  default on the MEGA65.  Test: test_m65_theme.py
+  `test_the_stub_is_a_subroutine_a_theme_and_gosubs_the_builds` (every
+  theme's POKEs against the palette rules, the GOSUB on the build's,
+  the custom case); Tier X test_m65_d81.py boots the new stub.
+
 Total ≈ 450–600 B on the m65 PRG (28 390 → about 28 900 B; CSE's window
 has ~5.2 K free), BSS +~10 B, no PRG cost for the 8 000 B of buffers.
 Cycles: `io_putc` +~10 a character; a full editor redraw +~1.3 ms of

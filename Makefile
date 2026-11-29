@@ -374,7 +374,7 @@ DIST_D81 = $(ROOT)build/cse-m65.d81
 .PHONY: _d81
 _d81:
 	@rm -f $(DIST_D81)
-	python3 $(ROOT)dev/m65_autoboot.py $(_THEME_CODE) $(_REL)/m65/autoboot.bas
+	python3 $(ROOT)dev/m65_autoboot.py $(_THEME_CODE) $(_REL)/m65/autoboot.bas $(_THEME_MAP)
 	$(PETCAT) -w65 -o $(_REL)/m65/autoboot.prg -- $(_REL)/m65/autoboot.bas
 	$(C1541) -format "cse $(VERSION),01" d81 $(DIST_D81) \
 	  -write $(_REL)/m65/autoboot.prg autoboot.c65 \

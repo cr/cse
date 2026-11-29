@@ -278,25 +278,31 @@ picks the highlighting for the new colours itself.
 
 **Your own default on the MEGA65.**  The disk boots `autoboot.c65`, a
 small BASIC 65 program that hands CSE its twelve colours and then
-runs it — unless you just quit CSE (line 5).  Each colour is one
-POKE, with a REM naming it:
+runs it — unless you just quit CSE (line 5).  Every named theme is a
+subroutine in it, and line 40's GOSUB picks the one CSE starts with:
 
     5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end: rem q in cse ends here
     ...
-    20 poke $1ef0,$c5: rem marker: the values below are cse's
-    30 poke $1ef1,$0f: rem border
-    40 poke $1ef2,$0b: rem background
-    50 poke $1ef3,$0f: rem foreground
+    30 poke $1ef0,$c5: rem marker: the values below are cse's
+    40 gosub 1100: rem concrete
     ...
-    140 poke $1efc,$0c: rem info
-    170 run "cse"
+    70 run "cse"
+    ...
+    1000 rem cloudy (fc1)
+    1010 poke $1ef1,$0f:poke $1ef2,$0c:poke $1ef3,$01: ...
+    1020 poke $1ef7,$14: ... :poke $1efc,$0f:return
+    1100 rem concrete (fbf)
+    ...
 
-To make your colours the default, find them with `C` in CSE, quit
-(`Q`), then `DLOAD "AUTOBOOT.C65"`, `LIST`, change the POKEs' values
-to the bytes `C` showed, and `DSAVE "@AUTOBOOT.C65"`.  Keep line 20,
-the marker: without it CSE starts in its built-in colours, as it does
-when you `RUN "CSE"` by hand.  The program leaves the MEGA65's palette
-as it is; a `PALETTE` statement before line 170 changes what a colour
+To make another theme the default, quit (`Q`), then `DLOAD
+"AUTOBOOT.C65"`, `LIST`, change line 40's GOSUB to that theme's line
+number, and `DSAVE "@AUTOBOOT.C65"`.  For colours of your own, find
+them with `C` in CSE and edit a subroutine's POKEs to the bytes `C`
+showed (border, background, foreground, then the nine highlight
+colours, in `C`'s order).  Keep line 30, the marker: without it CSE
+starts in its built-in colours, as it does when you `RUN "CSE"` by
+hand.  The program leaves the MEGA65's palette
+as it is; a `PALETTE` statement before line 70 changes what a colour
 number looks like (`PALETTE COLOR 11,3,3,3` — colour, then red,
 green and blue, 0–15 each — makes 11 a darker grey).
 

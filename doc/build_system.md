@@ -70,7 +70,7 @@
 | [`dev/instruction_set.py`](../dev/instruction_set.py) | implementation — authoritative opcode database; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/hashes.py`](../dev/hashes.py) | implementation — hash function definitions; back-link-exempt (shared verbatim with bbbc64) |
 | [`dev/size_report.py`](../dev/size_report.py) | implementation — binary size analysis |
-| [`dev/m65_autoboot.py`](../dev/m65_autoboot.py) | implementation — the m65 D81's boot stub: `autoboot.bas` (BASIC 65 text) for a theme code, the twelve colours by the palette's rules ([§ The m65 builds](#the-m65-builds), *Distribution*) |
+| [`dev/m65_autoboot.py`](../dev/m65_autoboot.py) | implementation — the m65 D81's boot stub: `autoboot.bas` (BASIC 65 text) for a theme code and the named themes, one subroutine each, the twelve colours by the palette's rules ([§ The m65 builds](#the-m65-builds), *Distribution*) |
 | [`dev/size_trend.py`](../dev/size_trend.py) | implementation — every release build, module by module, against the last CDD Code Review's baseline; its triggers ([§ Size gate](#size-gate), *Size trend*) |
 | [`dev/size_baseline.json`](../dev/size_baseline.json) | generated — the baseline, by `make size-baseline` at a Code Review round's close; back-link-exempt (JSON) |
 | [`tests/unit/test_size_trend.py`](../tests/unit/test_size_trend.py) | test contract — the size trend's thresholds |
@@ -595,28 +595,41 @@ uncompressed.
   stub first, so `LOAD "*"` (and xmega65's `-autoload`) take it too.  The stub
   is BASIC 65: `dev/m65_autoboot.py` writes
   `build/release/m65/autoboot.bas` for the build's `THEME` and
-  `petcat -w65` tokenises it.  Its lines: the quit check, then one
-  POKE a colour with a REM naming it:
+  `petcat -w65` tokenises it, from the build's theme code and the
+  Makefile's `_THEME_MAP` (every named theme).  Its lines: the quit
+  check, the marker POKE, a GOSUB to the build's theme, `RUN "cse"`;
+  then, from line 1000, one subroutine per named theme — `rem name
+  (code)`, its twelve POKEs six a line, RETURN:
 
       5 if peek($1efd)=81 and peek($1efe)=174 then poke $1efd,0: end: rem q in cse ends here
-      10 rem cse's colours: edit the pokes, then run (c in cse shows them)
-      20 poke $1ef0,$c5: rem marker: the values below are cse's
-      30 poke $1ef1,$0f: rem border
+      10 rem cse's colours: one subroutine a theme below; the gosub picks
+      20 rem the default (c in cse shows the twelve; edit a theme's pokes)
+      30 poke $1ef0,$c5: rem marker: the values below are cse's
+      40 gosub 1100: rem concrete
+      50 rem the vic palette is the rom's: a palette statement here
+      60 rem changes it (e.g. palette color 11,3,3,3)
+      70 run "cse"
+      900 rem a theme's twelve: border, background, foreground, label,
+      910 rem mnemonic, number, string, comment, symbol, error, warning, info
+      1000 rem cloudy (fc1)
+      1010 poke $1ef1,$0f:poke $1ef2,$0c:poke $1ef3,$01:poke $1ef4,$0e:poke $1ef5,$18:poke $1ef6,$12
+      1020 poke $1ef7,$14:poke $1ef8,$0f:poke $1ef9,$0e:poke $1efa,$0a:poke $1efb,$12:poke $1efc,$0f:return
+      1100 rem concrete (fbf)
       …
-      140 poke $1efc,$0c: rem info
-      150 rem the vic palette is the rom's: a palette statement here
-      160 rem changes it (e.g. palette color 11,3,3,3)
-      170 run "cse"
 
   Line 5 ends at READY after a `Q`: CSE leaves the quit marker at
   `0.1EFD–0.1EFE` across its reset, which boots the disk again
   ([main.md § Exit path](modules/main.md#exit-path)).
-  The values are the palette rules' results for the theme
+  The values are the palette rules' results for each theme
   ([screen.md § The highlighting palette](modules/screen.md#the-highlighting-palette-m65)),
-  so the stub starts CSE as the built-in defaults would; the user
-  edits the POKEs (`DLOAD "AUTOBOOT.C65"`, `LIST`, change, `DSAVE`) to
-  make another theme the default ([screen.md § Theme
-  System](modules/screen.md#theme-system)).
+  so the stub starts CSE as the built-in defaults would; another
+  default is a change of line 40's GOSUB to another theme's line
+  (`DLOAD "AUTOBOOT.C65"`, `LIST`, change, `DSAVE`), one's own colours
+  an edit of a subroutine's POKEs ([screen.md § Theme
+  System](modules/screen.md#theme-system)).  A build whose code names
+  no theme (`make THEME=123`) gets a `custom` subroutine at line 1000,
+  the named ones after it.  Test: test_m65_theme.py
+  `test_the_stub_is_a_subroutine_a_theme_and_gosubs_the_builds`.
 - No cartridge: that is a later release's
   ([TODO § The m65 cartridge](TODO.md#the-m65-cartridge-later-release)).
 
