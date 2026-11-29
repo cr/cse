@@ -458,7 +458,7 @@ The c64's two severe border defects are fixed and swept; the m65's
 vectors, trap miss and two small gaps are closed, and the third
 (U6(b), `SPH` under `E` = 1) was refuted by a recording, now a golden
 case; the docs carry no pre-Phase-S residue the review listed.  Open
-from the review: the CBDOS NMI probe (TODO § Bugs › Test gaps).
+from the review: the CBDOS NMI probe (TODO § Pre-release › Test gaps).
 
 ---
 
