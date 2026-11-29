@@ -50,8 +50,8 @@ again; the key that closed the window is consumed (an ESC does not arm
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
 | `help_top` | 1 | no | the first text line shown |
-| `help_max` | 1 | no | the largest `help_top`: the lines that do not fit, or 0 |
-| `help_left` | 1 | no | the window's first column (0, or 20 in 80 columns) |
+| `help_max` | 1 | no | the largest `help_top`: the lines that do not fit, or 0 (below 128: `help_top` steps down by `bpl`, an `.assert`) |
+| `help_last` | 1 | no | the window's last column (39, or 59 in 80 columns) |
 | `help_row` | 40 | no | one window row, built and then written to the screen |
 | `help_col` | 40 | no | its colours, written with it; the foreground between rows (`col_clear`) |
 | `help_len` | 1 | no | `help_draw`: the line's length, 0 for a blank row |

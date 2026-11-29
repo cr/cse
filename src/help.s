@@ -45,7 +45,7 @@ CL_SYMBOL  = 6
 .segment "BSS"
 help_top:       .res 1          ; the first text line shown
 help_max:       .res 1          ; the last value help_top may take
-help_left:      .res 1          ; the window's first column
+help_last:      .res 1          ; the window's last column
 help_row:       .res WIDE       ; one window row, built before it is written
 help_col:       .res WIDE       ;   its colours (put_row leaves the foreground)
 help_len:       .res 1          ; help_draw: the line's length (0: a blank row)
@@ -53,6 +53,8 @@ help_split:     .res 1          ;   the index its description begins at, 38 none
 help_new:       .res 1          ;   $FF a section header (the marker on its first
                                 ;   code); colour_row: bit 7 the next token
                                 ;   begins an entry, bit 6 a header's
+
+.assert HELP_LINES + 2 < 128, lderror, "help.s: help_top must stay below 128"
 
 .segment "KCODE"                ; cold code (in the open on m65)
 
@@ -63,20 +65,16 @@ help_popup:
         jsr screen_stash        ; the screen (and its colour) to DIR_BUF
         jsr col_clear           ; help_col the foreground
         lda scr_width
-        sec
-        sbc #WIDE
-        lsr
-        sta help_left           ; 0, or 20 in 80 columns
-        lda scr_height
-        sec
-        sbc #2
-        sta help_max            ; the text lines shown ...
-        lda #<HELP_LINES
-        sec
-        sbc help_max            ; ... and the lines that do not fit
+        lsr                     ; (C = 0: the width is even)
+        adc #WIDE / 2 - 1
+        sta help_last           ; 19 + width / 2: 39, or 59 in 80 columns
+        lda #<(HELP_LINES + 2)  ; the lines that do not fit in the height - 2
+        sec                     ;   shown
+        sbc scr_height
         bcs :+
         lda #0                  ; all fit: no scrolling
 :       sta help_max
+help_home:                      ; the first line (HOME re-enters here)
         lda #0
         sta help_top
 help_redraw:
@@ -97,13 +95,10 @@ help_wait:                      ; waiting for a key (the tests stop here)
         lda help_top
         beq @blip               ; the first line shown already
         dec help_top
-        jmp help_redraw
+        bpl help_redraw         ; always (help_top < 128, the .assert)
 @home:  cmp #KEY_HOME
-        bne @close
-        lda #0
-        sta help_top
-        beq help_redraw         ; always
-@close: cmp #KEY_HELP
+        beq help_home
+        cmp #KEY_HELP
         beq @shut
         cmp #KEY_ESC
         beq @shut
@@ -112,12 +107,10 @@ help_wait:                      ; waiting for a key (the tests stop here)
 @shut:  pha
         jsr screen_unstash      ; the screen back
         pla
-        cmp #KEY_STOP
-        beq @stop
+        cmp #KEY_STOP           ; C = 1: RUN/STOP
+        beq :+
         clc
-        rts
-@stop:  sec
-        rts
+:       rts
 @blip:  jsr io_blip
         jmp help_wait
 
@@ -195,18 +188,15 @@ help_draw:
         dex
         ; fall through
 
-; ── put_row — help_row and its colours help_col to screen row X at
-; help_left (the window's cells alone: the screen beside it keeps its
+; ── put_row — help_row and its colours help_col to screen row X, its
+; last cell at help_last (the window's cells alone: the screen beside it keeps its
 ; colours, help.md § The window); help_col the foreground again.
 ; Clobbers A, Y, _io_scr, _io_col; X kept.
 put_row:
         jsr _io_row_x           ; _io_scr, _io_col at row X (X, Y kept)
         txa
         pha
-        lda help_left
-        clc
-        adc #WIDE - 1
-        tay                     ; Y = the window's last screen column
+        ldy help_last           ; Y = the window's last screen column
         ldx #WIDE - 1
 @w:     lda help_row,x
         FAR_STA _io_scr
