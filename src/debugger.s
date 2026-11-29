@@ -4,7 +4,7 @@
 ;
 ; Owns:
 ;   * Step state machine: `step_state`, `step_remaining` (16-bit), `step_next_*`,
-;     step_save, step_next_pc, arm_step_bp.
+;     step_next_pc, arm_step_bp.
 ;   * `brk_pc`: the PC where the last break occurred (resume address).
 ;   * `save_userland_state` / `restore_userland_state`: the two
 ;     complementary gate primitives for kernel↔userland transitions.
@@ -117,8 +117,8 @@ STEP_OVER = 2
 .segment "BSS"
 
 ; The step-state block, declared contiguously so dbg_init can zero it in
-; one sweep: brk_pc ... _rtu_mode (11 bytes), on m65 also
-; run_bank (12).  STEP_STATE_SIZE is taken from the labels.
+; one sweep: brk_pc ... _rtu_mode (10 bytes), on m65 also
+; run_bank (11).  STEP_STATE_SIZE is taken from the labels.
 brk_pc:        .res 2          ; PC where break occurred / resume address
 
 ; Handler-resident step-chain state.
@@ -128,7 +128,6 @@ step_remaining: .res 2         ; iterations left after current step (16-bit)
 ; step_next_pc output.
 step_next_lo:  .res 2          ; first candidate next-PC (0 = stop)
 step_next_hi:  .res 2          ; second candidate (branch alternative)
-step_save:     .res 1          ; step_next_pc: the opcode
 
 ; run_user's mode: MODE_JUMP (bit 0: the sentinel) or MODE_RESUME.
 _rtu_mode:     .res 1
@@ -506,6 +505,17 @@ brk_stub:
 ; Step-chain helpers (shared between cmd_step seed and handler chain).
 ; ═══════════════════════════════════════════════════════════════════════
 
+; LDP — A := the byte at rp_ptr2 + Y (step_next_pc's operand reads):
+; c64 FAR_LDA's `lda (rp_ptr2),y`, m65 a call of its local @ld (one
+; FAR_LDA body for the routine's sites).
+.macro LDP
+  .ifdef PLATFORM_M65
+        jsr @ld
+  .else
+        FAR_LDA rp_ptr2
+  .endif
+.endmacro
+
 ; ── step_next_pc ────────────────────────────────────────────────────
 ; From the instruction at brk_pc, compute the next-PC(s) for stepping
 ; (debugger.md § Next-PC has the table).  Writes step_next_lo /
@@ -530,15 +540,16 @@ brk_stub:
 ; In:  brk_pc, step_state, reg_sp, reg_x, asm_cpu (but on the 6502
 ;      build saved, set to STEP_CPU for the disassembler, restored).
 ; Out: step_next_lo, step_next_hi.
-; Clobbers: A, X, Y, rp_ptr, rp_ptr2, step_save; but on the 6502 build
-;      also what dasm_insn clobbers.
+; Clobbers: A, X, Y, rp_ptr, rp_ptr2; but on the 6502 build also what
+;      dasm_insn clobbers.
 ;
 .proc step_next_pc
-        lda #0
-        sta step_next_lo
-        sta step_next_lo+1
-        sta step_next_hi
-        sta step_next_hi+1
+        ldx #3                  ; both slots 0 (step_next_hi follows
+        lda #0                  ;   step_next_lo)
+@z:     sta step_next_lo,x
+        dex
+        bpl @z
+        .assert step_next_hi = step_next_lo + 2, error, "step_next_pc: the slots are one block"
 
         lda brk_pc
         sta rp_ptr2
@@ -548,7 +559,7 @@ brk_stub:
 
 .ifdef CPU_6502
         ldy #0
-        FAR_LDA rp_ptr2
+        LDP                     ; the opcode (Z for BRK)
 .else
         ; The CPU that runs the program steps it, whatever `u` lists
         ; (D-P4-3): its length, prefixes included, and its base opcode
@@ -565,60 +576,130 @@ brk_stub:
         pla
         sta asm_cpu
   .ifdef MEGA_SUPPORT
-        lda _dasm_pfx
-        jne @linear             ; prefixed
+        lda #$EA                ; prefixed: linear, as NOP is (Z clear)
+        ldy _dasm_pfx
+        bne :+
   .endif
         lda _dasm_in            ; the opcode (Z for BRK)
-.endif
-        sta step_save           ; opcode
-
-        bne :+
-        rts                     ; BRK $00: both slots 0 (caller stops)
 :
-        cmp #$20
-        jeq @jsr
-.ifdef MEGA_SUPPORT
-        cmp #$22
-        jeq @jsr_ind            ; JSR (ind)
-        cmp #$23
-        jeq @jsr_aix            ; JSR (abs,X)
-        cmp #$63
-        jeq @bsr
-        cmp #$62
-        jeq @rts                ; RTN #n: the return address as RTS's
-        cmp #$83
-        jeq @bra16
 .endif
+        bne @dispatch
+        rts                     ; BRK $00: both slots 0 (caller stops)
 
-        cmp #$60
-        jeq @rts                ; RTS — peek user stack
-        cmp #$40
-        jeq @rti                ; RTI — peek user stack
+; (The targets of the dispatch below sit on both sides of it, within
+; its branches' reach.)
 
-        cmp #$4C
-        jeq @jmp_abs
+; ── @rts / @rti — the return address from the user stack ────────
+; User SP at trap is in reg_sp.  RTS pops PCL, PCH and goes to
+; (PCH:PCL) + 1; RTI pops P, PCL, PCH and goes to (PCH:PCL) itself.
+; We compute that lookahead and arm a step BRK there, so step-INTO
+; can follow returns naturally instead of getting stuck at the rts.
+; The stack page is RAM whatever the banking; the index wraps in it
+; as the CPU's does.
+@rti:   ldx reg_sp
+        inx                     ; SP+1: P
+        lda #0                  ; the address itself
+        beq @peek               ; (always)
+@rts:   ldx reg_sp
+        lda #1                  ; the address + 1
+@peek:  inx                     ; PCL
+        clc
+        adc $0100,x
+        sta step_next_lo
+        inx                     ; PCH
+        lda $0100,x
+        adc #0
+        sta step_next_lo+1
+        rts
 
-        cmp #$6C
-        jeq @jmp_ind
+@jmp_abs:
+        jsr @word
+        sta step_next_lo
+        stx step_next_lo+1
+        rts
 
 .ifdef MEGA_SUPPORT
-        cmp #$7C
-        bne @not_7c
-        ; JMP (abs,x)
-@jmp_aix:
-        ldy #1
-        FAR_LDA rp_ptr2
+@jmp_aix:                       ; JMP (abs,X): the vector at the operand + X
+        jsr @word
         clc
         adc reg_x
-        sta rp_ptr
-        iny
-        FAR_LDA rp_ptr2
-        adc #0
-        sta rp_ptr+1
-        jmp @vec                ; the 45GS02: no page wrap
-@not_7c:
-        cmp #$80                ; BRA: as a taken branch
-        beq @bra
+        bcc @ptr
+        inx                     ; the 45GS02: no page wrap
+        bcs @ptr                ; (always)
+.endif
+@jmp_ind:
+        jsr @word
+@ptr:   sta rp_ptr
+        stx rp_ptr+1
+        ; Read the vector at rp_ptr, a CPU address, as the CPU will:
+        ; peek_user translates each byte (m65) and takes the user's ZP
+        ; image for $00-$7F (c64) or the port's for $0000/$0001 (m65).
+        ; High byte: the NMOS CPU only increments the low byte of the
+        ; vector address, so JMP ($xxFF) reads its high byte from
+        ; $xx00.  The 45GS02 carries into the page.
+        jsr peek_user
+        sta step_next_lo
+        inc rp_ptr
+.ifdef MEGA_SUPPORT
+        bne @ind_hi
+        inc rp_ptr+1            ; the 45GS02: no wrap
+.endif
+@ind_hi:
+        jsr peek_user
+        sta step_next_lo+1
+        rts
+
+.ifndef MEGA_SUPPORT
+@jsr:
+        lda step_state
+        cmp #STEP_OVER
+        beq @jsr_over
+        ; INTO: step into only if target is RAM (<$E000).  KERNAL ROM
+        ; can't be BRK-patched.
+        ldy #2
+        LDP
+        cmp #ROM_BASE_HI
+        bcc @jmp_abs            ; into: the target, as JMP abs
+.endif
+@jsr_over:
+        lda #3                  ; step_next_lo = PC + 3
+        bne @add                ; (always)
+
+.ifdef MEGA_SUPPORT
+; @op — the table's row Y.  Rows 0-3, the JSR family (JSR, JSR (ind),
+; JSR (abs,X), BSR), as JSR: over it under STEP_OVER or into ROM;
+; else into the target — row Y + 4's, the jump of the same operand.
+@op:    cpy #4
+        bcs @go
+        lda step_state
+        cmp #STEP_OVER
+        beq @jsr_over
+        tya
+        ora #4
+        tay
+        jsr @go
+        lda step_next_lo+1
+        cmp #ROM_BASE_HI
+        bcs @jsr_over
+        rts
+@go:    lda @step_hi - 4,y      ; RTS dispatch: the handler - 1
+        pha
+        lda @step_lo - 4,y
+        pha
+        rts
+.endif
+
+@dispatch:
+.ifdef MEGA_SUPPORT
+        ; The control-flow opcodes by table (@step_ops: the JSR family,
+        ; the jumps that take their targets, the returns, BRA); Y = the
+        ; row.
+        ldy #12 - 1             ; the rows (asserted at the table)
+@find:  cmp @step_ops,y
+        beq @op
+        dey
+        bpl @find
+        tay                     ; the opcode, kept
         ; BBR / BBS (opcode $xF): step_next_lo = PC + 3; INTO also
         ; arms step_next_hi = the taken target, PC + 3 + offset at +2.
         and #$0F
@@ -631,25 +712,72 @@ brk_stub:
         lda #3
         bne @rel_x              ; (always)
 @not_bb:
-.endif
-
-        ; Conditional branch: (opc & $1F) == $10
-        lda step_save
+        ; Conditional branch: (opc & $1F) == $10; a 16-bit one $13
+        tya
         and #$1F
-.ifdef MEGA_SUPPORT
-        cmp #$13                ; a 16-bit one: (opc & $1F) == $13
+        cmp #$13
         bne :+
         jsr @pc3                ; step_next_lo = PC + 3
         bne @r                  ; OVER
         ldx #2                  ; INTO: step_next_hi = the target
         bne @rel16_x            ; (always)
 :
+.else
+        cmp #$60
+        beq @rts                ; RTS — peek user stack
+        cmp #$40
+        beq @rti                ; RTI — peek user stack
+        cmp #$4C
+        beq @jmp_abs
+        cmp #$6C
+        beq @jmp_ind
+        cmp #$20
+        beq @jsr
+  .ifdef CPU_6502
+        tax                     ; the opcode, kept to @linear
+  .endif
+        ; Conditional branch: (opc & $1F) == $10
+        and #$1F
 .endif
         cmp #$10
-        bne @linear
+        beq @branch
+
+@linear:
+.ifdef CPU_6502
+        ; Linear insn: next = brk_pc + oplen(opc).
+        ; Packed oplen_tbl: 2 bits/opcode, 4 opcodes/byte.
+        txa
+        and #$03                ; position 0–3
+        tay
+        txa
+        lsr
+        lsr
+        tax
+        lda oplen_tbl,x
+@len_shift:
+        dey
+        bmi @len_done
+        lsr
+        lsr
+        bpl @len_shift          ; (always: N=0 after the lsr)
+@len_done:
+        and #$03
+.else
+        txa                     ; next = brk_pc + the step CPU's length
+.endif
+@add:   ldx #0                  ; step_next_lo = brk_pc + A
+; @add_x — step_next_lo,X := brk_pc + A.  Keeps X and Y.
+@add_x: clc
+        adc brk_pc
+        sta step_next_lo,x
+        lda brk_pc+1
+        adc #0
+        sta step_next_lo+1,x
+        rts
 
         ; Branch: OVER arms the fall-through; INTO the taken target and
         ; the fall-through in step_next_hi.
+@branch:
         lda step_state
         cmp #STEP_OVER
         beq @branch_over
@@ -663,7 +791,7 @@ brk_stub:
 
 ; @rel_x — step_next_lo,X := brk_pc + A + the signed offset at +Y.
 @rel_x: jsr @add_x
-        FAR_LDA rp_ptr2         ; the offset
+        LDP                     ; the offset
         bpl :+
         dec step_next_lo+1,x    ; negative: the high byte − 1
 :       clc
@@ -691,146 +819,47 @@ brk_stub:
         lda #2
         jsr @add_x
         ldy #1
-        FAR_LDA rp_ptr2
+        LDP
         clc
         adc step_next_lo,x
         sta step_next_lo,x
         iny
-        FAR_LDA rp_ptr2
+        LDP
         adc step_next_lo+1,x
         sta step_next_lo+1,x
         rts
+
+; @ld — LDP's m65 body: the byte at rp_ptr2 + Y.
+@ld:    FAR_LDA rp_ptr2
+        rts
 .endif
 
-@linear:
-.ifdef CPU_6502
-        ; Linear insn: next = brk_pc + oplen(opc).
-        ; Packed oplen_tbl: 2 bits/opcode, 4 opcodes/byte.
-        lda step_save
-        and #$03                ; position 0–3
-        tay
-        lda step_save
-        lsr
-        lsr
+; @word — A / X := the operand word at rp_ptr2 + 1 (lo / hi).
+@word:  ldy #2
+        LDP
         tax
-        lda oplen_tbl,x
-        cpy #0
-        beq @len_done
-@len_shift:
-        lsr
-        lsr
         dey
-        bne @len_shift
-@len_done:
-        and #$03
-.else
-        txa                     ; next = brk_pc + the step CPU's length
-.endif
-@add:   ldx #0                  ; step_next_lo = brk_pc + A
-; @add_x — step_next_lo,X := brk_pc + A.  Keeps X and Y.
-@add_x: clc
-        adc brk_pc
-        sta step_next_lo,x
-        lda brk_pc+1
-        adc #0
-        sta step_next_lo+1,x
+        LDP
         rts
 
-@jsr:
-        lda step_state
-        cmp #STEP_OVER
-        beq @jsr_over
-        ; INTO: step into only if target is RAM (<$E000).  KERNAL ROM
-        ; can't be BRK-patched.
-        ldy #2
-        FAR_LDA rp_ptr2
-        cmp #ROM_BASE_HI
-        bcc @jmp_abs            ; into: the target, as JMP abs
-@jsr_over:
-        lda #3                  ; step_next_lo = PC + 3
-        bne @add                ; (always)
 .ifdef MEGA_SUPPORT
-        ; BSR, JSR (ind), JSR (abs,X): as JSR — over it under STEP_OVER
-        ; or into ROM; else into the target (PC + 2 + offset16, the
-        ; vector).
-@bsr:   lda step_state
-        cmp #STEP_OVER
-        beq @jsr_over
-        jsr @bra16
-        jmp @rom
-@jsr_ind:
-        lda step_state
-        cmp #STEP_OVER
-        beq @jsr_over
-        jsr @jmp_ind
-        jmp @rom
-@jsr_aix:
-        lda step_state
-        cmp #STEP_OVER
-        beq @jsr_over
-        jsr @jmp_aix
-@rom:   lda step_next_lo+1
-        cmp #ROM_BASE_HI
-        bcs @jsr_over
-        rts
+.segment "RODATA"
+; The control-flow rows: the JSR family (0-3) in the order of the jumps
+; that take their targets (4-7), then the returns and BRA.  (Cheap
+; labels: the handlers' are this scope's.)
+@step_ops:
+        .byte $20, $22, $23, $63        ; JSR, JSR (ind), JSR (abs,X), BSR
+        .byte $4C, $6C, $7C, $83        ; JMP, JMP (ind), JMP (abs,X), BRA16
+        .byte $60, $62, $40, $80        ; RTS, RTN #n (as RTS), RTI, BRA
+        .assert * - @step_ops = 12, error, "step_next_pc: @find counts 12 rows"
+@step_lo:
+        .byte <(@jmp_abs-1), <(@jmp_ind-1), <(@jmp_aix-1), <(@bra16-1)
+        .byte <(@rts-1), <(@rts-1), <(@rti-1), <(@bra-1)
+@step_hi:
+        .byte >(@jmp_abs-1), >(@jmp_ind-1), >(@jmp_aix-1), >(@bra16-1)
+        .byte >(@rts-1), >(@rts-1), >(@rti-1), >(@bra-1)
+.segment "CODE"
 .endif
-
-@jmp_abs:
-        ldy #1
-        FAR_LDA rp_ptr2
-        sta step_next_lo
-        iny
-        FAR_LDA rp_ptr2
-        sta step_next_lo+1
-        rts
-
-@jmp_ind:
-        ldy #1
-        FAR_LDA rp_ptr2
-        sta rp_ptr
-        iny
-        FAR_LDA rp_ptr2
-        sta rp_ptr+1
-@vec:   ; Read the vector at rp_ptr, a CPU address, as the CPU will:
-        ; peek_user translates each byte (m65) and takes the user's ZP
-        ; image for $00-$7F (c64) or the port's for $0000/$0001 (m65).  High byte: the NMOS CPU
-        ; only increments the low byte of the vector address, so
-        ; JMP ($xxFF) reads its high byte from $xx00.  The 45GS02
-        ; carries into the page.
-        jsr peek_user
-        sta step_next_lo
-        inc rp_ptr
-.ifdef MEGA_SUPPORT
-        bne @ind_hi
-        inc rp_ptr+1            ; the 45GS02: no wrap
-.endif
-@ind_hi:
-        jsr peek_user
-        sta step_next_lo+1
-        rts
-
-; ── @rts / @rti — the return address from the user stack ────────
-; User SP at trap is in reg_sp.  RTS pops PCL, PCH and goes to
-; (PCH:PCL) + 1; RTI pops P, PCL, PCH and goes to (PCH:PCL) itself.
-; We compute that lookahead and arm a step BRK there, so step-INTO
-; can follow returns naturally instead of getting stuck at the rts.
-; The stack page is RAM whatever the banking; the index wraps in it
-; as the CPU's does.
-@rti:   ldx reg_sp
-        inx                     ; SP+1: P
-        lda #0                  ; the address itself
-        beq @peek               ; (always)
-@rts:   ldx reg_sp
-        lda #1                  ; the address + 1
-@peek:  inx                     ; PCL
-        clc
-        adc $0100,x
-        sta step_next_lo
-        inx                     ; PCH
-        lda $0100,x
-        adc #0
-        sta step_next_lo+1
-        rts
 .endproc
 
 ; ── peek_user ───────────────────────────────────────────────────────
@@ -935,32 +964,31 @@ arm_step_bp:
         jsr dbg_step_clear
 .ifdef PLATFORM_M65
         ; m65: each slot the next PC's physical byte under the program's
-        ; bank state (breakpoints.md).
-        lda step_next_lo
-        ora step_next_lo+1
-        beq @m_hi
-        lda step_next_lo
-        ldx step_next_lo+1
+        ; bank state (breakpoints.md): step_next_lo into slot 0, then
+        ; step_next_hi into slot 1.
+        ldx #0
         ldy #0
-        jsr step_bp_arm
-@m_hi:  lda step_next_hi
-        ora step_next_hi+1
-        beq @m_r
-        lda step_next_hi
-        ldx step_next_hi+1
+        jsr @arm
+        ldx #2
         ldy #SLOT_SIZE          ; the second step slot
+@arm:   lda step_next_lo,x      ; X: its next PC, Y: its slot
+        ora step_next_lo+1,x
+        beq @r                  ; 0: the slot stays un-armed
+        lda step_next_lo+1,x
+        pha
+        lda step_next_lo,x
+        M45_PLX
         jmp step_bp_arm
-@m_r:   rts
+@r:     rts
 .else
         ldx #2                  ; step_next_hi, then step_next_lo
 @arm:   txa
         asl
         tay                     ; Y = its step slot: X × 2 (SLOT_SIZE 4)
-        lda step_next_lo,x
+        lda step_next_lo,x      ; the address (0 stays 0: the slots are
+        sta step_bp,y           ;   clear)
         ora step_next_lo+1,x
         beq @next               ; 0: the slot stays un-armed
-        lda step_next_lo,x
-        sta step_bp,y
         lda step_next_lo+1,x
         sta step_bp+1,y
         lda #1

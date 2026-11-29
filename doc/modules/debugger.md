@@ -38,8 +38,7 @@ matrix, and the stepping machinery as a whole.
 ### dbg_init
 **In:** none
 **Out:** the step-state block (`brk_pc`, `step_state`,
-`step_remaining`, `step_next_lo`, `step_next_hi`, `step_save`,
-`_rtu_mode`; on m65 also `run_bank`) zeroed;
+`step_remaining`, `step_next_lo`, `step_next_hi`, `_rtu_mode`; on m65 also `run_bank`) zeroed;
 `reg_a`, `reg_x`, `reg_y` = 0, `reg_p` = 0 (m65 `$20`: `E` set);
 `dbg_reason = DBG_NONE`; `reg_sp = STACK_TOP`; the CPU-port bytes of
 the ZP exchange buffer seeded: `userland_zp_buf` `[$00] = $2F`,
@@ -55,7 +54,7 @@ The seed keeps the first exchange from writing `$00` into the DDR
 ([mem.md § CPU-port aware ZP exchange](mem.md#cpu-port-aware-zp-exchange)).
 
 The block is swept as `STEP_STATE_SIZE` bytes from `brk_pc`, the size
-taken from its labels (`_step_state_end − brk_pc`): 11 on c64, 12 on m65,
+taken from its labels (`_step_state_end − brk_pc`): 10 on c64, 11 on m65,
 where `run_bank` is inside it.  The register shadows are one block in
 asm_line.s's BSS (`reg_a x y sp p`, m65 also `z b`; link-time
 `.assert`s), zeroed in one loop before `reg_sp` and the m65 `reg_p`
@@ -237,7 +236,7 @@ was at — the `j` target, or the last break's address).
 program — the 6510, the 45GS02 — for the disassembler, and restored).
 **Out:** `step_next_lo` = where the step stops, `step_next_hi` = a
 second stop for a branch under STEP_INTO; 0 = none (both 0 for BRK).
-**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`, `step_save`; on the 6510
+**Clobbers:** A, X, Y, `rp_ptr`, `rp_ptr2`; on the 6510
 and m65 builds also what `dasm_insn` clobbers (the `_dasm_*` ZP,
 `_dasm_in`, `dasm_buf`); on m65 also Z (`FAR_LDA`) and `lens_ptr`
 (`peek_user`)
@@ -295,7 +294,7 @@ under the program's bank state (`step_bp_arm`,
 
 Callers: as `step_next_pc`.
 
-**State** — **BSS (11 bytes; 26 on m65):** the m65 adds `um_kmap`,
+**State** — **BSS (10 bytes; 25 on m65):** the m65 adds `um_kmap`,
 `um_sysflags`, `um_vic`, `um_vec` and `run_bank`.
 
 | Variable | Size | Exported | Purpose |
@@ -305,7 +304,6 @@ Callers: as `step_next_pc`.
 | `step_remaining` | 2 | yes (main.s, repl.s) | steps left after the current one (16-bit) |
 | `step_next_lo` | 2 | yes (repl.s) | `step_next_pc` result, first stop |
 | `step_next_hi` | 2 | yes (repl.s) | `step_next_pc` result, second stop |
-| `step_save` | 1 | no | opcode scratch of `step_next_pc` |
 | `_rtu_mode` | 1 | no | per call: `run_user`'s A, `MODE_JUMP` or `MODE_RESUME`; its bit 0 (the sentinel) shifted out by `_rtu_body` |
 | `um_kmap` | 4 (m65 only) | no (debug labels: tests) | the program's KERNAL map record `0.011C–011F` (its bank state) |
 | `um_sysflags` | 1 (m65 only) | no (debug labels: tests) | the program's `SYSFLAGS` (its bank state) |
@@ -501,7 +499,16 @@ treat them the same, so which one holds the taken target is the
 code's convenience (the 3-byte branches put `PC + 3` in the first,
 sharing the linear row's add).  One helper adds into either slot
 (`@add_x`: `brk_pc` + n), one adds a branch's signed offset after it
-(`@rel_x`), and `RTS` / `RTI` share one read of the stacked address.
+(`@rel_x`), and `RTS` / `RTI` share one read of the stacked address;
+`JMP abs`, `JMP (ind)` (and on m65 `JMP (abs,X)`) one read of the
+operand word (`@word`).  On c64 a compare chain picks the five
+control-flow opcodes; on m65 a table of twelve (`@step_ops`, RODATA):
+the JSR family (`JSR`, `JSR (ind)`, `JSR (abs,X)`, `BSR`), each
+handled by one body — over it under `o` or into ROM, else the target
+as the jump of its operand (`JMP`, `JMP (ind)`, `JMP (abs,X)`,
+`BRA` 16-bit) reads it — then the jumps, `RTS`, `RTN`, `RTI` and
+`BRA`, each through its handler (RTS dispatch).  A prefixed
+instruction takes the linear row as `NOP` would.
 
 Vectors are read as the CPU will read them: `$00–$7F` from
 `userland_zp_buf` (the live ZP is the kernel's while CSE runs),
