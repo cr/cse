@@ -432,8 +432,9 @@ instruction.  Pressing RETURN on an empty prompt repeats the last
 code.
 
 A `d` row has room for the longest instruction: three bytes on the
-C64, five on the MEGA65.  An `m` row shows 8 bytes in 40 columns and
-16 in 80.
+C64, five on the MEGA65 — where the mnemonic column is also four
+letters wide (`adcq`, `rmb3`), so `lda  $10` and `adcq $10` line up.
+An `m` row shows 8 bytes in 40 columns and 16 in 80.
 
 ### Expressions
 

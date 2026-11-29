@@ -39,11 +39,13 @@ def test_every_opcode_lists_and_reassembles(config):
     assert not bad, f"{len(bad)} failures:\n" + "\n".join(map(str, bad[:20]))
 
 
-@pytest.mark.parametrize("operands,want", [
-    ([0x00], "BCC $0B02"), ([0xFF], "BCC $0B01"), ([0x80], "BCC $0A82")])
-def test_dasm_boundary_operands(dasm_syms, operands, want):
-    """A REL offset is signed and counts from the next instruction."""
-    assert R.run_dasm(dasm_syms, CPU_65C02, [0x90, *operands, 0])[0].rstrip() == want
+@pytest.mark.parametrize("operands,target", [
+    ([0x00], "$0B02"), ([0xFF], "$0B01"), ([0x80], "$0A82")])
+def test_dasm_boundary_operands(dasm_syms, operands, target):
+    """A REL offset is signed and counts from the next instruction (the
+    text in the set's mnemonic column: R.insn_text)."""
+    assert R.run_dasm(dasm_syms, CPU_65C02, [0x90, *operands, 0])[0].rstrip() \
+        == R.insn_text(dasm_syms, "BCC", target)
 
 
 def _run(dasm_syms, insn, cpu=CPU_65C02):

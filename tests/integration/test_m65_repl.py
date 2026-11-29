@@ -539,9 +539,9 @@ def test_d_rows_have_five_columns_and_fit_40(s):
     s.poke(USER, [0xE2, 0x12, 0x42, 0x42, 0xEA, 0xB2, 0x10])   # lda ($12,sp),y; ldq [$10],z
     s.type("@ $3000")
     s.type("d")
-    k, row = s.find(r"^3000:\.  e2 12           lda \(\$12,sp\),y$")
-    assert len(row) == 38 and row.index("lda") == 24      # 24 + `lda ($12,sp),y` (14)
-    assert s.row(k + 1) == "3002:.  42 42 ea b2 10  ldq [$10],z"
+    k, row = s.find(r"^3000:\.  e2 12           lda  \(\$12,sp\),y$")
+    assert len(row) == 39 and row.index("lda") == 24      # 24 + `lda  ($12,sp),y` (15: the 4-wide column)
+    assert s.row(k + 1) == "3002:.  42 42 ea b2 10  ldq  [$10],z"   # a 4-wide mnemonic column
 
 
 def test_dot_pokes_five_bytes(s):
@@ -551,10 +551,10 @@ def test_dot_pokes_five_bytes(s):
     s.type("@ $3000")
     s.type(". staq $1234")
     assert s.peek(0x3000, 5) == [0x42, 0x42, 0x8D, 0x34, 0x12]
-    s.find(r"^3000:\.  42 42 8d 34 12  stq \$1234$")      # `stq`: the disassembler's name
+    s.find(r"^3000:\.  42 42 8d 34 12  stq  \$1234$")      # `stq`: the disassembler's name
     s.type(". 42 42 ea b2 10")
     assert s.peek(0x3005, 5) == [0x42, 0x42, 0xEA, 0xB2, 0x10]
-    s.find(r"^3005:\.  42 42 ea b2 10  ldq \[\$10\],z$")
+    s.find(r"^3005:\.  42 42 ea b2 10  ldq  \[\$10\],z$")
     s.poke(0x300A, [0] * 6)
     s.type(". a9 42 ea ea ea ea")
     s.find(r"^;\?syntax$")
@@ -874,7 +874,7 @@ def test_a_cold_t_previews_and_steps_in_the_bank(s):
     s.type("@ 4.2000")
     s.type("t")
     s.find(r"^; dbg at \$2000")
-    s.find(r"^2000:\.  a9 48 .* lda #\$48")
+    s.find(r"^2000:\.  a9 48 .* lda +#\$48")
     _, row = s.find(r"^r pc:")
     assert row.rstrip().endswith("ml:e400 mh:8300")
     s.type("t")

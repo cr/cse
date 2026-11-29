@@ -285,13 +285,19 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         and #$1F
         jsr emit_alpha
 
+        ; The fourth column (dasm.md § Design, *The mnemonic column*):
+        ; where the CPU set has four-letter names it is always written
+        ; — a bit digit, a `q`, or a blank after a three-letter name —
+        ; so the operands of a listing line up.  One .ifdef, before the
+        ; proc's first use of the symbol: a later .ifdef in the same
+        ; scope finds the use's local entry and reads undefined (ca65).
 .ifdef MNE_DIGIT_LO
         ; bit-digit key: append the opcode's bits 6:4 (RMB3, BBS7)
         lda _dasm_midx
         cmp #MNE_DIGIT_LO
-        bcc @space
+        bcc pm_nodigit
         cmp #MNE_DIGIT_HI+1
-        bcs @space
+        bcs pm_nodigit
         lda _dasm_in
         lsr
         lsr
@@ -299,24 +305,27 @@ _dasm_pfx:     .res 1          ; the peeled prefixes (PFX_*), dasm.md § Prefix 
         lsr
         and #$07
         ora #$30                ; '0'..'7'
-        jsr buf_putc
-@space:
-.endif
-.ifdef MEGA_SUPPORT
+        bne pm_fourth           ; always
+pm_nodigit:
+  .ifdef MEGA_SUPPORT
         ; Under a Q prefix a Q-suffix stem lists with its `q` (adcq).
         lda _dasm_pfx
         and #PFX_Q
-        beq @sp
+        beq pm_pad
         lda _dasm_midx
         cmp #MNE_QSFX_LO
-        bcc @sp
+        bcc pm_pad
         cmp #MNE_QSFX_HI + 1
-        bcs @sp
+        bcs pm_pad
         lda #$51                ; 'Q'
+        bne pm_fourth           ; always
+pm_pad:
+  .endif
+        lda #$20                ; a three-letter name: the column blank
+pm_fourth:
         jsr buf_putc
-@sp:
 .endif
-        lda #$20
+        lda #$20                ; the space before the operand
         jmp buf_putc
 .endproc
 

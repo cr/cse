@@ -153,6 +153,16 @@ compare against a generated constant:
 | `MNE_QSFX_LO`..`MNE_QSFX_HI` (`MEGA_SUPPORT`) | the Q suffix stems | under a Q prefix: name + `q` (`adcq`) |
 | `MNE_QNAME_LO`..`MNE_QNAME_HI` (`MEGA_SUPPORT`) | `LDA` `STA` `ORA` `DEC` `INC`, each followed by its Q name | under a Q prefix: the string at index + 1 (`ldq`) |
 
+**The mnemonic column.**  `print_mne` writes the three letters, then
+the fourth column, then the space before the operand.  In a CPU set
+with four-letter names (`MNE_DIGIT_LO` defined: the 65C02's and the
+45GS02's bit instructions `rmb3`, `bbs7`; on `MEGA_SUPPORT` also the
+Q forms `adcq`) the fourth column is always written — the digit, the
+`q`, or a blank after a three-letter name — so a listing's operands
+line up (`lda  $10` over `adcq $10`; the operator, a MEGA65,
+2026-11-29).  The C64's 6502 and 6510 sets have no such name and
+write three letters and the space.
+
 **Listing name.**  Where several rows name one opcode (the 6510
 aliases such as `SAX`/`AAX`; `NOP`/`EOM` on the 4510), the map holds the
 name whose key comes last in the listing-name order: `OPCODES` order,

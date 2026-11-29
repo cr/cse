@@ -51,13 +51,19 @@ def test_every_prefixed_row_lists_and_reassembles_at_the_45gs02(dsyms, asyms):
 
 @pytest.mark.parametrize("cpu", [0, 3])
 def test_no_peel_below_the_45gs02(dsyms, cpu):
-    want = ("... ", 1) if cpu == 0 else ("NEG ", 1)          # $42: the 4510's NEG
-    assert R.run_dasm(dsyms, cpu, [0x42, 0x42, 0x65, 0x12, 0]) == want
-    eom = "NOP " if cpu == 0 else "EOM "                     # D3: no EOM in the 6502 view
-    assert R.run_dasm(dsyms, cpu, [0xEA, 0xB2, 0x12, 0, 0]) == (eom, 1)
+    want = ("...", 1) if cpu == 0 else ("NEG", 1)            # $42: the 4510's NEG
+    assert listed(dsyms, cpu, [0x42, 0x42, 0x65, 0x12, 0]) == want
+    eom = "NOP" if cpu == 0 else "EOM"                       # D3: no EOM in the 6502 view
+    assert listed(dsyms, cpu, [0xEA, 0xB2, 0x12, 0, 0]) == (eom, 1)
 
 
 def test_a_lone_prefix_byte_is_its_own_instruction(dsyms):
-    assert R.run_dasm(dsyms, 4, [0x42, 0xA9, 0x01, 0, 0]) == ("NEG ", 1)
-    assert R.run_dasm(dsyms, 4, [0x42, 0x42, 0xA9, 0x01, 0]) == ("NEG ", 1)
-    assert R.run_dasm(dsyms, 4, [0xEA, 0xA9, 0x01, 0, 0]) == ("EOM ", 1)
+    assert listed(dsyms, 4, [0x42, 0xA9, 0x01, 0, 0]) == ("NEG", 1)
+    assert listed(dsyms, 4, [0x42, 0x42, 0xA9, 0x01, 0]) == ("NEG", 1)
+    assert listed(dsyms, 4, [0xEA, 0xA9, 0x01, 0, 0]) == ("EOM", 1)
+
+
+def listed(dsyms, cpu, raw):
+    """(the text without its column's trailing blanks, the length)."""
+    text, n = R.run_dasm(dsyms, cpu, raw)
+    return text.rstrip(), n

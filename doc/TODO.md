@@ -1953,7 +1953,7 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 326 B, 6502 20 058 B, m65 29 934 B;
+PRGs 6510 20 326 B, 6502 20 058 B, m65 29 937 B;
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
@@ -2182,8 +2182,8 @@ marked.
 
 ### m65
 
-- [ ] **The disassembly row's mnemonic column is three letters wide,
-  and the 45GS02 has four-letter names** (operator, a MEGA65,
+- [x] ~~**The disassembly row's mnemonic column is three letters wide,
+  and the 45GS02 has four-letter names**~~ (operator, a MEGA65,
   2026-11-29).  Confirmed in the source: `print_mne` (dasm.s) writes
   the three packed letters, then a bit digit (`rmb3`) or the Q suffix
   (`adcq`) when the name has one, then one space, and the operand
@@ -2199,6 +2199,20 @@ marked.
   disassembly row in the tests gains a space (seven `AAAA:.  ` row
   assertions in integration and Tier X, test_m65_debugger.py and
   test_m65_step.py among them) — the cycle's Step 3 counts them.
+  **Fixed 2026-11-29:** `print_mne` always writes the fourth column
+  where the set has four-letter names (`MNE_DIGIT_LO`: 65C02, 45GS02)
+  — the digit, the `q`, or a blank — then the space (dasm.md § Design,
+  *The mnemonic column*; README's `d` paragraph).  m65 29 934 →
+  29 937 B (+3); the C64 release builds unchanged (their sets have no
+  such name).  Tests: the row literals with an operand gained a space
+  (test_m65_repl.py: the 40-column `d` row is 39 wide now, `stq`,
+  `ldq`, the cold `t` row); asm_dasm_runner.py's `insn_text` /
+  `mne_width` give the dasm oracle the set's column, test_dasm.py's
+  boundary cases and test_dasm_m65.py's prefix cases compare without
+  the column's blanks.  A ca65 caveat met on the way, kept in the
+  source: a `.ifdef` of a symbol the same `.proc` has already
+  referenced reads undefined (the reference's local entry), so the
+  fourth column is one conditional, nested, before the first use.
 
 - [x] ~~**ESC 5 shows only 25 of the 50 rows on a real MEGA65**
   (operator, 2026-11-28: the screen cleared, 25 rows shown, CSE at 50,

@@ -251,6 +251,21 @@ def _again(asyms, cpu, listed, want, ma):
     return None if got == want else ("asm", listed, got and got.hex(), want.hex())
 
 
+def mne_width(syms):
+    """The mnemonic column's width (dasm.md § Design, *The mnemonic
+    column*): 4 in a CPU set with four-letter names — the 65c02's and the
+    45gs02's bit instructions (rmb3), the m65's Q forms (adcq) — else 3."""
+    if getattr(syms, "platform", "c64") == "m65":
+        return 4
+    return 4 if getattr(syms, "config", "") in ("65c02", "45gs02") else 3
+
+
+def insn_text(syms, mne, operand):
+    """A listing's text as print_mne and format_operand write it: the
+    mnemonic in its column, a space, the operand; no trailing blanks."""
+    return f"{mne:<{mne_width(syms)}} {operand}".rstrip()
+
+
 def row_sweep(dsyms, asyms, view):
     """Every opcode at `view`'s asm_cpu lists as the oracle (text, length;
     `...` and 1 for none), and each listed row assembles from its
@@ -267,7 +282,7 @@ def row_sweep(dsyms, asyms, view):
             want = ("...", 1)
         else:
             mne = "EOM" if m65 and op == 0xEA and view != "6502" else r.mnemonic
-            want = (f"{mne} {operand_text(r.mode, DASM_OPERANDS, m65=m65)}".rstrip(),
+            want = (insn_text(dsyms, mne, operand_text(r.mode, DASM_OPERANDS, m65=m65)),
                     1 + I.MODE_OPERAND_BYTES[r.mode])
         if (text.rstrip(), n) != want:
             bad.append(("dasm", view, f"${op:02X}", text, n, want))
@@ -289,8 +304,8 @@ def prefixed_sweep(dsyms, asyms):
         b = list(DASM_OPERANDS)[:I.MODE_OPERAND_BYTES[r.mode]]
         raw = list(r.prefix) + [r.opcode] + b
         text, n = run_dasm(dsyms, cpu, raw + [0] * (5 - len(raw)), md)
-        want = (f"{r.mnemonic} {operand_text(r.mode, b, m65=True, far=I.PREFIX_FAR in r.prefix)}"
-                .rstrip(), len(raw))
+        want = (insn_text(dsyms, r.mnemonic,
+                          operand_text(r.mode, b, m65=True, far=I.PREFIX_FAR in r.prefix)), len(raw))
         if (text.rstrip(), n) != want:
             bad.append(("dasm", bytes(raw).hex(), text, n, want))
         else:
