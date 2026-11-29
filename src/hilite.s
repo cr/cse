@@ -12,7 +12,7 @@
         .setcpu "6502"
         .include "platform.inc"
 
-        .export hl_row, hl_comment, hl_string, hl_keyword, hl_symbol
+        .export hl_row, hl_comment, hl_string, hl_keyword, hl_symbol, hl_number
 
         .import _io_row_x                       ; cse_io.s
         .import hl_pal                          ; screen.s
@@ -162,11 +162,15 @@ hl_row:
 @paint: jsr _hl_paint
         jmp @tok
 
-; ── hl_comment / hl_string / hl_keyword / hl_symbol — row X's cells
-; from column A to Y-1 the comment / string / mnemonic / symbol colour,
-; no lexing (hilite.md: the monitor's bytes and an `m` row's
-; characters; the HELP popup's three parts of a line).  Clobbers A,
-; _io_scr, _io_col.  X, Y kept.
+; ── hl_comment / hl_string / hl_keyword / hl_symbol / hl_number — row
+; X's cells from column A to Y-1 the comment / string / mnemonic /
+; symbol / number colour, no lexing (hilite.md: the monitor's bytes
+; and an `m` row's characters; the HELP popup's parts of a line).
+; Clobbers A, _io_scr, _io_col.  X, Y kept.
+hl_number:
+        sta hl_beg
+        lda #CL_NUMBER
+        bne _hl_span            ; always
 hl_keyword:
         sta hl_beg
         lda #CL_KEYWORD

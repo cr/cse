@@ -45,7 +45,7 @@ restore the screen.  It returns to `main_loop`, which shows the cursor
 again; the key that closed the window is consumed (an ESC does not arm
 `esc_armed`).  `help_wait` is the loop's key poll: the tests run to it.
 
-**State** — **BSS (46 bytes):**
+**State** — **BSS (50 bytes):**
 
 | Variable | Size | Exported | Purpose |
 |---|---|---|---|
@@ -56,11 +56,13 @@ again; the key that closed the window is consumed (an ESC does not arm
 | `help_row` | 40 | no | one window row, built and then written to the screen |
 | `help_len` | 1 | no | `help_draw`: the line's length, 0 for a blank row |
 | `help_split` | 1 | no | `help_draw`: the line's index at which its description begins (the marker), 0 none |
+| `help_hdr` | 1 | no | `help_draw`: 1 for a section header (the marker on its first code) |
+| `help_lim`, `help_tok`, `help_new` | 1 + 1 + 1 | no | `colour_row`: the command column's end (a row index), a token's first screen column, 1 while the next token begins an entry |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
 to and from the directory buffer by one DMA copy; `colour_fill`,
 `theme_fg`: the window in the foreground colour), hilite (`hl_keyword`,
-`hl_symbol`, `hl_comment`: the text's three parts, § The window),
+`hl_symbol`, `hl_number`, `hl_comment`: the text's parts, § The window),
 cse_io (`io_getc`,
 `io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
 and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
@@ -93,23 +95,27 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
 - **Colours.**  The border, the labels and the blank cells are the
   theme's foreground colour: `colour_fill` paints the colour RAM after
   the save, and the colour RAM under the window is saved and restored
-  with the screen (§ Saving the screen).  Every text line then has
-  three parts, in three of the editor's highlighting colours
+  with the screen (§ Saving the screen).  Every text line is then
+  coloured by its parts, in four of the editor's highlighting colours
   ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65),
-  painted by hilite.s's `hl_keyword`, `hl_symbol` and `hl_comment` —
-  no lexing: the cheat sheet's lines are not source): its **first
-  token** — the command, key or directive, a section header with its
-  colon, up to the first blank — in the mnemonics' turquoise; the
-  **rest of the command column** — the options, `[addr]`, `bb [bb ..]`,
-  `a e dest`, a second key or form on the same line (`o [n]`,
-  `mega+j`) — in the symbols' light blue, brackets and all; the
-  **description** in the comments' grey.  The operator's rule
+  painted by hilite.s's `hl_keyword`, `hl_symbol`, `hl_number` and
+  `hl_comment` — no lexing: the cheat sheet's lines are not source).
+  The **command column** (up to the description) holds *entries*, two
+  or more blanks apart — `t [n]   o [n]`, `b -n    b *`, `$ff  42
+  %101`, `mega+k  mega+j`; an entry's **first token** — the command,
+  key, directive or form — is in the mnemonics' turquoise, its **other
+  tokens**, a blank apart — the options, `[addr]`, `bb [bb ..]`, `a e
+  dest` — in the symbols' light blue, brackets and all; a **section
+  header**'s name (`repl:`, `keys:`) is in the numbers' amber; the
+  **description** is in the comments' grey.  The operator's rules
   (2026-11-29): the same colour for the same part on every line,
   whatever the token's shape — the lexer's grammar gave `@ addr` no
-  command and `a e` no option.  A line with no description (`4.2000`,
-  `*`) has the first two parts; where the description begins is the
-  generator's marker in the text (§ The text), the first token's end
-  the row's first blank.
+  command and `a e` no option — and the alternatives of a line are
+  commands too, not options.  Where the description begins, and which
+  lines are headers, are the generator's markers in the text (§ The
+  text); the text keeps the alternatives two blanks apart (`esc
+  4/5/8` and `mega+b/x/c/v` are one token each, the operators two
+  lines of their own).
 
 ### Keys
 
@@ -163,10 +169,12 @@ description.
 `src/help_text.s`: `HELP_LINES` (the line count) and `help_text`, each
 line a length byte and its screen codes (the lower/upper set: `a–z` →
 `$01–$1A`, `A–Z` → `$41–$5A`, `@` `[` `£` `]` `↑` (or `^`) `←` from their
-PETSCII places, the rest of `$20–$3F` as is), **the description's
-first code with bit 7 set** — the marker `help_draw` reads for the
-colours (§ The window), cleared before the code reaches the screen;
-the text has no reverse-video glyph of its own, so bit 7 is free.  A
+PETSCII places, the rest of `$20–$3F` as is), **bit 7 set on the
+description's first code and on a header's first code** — the markers
+`help_draw` reads for the colours (§ The window), cleared before the
+code reaches the screen; the text has no reverse-video glyph of its
+own, so bit 7 is free.  A header is the first line or a line after a
+blank one (`dev/help_text.py`'s `headers`).  A
 line over 37 characters, or a character the charset has no glyph for
 (`|`, `\`, `{`, `}`, `~`, `` ` ``, the underscore), is refused: the
 generator stops.  The line at `help_top` is found by walking the

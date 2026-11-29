@@ -35,10 +35,10 @@ R    Q            reset / quit
 
 keys:
 run/stop          editor / repl
-esc 4  5  8       40x25 80x50 80x25
+esc 4/5/8         40x25 80x50 80x25
 shift+clr         redraw the repl
 help              this help
-mega+b x c v      mark cut copy paste
+mega+b/x/c/v      mark cut copy paste
 mega+k  mega+j    line/block up/down
 mega+f  mega+g    find / go to line
 mega+u  mega+d    page up / down
@@ -64,7 +64,9 @@ directives:
 expressions:
 $ff  42  %101     hex dec bin
 4.2000            flat: bank.addr
-£ & ^  + -  * /   or and xor ...
-<< >>  - ! < >    shift neg not lo hi
+£  &  ^           or and xor
++  -  *  /        plus minus mul div
+<<  >>            shift left right
+-  !  <  >        neg not lo hi
 *                 the current pc
 name:  .local:    labels

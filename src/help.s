@@ -19,7 +19,7 @@
         .import help_text                               ; help_text.s
         .importzp HELP_LINES                            ;   (a count: < 256)
         .import screen_stash, screen_unstash, colour_fill, theme_fg ; screen.s
-        .import hl_keyword, hl_symbol, hl_comment       ; hilite.s: a line's three parts
+        .import hl_keyword, hl_symbol, hl_comment, hl_number ; hilite.s: a line's parts
         .import io_getc, io_blip, scr_lo, scr_hi, scr_height, scr_bank
         .importzp scr_width, _io_scr, rp_ptr
 
@@ -47,6 +47,10 @@ help_r:         .res 1          ; help_draw: the screen row
 help_row:       .res WIDE       ; one window row, built before it is written
 help_len:       .res 1          ; help_draw: the line's length (0: a blank row)
 help_split:     .res 1          ;   the index its description begins at, 0 none
+help_hdr:       .res 1          ;   1: a section header (the marker on its first code)
+help_lim:       .res 1          ; colour_row: the command column's end (a row index)
+help_tok:       .res 1          ;   a token's first screen column
+help_new:       .res 1          ;   1: the next token begins an entry
 
 .segment "KCODE"                ; cold code (in the open on m65)
 
@@ -148,8 +152,9 @@ help_draw:
         lda #SC_VL
         sta help_row
         sta help_row + WIDE - 1
-        stx help_len            ; (X = 0) a blank row, no description, until
-        stx help_split          ;   the line says otherwise
+        stx help_len            ; (X = 0) a blank row, no description, no
+        stx help_split          ;   header, until the line says otherwise
+        stx help_hdr
         lda help_r
         clc
         adc help_top            ; the line's number + 1
@@ -162,9 +167,13 @@ help_draw:
         beq @adv
 @ch:    iny
         FAR_LDA rp_ptr
-        bpl @st                 ; bit 7: the description begins here
-        and #$7F                ;   (help.md § The text, the marker)
-        sty help_split
+        bpl @st                 ; bit 7: a marker (help.md § The text) —
+        and #$7F                ;   on the first code a header, later
+        cpy #1                  ;   where the description begins
+        bne @mark
+        inc help_hdr
+        bne @st                 ; always
+@mark:  sty help_split
 @st:    sta help_row + 1,y      ; from column 2
         dex
         bne @ch
@@ -206,48 +215,86 @@ put_row:
         rts
 
 ; ── colour_row — the colours of the text row X just written (help.md
-; § The window, Colours): the first token (to the row's first blank)
-; in the mnemonics' colour, the rest of the command column in the
-; symbols', the description — from the marker's index — in the
-; comments'; a blank row keeps the fill's foreground.  Clobbers A, Y;
-; X kept.
+; § The window, Colours).  The command column — up to the description
+; — holds entries two or more blanks apart; an entry's first token is
+; in the mnemonics' colour (a header's in the numbers'), its other
+; tokens, a blank apart, in the symbols'; the description — from the
+; marker's index — in the comments'; a blank row keeps the fill's
+; foreground.  Clobbers A, Y; X kept.
 colour_row:
         lda help_len
-        beq @r
-        ldy #2                  ; the first token ends at the first blank
-@tok:   lda help_row,y          ;   (the row's padding ends a blankless
-        cmp #SC_SPACE           ;   line)
-        beq :+
-        iny
-        bne @tok                ; always
-:       tya
+        bne :+
+        rts                     ; a blank row (the end's @r is out of reach)
+:       lda help_split          ; the column's end, a row index: the
+        bne :+                  ;   description's, else the text's end
+        lda help_len
+        clc
+        adc #1
+:       clc
+        adc #1
+        sta help_lim
+        lda #1
+        sta help_new            ; the first token begins an entry
+        ldy #2                  ; the text's first index
+@scan:  cpy help_lim
+        bcs @desc
+        lda help_row,y
+        cmp #SC_SPACE
+        bne @tok
+        iny                     ; a blank; a second one ends the entry
+        cpy help_lim
+        bcs @desc
+        lda help_row,y
+        cmp #SC_SPACE
+        bne @scan               ; one blank: the same entry, its next token
+        lda #1
+        sta help_new
+        bne @scan               ; always: on through the blanks
+@tok:   tya                     ; the token: its screen column ...
         clc
         adc help_left
-        tay                     ; Y = the column after the first token
-        lda help_left
+        sta help_tok
+:       iny
+        cpy help_lim
+        bcs :+
+        lda help_row,y
+        cmp #SC_SPACE
+        bne :-
+:       tya                     ; ... to Y
+        pha
         clc
-        adc #2                  ; A = the text's first column
-        jsr hl_keyword          ; the command, key or directive (X, Y kept)
-        tya
-        pha                     ; the options' first column
+        adc help_left
+        tay                     ; Y = the screen column after it
+        lda help_new
+        beq @sym
+        lda help_hdr
+        bne @hdr
+        lda help_tok
+        jsr hl_keyword          ; an entry's first token
+        jmp @next
+@hdr:   lda help_tok
+        jsr hl_number           ; a header's name
+        jmp @next
+@sym:   lda help_tok
+        jsr hl_symbol           ; an entry's other tokens
+@next:  lda #0
+        sta help_new
+        sta help_hdr
+        pla
+        tay                     ; the row index again
+        bne @scan               ; always
+@desc:  lda help_split
+        beq @r                  ; no description
+        sec
+        adc help_left           ; A = the description's column (+1: the blank)
+        pha
         lda help_len
         clc
         adc help_left
         adc #2
-        sta help_len            ; now the column after the text
-        tay
-        lda help_split
-        beq @opts               ; no description: the options to the end
-        sec
-        adc help_left
-        tay                     ; Y = the description's column (+1: the blank)
+        tay                     ; Y = the column after the text
         pla
-        jsr hl_symbol           ; the options, to the description
-        tya                     ; A = the description's column
-        ldy help_len            ; Y = the column after the text
         jmp hl_comment          ; the description grey; tail-call
-@opts:  pla                     ; A = the options' first column
-        jmp hl_symbol           ; to the text's end; tail-call
 @r:     rts
 
 ; ── next_line — rp_ptr past the line it points at.  Clobbers A, Y.

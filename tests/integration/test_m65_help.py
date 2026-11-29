@@ -101,15 +101,38 @@ def window(top, height):
     return rows
 
 
-DEFAULT, KEYWORD, COMMENT, SYMBOL = 0, 2, 5, 6     # hl_pal's classes (screen.md)
+DEFAULT, KEYWORD, NUMBER, COMMENT, SYMBOL = 0, 2, 3, 5, 6   # hl_pal's classes (screen.md)
+HEADERS = H.headers(LINES)
+
+
+def line_classes(line, header):
+    """help.md § The window, Colours — one class per character: the
+    command column's entries (two or more blanks apart) each a first
+    token in the mnemonics' colour (a header's in the numbers') and
+    other tokens in the symbols', blanks the default; the description
+    the comments'."""
+    k = H.description(line)
+    column, desc = (line, "") if k is None else (line[:k], line[k:])
+    out, new = [], True
+    i = 0
+    while i < len(column):
+        if column[i] == " ":
+            run = len(column[i:]) - len(column[i:].lstrip(" "))
+            out += [DEFAULT] * run
+            new = new or run >= 2
+            i += run
+        else:
+            tok = len(column[i:].split(" ")[0])
+            out += [NUMBER if header else KEYWORD] * tok if new else [SYMBOL] * tok
+            new, header = False, False
+            i += tok
+    return out + [COMMENT] * len(desc)
 
 
 def check_colours(s, top):
-    """help.md § The window, Colours: the border, the labels and the blank
-    cells the foreground (hl_pal[0]); every text line its first token in
-    the mnemonics' colour, the rest of its command column in the
-    symbols', its description in the comments' — the whole colour RAM,
-    cell by cell."""
+    """The whole colour RAM, cell by cell: the border, the labels and the
+    blank cells the foreground (hl_pal[0]), every text line by
+    line_classes."""
     m = s.e.memory
     pal = [m[s.cell("hl_pal") + k] for k in range(10)]
     assert pal[DEFAULT] == s.v("theme_fg")
@@ -118,14 +141,8 @@ def check_colours(s, top):
         want = [pal[DEFAULT]] * s.width
         n = top + r - 1
         if 1 <= r <= s.height - 2 and n < len(LINES) and LINES[n]:
-            line = LINES[n]
-            k = H.description(line)
-            tok = line.find(" ")
-            if tok < 0:
-                tok = len(line)
-            desc = len(line) if k is None else k
-            for i in range(len(line)):
-                want[start + i] = pal[KEYWORD if i < tok else SYMBOL if i < desc else COMMENT]
+            for i, c in enumerate(line_classes(LINES[n], HEADERS[n])):
+                want[start + i] = pal[c]
         got = [m.read_flat(0xFF80000 + r * s.width + c) for c in range(s.width)]
         assert got == want, f"row {r}: {LINES[n] if 0 <= n < len(LINES) else ''!r}"
 

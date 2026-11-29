@@ -75,17 +75,21 @@ def test_the_four_sections_in_order():
 
 
 def test_headers_end_in_a_colon_and_descriptions_are_marked():
-    """help.md § The text: a header ends in a colon (the lexer's label);
-    a command's or a directive's description begins at the first
-    non-blank at column 18 or later after a blank — encode_marked sets
-    bit 7 there and nowhere else; a line with no such place has none."""
+    """help.md § The text: a header (the first line, or one after a blank
+    line) ends in a colon and is marked by bit 7 on its first code; a
+    command's or a directive's description begins at the first
+    non-blank at column 18 or later after a blank — bit 7 there; and
+    nowhere else.  A line with no such place has no description."""
     lines = TEXT.rstrip("\n").split("\n")
-    for line in lines:
+    heads = H.headers(lines)
+    assert [ln.split()[0] for ln, h in zip(lines, heads) if h] == [s + ":" for s in SECTIONS]
+    for line, header in zip(lines, heads):
         if line.split()[0].rstrip(":") in SECTIONS if line else False:
             assert line.split()[0].endswith(":"), line
         k = H.description(line)
-        marked = H.encode_marked(line)
-        assert [i for i, c in enumerate(marked) if c & 0x80] == ([k] if k is not None else [])
+        marked = H.encode_marked(line, header)
+        want = sorted({0} if header else set()) + ([k] if k is not None else [])
+        assert [i for i, c in enumerate(marked) if c & 0x80] == want, line
         assert bytes(c & 0x7F for c in marked) == H.encode(line)
         if k is not None:
             assert k >= H.DESC_COL and line[k - 1] == " " and line[k] != " ", line
@@ -160,7 +164,9 @@ def test_render_is_a_length_byte_then_the_codes_per_line():
     assert re.search(r"\.export\s+help_text", source)
     count, rows = _rows(source)
     assert count == 3
-    assert rows == [bytes([2, 0x01, 0x02]), bytes([0]), bytes([3, 0x51, 0x20, 0x24])]
+    # "ab" and "Q $" are headers (the first line, a line after a blank):
+    # bit 7 on their first code
+    assert rows == [bytes([2, 0x81, 0x02]), bytes([0]), bytes([3, 0xD1, 0x20, 0x24])]
 
 
 def test_the_generated_file_is_current():

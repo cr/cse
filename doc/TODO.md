@@ -961,8 +961,19 @@ commit, the feature commit); estimates are the m65 PRG's:
   asserted every cell `theme_fg`), test_help_text.py
   `test_headers_end_in_a_colon_and_descriptions_are_marked`.  Seen in
   xmega65, 80 × 25 and 80 × 50 on CONCRETE (build/help_shots).
-
-- [x] **H18 — every theme in the boot stub, one subroutine each
+  **Refined 2026-11-29** (the operator: "colour the headings with the
+  colour for digits; under expressions some keywords, when there are
+  several per line, are coloured like args"): the command column holds
+  *entries* two or more blanks apart — each entry's first token in the
+  mnemonics' colour, its other tokens in the symbols' (`t [n]   o
+  [n]`, `$ff  42  %101`, `mega+k  mega+j`); a section header's name in
+  the numbers' amber (a second generator marker, bit 7 on a header's
+  first code; `hl_number`, `hl_comment`'s fourth twin).  help.txt keeps
+  the alternatives two blanks apart: `esc 4/5/8`, `mega+b/x/c/v`, the
+  operators on four lines of their own (72 lines now).  m65 29 965 →
+  30 134 B (+169: ~90 of code, the two lines of text, BSS +4; 74 B
+  under the 118-block budget).  test_m65_help.py's `line_classes`
+  models the rule; test_help_text.py the markers.
   (operator, 2026-11-29):** "put all the themes into autoboot.c65,
   each a subroutine, so changing the theme is as easy as changing the
   gosub."  Then: "put one `default` theme on top — a copy of ASPHALT,
@@ -1975,7 +1986,7 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 347 B, 6502 20 079 B, m65 29 965 B (budget 118 blocks
+PRGs 6510 20 347 B, 6502 20 079 B, m65 30 134 B (budget 118 blocks
 since 2026-11-29);
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a

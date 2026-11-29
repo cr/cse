@@ -6,9 +6,9 @@ Owner: doc/modules/help.md
 Reads src/help.txt (the cheat sheet as the user reads it: plain text,
 one window line per line, at most MAX_COL characters) and writes
 src/help_text.s: HELP_LINES and help_text, each line a length byte and
-its screen codes in the lower/upper character set, the description's
-first code with bit 7 set — the marker help_draw reads for the colours
-(help.md § The window, § The text).  A line too long, or a character
+its screen codes in the lower/upper character set, bit 7 set on the
+description's first code and on a section header's first — the markers
+help_draw reads for the colours (help.md § The window, § The text).  A line too long, or a character
 the set has no glyph for, stops it (HelpTextError, naming the line).
 
     python3 dev/help_text.py [--out DIR]
@@ -60,13 +60,22 @@ def description(line):
     return None
 
 
-def encode_marked(line):
-    """encode(line), the description's first code with bit 7 set: the
-    marker help_draw clears and reads (help.md § The window, Colours)."""
+def headers(lines):
+    """Which lines are section headers: the first, and a line after a
+    blank one (help.md § The text)."""
+    return [bool(ln) and (n == 0 or not lines[n - 1]) for n, ln in enumerate(lines)]
+
+
+def encode_marked(line, header=False):
+    """encode(line) with the markers help_draw clears and reads (help.md
+    § The window, Colours): bit 7 on the description's first code, and
+    on the first code of a header line."""
     codes = bytearray(encode(line))
     k = description(line)
     if k is not None:
         codes[k] |= 0x80
+    if header and codes:
+        codes[0] |= 0x80
     return bytes(codes)
 
 
@@ -93,7 +102,8 @@ def render(lines):
            ";",
            "; The help popup's text (doc/modules/help.md § The text): HELP_LINES",
            "; lines, each a length byte and its screen codes (the lower/upper set),",
-           "; the description's first code with bit 7 set (help_draw's marker).",
+           "; bit 7 on the description's first code and on a header's first",
+           "; (help_draw's markers).",
            "",
            "        .export help_text, HELP_LINES",
            "",
@@ -101,8 +111,8 @@ def render(lines):
            "",
            '.segment "HELP"                 ; the reserve 3.C000 (help.md § Where it lives)',
            "help_text:"]
-    for line in lines:
-        codes = encode_marked(line)
+    for line, header in zip(lines, headers(lines)):
+        codes = encode_marked(line, header)
         values = ", ".join([str(len(codes))] + [f"${c:02X}" for c in codes])
         out.append(f"        .byte {values}" + (f"    ; {line}" if line else ""))
     return "\n".join(out) + "\n"
