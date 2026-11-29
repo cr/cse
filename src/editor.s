@@ -1547,18 +1547,18 @@ _goto:  lda cb_sl
         lsr cb_eof
         jsr gb_clip_copy
         php
-        bcc @c_no               ; refused: the undo and the mark as before
+        bcc :+                  ; refused: the undo and the mark as before
         lda #0                  ; the undo ended: a cut's needs the clipboard
         sta ed_undo
         jsr _mark_clear         ; the selection cleared (the redraw shows it)
-        jsr _goto               ; back there
-        jsr _view_fix           ; the gap went there and back
+:       jsr _goto               ; back there
         plp
-        rts
-@c_no:  jsr _goto               ; back there, the view as it was: no
-        plp                     ;   _view_fix, whose forced redraw marks
-        rts                     ;   sel_m0 — the refusal restores the mark
-                                ;   from it (editor.md, C=+C)
+        bcs :+
+        rts                     ; refused: the view as it was — no
+                                ;   _view_fix, whose forced redraw marks
+                                ;   sel_m0, from which the refusal restores
+                                ;   the mark (editor.md, C=+C)
+:       jmp _view_fix           ; the gap went there and back (C=1)
 
         ; ── C=+V: paste above the cursor's line
 @paste: jsr _here               ; the cursor's place: a refusal returns to it
