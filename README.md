@@ -508,8 +508,9 @@ program sees there:
 
 `a` prints one `; org AAAA-BBBB NNb` row per block of code (the
 MEGA65 names the bank: `; org  0.2000-201b`), then `; ok` and a
-ready-made save line (`AAAA:s "proj" $bbbb` — cursor up and RETURN
-saves the binary), or `; N err` after the error rows.  After a
+ready-made save line for the code in bank 0 (`AAAA:s "proj" $bbbb` —
+cursor up and RETURN saves the binary; none when all of it went to
+another bank), or `; N err` after the error rows.  After a
 successful `a`, the current address moves to `main:` if the source
 defines it, and `g` runs it.
 

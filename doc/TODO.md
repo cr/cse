@@ -2391,14 +2391,6 @@ to § Records.
   operator's call: the doc's (rows keep their highlighting) or the
   code's (one flat repaint).
 
-- [ ] **Decide — an all-flat assembly prints no save line** (the
-  manual prover, live: `.org 4.2000`, `a` gives `; org 4.2000-2004 5b`,
-  `; ok` and no line).  README § The assembler and
-  assembler_syntax.md § The save line say one follows `; ok`; the code
-  feeds bank 0's segments only, deliberately by its look.  The
-  operator's call: the clause in both docs ("none when all of it went
-  to other banks") or a line for the flat segment.
-
 ### Test gaps
 
 - [ ] **The editor's sequence model clears the mark on a refused key**

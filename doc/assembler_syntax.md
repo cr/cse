@@ -528,7 +528,8 @@ name the bank, `0.2001-200d`, and $1000 is outside the workspace):
   The address argument makes it a PRG save to `name.`
   ([repl.md § Project-name and filename semantics](modules/repl.md#project-name-and-filename-semantics-l-and-s)).
   It covers everything from the lowest to the highest address,
-  gaps included.  Not shown when no bytes were emitted.
+  gaps included, bank 0's only (m65: § Banks).  Not shown when no
+  bytes were emitted in bank 0.
 
 After `; ok` the REPL's current address moves to `main` if the source
 defines it.  On errors each one is a row `;?N: <message>` (`N` = the
