@@ -974,6 +974,15 @@ commit, the feature commit); estimates are the m65 PRG's:
   30 134 B (+169: ~90 of code, the two lines of text, BSS +4; 74 B
   under the 118-block budget).  test_m65_help.py's `line_classes`
   models the rule; test_help_text.py the markers.
+  **The background kept (2026-11-29)** (the operator: "when the help
+  popup opens, the background loses its syntax highlighting"): the
+  popup had painted the whole colour RAM with `colour_fill` before
+  drawing; now `put_row` paints each row's 40 cells with `hl_plain`
+  (`hl_pal[0]`, hilite.s's sixth span painter) and nothing beside the
+  window is written.  +13 B (m65 30 147).  test_m65_help.py's
+  `check_colours` expects the cells outside the window as they were
+  (red before in 80 × 25 and 80 × 50; 40 × 25 is all window).
+  img/m65-help.png retaken.
   (operator, 2026-11-29):** "put all the themes into autoboot.c65,
   each a subroutine, so changing the theme is as easy as changing the
   gosub."  Then: "put one `default` theme on top — a copy of ASPHALT,
@@ -1986,7 +1995,7 @@ display state closed); since 2026-11-27 the swapped cells in the
 monitor (c9c1738), the stub's knock before its trap (b21c8dc) and
 Phase U, the userland border (§ Phase U), and Phase V, its second
 review (§ Phase V), and H17, the help popup's colours (2026-11-29).
-PRGs 6510 20 347 B, 6502 20 079 B, m65 30 134 B (budget 118 blocks
+PRGs 6510 20 347 B, 6502 20 079 B, m65 30 147 B (budget 118 blocks
 since 2026-11-29);
 workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a

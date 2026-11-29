@@ -13,6 +13,7 @@
         .include "platform.inc"
 
         .export hl_row, hl_comment, hl_string, hl_keyword, hl_symbol, hl_number
+        .export hl_plain
 
         .import _io_row_x                       ; cse_io.s
         .import hl_pal                          ; screen.s
@@ -162,11 +163,15 @@ hl_row:
 @paint: jsr _hl_paint
         jmp @tok
 
-; ── hl_comment / hl_string / hl_keyword / hl_symbol / hl_number — row
-; X's cells from column A to Y-1 the comment / string / mnemonic /
-; symbol / number colour, no lexing (hilite.md: the monitor's bytes
+; ── hl_comment / hl_string / hl_keyword / hl_symbol / hl_number /
+; hl_plain — row X's cells from column A to Y-1 the comment / string /
+; mnemonic / symbol / number / default (foreground) colour, no lexing (hilite.md: the monitor's bytes
 ; and an `m` row's characters; the HELP popup's parts of a line).
 ; Clobbers A, _io_scr, _io_col.  X, Y kept.
+hl_plain:
+        sta hl_beg
+        lda #CL_DEFAULT
+        beq _hl_span            ; always
 hl_number:
         sta hl_beg
         lda #CL_NUMBER

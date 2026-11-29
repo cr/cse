@@ -129,16 +129,19 @@ def line_classes(line, header):
     return out + [COMMENT] * len(desc)
 
 
-def check_colours(s, top):
-    """The whole colour RAM, cell by cell: the border, the labels and the
-    blank cells the foreground (hl_pal[0]), every text line by
-    line_classes."""
+def check_colours(s, top, before):
+    """The whole colour RAM, cell by cell: outside the window as `before`
+    (the screen's own colours, its highlighting included); inside it the
+    border, the labels and the blank cells the foreground (hl_pal[0]),
+    every text line by line_classes."""
     m = s.e.memory
     pal = [m[s.cell("hl_pal") + k] for k in range(10)]
     assert pal[DEFAULT] == s.v("theme_fg")
-    start = (s.width - WIDE) // 2 + 2
+    left = (s.width - WIDE) // 2
+    start = left + 2
     for r in range(s.height):
-        want = [pal[DEFAULT]] * s.width
+        want = list(before[r * s.width:(r + 1) * s.width])
+        want[left:left + WIDE] = [pal[DEFAULT]] * WIDE
         n = top + r - 1
         if 1 <= r <= s.height - 2 and n < len(LINES) and LINES[n]:
             for i, c in enumerate(line_classes(LINES[n], HEADERS[n])):
@@ -178,7 +181,7 @@ def test_help_opens_the_window_and_closes_to_the_same_screen(s, mode):
     before, cursor = screen(s), (s.v("io_cx"), s.v("io_cy"))
     press(s, HELP)
     check_window(s, before, 0)
-    check_colours(s, 0)
+    check_colours(s, 0, [k % 15 for k in range(n)])   # beside the window: kept
     s.keys(bytes([HELP]))
     assert screen(s) == before
     assert [m.read_flat(0xFF80000 + k) for k in range(n)] == [k % 15 for k in range(n)]

@@ -18,8 +18,8 @@
 
         .import help_text                               ; help_text.s
         .importzp HELP_LINES                            ;   (a count: < 256)
-        .import screen_stash, screen_unstash, colour_fill, theme_fg ; screen.s
-        .import hl_keyword, hl_symbol, hl_comment, hl_number ; hilite.s: a line's parts
+        .import screen_stash, screen_unstash            ; screen.s
+        .import hl_keyword, hl_symbol, hl_comment, hl_number, hl_plain ; hilite.s
         .import io_getc, io_blip, scr_lo, scr_hi, scr_height, scr_bank
         .importzp scr_width, _io_scr, rp_ptr
 
@@ -59,8 +59,6 @@ help_new:       .res 1          ;   1: the next token begins an entry
 ; Clobbers: A, X, Y, _io_scr, rp_ptr, the DMA job, DIR_BUF.
 help_popup:
         jsr screen_stash        ; the screen (and its colour) to DIR_BUF
-        lda theme_fg            ; the window in the foreground colour
-        jsr colour_fill
         lda scr_width
         sec
         sbc #WIDE
@@ -197,7 +195,9 @@ help_draw:
 :       ldx help_r
         ; fall through
 
-; ── put_row — help_row to screen row X at help_left.  Clobbers A, Y.
+; ── put_row — help_row to screen row X at help_left, its 40 colour
+; cells the foreground (the window's alone: the screen beside it keeps
+; its colours, help.md § The window).  Clobbers A, Y; X kept.
 put_row:
         lda scr_lo,x
         clc
@@ -212,7 +212,12 @@ put_row:
         FAR_STA _io_scr
         dey
         bpl @w
-        rts
+        lda help_left           ; the row's 40 cells the foreground
+        clc
+        adc #WIDE
+        tay
+        lda help_left
+        jmp hl_plain            ; tail-call (X kept)
 
 ; ── colour_row — the colours of the text row X just written (help.md
 ; § The window, Colours).  The command column — up to the description

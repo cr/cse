@@ -47,14 +47,15 @@ editor's scroll copies keeps its colours by a copy, not a second lex
 (screen.s's `row_copy`): re-lexing every row on each scroll cost twice
 the scroll in 80 × 50.
 
-### hl_comment / hl_string / hl_keyword / hl_symbol
+### hl_comment / hl_string / hl_keyword / hl_symbol / hl_number / hl_plain
 **In:** X = a screen row; A = the first column; Y = the column after
 the last.
 **Out:** the colour RAM cells of row X from column A to Y−1 the
 comment colour (`hl_comment`, `hl_pal[5]`), the string colour
 (`hl_string`, `hl_pal[4]`), the mnemonics' (`hl_keyword`, `hl_pal[2]`),
-the symbols' (`hl_symbol`, `hl_pal[6]`) or the numbers' (`hl_number`,
-`hl_pal[3]`); no lexing.
+the symbols' (`hl_symbol`, `hl_pal[6]`), the numbers' (`hl_number`,
+`hl_pal[3]`) or the default, the foreground (`hl_plain`, `hl_pal[0]`);
+no lexing.
 **Clobbers:** A, Z, `_io_scr`, `_io_col`, the module's BSS.  X and Y kept.
 
 `emit_dot` paints a disassembly row's hex bytes with `hl_comment`
@@ -62,7 +63,8 @@ before `hl_row` takes the instruction; `emit_mem` paints an `m` row's
 bytes and its `;` with `hl_comment` and the characters after the `;`
 with `hl_string` ([repl.md](repl.md)).  The address and the command
 letter (`AAAA:.`, `AAAA:m`) stay in the foreground.  The HELP popup
-paints each text line's entries — a first token with `hl_keyword`
+paints each row of its window with `hl_plain` and each text line's
+entries — a first token with `hl_keyword`
 (a header's with `hl_number`), the other tokens with `hl_symbol` — and
 its description with `hl_comment` ([help.md § The window](help.md#the-window)).
 

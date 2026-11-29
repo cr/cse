@@ -60,9 +60,9 @@ again; the key that closed the window is consumed (an ESC does not arm
 | `help_lim`, `help_tok`, `help_new` | 1 + 1 + 1 | no | `colour_row`: the command column's end (a row index), a token's first screen column, 1 while the next token begins an entry |
 
 **Depends on:** screen (`screen_stash` / `screen_unstash`: the screen
-to and from the directory buffer by one DMA copy; `colour_fill`,
-`theme_fg`: the window in the foreground colour), hilite (`hl_keyword`,
-`hl_symbol`, `hl_number`, `hl_comment`: the text's parts, § The window),
+to and from the directory buffer by one DMA copy), hilite (`hl_plain`:
+the window's rows in the foreground colour; `hl_keyword`, `hl_symbol`,
+`hl_number`, `hl_comment`: the text's parts, § The window),
 cse_io (`io_getc`,
 `io_blip`, the key poll through `IO_KBHIT`, the geometry `scr_height`
 and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
@@ -93,9 +93,13 @@ and `scr_bank`, the row tables `scr_lo` / `scr_hi`), help_text
   lines are hidden above, at the right of the bottom border while
   lines are hidden below.
 - **Colours.**  The border, the labels and the blank cells are the
-  theme's foreground colour: `colour_fill` paints the colour RAM after
-  the save, and the colour RAM under the window is saved and restored
-  with the screen (§ Saving the screen).  Every text line is then
+  theme's foreground colour: `put_row` paints each row's 40 columns
+  with `hl_plain` as it writes them — the window's cells only, so the
+  screen beside and behind it keeps its colours, the syntax
+  highlighting included (the operator, 2026-11-29: a whole-screen fill
+  had greyed it while the popup was open) — and the colour RAM under
+  the window is saved and restored with the screen (§ Saving the
+  screen).  Every text line is then
   coloured by its parts, in four of the editor's highlighting colours
   ([screen.md § The highlighting palette](screen.md#the-highlighting-palette-m65),
   painted by hilite.s's `hl_keyword`, `hl_symbol`, `hl_number` and
@@ -137,8 +141,9 @@ bytes, at most 80 × 50 = 4000 — into the **directory buffer**
 `2.D000–2.FFFF`, CSE's 12 K reserve, which `$` fills only while it
 lists ([disk.md § On m65](disk.md#on-m65)), and copied back on close, each by
 one DMA copy (screen.s's `screen_stash` / `screen_unstash`); its colour
-RAM likewise to `HELP_COLOUR` (`2.E000`), and the window is drawn in
-the foreground colour (`colour_fill` after the save).
+RAM likewise to `HELP_COLOUR` (`2.E000`); the window's rows are drawn
+in the foreground colour (§ The window, Colours) and nothing else of
+the colour RAM is written.
 `REPL_SCREEN` (`3.B000`) is not used: it holds the REPL's screen
 while the editor runs.  RUN/STOP+RESTORE while the
 window is open is `cse_refresh`, as anywhere else: the REPL is redrawn
