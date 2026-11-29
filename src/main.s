@@ -76,6 +76,10 @@
         .import _io_scr_setup           ; cse_io.s: the cursor row's pointer
         .importzp _io_scr
         .import reset_screen, restore_colors, newline, theme_init
+        .import cursor_row              ; screen.s: splash_row
+.ifdef PLATFORM_M65
+        .import set_charset             ; screen.s: vic_reset's tail
+.endif
         .import disk_abort              ; disk.s (disk.md § disk_abort)
         .import asm_set_cpu, asm_abort  ; asm_src.s (asm_src.md)
         .import cursor_show, cursor_hide
@@ -911,22 +915,15 @@ reset_globals:
         sta cur_addr+1          ; cur_addr = workstart ($0800: the device
         rts                     ;   number's value too; m65 $2000)
 
+.ifdef PLATFORM_C64                     ; m65: screen.s's ($0E through BSOUT)
 set_charset:
-.ifdef PLATFORM_C64
         lda VIC_MEMCTL
         ora #$02
         sta VIC_MEMCTL
         rts
-.else
-        lda #$0E                ; the lower/upper-case set: the KERNAL's
-        KJMP CHROUT             ;   control code (A1)
 .endif
 
-splash_row:
-        sta IO_CY
-        lda #0
-        sta IO_CX
-        jmp io_sync
+splash_row = cursor_row                 ; row A, column 0, io_sync
 
 .ifdef PLATFORM_C64                     ; doc/platform_layer.md § IRQ early entry
 ; ═════════════════════════════════════════════════════════════

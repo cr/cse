@@ -257,9 +257,9 @@ missing (the channels, the REPL's CPU, `esc_armed`, `$028A`).
 table); `reset_globals` (`state = ST_REPL`, `cur_addr` = `workstart`
 (c64 `$0800`, m65 `$2000`; m65 also `cur_flat = 0`),
 `block_size = $10`, `cur_device = 8`, `run_user_pending = 0`);
-`io_init`, `theme_init`, `restore_colors`, `set_charset` (main.s: the
-lower/upper-case character set — c64 `$D018` bit 1, m65 `$0E`
-through `BSOUT`).
+`io_init`, `theme_init`, `restore_colors`, `set_charset` (the
+lower/upper-case character set — c64 main.s's, `$D018` bit 1; m65
+screen.s's, `vic_reset`'s tail: `$0E` through `BSOUT`).
 **Clobbers:** A, X, Y (and what its callees clobber).
 
 Caller: `cse_recover`.
@@ -455,7 +455,7 @@ by earlier steps, with no hidden cross-subsystem reach-ins.
 | 5 | `dbg_init` without the CPU-port seeds: there is no ZP exchange ([mem.md § ZP swap on m65](mem.md#zp-swap-on-m65)) |
 | 10 | `$FF` over the free part of CSE's base page, from `cse_zp_end` up to the stub (`ZP_FILL_END` = `<STUB_BASE`), compared before each store (a full page writes nothing); base page 0, the user's, is not touched |
 | 11 | `$00` over the program region (`PROG_LO`–`PROG_HI`) by one DMA fill job (this wipes the PRG image and the loader, as on the C64) |
-| 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` is screen.s's m65 body ([screen.md](screen.md)); `set_charset` sends `$0E` through `BSOUT` |
+| 12 | `io_init` reads the geometry (`io_geometry`); `reset_screen` is screen.s's m65 body ([screen.md](screen.md)); `set_charset` (screen.s's, `vic_reset`'s tail) sends `$0E` through `BSOUT` |
 | 13 | `reset_globals` sets `cur_addr` to `workstart` (`$2000`): `$0800` is the screen |
 | 14 | the splash from row height − 13 (an empty row above the prompt, as on c64), `cmd_info`'s m65 free rows ([repl.md § Splash screen](repl.md#splash-screen)), the prompt on the last row |
 
