@@ -2428,6 +2428,39 @@ without an object format.
   for the body, argument substitution, a nesting stack) for a gain
   A1 + A6 cover in part.  After the file family lands.
 
+### Files and disks
+
+- [ ] **D1. Directories — are they necessary?**  (The operator's
+  question, 2026-11-29.)  The answer by platform:
+  *C64* — the 1541 / 1571 / 1581 have none (the 1581's partitions are
+  its `/` command); SD2IEC and CMD drives have them as command-channel
+  commands, `CD:name`, `CD←` (the parent), `MD:name`, `RD:name`, and
+  `$` already lists the current directory.  So on the C64 directories
+  **are L3** (`$ cd:name`), no bytes beyond it.
+  *m65* — CBDOS sees a flat D81 (800 K, 296 entries: more than a
+  project needs), one image per unit on units 8 and 9
+  ([disk.md § On m65](modules/disk.md#on-m65)); the SD card's tree
+  belongs to the Hypervisor (its DOS traps through `$D640`: chdir,
+  opendir / readdir, setname + d81attach), today the Freezer's job.
+  Browsing the card and mounting an image from CSE (`$ mount
+  "name.d81"`, `$ cd dir`) is an m65-only feature of its own,
+  hundreds of bytes, and the Hypervisor's call shape would have to be
+  recorded first.  **Verdict: not necessary for v1.2.**  What a
+  project split by A1 / A2 needs is not a tree but *a second disk* —
+  a library disk beside the project disk — which is D2.  The m65
+  mount is an Idea (§ Ideas › Features) until the file family shows
+  the need.
+
+- [ ] **D2. A unit prefix on file names.**  `9:lib` in `.inc`,
+  `.incbin`, `.org "9:out,p"`, `l` and `s`: a leading `N:` (4–30)
+  selects the unit for that one call, `cur_device` untouched (`$ 9`
+  still switches for good).  On the m65 units 8 and 9 each hold a
+  D81, so a library disk sits beside the project disk; on the C64 two
+  drives.  Cost: one parse in the shared filename reader
+  (`get_filename`, repl.md), ~20–30 B, and the `l` / `s` log line
+  showing the unit when given.  This is the directory feature that
+  matters, and it is cheap; it lands with A1.
+
 ### The loop around it
 
 - [ ] **L1. `e N` — open the editor at line N** (§ Planned › REPL):
@@ -4163,6 +4196,14 @@ Exploratory, not yet scoped.
   for now (operator, 2026-11-25): the ~4 K of headroom in CSE's
   window (`3.2000–3.9EFF`, ~4.1 K free after the v1.1 code review and
   Phase H) is kept for new features.
+- [ ] **m65: mount a D81 and browse the SD card from CSE** (§ v1.2 —
+  roadmap, D1): `$ mount "name.d81"` on unit 8 or 9, `$ cd dir` on
+  the card, a card listing — through the Hypervisor's DOS traps
+  (`$D640`), whose call shape (setname, chdir, opendir / readdir,
+  d81attach) is to be recorded against the Hypervisor's source before
+  any code.  m65-only, hundreds of bytes; today the Freezer does it.
+  Opens when the file family (A1–A5) shows a project outgrowing two
+  D81s.
 - [ ] **Multiple gap buffers / editor tabs** (operator, 2026-11-29,
   the v1.2 roadmap): more than one source open at once, switched by
   key.  Set aside — a bit much with the C64 in (a second buffer is
