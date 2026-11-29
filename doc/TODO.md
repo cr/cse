@@ -1979,6 +1979,103 @@ round trip — they pass (the c64 reviewer's probe) but no test pins
 them; a step chain under a non-premise bank state; the stub's `;!map`
 stores landing in the program's RAM.
 
+### Code review 2 — the milestone gate (operator, 2026-11-29)
+
+The v1.1 milestone's Code Review round (§ Next), triggered by `make
+size-trend` against the 2026-11-26 baseline: m65 28 346 → 30 147 B
+(+6.4 %) — screen +523 B (+97 %), hilite +332 (new), help +204
+(+49 %), debugger +182 (+21 %), main +135 (+12 %); the C64 builds −8 B.
+Scope: those five modules (README § CDD Code Review, Trigger), the
+lenses of optimization.md Part I; behaviour byte for byte.  The survey
+(three read-only agents, 2026-11-29) measured A and B in scratch trees
+with the m65 tests green; C is estimated from listings.  **The delta —
+the operator's go needed before any code moves:**
+
+- [ ] **Round A — screen.s, the colour plumbing** (measured in a
+  scratch tree, the full suite green: 6510 −14, 6502 −14, m65 −164 B).
+  (1) `rows_from` takes the row address and bank from cse_io's
+  `_io_row_x` (−20 m65); (2) one `fill_col_from` and `_col_dst` for the
+  colour fills and destinations — `colour_fill`, `scroll_up`'s new-row
+  fill (39 → 8 B), `strip_copy`'s offsets, `_scr_copy` for the inline
+  copy calls (−82 m65); (3) `row_copy`'s source from `_io_row_x` (−3);
+  (4) the palette's grey loop: its "none fits" fallback is unreachable
+  (one of three greys always fits), `gclash` inlined (−23); (5) the
+  background's bit loop on `_bit_tab` (opcode_lookup.s, exported; −5);
+  (6) the `@usr` loop by `bmi` and `eor #$50` (−4); (7) the four save
+  entries share one load block, direction in C (−6); (8) m65
+  `kernal_screen_reset` as four `KCALL`s, `ksr_seq` gone (−3); (9) one
+  `cursor_row` tail for `newline`, `reset_screen` and main.s's
+  `splash_row` (−13/−14); (10) `vic_reset`'s tail is main.s's m65
+  `set_charset` (−5); (11) c64 `theme_init` in the m65 shape (−1 c64).
+  Optional, each with a harness change: (12) the DMA header's constant
+  bytes written once by `theme_init` (−10 m65, −18 cycles a job; the
+  M65Emu fixture must call `theme_init`); (13) `colour_fill` without an
+  argument (−3; an internal interface, two tests pass A).  Clobber
+  lists grow by `_io_scr` / `_io_col` (every reader re-derives them —
+  checked).  (14) m65 `scr_src`: four dead base-page bytes, gated to
+  the C64 (0 B of program).
+- [ ] **Round B — hilite.s and help.s** (measured in a scratch tree,
+  the hilite, help and m65 integration tests green: m65 −159 B; hilite
+  332 → 277, help 619 → 515).  (1) help's colours built in a 40-byte
+  BSS row `help_col` by `colour_row`, written with the screen codes in
+  one `put_row` pass — the four span painters `hl_plain`/`hl_keyword`/
+  `hl_symbol`/`hl_number` and `help_tok`/`help_lim` go (−62 help, −28
+  hilite; BSS +36); (2) `help_draw` keeps the row in X (`help_r` gone,
+  −7/−11); (3) HOME re-enters the start-up code (−7); (4) `help_max`
+  in one subtraction (−9); (5) the bars' corners in the label data,
+  `bar_more` on `bar`'s loop (−12); (6) small exits (−3, an `.assert
+  HELP_LINES + 2 < 128`); (7)–(10) hl_row: `sty hl_beg` hoisted (−3),
+  `_hl_get` = peek with the limit check (−10), `_hl_paint` restores X
+  (−8, +4 cycles a token), `_hl_letter` by `and #$BF` (−6, 4–6 cycles
+  fewer a letter on the editor's hot path).
+- [ ] **Round C — debugger.s and main.s** (estimated from listings,
+  not yet built: 6510 −140, 6502 −143, m65 −177 B).  (1) C64: one ZP
+  exchange for the four copy loops (`save_userland_zp` … always called
+  in pairs); `kernel_zp_buf` (128 B BSS) gone; ~600 cycles less a
+  transition (−47 c64) — test_mem.py pins the four internal procs:
+  retire them with their tests (test-only surface); (2) m65
+  `step_next_pc`: a 12-opcode table and one JSR-family body (−74 m65,
+  ~85 cycles a step); (3) `main_loop` as a called iteration, the
+  `jsr X / jmp main_loop` pairs as `jmp X` (−25/−25/−27) — the key
+  handlers run 2 B deeper: TestKernelStackBudget measures it first;
+  (4) the BRK fixup chain (−9); (5) `dbg_bp_hit := $FF` once (−5);
+  (6) `dbg_bp_find`'s miss return reused (−3); (7) branches for jumps
+  (−2/−2/−6); (8) one gate entry with the mode in A,
+  `return_to_userland` folded into `run_user` (−9/−9/−6; renames an
+  exported symbol: docs and the audit test); (9) c64 `step_save`
+  mostly dead (−6 6510, −9 6502); (10) c64 `jeq` → `beq` with the
+  @rts/@rti block moved (−15 c64); (11) the step target zeroing as a
+  loop (−4); (12) `save_userland_state`'s Y X A as a loop (−6, ~20
+  cycles); (13) c64 `reg_p`'s bit-5 mask in `save_userland_state`
+  (−6 c64); (14) `arm_step_bp` (−3/−3/−6); (15) m65 `peek_user` and
+  repl.s's `lens_peek` share their far tail (−13 m65); (16) a local
+  `FAR_LDA rp_ptr2` thunk in `step_next_pc` (−12 m65); (17) m65
+  `esc_armed` by `lsr` (−4); (18) m65 `take_break` `.byte $2C` (−2);
+  (19) stale comments (main.s: "clean exit dbg_reason = 0", the `$91`
+  note, the stack-page check's place).
+- **Contract loosenings: none** — every item keeps the screen, the
+  colour cells, the messages, the frames and the hardware write order.
+  Interface changes inside the code (the ZP exchange's procs, the gate
+  entry's name, `colour_fill`'s argument, clobber lists) go with their
+  docs and tests in the same commit; tests that pin internals are
+  retired with them, not re-recorded.
+- **Totals if all land:** about 6510 −154, 6502 −157, m65 −500 B — m65
+  30 147 → ~29 650 B, **116 blocks** (two won back, the budget lowered
+  at the round's close), the C64 runtime floor unchanged (no page won).
+- **Execution:** three worktree agents, one per round (no module
+  shared; round A and C both touch main.s — A's `splash_row` and
+  `set_charset` aliases land after C, or A leaves main.s to C); landed
+  one commit at a time with the block check, clean-verified, suite and
+  Tier X; a differential run of the DMA job lists (A) and of the step
+  targets (C2) against the base.
+- **Found, not in the round** (filed in § Bugs › m65): `C`'s
+  foreground 16–31 indexes `pet_colour` past its 16 bytes.
+- **Deferred** (cycles, not size, or out of scope): Z as the loop index
+  in `_hl_paint` (needs M65Emu and the macros); a DMA fill for
+  `hl_row`'s padding (cycles on every editor row, ~+20 B); the editor's
+  m65 scroll as one block copy (editor scope); a round-wide `FAR_LDA`
+  thunk.
+
 ### Status
 
 **Status (2026-11-29):** A1, A2, B1–B9, C, D, E, F, G, H done, and
@@ -2031,7 +2128,9 @@ The queue, in order.
   for a fresh session to execute.~~  **Done 2026-11-28** (053ddef..;
   [CDD Log](cdd_log.md), *The border re-reviewed*, the addendum).
 
-- [ ] **Code Review round: the m65 colour code, debugger.s and main.s**
+- [ ] **Code Review round: the m65 colour code, debugger.s and main.s** —
+  surveyed 2026-11-29, the delta at § v1.1 — plan › Code review 2,
+  waiting for the operator's go.  
   (Phase H, Phases S, U, V; the size trend's trigger, README § CDD Code
   Review — 2026-11-28 it fires on the build +5.5 %, screen +97 %,
   hilite new, debugger +21 %, main +12.6 %): hilite.s (new, 304 B) and
@@ -2248,6 +2347,19 @@ marked.
   bugs).
 
 ### m65
+
+- [ ] **`C`'s foreground 16–31 prints a character instead of setting
+  the KERNAL's text colour** (found by the Code Review's survey,
+  2026-11-29; confirmed in M65Emu).  `C` accepts `00`–`1F` for the
+  foreground (repl.md § `C`: 16–31 through the bold attribute), but
+  `theme_apply` does `ldx theme_fg; lda pet_colour,x` over a 16-byte
+  table: for 16–31 it reads `vic_regs` and BSOUT prints that byte (a
+  `theme_fg` of `$10` wrote screen code `$48` at the KERNAL cursor).
+  Related: `hl_luma,x` for a background of 16–255 (`C` allows `00`–
+  `FF`) reads other modules' RODATA, so the grey it picks follows the
+  link layout.  Desired: the KERNAL's colour from the low nybble (or
+  the bold pair), the luma of a background above 15 defined (its low
+  nybble's, or a fixed rule).  Own CDD cycle; m65 only.
 
 - [x] ~~**The disassembly row's mnemonic column is three letters wide,
   and the 45GS02 has four-letter names**~~ (operator, a MEGA65,
