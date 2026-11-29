@@ -3582,6 +3582,16 @@ Exploratory, not yet scoped.
 
 ### Features
 
+- [ ] **Programs in the unused part of the source bank (m65)**
+  (operator, 2026-11-29, the m65 guard review): `2.4000–2.BFFF` holds
+  the source text from its base up; the rest of the 32 K is free RAM a
+  program could use — if the editor's status line showed where the
+  text ends, so the user knows what is theirs.  Not now: the guard
+  refuses banks 2–3 whole (repl.md § Banks), and there is room
+  everywhere else (bank 1, banks 4–5, the Attic).  Needs: the status
+  line's bound, the guard's exception, the gap buffer's growth rule
+  against a program placed above it.
+
 - [ ] **Editor undo / redo** (C=+Z / C=+Y; one level for the block
   operations is v1.1 Phase F, done; the journal and redo remain).
   Analysis of 2026-11-24: one level (the last cut, paste, swap or
