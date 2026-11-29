@@ -2545,7 +2545,11 @@ to § Records.
   taken back.  editor.md: a refused undo changes nothing.  Reach first,
   then fix.
 
-- [ ] **Behavioural — the save line of a one-byte segment saves 8 K**
+- [x] **Behavioural — the save line of a one-byte segment saves 8 K**
+  — **fixed 2026-11-29** in `s`: an end equal to the start is one byte
+  (inclusive), only an end below it a length; 0 B (the comparison's
+  direction).  Test: test_repl_disk.py `test_save_end_equal_to_start_is_one_byte`.
+  The original entry:
   (the manual prover, live on both; the lead's rerun on the C64).
   `.org $2000` / `main: rts`, `a`: `; org 2000-2000 1b` and
   `2000:s "out" $2000` — an end equal to the start is a length

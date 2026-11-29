@@ -4953,8 +4953,8 @@ prg_ok_done:
 @save_prg:
         ; ── end argument semantics ─────────────────────────
         ;   end == 0      → size = block_size              (bare `s`)
-        ;   end <= start  → size = end                     (length fallback)
-        ;   end > start   → size = end - start + 1         (INCLUSIVE
+        ;   end < start   → size = end                     (length fallback)
+        ;   end >= start  → size = end - start + 1         (INCLUSIVE
         ;                   absolute end — matches the `AAAA-BBBB`
         ;                   display in seg_line and prg_line).
         ; Result: rp_next_hi holds the size.
@@ -4969,12 +4969,13 @@ prg_ok_done:
 
 @end_nonzero:
         sec
-        lda rp_addr
-        sbc rp_cnt
-        lda rp_addr+1
-        sbc rp_cnt+1
-        bcc @abs_end            ; start < end → absolute inclusive
-        ; start >= end — end-as-length fallback; size = end as-is
+        lda rp_cnt
+        sbc rp_addr
+        lda rp_cnt+1
+        sbc rp_addr+1
+        bcs @abs_end            ; end >= start → absolute inclusive (one
+                                ;   byte when equal: a one-byte save line)
+        ; end < start — end-as-length fallback; size = end as-is
         lda rp_cnt
         sta rp_next_hi
         lda rp_cnt+1

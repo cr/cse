@@ -669,8 +669,9 @@ can't collide in the directory.
 
 PRG save addresses: one arg is end (start = current address); two
 args are start and end.  **End is inclusive** — `s "proj" $2000 $3000`
-saves bytes `$2000..$3000` inclusive, i.e. `$1001` bytes.  If end ≤
-start, the arg is treated as a length.  End = 0 saves one block size.
+saves bytes `$2000..$3000` inclusive, i.e. `$1001` bytes, and an end
+equal to the start one byte.  If end is below start, the arg is
+treated as a length.  End = 0 saves one block size.
 
 After a source load or save CSE prints `; Nl Mb` (lines, bytes) and
 warns `;!long LNN` for each line wider than a source line may be (39

@@ -168,8 +168,16 @@ class TestSaveCommand:
         run(emu, 's "foo" $1000 $1010')
         assert emu.drive(8).get("FOO.") == b"\x00\x10" + data
 
+    def test_save_end_equal_to_start_is_one_byte(self, emu):
+        """repl.md § `s`: an inclusive end equal to the start is one byte —
+        the assembler's save line for a one-byte segment.  The escape (the
+        Maintenance pass, 2026-11-29): it was a length, 8 K."""
+        data = fill(emu, 0x1000, 0x1)
+        run(emu, 's "foo" $1000 $1000')
+        assert emu.drive(8).get("FOO.") == b"\x00\x10" + data
+
     def test_save_end_length_fallback(self, emu):
-        """end <= start → end is a length."""
+        """end < start → end is a length."""
         data = fill(emu, 0x1000, 0x100)
         run(emu, 's "foo" $1000 $100')
         assert emu.drive(8).get("FOO.") == b"\x00\x10" + data

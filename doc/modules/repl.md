@@ -862,8 +862,10 @@ Count of numeric arguments → slots:
 matching the `AAAA-BBBB` display convention used everywhere else:
 
 - `end == 0` → `size = block_size` (bare PRG `s`).
-- `end <= start` → `size = end` (the argument is a byte count).
-- `end > start` → `size = end - start + 1` (absolute inclusive end).
+- `end < start` → `size = end` (the argument is a byte count).
+- `end >= start` → `size = end - start + 1` (absolute inclusive end;
+  an end equal to the start is one byte — the assembler's save line
+  for a one-byte segment, `2000:s "out" $2000`).
 
 A size of 0 is `;?range`.
 
