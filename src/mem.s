@@ -357,13 +357,17 @@ fu_go:  sta fu_w
 ; Clobbers A.  Preserves X, Y.
 ; ═══════════════════════════════════════════════════════════
         .export far_write_ok, far_bp_ok
-far_bp_ok:
-        sec                     ; C: a breakpoint's write
-        .byte $24               ; (bit zp: over the clc)
+far_bp_ok:                      ; a breakpoint: megabyte $FF too
+        lda 3,x                 ; bits 24-27 $F
+        cmp #$0F
+        bne far_write_ok
+        lda 2,x                 ; and 20-23 $F: C=1, refused
+        cmp #$F0
+        bcc far_write_ok
+        rts
 far_write_ok:
-        clc
         lda 3,x                 ; bits 24-27
-        bne @hi
+        bne @ok                 ; above megabyte 0
         lda 2,x                 ; megabyte 0: the bank
         cmp #4
         bcs @ok                 ; bank 4 and up
@@ -380,13 +384,6 @@ far_write_ok:
         bcc @no
 @ok:    clc
         rts
-@hi:    eor #$0F                ; megabyte $FF (bits 24-27 $F, 20-23 $F)?
-        bne @ok
-        lda 2,x
-        and #$F0
-        eor #$F0
-        bne @ok
-        rts                     ; megabyte $FF: C as entered
 .endif
 
 .ifdef PLATFORM_C64                     ; m65: no ZP swap (doc/modules/mem.md

@@ -167,8 +167,8 @@ as the colour RAM the CPU reached at `$D800+`.
 ### far_write_ok / far_bp_ok (m65 only)
 **In:** X = a far pointer's base-page offset.  `far_write_ok` asks for
 a command's write, `far_bp_ok` for a breakpoint's (`b`, a step's BRK):
-two entries, the mode in C inside (`far_bp_ok`'s `sec` skips
-`far_write_ok`'s `clc`).
+`far_bp_ok` refuses megabyte `$FF` itself and falls into
+`far_write_ok`.
 **Out:** C=1 when CSE refuses to write the byte — in megabyte 0 CSE's
 page `0.1F00–0.1FFF`, the DOS buffers `1.0000–1.1FFF` and banks 2–3
 (`2.0000–3.FFFF`); for a breakpoint also megabyte `$FF` (the I/O and
