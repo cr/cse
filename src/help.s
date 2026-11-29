@@ -20,7 +20,7 @@
         .importzp HELP_LINES                            ;   (a count: < 256)
         .import screen_stash, screen_unstash            ; screen.s
         .import hl_pal                                  ;   (the palette)
-        .import _io_row_x, io_getc, io_blip, scr_height ; cse_io.s
+        .import _io_row_x, io_getc, io_blip, scr_last_row ; cse_io.s
         .importzp scr_width, _io_scr, _io_col, rp_ptr
 
 WIDE    = 40                    ; the window's columns
@@ -54,7 +54,7 @@ help_new:       .res 1          ;   bit 7: the next token begins an entry;
                                 ;   bit 6 with it: a section header's (the
                                 ;   marker on its first code)
 
-.assert HELP_LINES + 2 < 128, lderror, "help.s: help_top must stay below 128"
+.assert HELP_LINES + 1 < 128, lderror, "help.s: help_top must stay below 128"
 
 .segment "KCODE"                ; cold code (in the open on m65)
 
@@ -68,9 +68,9 @@ help_popup:
         lsr                     ; (C = 0: the width is even)
         adc #WIDE / 2 - 1
         sta help_last           ; 19 + width / 2: 39, or 59 in 80 columns
-        lda #<(HELP_LINES + 2)  ; the lines that do not fit in the height - 2
+        lda #<(HELP_LINES + 1)  ; the lines that do not fit in the height - 2
         sec                     ;   shown
-        sbc scr_height
+        sbc scr_last_row        ;   (height - 1)
         bcs :+
         lda #0                  ; all fit: no scrolling
 :       sta help_max
@@ -169,9 +169,7 @@ help_draw:
 @adv:   jsr next_line
 @put:   jsr colour_row          ; its colours (help.md § The window), the row
         inx
-        inx
-        cpx scr_height          ; while X + 1 < height - 1
-        dex
+        cpx scr_last_row        ; while X < height - 1
         bcc @row
         ldx #SC_BR              ; the bottom border, row height - 1
         ldy #keys - labels
@@ -180,9 +178,8 @@ help_draw:
         cmp help_max
         bcs :+
         jsr bar_more
-:       ldx scr_height
-        dex
-        bne put_row             ; always (X = height - 1)
+:       ldx scr_last_row        ; height - 1
+        bne put_row             ; always
 
 ; ── colour_row — help_col for the text row help_draw built (help.md
 ; § The window, Colours).  The command column — up to the description
