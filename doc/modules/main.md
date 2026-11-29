@@ -669,7 +669,10 @@ mapped, as every break requires; without STOP the stub branches to
 `stub_back`, `stub_user`'s tail, which pulls the KERNAL's B, Z, Y, X,
 A and returns with `rti` — nothing of the program's state is touched,
 no Hypervisor trap is made.  The handler is reached only with STOP
-held at that read; it does not read the key again.  What a program must
+held at that read; it does not read the key again.  The handler
+cannot tell RESTORE from an NMI a program's own handler passed on:
+with RUN/STOP held, a passed-on CIA2 timer NMI breaks as RESTORE
+would (a MEGA65, 2026-11-29).  What a program must
 leave in place for this —
 and how its own NMI handler keeps it by chaining — is the userland
 contract's ([§ 5.1](../userland_contract.md#51-nmi-vector-03180319-ram-fffa-ram-under-kernal-out),

@@ -637,7 +637,24 @@ the KERNAL's own does — serve its own sources, pass the rest on:
   — the handler serves and ends with `rti`.  Any other NMI — the
   RESTORE key — it passes on with `jmp (old vector)`, the stack and
   registers as it received them: P, PCL, PCH on top, A, X, Y live
-  (the KERNAL's `$FE43` entry is `sei` · `jmp ($0318)`).
+  (the KERNAL's `$FE43` entry is `sei` · `jmp ($0318)`).  A handler
+  that passes its own NMIs on as well has made every one of them a
+  RESTORE to CSE: with RUN/STOP held the next one breaks (a CIA2
+  timer at 1 kHz breaks inside the millisecond — seen on a MEGA65,
+  2026-11-29, the break where the program spent its time, the
+  KERNAL's GETIN).
+- **Expect RESTORE to stall CIA2.**  RESTORE holds the NMI line low
+  for as long as the key is down — tens of milliseconds — and an NMI
+  CIA2 raises in that window makes no edge: no handler runs, the flag
+  stays set, and after the key CIA2 holds the line itself until
+  `$DD0D` is read.  A program driven by CIA2 NMIs therefore reads
+  `$DD0D` outside its handler too (a poll in its main loop, at the
+  cost of the one event the poll takes), or its NMIs stop at the
+  first RESTORE tap (seen on a MEGA65, 2026-11-29: a CIA2 timer at
+  1 kHz, serving or chaining alike, stalled until a read; the
+  emulators deliver edges only and cannot show it).  CSE's own case
+  of the same stall — an NMI CIA2 raised while CSE had the machine —
+  is the `$DD0D` read every resume makes (§ 2 On m65, *Compromised*).
 - **Keep the path reachable** while the program runs: the NMI cannot
   be masked, so `sei` protects nothing.  With the KERNAL banked out
   the CPU takes `$FFFA` in RAM, CSE's entry (§ 5.3): a program that
@@ -739,7 +756,9 @@ stated in its terms.
   one of them must keep the code it points at reachable and correct
   under the CSE map, or restore the vector before a break (*The
   compliance principle*).  A program's CIA2 NMIs resume after a
-  break with the next one CIA2 raises (§ 2 On m65, *Compromised*).
+  break with the next one CIA2 raises (§ 2 On m65, *Compromised*);
+  after a RESTORE tap they resume with the program's own next read of
+  `$DD0D` (§ 5.1, *Expect RESTORE to stall CIA2*).
   An NMI handler chains
   to `INMI` as § 5.1 describes, with the KERNAL's frame in place — its interrupt entry
   pushed A, X, Y, Z, B above P, PCL, PCH and set `B` = 0 — and the
@@ -915,7 +934,9 @@ When user code is `j`/`g`/`c`/`t`/`o`-launched, it can rely on:
 4. The kernel never writes a byte above the user's SP.
 5. RUN/STOP+RESTORE will break into the debugger; RESTORE alone
    does nothing; a program with its own NMI
-   handler keeps both by chaining (§ 5.1).
+   handler keeps both by chaining — serving its own NMIs, passing on
+   the rest; passed on, its own NMIs break too while RUN/STOP is held
+   (§ 5.1).
 6. A top-level RTS returns cleanly to the REPL (unless the program
    overwrote the sentinel, § 4).
 7. The workspace ($0800–workend) is the user's; CSE writes it only

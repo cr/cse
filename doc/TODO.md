@@ -1912,7 +1912,7 @@ stores landing in the program's RAM.
 
 ### Status
 
-**Status (2026-11-28):** A1, A2, B1–B9, C, D, E, F, G, H done, and
+**Status (2026-11-29):** A1, A2, B1–B9, C, D, E, F, G, H done, and
 the code review after them (§ Code review) and its cold-init ZP fix,
 the CDD amendments it motivated, the Maintenance round that landed them
 and the seven bugs its sweep found.  Done since 2026-11-26: Phase H on
@@ -1930,8 +1930,9 @@ workspace 33 792 B on both C64 builds.  Open: the Code Review round of
 Phase H's colour code (§ Next), A3 (further landings, a routine at a
 time), a VICE / hardware walk of the v1.1 keys and commands (B9 seen
 on the device; on a real MEGA65 the walk of § M65 › The first
-release), the merge of `dev` into `main` and the v1.1 tag (§ Next,
-*v1.1 release*).  The bug the v1.1 doc review found (an instruction
+release — three hardware rounds of the break tests done 2026-11-28/29,
+§ Bugs › m65, the CIA2 NMI entry), the merge of `dev` into
+`main` and the v1.1 tag (§ Next, *v1.1 release*).  The bug the v1.1 doc review found (an instruction
 operand's quoted `;`) is fixed (§ Records › Fixed bugs).
 
 The gates still apply to every later phase and landing: each is its
@@ -2101,7 +2102,19 @@ marked.
   (failed before); xmega65: the count runs on after `c` (7 949 →
   23 843 in 4 s), before the fix it stayed.  While CSE has the machine
   the line stays held, so RUN/STOP+RESTORE's redraw at the prompt does
-  nothing until the next run.
+  nothing until the next run.  **On the operator's MEGA65, 2026-11-29**
+  (the round-3 disk, `t4nmi` and `t4own`): two more facts of the same
+  class, both the program's, not CSE's, recorded in
+  userland_contract.md § 5.1 — (1) a handler that passes its own NMIs
+  on breaks on RUN/STOP alone (`; nmi at $e1d0`, the KERNAL's GETIN);
+  a handler that serves them with `rti` does not; (2) a RESTORE tap
+  stalls the program's CIA2 NMIs — RESTORE holds the line for the
+  key's duration, CIA2's flag set meanwhile makes no edge, and CIA2
+  holds the line until `$DD0D` is read (the tests' `k`; the freezer's
+  resume) — serving or chaining alike; the emulators (edges only)
+  cannot show it.  The round-3 verdicts: ESC 5 fixed, the last byte
+  m65connect's extraction, the quit marker the reset's dismount, the
+  y/n row fixed.
 
 - [ ] **The `;!stk` warning's threshold is c64's on m65.**
   `post_run_cleanup` compares `reg_sp` with 64 on both platforms, but on
