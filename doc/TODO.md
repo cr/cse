@@ -2220,8 +2220,9 @@ the row cleared, the cursor after the colon — one row, not the
 redraw.  The redraw stays RUN/STOP+RESTORE's (on m65 also ESC
 4 / 5 / 8's, and `R`'s).  The operator's decisions (2026-11-29): the
 row, not the redraw, which already ended on an empty bottom-row
-prompt; the current address, not the row's own; nothing new in the
-README or the help beyond their existing rows kept true.
+prompt; the current address, not the row's own (reversed 2026-11-30
+for rows that have a prompt: § v1.2 — roadmap › L5); nothing new in
+the README or the help beyond their existing rows kept true.
 
 **Delta (Step 1):** main.md § REPL mode keys (HOME, CLR), § cse_refresh
 (CLR dropped from its callers), § Four-layer architecture's entry
@@ -2505,6 +2506,20 @@ without an object format.
   (the jiffy clock, PAL / NTSC from `$02A6`); the fast trace chain on
   the C64 (no ZP swap between the steps of `t 100`, ~7 K cycles a
   step).
+- [ ] **L5. CLR keeps the row's own prompt** (operator, 2026-11-30).
+  Today CLR makes the cursor's row an empty prompt of the *current*
+  address — `show_prompt`'s `AAAA:` from col 0 (main.md § REPL mode
+  keys; the 2026-11-29 ruling, § v1.1 — plan › HOME and CLR, reversed
+  here).  In an edit-in-place workflow — cursor up to an assembled
+  `0820:lda #1` row or a `0801:s "out" $2003` save line, CLR, retype —
+  that loses the row's address, the one thing worth keeping.  New
+  rule: on a row that has an address prompt (found by its shape as
+  DEL and HOME find it, `prompt_col`), CLR blanks the row *after* the
+  `:` and leaves the prompt as it stands, cursor after the colon; on a
+  row without one, today's behaviour (an empty prompt of the current
+  address).  Cost: a `prompt_col` test before `show_prompt` in CLR's
+  handler, a few bytes.  Delta: main.md § REPL mode keys (CLR), README
+  § REPL keys' row, help.txt's `shift+clr` line, `test_clr_*`.
 
 ### m65 only
 
