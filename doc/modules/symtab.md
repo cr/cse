@@ -15,12 +15,18 @@
 **In:** `sym_name` (ZP, pointer to NUL-terminated name in main RAM),
 `sym_val` (ZP, 16-bit value; m65 32-bit), `sym_wide` (ZP, 0=ZP 1=ABS),
 `sym_stamp` (BSS, the stamp to write)
-**Out:** C=0 success; C=1 table full (probe wrapped) or name heap full
-(nothing written).  `$01` is the caller's on return.
+**Out:** C=0 success, and `sym_fwd` (BSS) = 0 iff the name was
+already defined with the stamp `sym_stamp` — earlier in the same pass:
+a duplicate, which asm_src reports — nonzero for a new name or an
+entry of an earlier pass; C=1 table full (probe wrapped) or name heap
+full (nothing written, `sym_fwd` undefined).  `$01` is the caller's on
+return.
 **Clobbers:** A, X, Y, `_st_hash`, `_st_idx`, `_st_ptr`, `_st_nptr`;
 `_st_heap` advances when a new name is stored.
 
-If the name already exists, updates the value, width and stamp.  If
+If the name already exists, updates the value, width and stamp (a
+duplicate too: the refusal is the caller's, and `update_workend`
+redefines `workend` under the stamp it already has).  If
 new, copies the name to the heap and creates a new entry.  The scope
 byte gets bit 7 = width and bit 6 = `sym_stamp`
 ([§ Pass stamp](#pass-stamp)).
@@ -47,7 +53,8 @@ $A700)
 Exported BSS bytes.  `sym_stamp` (1) — input of `sym_define` /
 `sym_lookup`: the current pass's stamp, `SYM_P0` ($40) during pass 0
 of an assembly, 0 during pass 1 and outside an assembly; written only
-by asm_src (`asm_assemble`).  `sym_fwd` (1) — output of `sym_lookup`.
+by asm_src (`asm_assemble`).  `sym_fwd` (1) — output of `sym_lookup`
+(a forward read) and of `sym_define` (0: a duplicate).
 
 ### Memory
 
@@ -273,7 +280,7 @@ Direct callers:
 |---|---|---|
 | `gap_buffer.s::define_ws_syms` | `workstart` | fixed $0800 (m65 $2000); called at cold init (main.s) and by `asm_assemble` before each pass |
 | `gap_buffer.s::update_workend` | `workend` | `clip_base - 1` (m65 `PROG_HI`, $BFFF); falls in from `define_ws_syms`, and called after every buffer-base change |
-| `asm_src.s::define_label` and the `.const` handler (`d_const`) | user symbols | per `main:` / `.loop:` / `.const` in source, on both passes (pass 1 re-stamps) |
+| `asm_src.s::define_label` and the `.const` handler (`d_const`), through `_sym_def` | user symbols | per `main:` / `.loop:` / `.const` in source, on both passes (pass 1 re-stamps); `sym_fwd` = 0 after it is `dup sym` |
 
 ## Caveats
 

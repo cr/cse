@@ -36,7 +36,7 @@
         .import         expr_eval32, expr_bank              ; expr.s
         .import         info_bank                           ; log.s
 .endif
-        .import         sym_define, sym_clear, sym_stamp    ; symtab.s
+        .import         sym_define, sym_clear, sym_stamp, sym_fwd   ; symtab.s
 SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp)
         .import         kernal_bank_out, kernal_bank_in     ; mem.s
 .ifdef PLATFORM_M65
@@ -66,7 +66,7 @@ SYM_P0 = $40                    ; symtab.s pass-0 stamp (symtab.md § Pass stamp
         .importzp _as_wsize
 
 ; ── Imports: strings.s ──────────────────────────────────────
-        .import s_err_sep, s_bad_val, s_exp_name, s_sym_full
+        .import s_err_sep, s_bad_val, s_exp_name, s_sym_full, s_dup_sym
         .import s_exp_quot, s_bad_insn, s_fwd_ref, str_cpu_err
         .import s_save_s, s_save_q_sp, s_save_default, s_trunc
         .import s_too_long, str_range, err_overflow
@@ -507,6 +507,17 @@ process_directive:
         pha
         rts
 
+; ── _sym_def — a user symbol's sym_define (labels, .const; by jmp) ─────────
+; C=1 is `sym full`; sym_fwd = 0, the name already defined in this pass, is
+; `dup sym` (assembler_syntax.md § Labels, One definition; the later value
+; stays, the assembly has failed).
+_sym_def:
+        jsr sym_define
+        bcs _sym_full_err
+        lda sym_fwd
+        beq _dup_sym_err
+        rts
+
 ; ── The error tails ────────────────────────────────────────────────────────
 ; Each loads its message and enters emit_error: reached by jmp (a tail
 ; call — emit_error's rts returns to the handler's caller) or by jsr
@@ -534,6 +545,10 @@ _bad_val_err:                   ; bad val: a directive's value
 _fwd_ref_err:                   ; fwd ref
         lda #<s_fwd_ref
         ldx #>s_fwd_ref
+        bne emit_error
+_dup_sym_err:                   ; dup sym: a name defined twice
+        lda #<s_dup_sym
+        ldx #>s_dup_sym
         bne emit_error
 _sym_full_err:                  ; sym full
         lda #<s_sym_full
@@ -635,14 +650,11 @@ _log_rts:
 .endif
         lda expr_wide
         sta sym_wide
-        jsr sym_define
-        bcc @r
-        jmp _sym_full_err
+        jmp _sym_def
 @noname:
         jmp _exp_name_err
 @badval:
         jmp _bad_val_err
-@r:     rts
 .endproc
 
 ; ── .org / .bas: a new segment at expr_val ─────────────────────────────────
@@ -1056,10 +1068,7 @@ BASIC_REM = $8F
         beq :+                  ; wide when asm_pc > $FF
         lda #1
 :       sta sym_wide
-        jsr sym_define          ; both passes: pass 1 re-stamps
-        bcc @done
-        jmp _sym_full_err
-@done:  rts
+        jmp _sym_def            ; both passes: pass 1 re-stamps
 .endproc
 
 ; ── process_line ───────────────────────────────────────────────────────────

@@ -451,6 +451,27 @@ def test_each_symbol_the_table_drops_is_an_error(as_syms):
     assert _run(as_syms, src, max_steps=40_000_000)[2] == 2
 
 
+@pytest.mark.parametrize("source", [
+    pytest.param(".org $c000\nmain: nop\nmain: rts", id="label twice"),
+    pytest.param(".org $c000\nmain: nop\nMAIN: rts", id="label in the other case"),
+    pytest.param(".org $c000\nmain:\n.l: nop\n.l: rts", id="local twice in a scope"),
+    pytest.param(".const k 1\n.const k 2\n.org $c000\n rts", id="const twice"),
+    pytest.param(".const k 1\n.org $c000\nk: rts", id="const, then label"),
+    pytest.param(".org $c000\nk: nop\n.const k 2", id="label, then const"),
+])
+def test_a_name_defined_twice_is_one_error(as_syms, source):
+    """assembler_syntax.md § Labels, *One definition*: the second
+    definition is `;?N: dup sym` — one error, on pass 1."""
+    assert _run(as_syms, source)[2] == 1
+
+
+def test_a_local_name_under_two_scopes_is_two_names(as_syms):
+    """assembler_syntax.md § Labels, *One definition*: `.l` under two
+    global labels is `a.l` and `b.l`."""
+    assert _run(as_syms, ".org $c000\na:\n.l: nop\nb:\n.l: rts") == (
+        0xC000, [0xEA, 0x60], 0)
+
+
 def test_code_before_the_first_org_is_at_the_default_origin(as_syms):
     """asm_src.md § asm_assemble: each pass starts at $0800, so code before
     the first `.org` is laid out and emitted at the same addresses, and
@@ -622,6 +643,16 @@ class TestSegPrintSave:
     def test_nothing_emitted_prints_nothing(self, cse_prg):
         emu = self._print(cse_prg, "; only a comment")
         assert emu.screen_text(10) == ""
+
+
+def test_a_built_ins_name_is_dup_sym_on_the_c64(cse_prg):
+    """assembler_syntax.md § Labels, *One definition*: `workend` is
+    defined before each pass (the unit bundle stubs define_ws_syms), so
+    a label of that name is `;?2: dup sym`."""
+    emu, errors = _c64_assemble(cse_prg, ".org $1000\nworkend: rts")
+    assert errors == 1
+    text = [emu.screen_text(r) for r in range(25)]
+    assert any(t.startswith(";?2: dup sym") for t in text), text
 
 
 def test_the_shadow_warning_prints_on_the_c64(cse_prg):

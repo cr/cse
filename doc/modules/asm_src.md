@@ -102,7 +102,7 @@ the error and warning lines are specified in
 `asm_pass`), expr (`expr_eval`, `expr_error_str`, `expr_fwd`, the
 scanner helpers `expr_skip_ws`, `expr_adv`, `expr_add_y`,
 `fold_char_a`, `is_ident`; on m65 also `expr_eval32`, `expr_bank`), symtab (`sym_define`, `sym_clear`,
-`sym_stamp`), gap_buffer (`define_ws_syms`, `ed_read_line`,
+`sym_stamp`, `sym_fwd`), gap_buffer (`define_ws_syms`, `ed_read_line`,
 `ed_read_rewind`, `clip_base`), log (`log_open`, `log_close`, `seg_line`,
 `puts_imm`; on m65 also `info_bank`), mem (`kernal_bank_out`,
 `kernal_bank_in`; on m65 `far_write_ok`, the emit gate), cse_io (`io_is_blank`, `pet_to_scr`, `io_puts`,
@@ -186,8 +186,15 @@ as a tail `jmp`.
 call — `emit_error`'s `rts` returns to the handler's caller) or by
 `jsr` (returns to the handler).  `_bad_insn_err` (`bad insn`),
 `_exp_quot_err` (`exp "`), `_exp_name_err` (`exp id`),
-`_too_long_err` (`too long`), `_fwd_ref_err` (`fwd ref`) and
-`_sym_full_err` (`sym full`) are the same shape.
+`_too_long_err` (`too long`), `_fwd_ref_err` (`fwd ref`),
+`_dup_sym_err` (`dup sym`) and `_sym_full_err` (`sym full`) are the
+same shape.
+
+`_sym_def` — the user symbols' `sym_define` (labels and `.const`, by
+`jmp`): C=1 is `_sym_full_err`, a duplicate (`sym_fwd` = 0: the name
+already defined in this pass, [symtab.md § sym_define](symtab.md#sym_define))
+`_dup_sym_err`; the value stays the later one, and the assembly has
+failed.
 
 ### _vocal_fwd_err
 `emit_error(s_fwd_ref)` with `asm_pass` forced to 1 for the call and
@@ -212,7 +219,7 @@ at the default origin (`_def_org`), with the caller's CPU
 open; then `process_line` runs for each line `ed_read_line` returns.
 
 **Pass 0:** collect labels and constants, compute sizes.
-- Labels: `name:` → `sym_define(name, asm_pc)`; `.name:` → stored as
+- Labels: `name:` → `sym_define(name, asm_pc)` (through `_sym_def`); `.name:` → stored as
   `scope.name`.  Constants: `.const name expr`.
 - Instructions: rebuilt as PETSCII in `_insn_buf`, assembled by
   `asm_line` into the scratch `_insn_out`; the bytes go through
@@ -255,7 +262,9 @@ all.
 0, 0 for pass 1), then defines the built-in symbols (`workstart`,
 `workend`, `define_ws_syms`); labels and `.const` are defined on
 *both* passes, so every symbol defined before a read in the same pass
-carries that pass's stamp.  `sym_stamp` stays 0 after the assembly.
+carries that pass's stamp — and a name found already carrying it was
+defined before in this pass: `dup sym` (`_sym_def`, § The error tails).
+`sym_stamp` stays 0 after the assembly.
 A pass-1 read of a symbol still stamped `SYM_P0` is a forward
 reference: expr sizes it ABS, as pass 0 did when it was undefined —
 so `lda zp` before `.const zp $10` is `AD 10 00` on both passes and
@@ -429,7 +438,9 @@ for an instruction operand (`exp val`, `ovfl`, `exp )`, `undef`,
 `.dd` value still lays out its bytes, so the layout pass 0 counted
 holds and the line's later values follow), `ovfl` (`.db` value outside
 a byte), `exp id` (missing or malformed name), `exp "` (string
-directive without a quote), `fwd ref`, `sym full`, `too long`,
+directive without a quote), `fwd ref`, `dup sym` (a name defined
+twice: [assembler_syntax.md § Labels](../assembler_syntax.md#labels)),
+`sym full`, `too long`,
 `range`.  There is no `expr` prefix in a source error — `;?12: undef`,
 not `;?12: expr undef` (that form is the REPL `.` command's).  `;?`
 marks the line as non-executable, consistent with the REPL's error

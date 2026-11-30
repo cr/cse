@@ -65,7 +65,7 @@
         .export VERSION_STR, s_manual
 
         ; ── asm_src strings ──
-        .export s_err_sep, s_bad_val, s_exp_name, s_sym_full
+        .export s_err_sep, s_bad_val, s_exp_name, s_sym_full, s_dup_sym
         .export s_exp_quot, s_bad_insn, s_a_shadow, s_fwd_ref
         .export s_save_s, s_save_q_sp, s_save_default, s_trunc
         .export s_too_long
@@ -233,6 +233,7 @@ s_manual:       .byte "man: github.com/cr/cse", 0
 
 s_exp_name:     .byte "exp id", 0
 s_sym_full:     .byte "sym full", 0
+s_dup_sym:      .byte "dup sym", 0
 s_exp_quot:     .byte "exp ", $22, 0
 s_bad_insn:     .byte "bad insn", 0
 s_a_shadow:     .byte "a shadow", 0

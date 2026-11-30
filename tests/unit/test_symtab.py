@@ -15,6 +15,7 @@ Coverage of the documented contract
     Hash 0 is valid, names copied to heap  — TestDesignGuarantees
     Caller's $01 kept                       — test_port_restored
     Pass stamp                              — test_an_earlier_pass_entry_reads_forward
+    A duplicate reported (sym_fwd = 0)      — test_define_reports_a_name_defined_in_this_pass
     Name-heap bound (refuse before writing) — test_a_full_heap_refuses_before_writing
 
 Bundle: zp + strings + symtab + mem + symtab_test_stub.s
@@ -295,6 +296,29 @@ def test_an_earlier_pass_entry_reads_forward(symt):
     assert _define(symt, mpu, mem, "later", 0x1234, wide=1)
     _lookup(symt, mpu, mem, "later")
     assert mem[fwd] == 0                    # re-stamped by pass 1
+
+
+def test_define_reports_a_name_defined_in_this_pass(symt):
+    """symtab.md § sym_define: sym_fwd = 0 after a define iff the name was
+    already defined with this sym_stamp (a duplicate, which asm_src
+    reports); nonzero for a new name and for an earlier pass's entry.
+    The value is stored either way."""
+    s = SymbolTable(_BUNDLE.ensure().lbl)
+    stamp, fwd = s["sym_stamp"], s["sym_fwd"]
+    mpu, mem = _setup_cpu(symt)
+    _clear(symt, mpu, mem)
+    mem[stamp] = 0x40                       # pass 0
+    mem[fwd] = 0
+    assert _define(symt, mpu, mem, "loop", 0x1000)
+    assert mem[fwd] != 0                    # new
+    assert _define(symt, mpu, mem, "LOOP", 0x2000)
+    assert mem[fwd] == 0                    # again in pass 0 (case folded)
+    mem[stamp] = 0                          # pass 1
+    assert _define(symt, mpu, mem, "loop", 0x1000)
+    assert mem[fwd] != 0                    # pass 0's entry: not a duplicate
+    assert _define(symt, mpu, mem, "loop", 0x3000)
+    assert mem[fwd] == 0                    # again in pass 1
+    assert _lookup(symt, mpu, mem, "loop")[:2] == (True, 0x3000)
 
 
 _HEAP_END = 0xEF00      # SYM_HEAP_END (symtab.md § Name heap)

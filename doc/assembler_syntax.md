@@ -56,6 +56,13 @@ prefixes the current global), or a *qualified* local of any scope
 (`main.loop`).  Only a dot that starts a name gets the scope prefixed;
 a dot inside a name never does.
 
+**One definition.**  A name is defined once in a source: a second
+definition of it — a label, a local label in the same scope, a
+constant, one of each, in any case of its letters, or a built-in's
+name (`workstart`, `workend`) — is `;?N: dup sym` on that line, and
+the assembly fails.  A local label's name is its scope's: `.loop:`
+under two global labels is two names.
+
 The symbol table holds 256 symbols (labels, constants and the
 built-ins `workstart`/`workend`) with 2304 bytes of names; a label or
 constant that does not fit is `;?N: sym full` and stays undefined.
@@ -81,7 +88,9 @@ global-label grammar ([§ Labels](#labels)): `.const 5 5` or
 `.const a.b 1` is `;?N: exp id`.  White space separates the name from
 the expression (`.const k+1` or `.const k=1` is `;?N: bad val`).  The
 expression is required (`.const k` alone is `;?N: bad val`) and evaluated
-immediately.  Width (ZP/ABS) is inherited from the
+immediately.  A constant is defined once, as a label is
+([§ Labels](#labels), *One definition*): a second `.const k` is `;?N:
+dup sym`.  Width (ZP/ABS) is inherited from the
 expression.
 
 **On m65** a constant is 32 bits — `.const far

@@ -18,7 +18,8 @@
 ; Interface (all via ZP):
 ;   sym_define:  in: sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0=ZP, 1=ABS),
 ;                    sym_stamp
-;                out: C=1 if table full or heap overflow
+;                out: C=1 if table full or heap overflow; C=0: sym_fwd = 0 iff
+;                     the name was defined before with this sym_stamp (a duplicate)
 ;   sym_lookup:  in: sym_name (ptr)
 ;                out: sym_val (16-bit; m65 32-bit), sym_wide (0/1), sym_fwd, C=1 if not found
 ;   Both save $01 on entry and restore it on every exit (nesting guard).
@@ -54,10 +55,12 @@ ENTRY_SIZE = 6              ; hash(1) + value(2) + name_ptr(2) + scope(1)
 ; $E600–$EEFF  sym_heap    (2304 bytes, name heap; SYM_HEAP_END excl.)
 ; The rest of $E000–$FFFF: doc/memory_design.md § Banked layout.
 SYM_P0       = $40              ; pass-0 stamp (scope bit 6)
+        .assert >SYM_HEAP <> 0, error, "sym_define: a new name's sym_fwd is the heap's page"
 
 .segment "BSS"
 sym_stamp:   .res 1             ; in: stamp sym_define writes (asm_src)
-sym_fwd:     .res 1             ; out of sym_lookup: entry stamp <> sym_stamp
+sym_fwd:     .res 1             ; out of sym_lookup: entry stamp <> sym_stamp;
+                                ;   of sym_define: 0 = defined before in this pass
 
 sym_table    = SYM_TABLE
 
@@ -301,14 +304,22 @@ sym_table    = SYM_TABLE
 ; sym_define
 ;   In:  sym_name (ptr), sym_val (16-bit; m65 32-bit), sym_wide (0/1),
 ;        sym_stamp (the pass stamp, stored in the scope byte)
-;   Out: C=1 if table full or heap overflow
+;   Out: C=1 if table full or heap overflow; C=0: sym_fwd = 0 iff the name
+;        was defined before with this sym_stamp (a duplicate: asm_src's
+;        error), nonzero for a new name or an earlier pass's entry.  A
+;        duplicate is stored too (update_workend redefines workend).
 ; ═════════════════════════════════════════════════════════
 .proc sym_define
         BANK_PUSH               ; nesting guard: keep the caller's banking
                                 ; (restored on every exit, never bank_in)
         jsr sym_probe
-        bcc @store_val          ; same name: update value + scope
-        bne @exit               ; table full (C=1)
+        bcs @new
+        ldy #5                  ; same name: its stamp against this pass's
+        lda (_st_ptr),y
+        and #SYM_P0
+        eor sym_stamp           ; 0: defined in this pass (a duplicate)
+        bcc @fwd                ; (C=0 from the probe) always
+@new:   bne @exit               ; table full (C=1)
 
         ; Empty slot found — copy name to heap (heap overflow: C=1)
         jsr heap_copy_name
@@ -323,11 +334,10 @@ sym_table    = SYM_TABLE
         lda _st_nptr
         ldy #3
         sta (_st_ptr),y
-        lda _st_nptr+1
+        lda _st_nptr+1          ; the heap's page: never 0 (a new name)
         iny
         sta (_st_ptr),y
-
-@store_val:
+@fwd:   sta sym_fwd
         lda sym_val
         ldy #1
         sta (_st_ptr),y

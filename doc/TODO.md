@@ -2696,6 +2696,39 @@ CDD Log, *v1.1 release*).
 
 ### Bugs — both platforms
 
+- [x] **Behavioural — a name defined twice in a source is no error**
+  — **fixed 2026-11-30**: `sym_define` reports a name already defined
+  under this pass's stamp in `sym_fwd` (0), and asm_src's `_sym_def`
+  (both define sites, by `jmp`) turns it into `;?N: dup sym`; the value
+  stays the later one.  Tests: test_symtab.py
+  `test_define_reports_a_name_defined_in_this_pass`, test_asm_src.py
+  `test_a_name_defined_twice_is_one_error` (six forms),
+  `test_a_local_name_under_two_scopes_is_two_names`,
+  `test_a_built_ins_name_is_dup_sym_on_the_c64` (the printed line),
+  test_m65_asm_src.py `test_a_name_defined_twice_is_dup_sym`.  +27 B
+  every build (cost line ≈ 30): 6510 20 214 → 20 241 (budget 79 → 80
+  blocks, aaf3f8f), 6502 19 939 → 19 966 (2 B left in 78), m65 29 607
+  → 29 634.  README: the rule and the `dup sym` row.  The original
+  entry: (operator, 2026-11-30).  Confirmed in the source and the history:
+  no check was ever written — `sym_define` has redefined a known name
+  since its first commit (8ccfa8d), and neither asm_src.c nor its port
+  asked; assembler_syntax.md said nothing either way.  The later
+  definition wins silently, and pass 0 and pass 1 can see different
+  values above it (a size that differs between the passes).  Desired
+  (assembler_syntax.md § Labels *One definition*, § Constants;
+  asm_src.md § The error tails, § Error and warning lines; symtab.md
+  § sym_define): a second definition of a name — label, local label in
+  the same scope, `.const`, either case, a built-in's name — is `;?N:
+  dup sym`; `sym_define` reports it in `sym_fwd` (0: already defined
+  with this pass's stamp), asm_src's one `_sym_def` tail turns it into
+  the error.  Cost line: ≈ +30 B every build (symtab ≈ 15, the string
+  8, the error tail 6, `_sym_def` paid for by the two sites it
+  replaces); the define path +~15 cycles a symbol, no stack.  The
+  6510 has 10 B left in its 79th block: the fix takes the 80th, a
+  budget raise in its own commit before it (build_system.md § Size
+  gate), unless M0's size round has won the bytes first.  Own CDD
+  cycle.
+
 - [x] **Behavioural — a refused copy sets the mark's high byte to
   `$FF`** — **fixed 2026-11-29**: a refused copy returns without
   `_view_fix`; TestClipboardFullBuffer reads the mark and the line as

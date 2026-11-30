@@ -768,6 +768,11 @@ underscore — the keyboard has none.  Refer to another global's local
 as `main.loop`.  Put a global label before the first local one: a
 reference to a local with no global above it is `;?N: exp val`.
 
+A name is defined once: a second label or constant of the same name
+(in either case, or `workstart` / `workend`) is `;?N: dup sym`.  A
+local's name includes its global's, so `.loop:` may appear once
+under each global label.
+
 The symbol table holds 256 symbols — your labels and constants, and
 the built-in `workstart` and `workend`.
 
@@ -1201,6 +1206,7 @@ correct the source and assemble again before you run it.
 | `exp id` | A label or `.const` name is missing or breaks the name rules |
 | `exp "` | A string without its opening or closing quote |
 | `fwd ref` | `.res`, `.align` or `.const` uses a symbol defined further down |
+| `dup sym` | A label or constant name is defined a second time |
 | `too long` | Label longer than 23 characters, or an instruction too long after local labels are expanded |
 | `sym full` | Symbol table full |
 | `range` | The line would write outside your memory; nothing is written.  On the MEGA65 also an operand in another bank than its instruction |

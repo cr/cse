@@ -222,3 +222,10 @@ def test_a_forward_zero_page_pointer_takes_its_m65_forms(s):
     src = "\t.org $3000\r\tlda (ptr),z\r\tlda [ptr],z\r\trts\r\t.const ptr $fb\r"
     assert assemble(s, src) == 0
     assert fpeek(s, 0, 0x3000, 6) == [0xB2, 0xFB, 0xEA, 0xB2, 0xFB, 0x60]
+
+
+def test_a_name_defined_twice_is_dup_sym(s):
+    """assembler_syntax.md § Labels, *One definition*: on m65 too (the
+    8-byte entries), a label then a 32-bit constant of the same name."""
+    assert assemble(s, "\t.org $2000\rmain:\tnop\r.const main 4.2000\r") == 1
+    assert ";?3: dup sym" in rows(s)
