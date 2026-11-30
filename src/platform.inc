@@ -181,6 +181,9 @@ SYSFLAGS        = $FF47
 SCANSTOPKEY     = $FFEA             ; A = $7F while STOP is held (A1)
 VIC4_SCREEN_BANK = $D062            ; the screen pointer's bank (4 in 80 x 50)
 VIC_BASE        = $D000             ; the VIC-IV registers (vic_reset's table)
+VIC4_CTRL_C     = $D054             ; VFAST, CHR16, ...; bits 3, 5: SMTH, PALEMU
+VIC4_CTRL_C_SET = $40               ; vic_reset's: the recording's, every mode
+VIC4_CTRL_C_USER = $28              ; SMTH, PALEMU: the user's (configuration, freezer)
 COLOUR_RAM_BANK = $08               ; colour RAM: FF8.0000 — bank $08 of
 COLOUR_RAM_MB   = $FF               ;   megabyte $FF (the modes' offset is 0, A1)
 DMA_OPT_SRC_MB  = $80               ; DMA option: the source's megabyte

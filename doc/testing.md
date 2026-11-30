@@ -821,7 +821,8 @@ machine they check is
   keyboard calls — so the REPL suites rest on a harness that answers
   as xmega65 does.  The recorder also records the VIC-IV register set
   the KERNAL leaves after `ESC 4` / `5` / `8` and the colour-RAM offset
-  per mode, which `vic_reset` writes back.
+  per mode, which `vic_reset` writes back (`$D054` but its user bits,
+  screen.md § vic_reset).
 - **Tier X, the REPL** (`tests/emulator/test_m65_boot.py`, each ROM,
   the boot's session):
   the PRG boots to the prompt; xmega65 types one key at a time — a

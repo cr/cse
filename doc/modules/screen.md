@@ -8,7 +8,7 @@
 |------|------|
 | [`src/screen.s`](../../src/screen.s) | implementation |
 | [`tests/integration/test_screen.py`](../../tests/integration/test_screen.py) | test contract — Tier I (full PRG via `C64Emu`) |
-| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state and palette bank, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
+| [`tests/integration/test_m65_display.py`](../../tests/integration/test_m65_display.py) | test contract — Tier I on the m65 PRG (`M65Emu`): `screen_mode_set`, `vic_reset` against the recorded register sets and over a program's HOTREG-off state and palette bank, the user's smoothing and CRT emulation kept, colours, clear, scroll, newline, cursor, `kernal_screen_reset`, the hygiene (the palette rule: `test_m65_theme.py`) |
 
 Also in Tier X ([`tests/emulator/test_m65_break.py`](../../tests/emulator/test_m65_break.py), owned by debugger.md): a program in VIC bank 1 (`$DD00`, which M65Emu does not model) breaks, and CSE's character pointer is its own.
 
@@ -198,7 +198,14 @@ off — then the derived ones, among them the character pointer
 legacy VIC bank from `$DD00`) and the palette bank select
 `$D070` = `$FF` (text, bitmaps, sprites and the CPU's view in bank 3,
 as BASIC 65 leaves them; banks 0–2 are black after a boot); sprites
-off, then `$0E` (the lower/upper-case set) through `BSOUT`; the
+off; then `$D054`, apart from the table and read-modify-write: the
+recorded `$40` (VFAST on; 16-bit characters, full colour, sprite H640
+and the alpha compositor off), but its bits 3 (SMTH, the horizontal
+smoothing) and 5 (PALEMU, the CRT emulation) kept as they are — the
+user's display settings, which the configuration and the freezer
+write, and which the KERNAL's `ESC 4` / `5` / `8` keep too (xmega65,
+2026-11-30); `$D053`, which holds the shadow mask (SHDEMU, bit 6),
+is not written.  Then `$0E` (the lower/upper-case set) through `BSOUT`; the
 screen's content is kept and `$D01A` gets the table's recorded `$E1`
 (the KERNAL's raster IRQ enabled, as it leaves it), not 0.  The
 program's `$D070` is not lost: `bank_state_swap` took it before
@@ -516,3 +523,9 @@ m65: the KERNAL keeps its blink off for code started by `SYS`).
   depth during the scroll: c64 the JSR return address only; m65 three
   nested JSRs more (`fill_col_from` → `rows_from` → cse_io's
   `_io_row_x`).
+- m65: the hardware turns the CRT emulation off while V400 is set, so
+  80 × 50 (`$D031` = `$E8`) shows none whatever `$D054` bit 5 holds;
+  `vic_reset` keeps the bit, and 80 × 25 and 40 × 25 show it again.
+  The KERNAL's `ESC 5` and `ESC 4` clear `$D053` (xmega65, 2026-11-30)
+  and with it the shadow mask: `screen_mode_set` and BASIC's own mode
+  switch alike, not the border.

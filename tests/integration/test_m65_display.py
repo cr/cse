@@ -13,7 +13,8 @@ job's constant options).
 
 - vic_reset writes the mode's recorded VIC-IV register set back
   (tests/fixtures/golden/m65_editor.json, vic_modes; 80 x 50's $D05B
-  the hardware's 0, HARDWARE below) and keeps the screen's content; the character set stays the lower/upper-case one.
+  the hardware's 0, HARDWARE below) and keeps the screen's content; the character set stays the lower/upper-case one;
+  $D054's SMTH and PALEMU (the user's) are kept, $D053 not written.
 - restore_colors: border and background, the colour RAM of the mode
   (width x height at the colour RAM), the KERNAL's text colour.
 - reset_screen, scroll_up, newline, cursor_show in the mode's bank.
@@ -149,6 +150,20 @@ def test_vic_reset_writes_the_modes_set_and_keeps_the_screen(emu_each, name):
     assert m[0xD015] == 0
     assert m[0xD069] == 0x18                             # lower/upper-case set
     assert screen(emu, name) == before
+
+
+@pytest.mark.parametrize("name", list(MODES))
+def test_vic_reset_keeps_the_users_crt_emulation_and_smoothing(emu_each, name):
+    """screen.md § vic_reset: $D054 read-modify-write — SMTH (bit 3) and
+    PALEMU (bit 5), the configuration's and the freezer's, kept; the rest
+    the recorded $40.  $D053 (the shadow mask, bit 6) is not written."""
+    emu = emu_each
+    set_mode(emu, name)
+    m = emu.memory
+    for live, want in ((0xFF, 0x68), (0x00, 0x40), (0x20, 0x60), (0x08, 0x48)):
+        m[0xD054], m[0xD053] = live, 0x40
+        call(emu, "vic_reset")
+        assert (m[0xD054], m[0xD053]) == (want, 0x40), f"$D054 {live:02X}"
 
 
 DERIVED = (0xD068, 0xD069, 0xD06A, 0xD06C, 0xD06D, 0xD06E)   # charset, sprite pointers

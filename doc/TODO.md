@@ -2579,6 +2579,31 @@ CDD Log, *v1.1 release*).
 
 ### Bugs — m65
 
+- [x] **Behavioural — a break from a program turns the CRT emulation
+  off** — **fixed 2026-11-30**: `vic_reset` writes `$D054` after its
+  table, read-modify-write (`VIC4_CTRL_C_USER` = `$28` kept,
+  `VIC4_CTRL_C_SET` = `$40` the rest); `$54` left the table.  Test:
+  test_m65_display.py `test_vic_reset_keeps_the_users_crt_emulation_and_smoothing`
+  (every mode, four live values; failed before: `$40` for `$FF`).  m65
+  29 601 → 29 607 B (+6, the cost line's); both C64 PRGs
+  byte-identical.  The original entry: (operator, 2026-11-30: the freezer's CRT emulation, on, is
+  off after an NMI or BRK out of a program; RUN/STOP+RESTORE at the
+  prompt keeps it).  Confirmed in the source: `vic_reset`, which every
+  userland → kernel return runs (`hygiene_after_userland`), writes
+  `$D054` from its table, the recorded `$40` in every mode — PALEMU
+  (bit 5, the CRT emulation) and SMTH (bit 3, the smoothing) cleared;
+  the prompt's NMI takes `cse_refresh`, which does not run it.  Not
+  the hypervisor's: the bits are VIC-IV register bits the configuration
+  and the freezer write (mega65-core iomap.txt), and the KERNAL's
+  `ESC 4` / `5` / `8` keep them (xmega65, 2026-11-30: `$68` after
+  each).  Desired (screen.md § vic_reset, userland_contract.md
+  § Clobbered, platform_layer.md § Display): `vic_reset` writes
+  `$D054` read-modify-write, bits 3 and 5 kept as they are, the rest
+  the recorded `$40`; `$D053` (the shadow mask) stays unwritten.  Cost
+  line: m65 ≈ +6 B (the table loses `$54`'s four bytes, a `lda`
+  `and` `ora` `sta` of ten follows the loop), no hot path, no stack;
+  both C64 builds byte-identical.  Own CDD cycle.
+
 - [x] **Behavioural — RUN/STOP+RESTORE in the resume's first
   instructions leaves the breakpoints patched at the prompt** —
   **fixed 2026-11-29**: `_rtu_body` sets `IU_TRANSIT` on both

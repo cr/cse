@@ -232,7 +232,10 @@ The four tiers, for a program run under CSE on the MEGA65
   bank select `$D070` = `$FF` while CSE runs (the program's comes back,
   above), sprites off — a program's text or bitmap mode, its screen,
   character-set and colour-RAM pointers, its row and column counts,
-  its attributes (`$D031`), `$D054`, and the border and text
+  its attributes (`$D031`), `$D054` but for the user's smoothing and
+  CRT emulation (bits 3 and 5, which every break keeps, as it never
+  writes `$D053`'s shadow mask: the configuration's and the freezer's
+  display settings), and the border and text
   positions the hot registers re-derive do not survive a break: `c`
   resumes the program in CSE's text mode) and with them the CPU speed
   (`$D031` FAST, `$D054` VFAST: a program resumes at 40 MHz); the

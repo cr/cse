@@ -134,20 +134,21 @@ pet_colour:
 ; re-derive the rest), then the derived ones, among them $D070 (CSE's
 ; text in palette bank 3; banks 0-2 are black after a boot) and, last,
 ; the character pointer $D068-$D06A (the re-derivation takes the VIC bank
-; from $DD00, which a program may have moved).
+; from $DD00, which a program may have moved).  $D054 is not in the table:
+; vic_reset writes it after, read-modify-write (the user's SMTH, PALEMU kept).
 vic_regs:
-        .byte $68, $69, $6A, $70, $1A, $54, $58, $59, $5A, $5B, $5C, $5E
+        .byte $68, $69, $6A, $70, $1A, $58, $59, $5A, $5B, $5C, $5E
         .byte $60, $61, $62, $63, $64, $65, $7B
         .byte $11, $16, $18, $31, $5D
 VIC_SET = * - vic_regs
 vic_sets:                       ; 80 x 25, 80 x 50, 40 x 25
-        .byte $00, $18, $00, $FF, $E1, $40, $50, $00, $78, $01, $50, $50
+        .byte $00, $18, $00, $FF, $E1, $50, $00, $78, $01, $50, $50
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C9, $24, $E0, $C0
-        .byte $00, $18, $00, $FF, $E1, $40, $50, $00, $78, $00, $50, $50
+        .byte $00, $18, $00, $FF, $E1, $50, $00, $78, $00, $50, $50
         .byte $00, $08, $04, $00, $00, $00, $31     ; $D05B $00: the hardware's
         .byte $1B, $C9, $24, $E8, $C0
-        .byte $00, $18, $00, $FF, $E1, $40, $28, $00, $78, $01, $50, $28
+        .byte $00, $18, $00, $FF, $E1, $28, $00, $78, $01, $50, $28
         .byte $00, $08, $00, $00, $00, $00, $18
         .byte $1B, $C8, $24, $60, $C0
 .endif
@@ -610,6 +611,10 @@ _col_dst:
         bpl @reg
         lda #0
         sta VIC_SP_EN           ; sprites off
+        lda VIC4_CTRL_C         ; the recording's $40 (VFAST), but the user's
+        and #VIC4_CTRL_C_USER   ;   smoothing and CRT emulation as they are:
+        ora #VIC4_CTRL_C_SET    ;   the configuration's and the freezer's
+        sta VIC4_CTRL_C         ;   ($D053's shadow mask is never written)
 charset:                        ; (set_charset: main.s's m65 one)
         lda #$0E                ; the lower/upper-case set: $D018's hot
         KJMP CHROUT             ;   write reset the character pointer
