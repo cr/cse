@@ -2532,6 +2532,35 @@ The m65's 4 K take these without a size round.
 - [ ] **The rest of the machine state across a break** (§ Ideas › The
   machine state across a break): the CPU speed put back, the I/O
   personality put back, the audio DMA paused — ~16–35 B each.
+- [ ] **`M` as a full MAP decoder and encoder** (operator,
+  2026-11-30).  Today `M` *decodes*: one `; map` row per run of 4 K
+  pages, and the edit row takes only the megabyte selectors and
+  `$D030` ([repl.md § The map in `r` and
+  `M`](modules/repl.md#the-map-in-r-and-m)); the halves themselves
+  are edited raw as `r`'s `ml:XXXX` / `mh:XXXX`, and the user does the
+  MAP arithmetic by hand — the block bits in X / Z's high nibble (one
+  bit per 8 K block of the half), the offset in 256-byte units across
+  A and X's low nibble (Y and Z's), the megabytes by a second `MAP`
+  with `X` / `Z` = `$0F`.  The feature is the **encoder**, in `M`'s
+  own argument grammar (no new syntax path): `M AAAA-BBBB F.FFFF`
+  maps a CPU range to a flat address — the range rounded to 8 K
+  blocks, the half found, its offset computed (`flat − cpu`, in 256-byte
+  units), the megabyte selector derived — and reprints the map;
+  `M AAAA-BBBB -` unmaps.  The checks are the point: a half has **one
+  offset** for all its blocks, so `M 2000-3fff 4.2000` then
+  `M 4000-7fff 5.0000` is refused with the reason (`;?offset` — the
+  lower half already maps at `+4.0000`); an offset past the
+  megabyte's `$FFF00` needs the selector, said so; `$D000–$DFFF` under
+  I/O and the ROM bits of `$D030` win over a mapping, shown as the
+  decoder shows them today (`io`, `rom`).  And the **source lines**:
+  an `M` listing ends with the instruction sequence that installs the
+  shown map — `lda #$00 / ldx #$e4 / ldy #$00 / ldz #$83 / map / eom`
+  (and the megabyte `MAP` when one is set) — ready to copy into the
+  editor, the bridge from the calculation to the program.  Possibly
+  also the reverse lookup, `M F.FFFF` → the CPU address the flat one
+  is visible at under the current map, or `;?unmapped`.  m65 only;
+  ~150–250 B in the window; `r`'s raw fields stay for the user who
+  knows the bits.
 
 ### Before the features
 
