@@ -196,7 +196,7 @@ THEME_DEFS := $(shell printf '%s' "$(_THEME_CODE)" | sed 's/./& /g' | \
   printf "-DTHEME_BOR=%d -DTHEME_BG=%d -DTHEME_FG=%d", m[$$1], m[$$2], m[$$3]}')
 
 # ── Version / build date ──────────────────────────────────────────────────
-VERSION  ?= 1.1
+VERSION  ?= 1.1.1
 BUILD_YEAR := $(shell date +%Y)
 
 # ── Introspection flag ───────────────────────────────────────────────────

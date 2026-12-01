@@ -25,4 +25,4 @@ def test_release_prg_boots_to_the_main_loop(cse_release_prg):
     emu.run_until(emu.sym("main_loop_top"), start_at=SYS_TARGET,
                   max_cycles=5_000_000)
     screen = [emu.screen_text(r) for r in range(25)]
-    assert "; cse v1.1 by cr" in screen, screen      # the version (build_system.md)
+    assert "; cse v1.1.1 by cr" in screen, screen      # the version (build_system.md)
